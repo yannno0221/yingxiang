@@ -16,6 +16,7 @@ import { useCanvasStore } from '../../store/canvasStore';
 import { AIService } from '../../services/api';
 
 const RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
+  { label: '🤖 模型自定', value: 'auto' },
   { label: '1:1 方形', value: '1:1' },
   { label: '16:9 宽屏', value: '16:9' },
   { label: '9:16 竖屏', value: '9:16' },
@@ -76,12 +77,13 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
     triggerGen(id);
   };
 
-  // Check if prompt specifies ratio with higher priority
-  const effectiveRatio = AIService.resolveEffectiveAspectRatio(
-    nodeData.params.prompt,
-    nodeData.params.aspectRatio
-  );
-  const isRatioOverriddenByPrompt = effectiveRatio !== nodeData.params.aspectRatio;
+  // Resolve all effective parameters: Prompt takes primary precedence over UI settings
+  const {
+    effectiveRatio,
+    effectiveQuality,
+    effectiveFormat,
+    promptOverrides,
+  } = AIService.resolveEffectiveParameters(nodeData.params);
 
   // Determine aspect ratio class
   let aspectStyle = 'aspect-square';
@@ -134,22 +136,40 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         </div>
 
         <div className="flex items-center gap-1.5">
-          {isRatioOverriddenByPrompt ? (
+          {promptOverrides.ratio ? (
             <span
-              className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40"
+              className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
               title="提示词中指定了构图，优先按提示词出图"
             >
-              词控: {effectiveRatio}
+              词控比例: {effectiveRatio}
             </span>
           ) : (
             <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 text-slate-400 border border-white/5">
-              {nodeData.params.aspectRatio}
+              {nodeData.params.aspectRatio === 'auto' ? '自定比例' : nodeData.params.aspectRatio}
             </span>
           )}
 
-          <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-            {nodeData.params.outputFormat || 'PNG'}
-          </span>
+          {promptOverrides.format ? (
+            <span
+              className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
+              title="提示词指定了输出格式"
+            >
+              词控: {effectiveFormat}
+            </span>
+          ) : (
+            <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              {nodeData.params.outputFormat || 'PNG'}
+            </span>
+          )}
+
+          {promptOverrides.quality && (
+            <span
+              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
+              title="提示词指定了画质级别"
+            >
+              词控: {effectiveQuality === 'low' ? '低质量' : effectiveQuality === 'standard' ? '标清' : '高清'}
+            </span>
+          )}
 
           <button
             onClick={() => deleteNode(id)}
@@ -228,13 +248,13 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               className="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition-colors"
             >
               <Sliders className="w-3 h-3" />
-              {showAdvanced ? '收起配置' : '展开参数 (比例/格式/质量)'}
+              {showAdvanced ? '收起配置' : '展开参数 (自定比例/格式/质量)'}
             </button>
           </div>
           <textarea
             value={promptInput}
             onChange={handlePromptChange}
-            placeholder="输入画面构想... (若词中写明「3比4」或「16:9」，出图将自动按提示词比例优先执行)"
+            placeholder="输入画面构想... (提示词中若包含构图比例、画质、格式如「3比4」「高质量」「SVG」，将优先以提示词为准)"
             rows={3}
             className="w-full text-xs bg-slate-950/60 border border-white/10 rounded-xl p-2.5 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all resize-none font-sans"
             onKeyDown={(e) => {
@@ -243,6 +263,19 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               }
             }}
           />
+
+          {/* Prompt Priority Active Banner */}
+          {(promptOverrides.ratio || promptOverrides.quality || promptOverrides.format) && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px]">
+              <Sparkles className="w-3.5 h-3.5 flex-shrink-0 animate-pulse" />
+              <div className="truncate">
+                <span className="font-semibold">提示词参数优先: </span>
+                {promptOverrides.ratio && `画幅(${promptOverrides.ratio}) `}
+                {promptOverrides.quality && `· 画质(${promptOverrides.quality === 'low' ? '低质量' : promptOverrides.quality === 'standard' ? '标清' : '高质量'}) `}
+                {promptOverrides.format && `· 格式(${promptOverrides.format.toUpperCase()})`}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Advanced Settings Collapse */}
@@ -251,12 +284,12 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             {/* Aspect Ratio Selector */}
             <div>
               <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-                <span>画幅比例 (共 8 种)</span>
-                {isRatioOverriddenByPrompt && (
-                  <span className="text-[10px] text-amber-300">提示词已接管比例优先权</span>
+                <span>画幅比例 (共 9 项，含模型自定)</span>
+                {promptOverrides.ratio && (
+                  <span className="text-[10px] text-amber-300 font-medium">✨ 词控优先: {effectiveRatio}</span>
                 )}
               </div>
-              <div className="grid grid-cols-4 gap-1">
+              <div className="grid grid-cols-3 gap-1">
                 {RATIO_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
@@ -265,9 +298,10 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                       nodeData.params.aspectRatio === opt.value
                         ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
                         : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                    }`}
+                    } ${promptOverrides.ratio && opt.value === effectiveRatio ? 'ring-1 ring-amber-400/60' : ''}`}
                   >
                     {opt.label}
+                    {promptOverrides.ratio && opt.value === effectiveRatio ? ' 🌟' : ''}
                   </button>
                 ))}
               </div>
@@ -275,7 +309,14 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
             {/* Quality Selector */}
             <div>
-              <span className="text-[11px] text-slate-400 mb-1.5 block">渲染画质 (Quality)</span>
+              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                <span>渲染画质 (Quality)</span>
+                {promptOverrides.quality && (
+                  <span className="text-[10px] text-amber-300 font-medium">
+                    ✨ 词控优先: {effectiveQuality === 'low' ? '低质量' : effectiveQuality === 'standard' ? '标清' : '高清'}
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-3 gap-1">
                 {QUALITY_OPTIONS.map((q) => (
                   <button
@@ -285,9 +326,10 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                       nodeData.params.quality === q.value
                         ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
                         : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                    }`}
+                    } ${promptOverrides.quality && q.value === effectiveQuality ? 'ring-1 ring-amber-400/60' : ''}`}
                   >
                     {q.label}
+                    {promptOverrides.quality && q.value === effectiveQuality ? ' 🌟' : ''}
                   </button>
                 ))}
               </div>
@@ -295,7 +337,14 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
             {/* Format Selector */}
             <div>
-              <span className="text-[11px] text-slate-400 mb-1.5 block">输出格式 (PNG/WEBP/JPG/SVG)</span>
+              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                <span>输出格式 (PNG/WEBP/JPG/SVG)</span>
+                {promptOverrides.format && (
+                  <span className="text-[10px] text-amber-300 font-medium">
+                    ✨ 词控优先: {effectiveFormat.toUpperCase()}
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-4 gap-1">
                 {FORMAT_OPTIONS.map((fmt) => (
                   <button
@@ -305,9 +354,10 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                       (nodeData.params.outputFormat || 'png') === fmt.value
                         ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
                         : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                    }`}
+                    } ${promptOverrides.format && fmt.value === effectiveFormat ? 'ring-1 ring-amber-400/60' : ''}`}
                   >
                     {fmt.label}
+                    {promptOverrides.format && fmt.value === effectiveFormat ? ' 🌟' : ''}
                   </button>
                 ))}
               </div>

@@ -1,4 +1,4 @@
-export type AspectRatio = '1:1' | '16:9' | '9:16' | '4:3' | '3:4' | '3:2' | '2:3' | '21:9';
+export type AspectRatio = 'auto' | '1:1' | '16:9' | '9:16' | '4:3' | '3:4' | '3:2' | '2:3' | '21:9';
 export type Quality = 'low' | 'standard' | 'high';
 export type ImageFormat = 'png' | 'webp' | 'jpeg' | 'svg';
 export type NodeStatus = 'idle' | 'generating' | 'success' | 'error';

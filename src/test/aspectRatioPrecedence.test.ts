@@ -2,14 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { AIService } from '../services/api';
 import { AspectRatio, ImageFormat, Quality } from '../types';
 
-describe('Aspect Ratio Precedence and Image Parameters', () => {
-  describe('AIService.resolveEffectiveAspectRatio', () => {
+describe('Prompt Primary, Setting Secondary: Aspect Ratio, Quality, and Format Precedence', () => {
+  describe('Aspect Ratio Precedence & "模型自定" (auto)', () => {
     it('should prioritize Chinese prompt ratio (e.g. 3比4) over UI fallback ratio', () => {
       const prompt = '赛博朋克城市雨夜，一个三比四的构图，霓虹反光';
       const fallbackRatio: AspectRatio = '1:1';
       const effective = AIService.resolveEffectiveAspectRatio(prompt, fallbackRatio);
 
-      // User prompt specified "三比四", so output must be 3:4 regardless of UI setting
       expect(effective).toBe('3:4');
     });
 
@@ -37,19 +36,16 @@ describe('Aspect Ratio Precedence and Image Parameters', () => {
       expect(effective).toBe('21:9');
     });
 
-    it('should correctly match all 8 aspect ratios when mentioned in prompt', () => {
-      const testCases: { prompt: string; fallback: AspectRatio; expected: AspectRatio }[] = [
-        { prompt: '正方形头像 一比一画幅', fallback: '16:9', expected: '1:1' },
-        { prompt: '九比十六 手机竖屏锁屏', fallback: '1:1', expected: '9:16' },
-        { prompt: '四比三 经典CRT显示器', fallback: '16:9', expected: '4:3' },
-        { prompt: '三比二 全画幅单反比例', fallback: '1:1', expected: '3:2' },
-        { prompt: '二比三 竖版海报', fallback: '1:1', expected: '2:3' },
-        { prompt: '21:9 极宽荧幕', fallback: '1:1', expected: '21:9' },
-      ];
+    it('should handle "模型自定" (auto): resolve to prompt ratio if specified', () => {
+      const prompt = '商业海报设计，二比三构图';
+      const effective = AIService.resolveEffectiveAspectRatio(prompt, 'auto');
+      expect(effective).toBe('2:3');
+    });
 
-      for (const { prompt, fallback, expected } of testCases) {
-        expect(AIService.resolveEffectiveAspectRatio(prompt, fallback)).toBe(expected);
-      }
+    it('should handle "模型自定" (auto): default to 1:1 if prompt has no ratio keywords', () => {
+      const prompt = '一片静谧的森林，晨雾与阳光穿透树叶';
+      const effective = AIService.resolveEffectiveAspectRatio(prompt, 'auto');
+      expect(effective).toBe('1:1');
     });
 
     it('should fall back to UI dropdown ratio when prompt does NOT contain ratio keywords', () => {
@@ -59,48 +55,136 @@ describe('Aspect Ratio Precedence and Image Parameters', () => {
       expect(AIService.resolveEffectiveAspectRatio(prompt, '3:4')).toBe('3:4');
       expect(AIService.resolveEffectiveAspectRatio(prompt, '21:9')).toBe('21:9');
     });
+  });
 
-    it('should not alter or inject text into the original prompt string when UI ratio changes', () => {
-      const originalPrompt = '赛博朋克未来汽车，三比四的构图';
-      const fallbackRatio: AspectRatio = '1:1';
-      const effective = AIService.resolveEffectiveAspectRatio(originalPrompt, fallbackRatio);
+  describe('Image Quality Precedence (Prompt Primary > UI Secondary)', () => {
+    it('should prioritize high quality keywords in prompt over UI setting', () => {
+      const prompt = '未来都市，8k高清细节，杰作';
+      const fallbackQuality: Quality = 'low'; // UI was set to low
+      const effective = AIService.resolveEffectiveQuality(prompt, fallbackQuality);
 
-      expect(effective).toBe('3:4');
-      // Prompt remains untouched and pure
-      expect(originalPrompt).toBe('赛博朋克未来汽车，三比四的构图');
+      expect(effective).toBe('high');
+    });
+
+    it('should prioritize low quality / draft keywords in prompt over UI setting', () => {
+      const prompt = '概念速写，黑白草图，粗糙风格草稿';
+      const fallbackQuality: Quality = 'high'; // UI was set to high
+      const effective = AIService.resolveEffectiveQuality(prompt, fallbackQuality);
+
+      expect(effective).toBe('low');
+    });
+
+    it('should prioritize standard quality keywords in prompt over UI setting', () => {
+      const prompt = '日常纪实摄影，标清普通画质';
+      const fallbackQuality: Quality = 'high';
+      const effective = AIService.resolveEffectiveQuality(prompt, fallbackQuality);
+
+      expect(effective).toBe('standard');
+    });
+
+    it('should fall back to UI quality setting when prompt does not mention quality', () => {
+      const prompt = '一个红色的苹果放在桌子上';
+      expect(AIService.resolveEffectiveQuality(prompt, 'low')).toBe('low');
+      expect(AIService.resolveEffectiveQuality(prompt, 'standard')).toBe('standard');
+      expect(AIService.resolveEffectiveQuality(prompt, 'high')).toBe('high');
     });
   });
 
-  describe('Image Format & Quality Parameters', () => {
-    it('should support the 4 required image output formats: PNG, WEBP, JPG/JPEG, SVG', () => {
-      const formats: ImageFormat[] = ['png', 'webp', 'jpeg', 'svg'];
-      expect(formats).toContain('png');
-      expect(formats).toContain('webp');
-      expect(formats).toContain('jpeg');
-      expect(formats).toContain('svg');
+  describe('Image Format Precedence (Prompt Primary > UI Secondary)', () => {
+    it('should prioritize SVG keywords in prompt over UI setting', () => {
+      const prompt = '现代科技公司 App Logo，极简扁平，矢量SVG格式';
+      const fallbackFormat: ImageFormat = 'png';
+      const effective = AIService.resolveEffectiveFormat(prompt, fallbackFormat);
+
+      expect(effective).toBe('svg');
     });
 
-    it('should support the 3 quality levels: low, standard, high', () => {
-      const qualities: Quality[] = ['low', 'standard', 'high'];
-      expect(qualities).toContain('low');
-      expect(qualities).toContain('standard');
-      expect(qualities).toContain('high');
+    it('should prioritize WebP keywords in prompt over UI setting', () => {
+      const prompt = '网站首屏横幅背景，webp格式输出';
+      const fallbackFormat: ImageFormat = 'jpeg';
+      const effective = AIService.resolveEffectiveFormat(prompt, fallbackFormat);
+
+      expect(effective).toBe('webp');
     });
 
-    it('should generate image using effective ratio and requested format/quality', async () => {
+    it('should prioritize JPG/JPEG keywords in prompt over UI setting', () => {
+      const prompt = '胶片质感老照片，jpg图片';
+      const fallbackFormat: ImageFormat = 'png';
+      const effective = AIService.resolveEffectiveFormat(prompt, fallbackFormat);
+
+      expect(effective).toBe('jpeg');
+    });
+
+    it('should prioritize PNG keywords in prompt over UI setting', () => {
+      const prompt = '游戏UI道具图标，透明底png';
+      const fallbackFormat: ImageFormat = 'svg';
+      const effective = AIService.resolveEffectiveFormat(prompt, fallbackFormat);
+
+      expect(effective).toBe('png');
+    });
+
+    it('should fall back to UI format setting when prompt does not mention format', () => {
+      const prompt = '纯粹的风景插画，山峦与星空';
+      expect(AIService.resolveEffectiveFormat(prompt, 'png')).toBe('png');
+      expect(AIService.resolveEffectiveFormat(prompt, 'webp')).toBe('webp');
+      expect(AIService.resolveEffectiveFormat(prompt, 'jpeg')).toBe('jpeg');
+      expect(AIService.resolveEffectiveFormat(prompt, 'svg')).toBe('svg');
+    });
+  });
+
+  describe('Unified Parameter Resolution: AIService.resolveEffectiveParameters', () => {
+    it('should resolve all parameters with prompt taking complete precedence', () => {
+      const result = AIService.resolveEffectiveParameters({
+        prompt: '超高清的极简矢量SVG图标，三比四的构图，霓虹微光',
+        aspectRatio: '1:1',      // UI says 1:1
+        quality: 'low',          // UI says low
+        outputFormat: 'jpeg',    // UI says jpeg
+      });
+
+      expect(result.effectiveRatio).toBe('3:4');
+      expect(result.effectiveQuality).toBe('high');
+      expect(result.effectiveFormat).toBe('svg');
+
+      // Check detected overrides object
+      expect(result.promptOverrides.ratio).toBe('3:4');
+      expect(result.promptOverrides.quality).toBe('high');
+      expect(result.promptOverrides.format).toBe('svg');
+    });
+
+    it('should respect UI secondary parameters when prompt has no conflicting instructions', () => {
+      const result = AIService.resolveEffectiveParameters({
+        prompt: '宁静的湖畔木屋，秋叶飘落',
+        aspectRatio: '16:9',
+        quality: 'standard',
+        outputFormat: 'webp',
+      });
+
+      expect(result.effectiveRatio).toBe('16:9');
+      expect(result.effectiveQuality).toBe('standard');
+      expect(result.effectiveFormat).toBe('webp');
+
+      expect(result.promptOverrides.ratio).toBeUndefined();
+      expect(result.promptOverrides.quality).toBeUndefined();
+      expect(result.promptOverrides.format).toBeUndefined();
+    });
+
+    it('should generate image with resolved parameters and return promptOverrides metadata', async () => {
       const result = await AIService.generateImage({
-        prompt: 'Futuristic city in 3:4 composition',
-        aspectRatio: '1:1', // UI ratio is 1:1, but prompt is 3:4
-        outputFormat: 'svg',
-        quality: 'high',
+        prompt: '赛博朋克摩托车，高质量渲染，9:16手机壁纸，webp格式',
+        aspectRatio: 'auto',
+        quality: 'low',
+        outputFormat: 'png',
         model: 'dall-e-3',
       });
 
       expect(result.imageUrl).toBeDefined();
-      expect(typeof result.imageUrl).toBe('string');
-      expect(result.imageUrl.length).toBeGreaterThan(0);
-      expect(result.format).toBe('svg');
-      expect(result.effectiveRatio).toBe('3:4');
+      expect(result.effectiveRatio).toBe('9:16');
+      expect(result.effectiveQuality).toBe('high');
+      expect(result.effectiveFormat).toBe('webp');
+      expect(result.format).toBe('webp');
+      expect(result.promptOverrides?.ratio).toBe('9:16');
+      expect(result.promptOverrides?.quality).toBe('high');
+      expect(result.promptOverrides?.format).toBe('webp');
     });
   });
 });

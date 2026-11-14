@@ -305,19 +305,19 @@ export const SettingsModal: React.FC = () => {
             {activeTab === 'defaults' && (
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-slate-300 font-medium">默认生图比例</label>
-                  <div className="grid grid-cols-4 gap-2">
-                    {(['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9'] as AspectRatio[]).map((r) => (
+                  <label className="text-slate-300 font-medium">默认生图比例 (支持模型自定/词控)</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['auto', '1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9'] as AspectRatio[]).map((r) => (
                       <button
                         key={r}
                         onClick={() => updateSettings({ defaultRatio: r })}
-                        className={`py-2 rounded-xl border text-center transition-all ${
+                        className={`py-2 rounded-xl border text-center transition-all text-xs ${
                           defaultRatio === r
-                            ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200'
+                            ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-medium'
                             : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
-                        {r}
+                        {r === 'auto' ? '🤖 模型自定' : r}
                       </button>
                     ))}
                   </div>

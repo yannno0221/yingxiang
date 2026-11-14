@@ -1,24 +1,39 @@
-import { ImageGenerationParams, ChatMessage, AspectRatio, ImageFormat } from '../types';
+import { ImageGenerationParams, ChatMessage, AspectRatio, ImageFormat, Quality } from '../types';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 
 export interface GenerateImageResponse {
   imageUrl: string;
   revisedPrompt?: string;
   effectiveRatio: AspectRatio;
+  effectiveQuality: Quality;
+  effectiveFormat: ImageFormat;
   format: ImageFormat;
+  promptOverrides?: {
+    ratio?: AspectRatio;
+    quality?: Quality;
+    format?: ImageFormat;
+  };
+}
+
+export interface EffectiveParameters {
+  effectiveRatio: AspectRatio;
+  effectiveQuality: Quality;
+  effectiveFormat: ImageFormat;
+  promptOverrides: {
+    ratio?: AspectRatio;
+    quality?: Quality;
+    format?: ImageFormat;
+  };
 }
 
 export class AIService {
   /**
-   * Resolves effective aspect ratio: prompt keywords take absolute precedence over UI dropdown.
-   * e.g. If prompt has "3比4的构图" or "--ar 3:4", it outputs 3:4 even if dropdown is 1:1.
+   * Detects explicit aspect ratio mentions in user prompt text (highest priority).
    */
-  static resolveEffectiveAspectRatio(prompt: string, fallbackRatio: AspectRatio = '1:1'): AspectRatio {
-    if (!prompt) return fallbackRatio;
-
+  static detectPromptRatio(prompt: string): AspectRatio | null {
+    if (!prompt) return null;
     const lower = prompt.toLowerCase();
 
-    // Specific ratios regex (both English and Chinese syntax)
     if (/(\b3[:/]4\b|3比4|三比四|--ar\s*3[:/]4)/.test(lower)) return '3:4';
     if (/(\b4[:/]3\b|4比3|四比三|--ar\s*4[:/]3)/.test(lower)) return '4:3';
     if (/(\b16[:/]9\b|16比9|十六比九|--ar\s*16[:/]9)/.test(lower)) return '16:9';
@@ -26,13 +41,123 @@ export class AIService {
     if (/(\b21[:/]9\b|21比9|二十一比九|--ar\s*21[:/]9)/.test(lower)) return '21:9';
     if (/(\b3[:/]2\b|3比2|三比二|--ar\s*3[:/]2)/.test(lower)) return '3:2';
     if (/(\b2[:/]3\b|2比3|二比三|--ar\s*2[:/]3)/.test(lower)) return '2:3';
-    if (/(\b1[:/]1\b|1比1|一比一|方形构图|--ar\s*1[:/]1)/.test(lower)) return '1:1';
+    if (/(\b1[:/]1\b|1比1|一比一|方形构图|正方形|--ar\s*1[:/]1)/.test(lower)) return '1:1';
 
+    return null;
+  }
+
+  /**
+   * Detects image quality keywords in user prompt text (highest priority).
+   */
+  static detectPromptQuality(prompt: string): Quality | null {
+    if (!prompt) return null;
+    const lower = prompt.toLowerCase();
+
+    // Low quality / draft / sketch
+    if (/(低质量|低画质|草稿|速写|草图|低显存|粗糙|粗模|\blow quality\b|\bdraft\b|\brough sketch\b|\blow[- ]?res\b)/i.test(lower)) {
+      return 'low';
+    }
+
+    // Standard quality
+    if (/(标准质量|标准画质|标清|普通质量|普通画质|\bstandard quality\b|\bstandard[- ]?res\b)/i.test(lower)) {
+      return 'standard';
+    }
+
+    // High quality / HD / 4K / Masterpiece
+    if (/(高质量|超清|高清|极清|高画质|精细画质|极致细节|杰作|大师作|\b8k\b|\b4k\b|\bhd\b|\bultra[- ]?hd\b|\bhigh[- ]?quality\b|\bmasterpiece\b|\bbest[- ]?quality\b|\bhigh[- ]?res\b)/i.test(lower)) {
+      return 'high';
+    }
+
+    return null;
+  }
+
+  /**
+   * Detects output image format in user prompt text (highest priority).
+   */
+  static detectPromptFormat(prompt: string): ImageFormat | null {
+    if (!prompt) return null;
+    const lower = prompt.toLowerCase();
+
+    if (/(\bsvg\b|矢量图|矢量格式|svg格式|矢量svg|\bvector\b)/i.test(lower)) {
+      return 'svg';
+    }
+    if (/(\bwebp\b|webp格式)/i.test(lower)) {
+      return 'webp';
+    }
+    if (/(\b(jpg|jpeg)\b|jpg格式|jpeg格式)/i.test(lower)) {
+      return 'jpeg';
+    }
+    if (/(\bpng\b|png格式|透明底png|无损png|png图片)/i.test(lower)) {
+      return 'png';
+    }
+
+    return null;
+  }
+
+  /**
+   * Resolves effective aspect ratio: prompt keywords take absolute precedence over UI setting.
+   * If UI setting is 'auto' and no ratio in prompt, defaults to '1:1'.
+   */
+  static resolveEffectiveAspectRatio(prompt: string, fallbackRatio: AspectRatio = 'auto'): AspectRatio {
+    const detected = this.detectPromptRatio(prompt);
+    if (detected) return detected;
+    if (fallbackRatio === 'auto') return '1:1';
     return fallbackRatio;
   }
 
   /**
-   * Generates or evolves an image based on prompt and parameters
+   * Resolves effective quality: prompt keywords take precedence over UI setting.
+   */
+  static resolveEffectiveQuality(prompt: string, fallbackQuality: Quality = 'high'): Quality {
+    const detected = this.detectPromptQuality(prompt);
+    if (detected) return detected;
+    return fallbackQuality;
+  }
+
+  /**
+   * Resolves effective format: prompt keywords take precedence over UI setting.
+   */
+  static resolveEffectiveFormat(prompt: string, fallbackFormat: ImageFormat = 'png'): ImageFormat {
+    const detected = this.detectPromptFormat(prompt);
+    if (detected) return detected;
+    return fallbackFormat;
+  }
+
+  /**
+   * Comprehensive resolver: Prompt is Primary (主), Parameter settings are Secondary (辅).
+   */
+  static resolveEffectiveParameters(params: {
+    prompt: string;
+    aspectRatio?: AspectRatio;
+    quality?: Quality;
+    outputFormat?: ImageFormat;
+  }): EffectiveParameters {
+    const prompt = params.prompt || '';
+    const promptRatio = this.detectPromptRatio(prompt);
+    const promptQuality = this.detectPromptQuality(prompt);
+    const promptFormat = this.detectPromptFormat(prompt);
+
+    const fallbackRatio = params.aspectRatio || 'auto';
+    const effectiveRatio = promptRatio || (fallbackRatio === 'auto' ? '1:1' : fallbackRatio);
+    const effectiveQuality = promptQuality || params.quality || 'high';
+    const effectiveFormat = promptFormat || params.outputFormat || 'png';
+
+    const promptOverrides: EffectiveParameters['promptOverrides'] = {};
+    if (promptRatio) promptOverrides.ratio = promptRatio;
+    if (promptQuality) promptOverrides.quality = promptQuality;
+    if (promptFormat) promptOverrides.format = promptFormat;
+
+    return {
+      effectiveRatio,
+      effectiveQuality,
+      effectiveFormat,
+      promptOverrides,
+    };
+  }
+
+  /**
+   * Generates or evolves an image based on prompt and parameters.
+   * All parameters (aspect ratio, quality, format) adhere to Prompt Primary > Setting Secondary.
    */
   static async generateImage(
     params: ImageGenerationParams,
@@ -42,12 +167,17 @@ export class AIService {
     } = {},
     onProgress?: (progress: number, statusText: string) => void
   ): Promise<GenerateImageResponse> {
-    const { prompt, aspectRatio, quality, outputFormat = 'png', model, sourceImageUrl } = params;
+    const { prompt, model, sourceImageUrl } = params;
     const apiKey = config.apiKey?.trim();
     const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
 
-    // Resolve ratio with prompt priority
-    const effectiveRatio = this.resolveEffectiveAspectRatio(prompt, aspectRatio);
+    // Resolve all parameters with prompt taking absolute priority over UI settings
+    const {
+      effectiveRatio,
+      effectiveQuality,
+      effectiveFormat,
+      promptOverrides,
+    } = this.resolveEffectiveParameters(params);
 
     // If API Key is configured, make real API call
     if (apiKey) {
@@ -62,9 +192,9 @@ export class AIService {
           size = '1024x1792';
         }
 
-        onProgress?.(50, `模型渲染中 (格式: ${outputFormat.toUpperCase()}, 质量: ${quality})...`);
+        onProgress?.(50, `模型渲染中 (格式: ${effectiveFormat.toUpperCase()}, 画质: ${effectiveQuality})...`);
 
-        const qualityParam = quality === 'high' ? 'hd' : 'standard';
+        const qualityParam = effectiveQuality === 'high' ? 'hd' : 'standard';
 
         const response = await fetch(`${baseUrl}/images/generations`, {
           method: 'POST',
@@ -87,7 +217,7 @@ export class AIService {
           throw new Error(errData?.error?.message || `API 请求错误: ${response.status} ${response.statusText}`);
         }
 
-        onProgress?.(85, `正在转换与封装输出格式 (${outputFormat.toUpperCase()})...`);
+        onProgress?.(85, `正在转换与封装输出格式 (${effectiveFormat.toUpperCase()})...`);
         const data = await response.json();
         const item = data.data?.[0];
 
@@ -96,7 +226,10 @@ export class AIService {
           imageUrl: item.url || item.b64_json,
           revisedPrompt: item.revised_prompt,
           effectiveRatio,
-          format: outputFormat,
+          effectiveQuality,
+          effectiveFormat,
+          format: effectiveFormat,
+          promptOverrides,
         };
       } catch (err: any) {
         console.warn('Real API call failed or proxy error, falling back to simulated engine:', err);
@@ -107,15 +240,15 @@ export class AIService {
     // High fidelity simulation mode (No key configured)
     return new Promise((resolve) => {
       let progress = 10;
-      onProgress?.(progress, `解析提示词 (解析到构图比例: ${effectiveRatio}, 格式: ${outputFormat.toUpperCase()})...`);
+      onProgress?.(progress, `解析提示词 (构图比例: ${effectiveRatio}, 画质: ${effectiveQuality}, 格式: ${effectiveFormat.toUpperCase()})...`);
 
       const interval = setInterval(() => {
         progress += Math.floor(Math.random() * 20) + 15;
         if (progress < 90) {
-          onProgress?.(progress, `扩散采样第 ${Math.round(progress / 3)} 步 (质量: ${quality})...`);
+          onProgress?.(progress, `扩散采样第 ${Math.round(progress / 3)} 步 (质量: ${effectiveQuality})...`);
         } else {
           clearInterval(interval);
-          onProgress?.(95, `生成 ${outputFormat.toUpperCase()} 图像流与元数据...`);
+          onProgress?.(95, `生成 ${effectiveFormat.toUpperCase()} 图像流与元数据...`);
           setTimeout(() => {
             onProgress?.(100, '渲染完成');
             // Pick appropriate sample art matching effective ratio if possible
@@ -124,9 +257,12 @@ export class AIService {
 
             resolve({
               imageUrl: matched.url,
-              revisedPrompt: `Rendered with ${effectiveRatio} aspect ratio, ${quality} quality, format: ${outputFormat}. Detailed: ${prompt}.`,
+              revisedPrompt: `Rendered with ${effectiveRatio} aspect ratio, ${effectiveQuality} quality, format: ${effectiveFormat.toUpperCase()}. Detailed: ${prompt}.`,
               effectiveRatio,
-              format: outputFormat,
+              effectiveQuality,
+              effectiveFormat,
+              format: effectiveFormat,
+              promptOverrides,
             });
           }, 400);
         }
