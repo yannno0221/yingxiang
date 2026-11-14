@@ -15,6 +15,7 @@ import { ImageNode } from './ImageNode';
 import { ContextToolbar } from './ContextToolbar';
 import { CanvasHeader } from './CanvasHeader';
 import { CanvasContextMenu, ContextMenuProps } from './CanvasContextMenu';
+import { DemoGuidePill } from './DemoGuidePill';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useProjectStore } from '../../store/projectStore';
 import { useToast } from '../common/Toast';
@@ -220,6 +221,7 @@ const CanvasInner: React.FC = () => {
     >
       <CanvasHeader />
       <ContextToolbar />
+      <DemoGuidePill />
 
       {contextMenu && (
         <CanvasContextMenu

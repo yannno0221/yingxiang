@@ -28,22 +28,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     try {
       let list = await db.projects.toArray();
       
-      // If fresh database, create an inspiring sample starter canvas project
+      // If fresh database, populate inspiring sample demo projects
       if (list.length === 0) {
         const starterProject: ProjectData = {
           id: 'proj-starter-demo',
           name: 'AI 赛博视觉探索工作台',
-          description: '包含文生图、图生图演化血统连线与抠图特性的初始示例画布',
+          description: '包含文生图、图生图演化血统连线、局部重绘与抠图特性的初始示例画布',
           thumbnailUrl: SAMPLE_ARTWORKS[0].url,
-          nodeCount: 2,
-          createdAt: Date.now() - 3600000,
+          nodeCount: 4,
+          createdAt: Date.now() - 3600000 * 2,
           updatedAt: Date.now(),
-          viewport: { x: 120, y: 100, zoom: 0.85 },
+          viewport: { x: 80, y: 80, zoom: 0.75 },
           nodes: [
             {
               id: 'node-root-1',
               type: 'imageNode',
-              position: { x: 100, y: 120 },
+              position: { x: 100, y: 180 },
               data: {
                 title: '主体概念设计 (Root)',
                 status: 'success',
@@ -62,7 +62,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             {
               id: 'node-evolve-2',
               type: 'imageNode',
-              position: { x: 620, y: 120 },
+              position: { x: 640, y: 100 },
               data: {
                 title: '光影变体演化 (Child)',
                 status: 'success',
@@ -81,6 +81,49 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
                 },
               },
             },
+            {
+              id: 'node-inpaint-3',
+              type: 'imageNode',
+              position: { x: 1180, y: 100 },
+              data: {
+                title: '局部重绘分支 (Inpainted)',
+                status: 'success',
+                resultImageUrl: SAMPLE_ARTWORKS[3].url,
+                width: 420,
+                height: 480,
+                createdAt: Date.now() - 900000,
+                parentId: 'node-evolve-2',
+                params: {
+                  prompt: 'Wearing glowing cybernetic gold visor goggles with crystalline reflections',
+                  aspectRatio: '1:1',
+                  quality: 'hd',
+                  model: 'dall-e-3',
+                  sourceImageUrl: SAMPLE_ARTWORKS[1].url,
+                  denoisingStrength: 0.8,
+                },
+              },
+            },
+            {
+              id: 'node-outpaint-4',
+              type: 'imageNode',
+              position: { x: 640, y: 640 },
+              data: {
+                title: '画幅向右外扩分支 (Outpainted)',
+                status: 'success',
+                resultImageUrl: SAMPLE_ARTWORKS[2].url,
+                width: 420,
+                height: 480,
+                createdAt: Date.now() - 500000,
+                parentId: 'node-root-1',
+                params: {
+                  prompt: 'Panoramic wide solarpunk vertical floating city horizon at sunset',
+                  aspectRatio: '16:9',
+                  quality: 'hd',
+                  model: 'dall-e-3',
+                  sourceImageUrl: SAMPLE_ARTWORKS[0].url,
+                },
+              },
+            },
           ],
           edges: [
             {
@@ -91,11 +134,93 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
               animated: true,
               style: { stroke: '#6366f1', strokeWidth: 3 },
             },
+            {
+              id: 'edge-2-3',
+              source: 'node-evolve-2',
+              target: 'node-inpaint-3',
+              type: 'smoothstep',
+              animated: true,
+              style: { stroke: '#ec4899', strokeWidth: 3 },
+            },
+            {
+              id: 'edge-1-4',
+              source: 'node-root-1',
+              target: 'node-outpaint-4',
+              type: 'smoothstep',
+              animated: true,
+              style: { stroke: '#0ea5e9', strokeWidth: 3 },
+            },
           ],
         };
 
-        await db.projects.add(starterProject);
-        list = [starterProject];
+        const project2: ProjectData = {
+          id: 'proj-solarpunk',
+          name: '索拉朋克生态浮空城概念',
+          description: '建筑透视与自然光合作用装置视觉探索',
+          thumbnailUrl: SAMPLE_ARTWORKS[2].url,
+          nodeCount: 2,
+          createdAt: Date.now() - 86400000,
+          updatedAt: Date.now() - 3600000,
+          viewport: { x: 100, y: 100, zoom: 0.9 },
+          nodes: [
+            {
+              id: 'sp-1',
+              type: 'imageNode',
+              position: { x: 100, y: 120 },
+              data: {
+                title: '浮空城全景 (Scene)',
+                status: 'success',
+                resultImageUrl: SAMPLE_ARTWORKS[2].url,
+                width: 420,
+                height: 480,
+                createdAt: Date.now() - 86400000,
+                params: {
+                  prompt: SAMPLE_ARTWORKS[2].prompt,
+                  aspectRatio: '16:9',
+                  quality: 'hd',
+                  model: 'dall-e-3',
+                },
+              },
+            },
+          ],
+          edges: [],
+        };
+
+        const project3: ProjectData = {
+          id: 'proj-ecommerce',
+          name: '智能穿戴硬件与极简场景演化',
+          description: '包含白底抠图与生活化场景演变的分支动线',
+          thumbnailUrl: SAMPLE_ARTWORKS[3].url,
+          nodeCount: 2,
+          createdAt: Date.now() - 86400000 * 2,
+          updatedAt: Date.now() - 7200000,
+          viewport: { x: 100, y: 100, zoom: 0.9 },
+          nodes: [
+            {
+              id: 'ec-1',
+              type: 'imageNode',
+              position: { x: 100, y: 120 },
+              data: {
+                title: '极简产品三维渲染 (Studio)',
+                status: 'success',
+                resultImageUrl: SAMPLE_ARTWORKS[3].url,
+                width: 420,
+                height: 480,
+                createdAt: Date.now() - 86400000 * 2,
+                params: {
+                  prompt: SAMPLE_ARTWORKS[3].prompt,
+                  aspectRatio: '1:1',
+                  quality: 'hd',
+                  model: 'dall-e-3',
+                },
+              },
+            },
+          ],
+          edges: [],
+        };
+
+        await db.projects.bulkAdd([starterProject, project2, project3]);
+        list = [starterProject, project2, project3];
       }
 
       set({
