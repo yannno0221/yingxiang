@@ -23,6 +23,7 @@ export interface CanvasState {
   edges: Edge[];
   viewport: Viewport;
   selectedNodeId: string | null;
+  copiedNodeData: CanvasNodeData | null;
   isSaving: boolean;
   saveStatusText: string;
 
@@ -40,12 +41,18 @@ export interface CanvasState {
     parentId?: string;
     sourceImageUrl?: string;
     title?: string;
+    resultImageUrl?: string;
   }) => string;
 
   updateNodeData: (id: string, partial: Partial<CanvasNodeData>) => void;
   updateNodeParams: (id: string, partial: Partial<ImageGenerationParams>) => void;
   
   evolveFromNode: (sourceNodeId: string, prompt?: string) => string | null;
+  copyNode: (id: string) => boolean;
+  pasteNode: (targetPos?: { x: number; y: number }) => string | null;
+  duplicateNode: (id: string) => string | null;
+  tidyUpLayout: () => void;
+
   triggerGeneration: (nodeId: string) => Promise<void>;
   performCutout: (nodeId: string) => Promise<{ success: boolean; message: string }>;
   revealInExplorer: (nodeId: string) => Promise<{ success: boolean; message: string }>;
@@ -60,6 +67,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   edges: [],
   viewport: { x: 0, y: 0, zoom: 1 },
   selectedNodeId: null,
+  copiedNodeData: null,
   isSaving: false,
   saveStatusText: '已与本地同步',
 
@@ -152,6 +160,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       parentId,
       sourceImageUrl,
       title = '生图框 (Frame)',
+      resultImageUrl,
     } = options;
 
     const id = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -163,7 +172,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       position: { x, y },
       data: {
         title,
-        status: 'idle',
+        status: resultImageUrl ? 'success' : 'idle',
+        resultImageUrl,
         createdAt: Date.now(),
         width: 420,
         height: 480,
@@ -253,6 +263,136 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
 
     return childId;
+  },
+
+  copyNode: (id: string) => {
+    const node = get().nodes.find((n) => n.id === id);
+    if (!node) return false;
+    set({ copiedNodeData: { ...node.data } });
+    return true;
+  },
+
+  pasteNode: (targetPos) => {
+    const copied = get().copiedNodeData;
+    if (!copied) return null;
+
+    let x = targetPos?.x;
+    let y = targetPos?.y;
+
+    if (x === undefined || y === undefined) {
+      const sel = get().nodes.find((n) => n.id === get().selectedNodeId);
+      if (sel) {
+        x = sel.position.x + 40;
+        y = sel.position.y + 40;
+      } else {
+        const vp = get().viewport;
+        x = (-vp.x + 300) / (vp.zoom || 1);
+        y = (-vp.y + 200) / (vp.zoom || 1);
+      }
+    }
+
+    const newId = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const pastedNode: Node<CanvasNodeData> = {
+      id: newId,
+      type: 'imageNode',
+      position: { x, y },
+      data: {
+        ...copied,
+        title: `${copied.title} (副本)`,
+        createdAt: Date.now(),
+        parentId: undefined, // Disconnect lineage on detached paste
+      },
+    };
+
+    set((state) => ({
+      nodes: [...state.nodes, pastedNode],
+      selectedNodeId: newId,
+    }));
+    get().triggerAutoSave();
+    return newId;
+  },
+
+  duplicateNode: (id: string) => {
+    const node = get().nodes.find((n) => n.id === id);
+    if (!node) return null;
+
+    const newId = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const dupNode: Node<CanvasNodeData> = {
+      id: newId,
+      type: 'imageNode',
+      position: { x: node.position.x + 40, y: node.position.y + 40 },
+      data: {
+        ...node.data,
+        title: `${node.data.title} (副本)`,
+        createdAt: Date.now(),
+      },
+    };
+
+    set((state) => ({
+      nodes: [...state.nodes, dupNode],
+      selectedNodeId: newId,
+    }));
+    get().triggerAutoSave();
+    return newId;
+  },
+
+  tidyUpLayout: () => {
+    const state = get();
+    if (state.nodes.length <= 1) return;
+
+    // Identify roots and build parent-child map
+    const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
+    const childrenMap = new Map<string, string[]>();
+    const roots: string[] = [];
+
+    state.nodes.forEach((n) => {
+      const pId = n.data.parentId;
+      if (pId && nodeMap.has(pId)) {
+        if (!childrenMap.has(pId)) childrenMap.set(pId, []);
+        childrenMap.get(pId)!.push(n.id);
+      } else {
+        roots.push(n.id);
+      }
+    });
+
+    const newPositions = new Map<string, { x: number; y: number }>();
+    let currentY = 100;
+    const HORIZONTAL_GAP = 540;
+    const VERTICAL_GAP = 520;
+
+    const layoutSubtree = (nodeId: string, depth: number): number => {
+      const children = childrenMap.get(nodeId) || [];
+      const nodeX = 100 + depth * HORIZONTAL_GAP;
+
+      if (children.length === 0) {
+        newPositions.set(nodeId, { x: nodeX, y: currentY });
+        const startY = currentY;
+        currentY += VERTICAL_GAP;
+        return startY;
+      }
+
+      const childYPositions: number[] = [];
+      children.forEach((cId) => {
+        childYPositions.push(layoutSubtree(cId, depth + 1));
+      });
+
+      const avgY = (childYPositions[0] + childYPositions[childYPositions.length - 1]) / 2;
+      newPositions.set(nodeId, { x: nodeX, y: avgY });
+      return avgY;
+    };
+
+    roots.forEach((rootId) => {
+      layoutSubtree(rootId, 0);
+      currentY += 80;
+    });
+
+    const updatedNodes = state.nodes.map((node) => {
+      const pos = newPositions.get(node.id);
+      return pos ? { ...node, position: pos } : node;
+    });
+
+    set({ nodes: updatedNodes });
+    get().triggerAutoSave();
   },
 
   triggerGeneration: async (nodeId) => {

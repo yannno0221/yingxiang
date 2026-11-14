@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -14,8 +14,10 @@ import '@xyflow/react/dist/style.css';
 import { ImageNode } from './ImageNode';
 import { ContextToolbar } from './ContextToolbar';
 import { CanvasHeader } from './CanvasHeader';
+import { CanvasContextMenu, ContextMenuProps } from './CanvasContextMenu';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useProjectStore } from '../../store/projectStore';
+import { useToast } from '../common/Toast';
 
 const nodeTypes: NodeTypes = {
   imageNode: ImageNode as any,
@@ -24,15 +26,23 @@ const nodeTypes: NodeTypes = {
 const CanvasInner: React.FC = () => {
   const nodes = useCanvasStore((s) => s.nodes);
   const edges = useCanvasStore((s) => s.edges);
+  const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
   const onNodesChange = useCanvasStore((s) => s.onNodesChange);
   const onEdgesChange = useCanvasStore((s) => s.onEdgesChange);
   const onConnect = useCanvasStore((s) => s.onConnect);
   const setViewport = useCanvasStore((s) => s.setViewport);
   const addNode = useCanvasStore((s) => s.addNode);
+  const deleteNode = useCanvasStore((s) => s.deleteNode);
+  const copyNode = useCanvasStore((s) => s.copyNode);
+  const pasteNode = useCanvasStore((s) => s.pasteNode);
+  const duplicateNode = useCanvasStore((s) => s.duplicateNode);
   const initCanvas = useCanvasStore((s) => s.initCanvas);
 
   const activeProject = useProjectStore((s) => s.activeProject);
   const flow = useReactFlow();
+  const { toast } = useToast();
+
+  const [contextMenu, setContextMenu] = useState<Omit<ContextMenuProps, 'onClose'> | null>(null);
 
   // Initialize canvas from active project data
   useEffect(() => {
@@ -51,30 +61,172 @@ const CanvasInner: React.FC = () => {
   // Handle double-click on empty canvas to create a new frame
   const handlePaneClick = useCallback(() => {
     useCanvasStore.getState().setSelectedNodeId(null);
+    setContextMenu(null);
   }, []);
 
   const handleDoubleClick = useCallback(
     (event: React.MouseEvent) => {
-      // Screen to flow coordinates
       const position = flow.screenToFlowPosition({
         x: event.clientX,
         y: event.clientY,
       });
 
       addNode({
-        x: position.x - 210, // Center the frame
+        x: position.x - 210,
         y: position.y - 100,
         prompt: '',
-        title: '双击生成生图框',
+        title: '空间生图框',
       });
     },
     [flow, addNode]
   );
 
+  // Handle Context Menu on Pane
+  const handlePaneContextMenu = useCallback(
+    (event: any) => {
+      event.preventDefault();
+      const position = flow.screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
+
+      setContextMenu({
+        x: event.clientX,
+        y: event.clientY,
+        canvasX: position.x,
+        canvasY: position.y,
+        targetNodeId: null,
+      });
+    },
+    [flow]
+  );
+
+  // Handle Context Menu on Node
+  const handleNodeContextMenu = useCallback(
+    (event: any, node: any) => {
+      event.preventDefault();
+      event.stopPropagation();
+      useCanvasStore.getState().setSelectedNodeId(node.id);
+
+      const position = flow.screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
+
+      setContextMenu({
+        x: event.clientX,
+        y: event.clientY,
+        canvasX: position.x,
+        canvasY: position.y,
+        targetNodeId: node.id,
+      });
+    },
+    [flow]
+  );
+
+  // Global Keyboard Shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger shortcuts if user is typing in input or textarea
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || (e.target as HTMLElement)?.isContentEditable) {
+        return;
+      }
+
+      const selId = useCanvasStore.getState().selectedNodeId;
+
+      // Delete / Backspace
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selId) {
+        e.preventDefault();
+        deleteNode(selId);
+        toast('🗑️ 已删除选中节点', 'info');
+      }
+
+      // Ctrl + C / Cmd + C
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selId) {
+        e.preventDefault();
+        copyNode(selId);
+        toast('📋 节点数据已复制', 'info');
+      }
+
+      // Ctrl + V / Cmd + V
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        const newId = pasteNode();
+        if (newId) {
+          toast('📋 已粘贴节点', 'success');
+        }
+      }
+
+      // Ctrl + D / Cmd + D (Duplicate)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && selId) {
+        e.preventDefault();
+        const newId = duplicateNode(selId);
+        if (newId) {
+          toast('📑 已生成节点副本', 'success');
+        }
+      }
+
+      // Ctrl + 0 (Reset Zoom)
+      if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+        e.preventDefault();
+        flow.zoomTo(1.0, { duration: 300 });
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [deleteNode, copyNode, pasteNode, duplicateNode, flow, toast]);
+
+  // Drag & drop external images directly onto canvas
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      const file = files[0];
+      if (file.type.startsWith('image/')) {
+        const position = flow.screenToFlowPosition({
+          x: e.clientX,
+          y: e.clientY,
+        });
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const imgUrl = event.target?.result as string;
+          addNode({
+            x: position.x - 210,
+            y: position.y - 150,
+            prompt: `Imported: ${file.name.replace(/\.[^/.]+$/, '')}`,
+            title: `导入图片: ${file.name.slice(0, 16)}`,
+            resultImageUrl: imgUrl,
+          });
+          toast(`🖼️ 成功将本地图片 ${file.name} 实例化为画布生图节点！`, 'success');
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+  };
+
   return (
-    <div className="relative w-full h-full overflow-hidden select-none">
+    <div
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+      className="relative w-full h-full overflow-hidden select-none"
+    >
       <CanvasHeader />
       <ContextToolbar />
+
+      {contextMenu && (
+        <CanvasContextMenu
+          {...contextMenu}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
 
       <ReactFlow
         nodes={nodes}
@@ -85,6 +237,8 @@ const CanvasInner: React.FC = () => {
         onMoveEnd={(_, vp) => setViewport(vp)}
         onPaneClick={handlePaneClick}
         onDoubleClick={handleDoubleClick}
+        onPaneContextMenu={handlePaneContextMenu}
+        onNodeContextMenu={handleNodeContextMenu}
         nodeTypes={nodeTypes}
         fitViewOptions={{ padding: 0.2 }}
         minZoom={0.1}
@@ -99,7 +253,6 @@ const CanvasInner: React.FC = () => {
         }}
         className="touch-none"
       >
-        {/* Subtle grid dots */}
         <Background
           variant={BackgroundVariant.Dots}
           gap={24}
@@ -107,7 +260,6 @@ const CanvasInner: React.FC = () => {
           color="rgba(255, 255, 255, 0.08)"
         />
 
-        {/* Minimalist Floating Controls at bottom-left */}
         <div className="absolute bottom-6 left-6 z-30 flex items-center gap-2">
           <Controls
             showInteractive={false}

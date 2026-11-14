@@ -1,0 +1,288 @@
+import React, { useEffect, useRef } from 'react';
+import { useReactFlow } from '@xyflow/react';
+import {
+  Plus,
+  Copy,
+  CopyPlus,
+  GitBranch,
+  Sparkles,
+  FolderOpen,
+  MessageSquare,
+  Trash2,
+  Maximize2,
+  LayoutGrid,
+  RefreshCw,
+  ClipboardPaste,
+} from 'lucide-react';
+import { useCanvasStore } from '../../store/canvasStore';
+import { useAgentStore } from '../../store/agentStore';
+import { useToast } from '../common/Toast';
+
+export interface ContextMenuProps {
+  x: number;
+  y: number;
+  canvasX: number;
+  canvasY: number;
+  targetNodeId: string | null;
+  onClose: () => void;
+}
+
+export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
+  x,
+  y,
+  canvasX,
+  canvasY,
+  targetNodeId,
+  onClose,
+}) => {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const nodes = useCanvasStore((s) => s.nodes);
+  const addNode = useCanvasStore((s) => s.addNode);
+  const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
+  const copyNode = useCanvasStore((s) => s.copyNode);
+  const pasteNode = useCanvasStore((s) => s.pasteNode);
+  const duplicateNode = useCanvasStore((s) => s.duplicateNode);
+  const deleteNode = useCanvasStore((s) => s.deleteNode);
+  const triggerGeneration = useCanvasStore((s) => s.triggerGeneration);
+  const performCutout = useCanvasStore((s) => s.performCutout);
+  const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
+  const tidyUpLayout = useCanvasStore((s) => s.tidyUpLayout);
+  const copiedNodeData = useCanvasStore((s) => s.copiedNodeData);
+
+  const setPendingImage = useAgentStore((s) => s.setPendingImage);
+  const { fitView, zoomTo } = useReactFlow();
+  const { toast } = useToast();
+
+  const targetNode = targetNodeId ? nodes.find((n) => n.id === targetNodeId) : null;
+
+  // Close when clicking outside
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+
+    window.addEventListener('mousedown', handleClick);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', handleClick);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose]);
+
+  // Adjust menu coordinates so it doesn't overflow screen
+  const menuWidth = 220;
+  const menuHeight = targetNode ? 320 : 220;
+  const adjustedX = Math.min(x, window.innerWidth - menuWidth - 10);
+  const adjustedY = Math.min(y, window.innerHeight - menuHeight - 10);
+
+  return (
+    <div
+      ref={menuRef}
+      style={{ left: `${adjustedX}px`, top: `${adjustedY}px` }}
+      className="fixed z-50 w-56 rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/15 p-1.5 shadow-2xl text-xs select-none animate-fade-in text-slate-200"
+    >
+      {targetNode ? (
+        // Node Context Menu Options
+        <div className="space-y-0.5">
+          <div className="px-3 py-1 text-[10px] text-slate-500 font-medium border-b border-white/5 truncate">
+            {targetNode.data.title}
+          </div>
+
+          <button
+            onClick={() => {
+              evolveFromNode(targetNode.id);
+              toast('🌿 已拉出演化子分支！', 'success');
+              onClose();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <GitBranch className="w-4 h-4 text-indigo-400" />
+            <span>拉出演化分支</span>
+          </button>
+
+          <button
+            onClick={() => {
+              copyNode(targetNode.id);
+              toast('📋 节点数据已复制', 'info');
+              onClose();
+            }}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2.5">
+              <Copy className="w-4 h-4 text-slate-300" />
+              <span>复制节点</span>
+            </div>
+            <span className="text-[10px] text-slate-500 font-mono">Ctrl+C</span>
+          </button>
+
+          <button
+            onClick={() => {
+              duplicateNode(targetNode.id);
+              toast('📑 已生成节点副本', 'success');
+              onClose();
+            }}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2.5">
+              <CopyPlus className="w-4 h-4 text-slate-300" />
+              <span>快速创建副本</span>
+            </div>
+            <span className="text-[10px] text-slate-500 font-mono">Ctrl+D</span>
+          </button>
+
+          <button
+            onClick={() => {
+              triggerGeneration(targetNode.id);
+              onClose();
+            }}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2.5">
+              <RefreshCw className="w-4 h-4 text-amber-400" />
+              <span>重新生成此图</span>
+            </div>
+            <span className="text-[10px] text-slate-500 font-mono">Ctrl+Enter</span>
+          </button>
+
+          {targetNode.data.resultImageUrl && (
+            <>
+              <div className="my-1 border-t border-white/5" />
+
+              <button
+                onClick={async () => {
+                  onClose();
+                  toast('正在计算抠图...', 'info');
+                  const res = await performCutout(targetNode.id);
+                  toast(res.message, res.success ? 'success' : 'error');
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-emerald-400" />
+                <span>一键抠图 / 透明化</span>
+              </button>
+
+              <button
+                onClick={async () => {
+                  onClose();
+                  const res = await revealInExplorer(targetNode.id);
+                  toast(res.message, res.success ? 'success' : 'error');
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <FolderOpen className="w-4 h-4 text-amber-400" />
+                <span>在文件夹中显示</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setPendingImage(targetNode.data.resultImageUrl!);
+                  toast('💬 已将图片送至 Agent 侧边栏', 'info');
+                  onClose();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <MessageSquare className="w-4 h-4 text-sky-400" />
+                <span>发送给 Agent 助手</span>
+              </button>
+            </>
+          )}
+
+          <div className="my-1 border-t border-white/5" />
+
+          <button
+            onClick={() => {
+              deleteNode(targetNode.id);
+              toast('已删除节点', 'info');
+              onClose();
+            }}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-rose-500/10 text-rose-300 hover:text-rose-200 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2.5">
+              <Trash2 className="w-4 h-4 text-rose-400" />
+              <span>删除节点</span>
+            </div>
+            <span className="text-[10px] text-rose-400/60 font-mono">Del</span>
+          </button>
+        </div>
+      ) : (
+        // Canvas Pane Context Menu Options
+        <div className="space-y-0.5">
+          <button
+            onClick={() => {
+              addNode({ x: canvasX - 210, y: canvasY - 100, prompt: '', title: '空间生图框' });
+              onClose();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <Plus className="w-4 h-4 text-indigo-400" />
+            <span>在此处新建生图框</span>
+          </button>
+
+          <button
+            onClick={() => {
+              if (copiedNodeData) {
+                pasteNode({ x: canvasX, y: canvasY });
+                toast('📋 已粘贴节点', 'success');
+              } else {
+                toast('剪贴板中无可用节点数据', 'info');
+              }
+              onClose();
+            }}
+            disabled={!copiedNodeData}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 disabled:opacity-40 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2.5">
+              <ClipboardPaste className="w-4 h-4 text-slate-300" />
+              <span>粘贴节点</span>
+            </div>
+            <span className="text-[10px] text-slate-500 font-mono">Ctrl+V</span>
+          </button>
+
+          <div className="my-1 border-t border-white/5" />
+
+          <button
+            onClick={() => {
+              tidyUpLayout();
+              toast('🪄 已自动梳理演化拓扑布局！', 'success');
+              onClose();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <LayoutGrid className="w-4 h-4 text-sky-400" />
+            <span>一键对齐演化拓扑</span>
+          </button>
+
+          <button
+            onClick={() => {
+              fitView({ duration: 400, padding: 0.2 });
+              onClose();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <Maximize2 className="w-4 h-4 text-emerald-400" />
+            <span>自适应全景视野</span>
+          </button>
+
+          <button
+            onClick={() => {
+              zoomTo(1.0, { duration: 300 });
+              onClose();
+            }}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2.5">
+              <RefreshCw className="w-4 h-4 text-slate-400" />
+              <span>重置缩放为 100%</span>
+            </div>
+            <span className="text-[10px] text-slate-500 font-mono">Ctrl+0</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
