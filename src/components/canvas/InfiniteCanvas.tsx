@@ -60,13 +60,12 @@ const CanvasInner: React.FC = () => {
   }, [activeProject?.id]);
 
   // Handle double-click on empty canvas to create a new frame
-  const handlePaneClick = useCallback(() => {
+  const handlePaneClick = useCallback((event: any) => {
     useCanvasStore.getState().setSelectedNodeId(null);
     setContextMenu(null);
-  }, []);
 
-  const handleDoubleClick = useCallback(
-    (event: React.MouseEvent) => {
+    // If double-clicked on pane (event.detail === 2)
+    if (event && event.detail === 2) {
       const position = flow.screenToFlowPosition({
         x: event.clientX,
         y: event.clientY,
@@ -76,10 +75,41 @@ const CanvasInner: React.FC = () => {
         x: position.x - 210,
         y: position.y - 100,
         prompt: '',
-        title: '空间生图框',
+        title: '双击生成生图框',
       });
+      toast('✨ 已在双击位置创建新生图框！', 'success');
+    }
+  }, [flow, addNode, toast]);
+
+  const handleContainerDoubleClick = useCallback(
+    (event: React.MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (
+        target.closest('.react-flow__node') ||
+        target.closest('.react-flow__controls') ||
+        target.closest('header') ||
+        target.closest('button') ||
+        target.closest('input') ||
+        target.closest('textarea') ||
+        target.closest('.react-flow__edge')
+      ) {
+        return;
+      }
+
+      const position = flow.screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
+
+      addNode({
+        x: position.x - 210,
+        y: position.y - 100,
+        prompt: '',
+        title: '双击生成生图框',
+      });
+      toast('✨ 双击空白处：已创建新生图框！', 'success');
     },
-    [flow, addNode]
+    [flow, addNode, toast]
   );
 
   // Handle Context Menu on Pane
@@ -217,6 +247,7 @@ const CanvasInner: React.FC = () => {
     <div
       onDragOver={handleDragOver}
       onDrop={handleDrop}
+      onDoubleClick={handleContainerDoubleClick}
       className="relative w-full h-full overflow-hidden select-none"
     >
       <CanvasHeader />
@@ -238,7 +269,6 @@ const CanvasInner: React.FC = () => {
         onConnect={onConnect}
         onMoveEnd={(_, vp) => setViewport(vp)}
         onPaneClick={handlePaneClick}
-        onDoubleClick={handleDoubleClick}
         onPaneContextMenu={handlePaneContextMenu}
         onNodeContextMenu={handleNodeContextMenu}
         nodeTypes={nodeTypes}

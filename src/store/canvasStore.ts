@@ -183,7 +183,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         params: {
           prompt,
           aspectRatio: settings.defaultRatio || '1:1',
-          quality: settings.defaultQuality || 'hd',
+          quality: settings.defaultQuality || 'high',
+          outputFormat: settings.defaultFormat || 'png',
           model: settings.defaultModel || 'dall-e-3',
           sourceImageUrl,
           denoisingStrength: 0.7,

@@ -19,7 +19,8 @@ const DEFAULT_SETTINGS: AppSettings = {
 
   defaultModel: 'dall-e-3',
   defaultRatio: '1:1',
-  defaultQuality: 'hd',
+  defaultQuality: 'high',
+  defaultFormat: 'png',
   autoSaveInterval: 500,
 
   openaiApiKey: '',

@@ -1,5 +1,6 @@
-export type AspectRatio = '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
-export type Quality = 'standard' | 'hd';
+export type AspectRatio = '1:1' | '16:9' | '9:16' | '4:3' | '3:4' | '3:2' | '2:3' | '21:9';
+export type Quality = 'low' | 'standard' | 'high';
+export type ImageFormat = 'png' | 'webp' | 'jpeg' | 'svg';
 export type NodeStatus = 'idle' | 'generating' | 'success' | 'error';
 
 export interface ImageGenerationParams {
@@ -7,6 +8,7 @@ export interface ImageGenerationParams {
   negativePrompt?: string;
   aspectRatio: AspectRatio;
   quality: Quality;
+  outputFormat: ImageFormat;
   model: string;
   sourceImageUrl?: string; // For img2img evolution
   denoisingStrength?: number; // 0.1 to 1.0
@@ -90,6 +92,7 @@ export interface AppSettings {
   defaultModel: string;
   defaultRatio: AspectRatio;
   defaultQuality: Quality;
+  defaultFormat: ImageFormat;
   autoSaveInterval: number; // ms
   
   // API Keys

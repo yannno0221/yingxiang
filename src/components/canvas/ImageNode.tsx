@@ -1,25 +1,42 @@
 import React, { useState } from 'react';
-import { Handle, Position, NodeProps } from '@xyflow/react';
+import { Handle, Position } from '@xyflow/react';
 import {
   Sparkles,
   RefreshCw,
   Sliders,
   Ratio,
   Layers,
-  ArrowRight,
   Trash2,
   AlertTriangle,
   CheckCircle,
-  Eye,
+  FileImage,
 } from 'lucide-react';
-import { CanvasNodeData, AspectRatio } from '../../types';
+import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
+import { AIService } from '../../services/api';
 
 const RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
   { label: '1:1 方形', value: '1:1' },
   { label: '16:9 宽屏', value: '16:9' },
   { label: '9:16 竖屏', value: '9:16' },
-  { label: '4:3 经典', value: '4:3' },
+  { label: '4:3 横屏', value: '4:3' },
+  { label: '3:4 经典竖屏', value: '3:4' },
+  { label: '3:2 相机横', value: '3:2' },
+  { label: '2:3 相机竖', value: '2:3' },
+  { label: '21:9 宽画幅', value: '21:9' },
+];
+
+const QUALITY_OPTIONS: { label: string; value: Quality }[] = [
+  { label: '低质量 (Draft)', value: 'low' },
+  { label: '标准质量 (Standard)', value: 'standard' },
+  { label: '高质量 (HD)', value: 'high' },
+];
+
+const FORMAT_OPTIONS: { label: string; value: ImageFormat }[] = [
+  { label: 'PNG', value: 'png' },
+  { label: 'WEBP', value: 'webp' },
+  { label: 'JPG', value: 'jpeg' },
+  { label: 'SVG', value: 'svg' },
 ];
 
 export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
@@ -31,13 +48,27 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const [promptInput, setPromptInput] = useState(nodeData.params.prompt);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
+  // Sync external prompt updates (e.g. from Agent card fill)
+  React.useEffect(() => {
+    setPromptInput(nodeData.params.prompt);
+  }, [nodeData.params.prompt]);
+
   const handlePromptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setPromptInput(e.target.value);
     updateParams(id, { prompt: e.target.value });
   };
 
   const handleRatioChange = (ratio: AspectRatio) => {
+    // Only adjust parameter dropdown - does NOT overwrite prompt text
     updateParams(id, { aspectRatio: ratio });
+  };
+
+  const handleQualityChange = (q: Quality) => {
+    updateParams(id, { quality: q });
+  };
+
+  const handleFormatChange = (fmt: ImageFormat) => {
+    updateParams(id, { outputFormat: fmt });
   };
 
   const handleGenerate = (e: React.MouseEvent) => {
@@ -45,11 +76,22 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
     triggerGen(id);
   };
 
+  // Check if prompt specifies ratio with higher priority
+  const effectiveRatio = AIService.resolveEffectiveAspectRatio(
+    nodeData.params.prompt,
+    nodeData.params.aspectRatio
+  );
+  const isRatioOverriddenByPrompt = effectiveRatio !== nodeData.params.aspectRatio;
+
   // Determine aspect ratio class
   let aspectStyle = 'aspect-square';
-  if (nodeData.params.aspectRatio === '16:9') aspectStyle = 'aspect-video';
-  if (nodeData.params.aspectRatio === '9:16') aspectStyle = 'aspect-[9/16]';
-  if (nodeData.params.aspectRatio === '4:3') aspectStyle = 'aspect-[4/3]';
+  if (effectiveRatio === '16:9') aspectStyle = 'aspect-video';
+  if (effectiveRatio === '9:16') aspectStyle = 'aspect-[9/16]';
+  if (effectiveRatio === '4:3') aspectStyle = 'aspect-[4/3]';
+  if (effectiveRatio === '3:4') aspectStyle = 'aspect-[3/4]';
+  if (effectiveRatio === '3:2') aspectStyle = 'aspect-[3/2]';
+  if (effectiveRatio === '2:3') aspectStyle = 'aspect-[2/3]';
+  if (effectiveRatio === '21:9') aspectStyle = 'aspect-[21/9]';
 
   return (
     <div
@@ -81,20 +123,34 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                 : 'bg-slate-500'
             }`}
           />
-          <span className="text-xs font-semibold text-slate-200 tracking-wide truncate max-w-[200px]">
+          <span className="text-xs font-semibold text-slate-200 tracking-wide truncate max-w-[160px]">
             {nodeData.title}
           </span>
           {nodeData.parentId && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-mono">
-              演化分支
+              演化
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 text-slate-400 border border-white/5">
-            {nodeData.params.aspectRatio}
+          {isRatioOverriddenByPrompt ? (
+            <span
+              className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40"
+              title="提示词中指定了构图，优先按提示词出图"
+            >
+              词控: {effectiveRatio}
+            </span>
+          ) : (
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 text-slate-400 border border-white/5">
+              {nodeData.params.aspectRatio}
+            </span>
+          )}
+
+          <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            {nodeData.params.outputFormat || 'PNG'}
           </span>
+
           <button
             onClick={() => deleteNode(id)}
             className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
@@ -145,7 +201,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             </div>
             <div className="relative z-10 text-center space-y-1.5">
               <p className="text-xs font-medium text-slate-200">
-                正在深度扩散出图中... {nodeData.progress || 30}%
+                GPT-Image 深度扩散中... {nodeData.progress || 30}%
               </p>
               <div className="w-48 h-1.5 bg-slate-700/50 rounded-full overflow-hidden">
                 <div
@@ -172,13 +228,13 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               className="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition-colors"
             >
               <Sliders className="w-3 h-3" />
-              {showAdvanced ? '收起配置' : '微调参数'}
+              {showAdvanced ? '收起配置' : '展开参数 (比例/格式/质量)'}
             </button>
           </div>
           <textarea
             value={promptInput}
             onChange={handlePromptChange}
-            placeholder="输入画面的主体、环境构图、艺术风格与渲染细节..."
+            placeholder="输入画面构想... (若词中写明「3比4」或「16:9」，出图将自动按提示词比例优先执行)"
             rows={3}
             className="w-full text-xs bg-slate-950/60 border border-white/10 rounded-xl p-2.5 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all resize-none font-sans"
             onKeyDown={(e) => {
@@ -191,27 +247,73 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
         {/* Advanced Settings Collapse */}
         {showAdvanced && (
-          <div className="space-y-2.5 pt-1 border-t border-white/5 animate-fade-in text-xs">
+          <div className="space-y-3 pt-2 border-t border-white/5 animate-fade-in text-xs">
+            {/* Aspect Ratio Selector */}
             <div>
-              <span className="text-[11px] text-slate-400 mb-1 block">画幅比例</span>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                <span>画幅比例 (共 8 种)</span>
+                {isRatioOverriddenByPrompt && (
+                  <span className="text-[10px] text-amber-300">提示词已接管比例优先权</span>
+                )}
+              </div>
+              <div className="grid grid-cols-4 gap-1">
                 {RATIO_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     onClick={() => handleRatioChange(opt.value)}
-                    className={`py-1 text-[11px] font-medium rounded-lg border transition-all ${
+                    className={`py-1 px-1 text-[10px] font-medium rounded-lg border transition-all truncate text-center ${
                       nodeData.params.aspectRatio === opt.value
-                        ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200'
+                        ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
                         : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
                     }`}
                   >
-                    {opt.label.split(' ')[0]}
+                    {opt.label}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            {/* Quality Selector */}
+            <div>
+              <span className="text-[11px] text-slate-400 mb-1.5 block">渲染画质 (Quality)</span>
+              <div className="grid grid-cols-3 gap-1">
+                {QUALITY_OPTIONS.map((q) => (
+                  <button
+                    key={q.value}
+                    onClick={() => handleQualityChange(q.value)}
+                    className={`py-1 text-[10px] font-medium rounded-lg border transition-all text-center ${
+                      nodeData.params.quality === q.value
+                        ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
+                        : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
+                    }`}
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Format Selector */}
+            <div>
+              <span className="text-[11px] text-slate-400 mb-1.5 block">输出格式 (PNG/WEBP/JPG/SVG)</span>
+              <div className="grid grid-cols-4 gap-1">
+                {FORMAT_OPTIONS.map((fmt) => (
+                  <button
+                    key={fmt.value}
+                    onClick={() => handleFormatChange(fmt.value)}
+                    className={`py-1 text-[10px] font-medium rounded-lg border transition-all text-center ${
+                      (nodeData.params.outputFormat || 'png') === fmt.value
+                        ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
+                        : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
+                    }`}
+                  >
+                    {fmt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-xs text-slate-400 pt-1 border-t border-white/5">
               <span>模型架构</span>
               <span className="font-mono text-slate-300 bg-white/5 px-2 py-0.5 rounded border border-white/5 text-[11px]">
                 {nodeData.params.model}

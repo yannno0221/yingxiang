@@ -13,7 +13,7 @@ import {
 import { useSettingsStore } from '../../store/settingsStore';
 import { WALLPAPER_PRESETS } from '../../assets/presets';
 import { useToast } from '../common/Toast';
-import { AspectRatio, Quality } from '../../types';
+import { AspectRatio, Quality, ImageFormat } from '../../types';
 
 export const SettingsModal: React.FC = () => {
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen);
@@ -28,6 +28,7 @@ export const SettingsModal: React.FC = () => {
   const defaultModel = useSettingsStore((s) => s.defaultModel);
   const defaultRatio = useSettingsStore((s) => s.defaultRatio);
   const defaultQuality = useSettingsStore((s) => s.defaultQuality);
+  const defaultFormat = useSettingsStore((s) => s.defaultFormat);
 
   const openaiApiKey = useSettingsStore((s) => s.openaiApiKey);
   const openaiBaseUrl = useSettingsStore((s) => s.openaiBaseUrl);
@@ -306,7 +307,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="space-y-1.5">
                   <label className="text-slate-300 font-medium">默认生图比例</label>
                   <div className="grid grid-cols-4 gap-2">
-                    {(['1:1', '16:9', '9:16', '4:3'] as AspectRatio[]).map((r) => (
+                    {(['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9'] as AspectRatio[]).map((r) => (
                       <button
                         key={r}
                         onClick={() => updateSettings({ defaultRatio: r })}
@@ -324,18 +325,39 @@ export const SettingsModal: React.FC = () => {
 
                 <div className="space-y-1.5">
                   <label className="text-slate-300 font-medium">默认渲染画质</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(['standard', 'hd'] as Quality[]).map((q) => (
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['low', 'standard', 'high'] as Quality[]).map((q) => (
                       <button
                         key={q}
                         onClick={() => updateSettings({ defaultQuality: q })}
-                        className={`py-2 rounded-xl border text-center transition-all ${
+                        className={`py-2 rounded-xl border text-center transition-all text-xs ${
                           defaultQuality === q
-                            ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200'
+                            ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-medium'
                             : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
-                        {q === 'hd' ? '高清渲染 (HD 1024+)' : '标准渲染 (Standard)'}
+                        {q === 'low' && '低质量 (低显存)'}
+                        {q === 'standard' && '标准质量'}
+                        {q === 'high' && '高质量 (HD)'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-slate-300 font-medium">默认导出格式</label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {(['png', 'webp', 'jpeg', 'svg'] as ImageFormat[]).map((f) => (
+                      <button
+                        key={f}
+                        onClick={() => updateSettings({ defaultFormat: f })}
+                        className={`py-2 rounded-xl border text-center transition-all uppercase text-xs ${
+                          defaultFormat === f
+                            ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-medium'
+                            : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {f === 'jpeg' ? 'JPG' : f}
                       </button>
                     ))}
                   </div>

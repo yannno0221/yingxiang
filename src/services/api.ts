@@ -1,12 +1,36 @@
-import { ImageGenerationParams, ChatMessage } from '../types';
+import { ImageGenerationParams, ChatMessage, AspectRatio, ImageFormat } from '../types';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 
 export interface GenerateImageResponse {
   imageUrl: string;
   revisedPrompt?: string;
+  effectiveRatio: AspectRatio;
+  format: ImageFormat;
 }
 
 export class AIService {
+  /**
+   * Resolves effective aspect ratio: prompt keywords take absolute precedence over UI dropdown.
+   * e.g. If prompt has "3比4的构图" or "--ar 3:4", it outputs 3:4 even if dropdown is 1:1.
+   */
+  static resolveEffectiveAspectRatio(prompt: string, fallbackRatio: AspectRatio = '1:1'): AspectRatio {
+    if (!prompt) return fallbackRatio;
+
+    const lower = prompt.toLowerCase();
+
+    // Specific ratios regex (both English and Chinese syntax)
+    if (/(\b3[:/]4\b|3比4|三比四|--ar\s*3[:/]4)/.test(lower)) return '3:4';
+    if (/(\b4[:/]3\b|4比3|四比三|--ar\s*4[:/]3)/.test(lower)) return '4:3';
+    if (/(\b16[:/]9\b|16比9|十六比九|--ar\s*16[:/]9)/.test(lower)) return '16:9';
+    if (/(\b9[:/]16\b|9比16|九比十六|--ar\s*9[:/]16)/.test(lower)) return '9:16';
+    if (/(\b21[:/]9\b|21比9|二十一比九|--ar\s*21[:/]9)/.test(lower)) return '21:9';
+    if (/(\b3[:/]2\b|3比2|三比二|--ar\s*3[:/]2)/.test(lower)) return '3:2';
+    if (/(\b2[:/]3\b|2比3|二比三|--ar\s*2[:/]3)/.test(lower)) return '2:3';
+    if (/(\b1[:/]1\b|1比1|一比一|方形构图|--ar\s*1[:/]1)/.test(lower)) return '1:1';
+
+    return fallbackRatio;
+  }
+
   /**
    * Generates or evolves an image based on prompt and parameters
    */
@@ -15,24 +39,32 @@ export class AIService {
     config: {
       apiKey?: string;
       baseUrl?: string;
-    },
+    } = {},
     onProgress?: (progress: number, statusText: string) => void
   ): Promise<GenerateImageResponse> {
-    const { prompt, aspectRatio, quality, model, sourceImageUrl } = params;
+    const { prompt, aspectRatio, quality, outputFormat = 'png', model, sourceImageUrl } = params;
     const apiKey = config.apiKey?.trim();
     const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+
+    // Resolve ratio with prompt priority
+    const effectiveRatio = this.resolveEffectiveAspectRatio(prompt, aspectRatio);
 
     // If API Key is configured, make real API call
     if (apiKey) {
       try {
-        onProgress?.(20, '正在连接模型服务...');
+        onProgress?.(20, '正在连接 GPT-Image / 模型服务...');
 
-        // Map aspect ratio to DALL-E 3 supported sizes
+        // Map aspect ratio to closest supported pixel size
         let size: '1024x1024' | '1792x1024' | '1024x1792' = '1024x1024';
-        if (aspectRatio === '16:9') size = '1792x1024';
-        if (aspectRatio === '9:16') size = '1024x1792';
+        if (effectiveRatio === '16:9' || effectiveRatio === '21:9' || effectiveRatio === '3:2') {
+          size = '1792x1024';
+        } else if (effectiveRatio === '9:16' || effectiveRatio === '3:4' || effectiveRatio === '2:3') {
+          size = '1024x1792';
+        }
 
-        onProgress?.(50, '模型正在扩散渲染中...');
+        onProgress?.(50, `模型渲染中 (格式: ${outputFormat.toUpperCase()}, 质量: ${quality})...`);
+
+        const qualityParam = quality === 'high' ? 'hd' : 'standard';
 
         const response = await fetch(`${baseUrl}/images/generations`, {
           method: 'POST',
@@ -41,11 +73,11 @@ export class AIService {
             'Authorization': `Bearer ${apiKey}`,
           },
           body: JSON.stringify({
-            model: model.includes('dall-e') ? model : 'dall-e-3',
+            model: model.includes('dall-e') || model.includes('gpt-image') ? model : 'dall-e-3',
             prompt: sourceImageUrl ? `${prompt} (Referencing image style and visual elements)` : prompt,
             n: 1,
             size: size,
-            quality: quality === 'hd' ? 'hd' : 'standard',
+            quality: qualityParam,
             response_format: 'url',
           }),
         });
@@ -55,7 +87,7 @@ export class AIService {
           throw new Error(errData?.error?.message || `API 请求错误: ${response.status} ${response.statusText}`);
         }
 
-        onProgress?.(85, '正在优化图像管道与元数据...');
+        onProgress?.(85, `正在转换与封装输出格式 (${outputFormat.toUpperCase()})...`);
         const data = await response.json();
         const item = data.data?.[0];
 
@@ -63,6 +95,8 @@ export class AIService {
         return {
           imageUrl: item.url || item.b64_json,
           revisedPrompt: item.revised_prompt,
+          effectiveRatio,
+          format: outputFormat,
         };
       } catch (err: any) {
         console.warn('Real API call failed or proxy error, falling back to simulated engine:', err);
@@ -73,24 +107,26 @@ export class AIService {
     // High fidelity simulation mode (No key configured)
     return new Promise((resolve) => {
       let progress = 10;
-      onProgress?.(progress, '解析提示词与构建空间张量...');
+      onProgress?.(progress, `解析提示词 (解析到构图比例: ${effectiveRatio}, 格式: ${outputFormat.toUpperCase()})...`);
 
       const interval = setInterval(() => {
         progress += Math.floor(Math.random() * 20) + 15;
         if (progress < 90) {
-          onProgress?.(progress, `扩散采样第 ${Math.round(progress / 3)} 步...`);
+          onProgress?.(progress, `扩散采样第 ${Math.round(progress / 3)} 步 (质量: ${quality})...`);
         } else {
           clearInterval(interval);
-          onProgress?.(95, '正在完成高保真纹理映射...');
+          onProgress?.(95, `生成 ${outputFormat.toUpperCase()} 图像流与元数据...`);
           setTimeout(() => {
             onProgress?.(100, '渲染完成');
-            // Pick appropriate sample art or generate creative dynamic artwork
-            const matched = SAMPLE_ARTWORKS.find((a) => a.ratio === aspectRatio) ||
+            // Pick appropriate sample art matching effective ratio if possible
+            const matched = SAMPLE_ARTWORKS.find((a) => a.ratio === effectiveRatio) ||
               SAMPLE_ARTWORKS[Math.floor(Math.random() * SAMPLE_ARTWORKS.length)];
 
             resolve({
               imageUrl: matched.url,
-              revisedPrompt: `High fidelity rendered: ${prompt}. Photorealistic details with ray-tracing reflections and vivid dynamic range.`,
+              revisedPrompt: `Rendered with ${effectiveRatio} aspect ratio, ${quality} quality, format: ${outputFormat}. Detailed: ${prompt}.`,
+              effectiveRatio,
+              format: outputFormat,
             });
           }, 400);
         }

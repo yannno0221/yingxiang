@@ -106,14 +106,16 @@ describe('Canvas Store (Infinite Canvas Logic)', () => {
 
     useCanvasStore.getState().updateNodeParams(nodeId, {
       prompt: 'Updated prompt',
-      aspectRatio: '16:9',
-      quality: 'hd',
+      aspectRatio: '3:4',
+      quality: 'high',
+      outputFormat: 'svg',
     });
 
     const node = useCanvasStore.getState().nodes.find((n) => n.id === nodeId);
     expect(node?.data.params.prompt).toBe('Updated prompt');
-    expect(node?.data.params.aspectRatio).toBe('16:9');
-    expect(node?.data.params.quality).toBe('hd');
+    expect(node?.data.params.aspectRatio).toBe('3:4');
+    expect(node?.data.params.quality).toBe('high');
+    expect(node?.data.params.outputFormat).toBe('svg');
   });
 
   it('should copy and paste a node with clean state and offset', () => {
