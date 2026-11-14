@@ -1,0 +1,110 @@
+export type AspectRatio = '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
+export type Quality = 'standard' | 'hd';
+export type NodeStatus = 'idle' | 'generating' | 'success' | 'error';
+
+export interface ImageGenerationParams {
+  prompt: string;
+  negativePrompt?: string;
+  aspectRatio: AspectRatio;
+  quality: Quality;
+  model: string;
+  sourceImageUrl?: string; // For img2img evolution
+  denoisingStrength?: number; // 0.1 to 1.0
+  seed?: number;
+}
+
+export interface CanvasNodeData extends Record<string, unknown> {
+  title: string;
+  params: ImageGenerationParams;
+  status: NodeStatus;
+  progress?: number;
+  resultImageUrl?: string;
+  originalImageUrl?: string; // Backup before cutout
+  hasCutout?: boolean;
+  error?: string;
+  createdAt: number;
+  completedAt?: number;
+  width: number;
+  height: number;
+  parentId?: string; // Upstream lineage node ID
+  aspectRatioLabel?: string;
+  [key: string]: unknown;
+}
+
+export interface ProjectMetadata {
+  id: string;
+  name: string;
+  description?: string;
+  thumbnailUrl?: string;
+  nodeCount: number;
+  createdAt: number;
+  updatedAt: number;
+  viewport: {
+    x: number;
+    y: number;
+    zoom: number;
+  };
+}
+
+export interface ProjectData extends ProjectMetadata {
+  nodes: any[];
+  edges: any[];
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  imageUrl?: string;
+  suggestedPrompts?: string[]; // Extracted prompt cards
+  timestamp: number;
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MCPServerConfig {
+  id: string;
+  name: string;
+  type: 'stdio' | 'sse';
+  endpoint: string; // command or url
+  args?: string[];
+  enabled: boolean;
+  status: 'connected' | 'disconnected' | 'connecting' | 'error';
+  lastPing?: number;
+}
+
+export interface AppSettings {
+  // Theme & Appearance
+  wallpaperUrl: string;
+  wallpaperPreset: string;
+  backgroundBlur: number; // 0 - 40px
+  overlayOpacity: number; // 0 - 100%
+  
+  // Generation Defaults
+  defaultModel: string;
+  defaultRatio: AspectRatio;
+  defaultQuality: Quality;
+  autoSaveInterval: number; // ms
+  
+  // API Keys
+  openaiApiKey: string;
+  openaiBaseUrl: string;
+  claudeApiKey: string;
+  claudeBaseUrl: string;
+  deepseekApiKey: string;
+  deepseekBaseUrl: string;
+  customBaseUrl: string;
+  customApiKey: string;
+  
+  // Shortcuts
+  sidecarShortcut: string; // default Ctrl+J
+  
+  // Native integration
+  saveDirectory: string;
+}
