@@ -9,11 +9,13 @@ import {
   useReactFlow,
   NodeTypes,
   Connection,
+  SelectionMode,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
 import { ImageNode } from './ImageNode';
 import { ContextToolbar } from './ContextToolbar';
+import { BatchActionBar } from './BatchActionBar';
 import { CanvasHeader } from './CanvasHeader';
 import { CanvasContextMenu, ContextMenuProps } from './CanvasContextMenu';
 import { DemoGuidePill } from './DemoGuidePill';
@@ -29,6 +31,8 @@ const CanvasInner: React.FC = () => {
   const nodes = useCanvasStore((s) => s.nodes);
   const edges = useCanvasStore((s) => s.edges);
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
+  const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+  const selectionMode = useCanvasStore((s) => s.selectionMode);
   const onNodesChange = useCanvasStore((s) => s.onNodesChange);
   const onEdgesChange = useCanvasStore((s) => s.onEdgesChange);
   const onConnect = useCanvasStore((s) => s.onConnect);
@@ -36,6 +40,8 @@ const CanvasInner: React.FC = () => {
   const setViewport = useCanvasStore((s) => s.setViewport);
   const addNode = useCanvasStore((s) => s.addNode);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
+  const deleteSelectedNodes = useCanvasStore((s) => s.deleteSelectedNodes);
+  const clearSelection = useCanvasStore((s) => s.clearSelection);
   const copyNode = useCanvasStore((s) => s.copyNode);
   const pasteNode = useCanvasStore((s) => s.pasteNode);
   const duplicateNode = useCanvasStore((s) => s.duplicateNode);
@@ -71,7 +77,7 @@ const CanvasInner: React.FC = () => {
 
   // Handle double-click on empty canvas to create a new frame
   const handlePaneClick = useCallback((event: any) => {
-    useCanvasStore.getState().setSelectedNodeId(null);
+    clearSelection();
     setContextMenu(null);
 
     // If double-clicked on pane (event.detail === 2)
@@ -89,7 +95,7 @@ const CanvasInner: React.FC = () => {
       });
       toast('✨ 已在双击位置创建新生图框！', 'success');
     }
-  }, [flow, addNode, toast]);
+  }, [flow, addNode, clearSelection, toast]);
 
   const handleContainerDoubleClick = useCallback(
     (event: React.MouseEvent) => {
@@ -248,13 +254,26 @@ const CanvasInner: React.FC = () => {
         return;
       }
 
+      const selIds = useCanvasStore.getState().selectedNodeIds;
       const selId = useCanvasStore.getState().selectedNodeId;
 
+      // Escape: clear selection
+      if (e.key === 'Escape') {
+        clearSelection();
+        setContextMenu(null);
+      }
+
       // Delete / Backspace
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selId) {
-        e.preventDefault();
-        deleteNode(selId);
-        toast('🗑️ 已删除选中节点', 'info');
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selIds.length > 1) {
+          e.preventDefault();
+          deleteSelectedNodes();
+          toast(`🗑️ 已批量删除 ${selIds.length} 个选中节点`, 'info');
+        } else if (selId) {
+          e.preventDefault();
+          deleteNode(selId);
+          toast('🗑️ 已删除选中节点', 'info');
+        }
       }
 
       // Ctrl + C / Cmd + C
@@ -291,7 +310,7 @@ const CanvasInner: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [deleteNode, copyNode, pasteNode, duplicateNode, flow, toast]);
+  }, [deleteNode, deleteSelectedNodes, clearSelection, copyNode, pasteNode, duplicateNode, flow, toast]);
 
   // Drag & drop external images directly onto canvas
   const handleDragOver = (e: React.DragEvent) => {
@@ -336,6 +355,7 @@ const CanvasInner: React.FC = () => {
     >
       <CanvasHeader />
       <ContextToolbar />
+      <BatchActionBar />
       <DemoGuidePill />
 
       {contextMenu && (
@@ -362,8 +382,11 @@ const CanvasInner: React.FC = () => {
         minZoom={0.1}
         maxZoom={5.0}
         panOnScroll={false}
-        panOnDrag={[1, 2]} // Support middle click and left click drag
-        selectionOnDrag={false}
+        panOnDrag={selectionMode === 'select' ? [2] : [1, 2]}
+        selectionOnDrag={selectionMode === 'select'}
+        selectionMode={SelectionMode.Partial}
+        selectionKeyCode={selectionMode === 'pan' ? 'Shift' : null}
+        multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
         defaultEdgeOptions={{
           type: 'smoothstep',
           animated: true,

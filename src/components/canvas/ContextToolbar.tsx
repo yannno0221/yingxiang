@@ -21,6 +21,7 @@ import { CompareModal } from './CompareModal';
 
 export const ContextToolbar: React.FC = () => {
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
+  const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const nodes = useCanvasStore((s) => s.nodes);
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const performCutout = useCanvasStore((s) => s.performCutout);
@@ -32,6 +33,11 @@ export const ContextToolbar: React.FC = () => {
   const [hasCopied, setHasCopied] = useState(false);
   const [showInpaint, setShowInpaint] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
+
+  // If multiple nodes are selected, let BatchActionBar handle the UI instead
+  if (selectedNodeIds.length > 1) {
+    return null;
+  }
 
   const selectedNode = selectedNodeId ? nodes.find((n) => n.id === selectedNodeId) : null;
   const flow = useReactFlow();

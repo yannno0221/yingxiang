@@ -31,6 +31,8 @@
 | `30e90a5` | 参数升级 | 修复双击空白画布创建节点；扩展 8 种画幅；支持 4 种格式（PNG/WEBP/JPG/SVG）；3 档画质；构图词控优先 |
 | `ae25d7e` | 优先级重构 | 画幅新增「🤖 模型自定 (auto)」选项；实现**“提示词为主，参数设置为辅”**的全维度参数决策机制 |
 | `1d4de0d` | 流体交互 | **图片节点往后拉至空处自动生成新生图框，并将原节点作为参考图**（防误触，自动连线与继承上游图） |
+| `9cb3c91` | 文档沉淀 | 沉淀跨窗口交接文档 `HANDOFF.md` 与更新 `AGENTS.md` 规范要求 |
+| `c4e519a` | 批量与工作流 | **多节点框选与批量操作栏**（等距对齐、批量出图/下载/删除）、**工作流宏预设中心**（三大工业级管线+自定义宏沉淀至 IndexedDB）、**工程全量 JSON 备份导入导出** |
 
 ---
 
@@ -90,12 +92,15 @@ d:\image agent\
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
 │   ├── services/
 │   │   ├── api.ts             # AIService (提示词优先级解析、GPT-Image/OpenAI通信、流式仿真)
+│   │   ├── desktopAdapter.ts  # 桌面与系统适配层 (Tauri/Web/explorer.exe 兼容)
+│   │   ├── imageProcessor.ts  # 本地图像管道 (透明通道抠图、蒙版合成、外扩画布)
+│   │   ├── macroPresets.ts    # 工作流宏预设中心 (电商、原画、角色三套管线与实例化)
 │   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
 │   ├── components/
-│   │   ├── canvas/            # 无限画布相关组件 (InfiniteCanvas, ImageNode, ContextToolbar, InpaintModal, CompareModal等)
+│   │   ├── canvas/            # 无限画布组件 (InfiniteCanvas, ImageNode, ContextToolbar, BatchActionBar, WorkflowModal等)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, PromptCard等)
 │   │   └── settings/          # 设置弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (41 个单元测试全覆盖)
+│   └── test/                  # 自动化测试套件 (8 个测试文件，49 个单元测试全覆盖)
 ```
 
 ---
@@ -105,7 +110,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`（若终端默认环境变量未加载 git 命令，请使用该绝对路径）
 - **开发服务启动**：`npm.cmd run dev`（后台服务默认运行于 `http://localhost:5173/`）
-- **测试运行**：`npm.cmd test` (`vitest run`，目前 **7 个测试文件、41 个用例 100% 通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，目前 **8 个测试文件、49 个用例 100% 通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---
@@ -115,7 +120,7 @@ d:\image agent\
 1. **真实 AI 后端与 Tauri 打包集成**：
    - 接入 Tauri 2.0 Rust 原生层，调用系统级 `explorer.exe /select` 本地保存及文件系统；
    - 接入真实的 OpenAI / FLUX / SD / ComfyUI WebSocket 管道；
-2. **多节点批量操作与框选 (Selection Box)**：
-   - 支持按住 Shift 框选多个图片节点，进行批量拖动、批量重绘或一键打包导出；
-3. **工作流宏预设 (Preset Macros)**：
-   - 允许用户将一组节点演化拓扑保存为工作流模板（例如：概念生图 -> 放大重绘 -> 背景外扩 -> 抠图输出）。
+2. **画布节点编组与容器画框 (Frame / Grouping)**：
+   - 支持像 Figma 那样将多个演化分支放入一个具名的半透明编组容器中，支持整体折叠、拖拽与重命名；
+3. **图像超分辨率与高清放大 (Upscaling)**：
+   - 接入 Real-ESRGAN / 局部细节重绘放大管线，支持 2x / 4x 无损超清放大。

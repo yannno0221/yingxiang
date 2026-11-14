@@ -1,5 +1,5 @@
 import Dexie, { Table } from 'dexie';
-import { ProjectData, ChatSession, MCPServerConfig, AppSettings } from '../types';
+import { ProjectData, ChatSession, MCPServerConfig, AppSettings, WorkflowMacro } from '../types';
 
 export class WorkbenchDatabase extends Dexie {
   projects!: Table<ProjectData, string>;
@@ -7,6 +7,7 @@ export class WorkbenchDatabase extends Dexie {
   mcpServers!: Table<MCPServerConfig, string>;
   settings!: Table<{ key: string; value: any }, string>;
   cachedImages!: Table<{ id: string; dataUrl: string; mimeType: string; createdAt: number }, string>;
+  workflowMacros!: Table<WorkflowMacro, string>;
 
   constructor() {
     super('AI_Infinite_Canvas_DB');
@@ -16,6 +17,9 @@ export class WorkbenchDatabase extends Dexie {
       mcpServers: 'id, name, status',
       settings: 'key',
       cachedImages: 'id, createdAt',
+    });
+    this.version(2).stores({
+      workflowMacros: 'id, name, category, createdAt',
     });
   }
 }

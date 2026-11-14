@@ -111,3 +111,31 @@ export interface AppSettings {
   // Native integration
   saveDirectory: string;
 }
+
+export type CanvasSelectionMode = 'pan' | 'select';
+
+export interface WorkflowMacroNode {
+  id: string;
+  type?: string;
+  position: { x: number; y: number };
+  data: Partial<CanvasNodeData>;
+}
+
+export interface WorkflowMacroEdge {
+  id: string;
+  source: string;
+  target: string;
+  type?: string;
+}
+
+export interface WorkflowMacro {
+  id: string;
+  name: string;
+  description: string;
+  category: 'preset' | 'custom';
+  tags?: string[];
+  nodes: WorkflowMacroNode[];
+  edges: WorkflowMacroEdge[];
+  createdAt?: number;
+}
+

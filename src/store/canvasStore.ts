@@ -10,19 +10,22 @@ import {
   EdgeChange,
   Viewport,
 } from '@xyflow/react';
-import { CanvasNodeData, ImageGenerationParams } from '../types';
+import { CanvasNodeData, ImageGenerationParams, WorkflowMacro, CanvasSelectionMode } from '../types';
 import { db } from '../db';
 import { useProjectStore } from './projectStore';
 import { useSettingsStore } from './settingsStore';
 import { AIService } from '../services/api';
 import { ImageProcessor } from '../services/imageProcessor';
 import { DesktopAdapter } from '../services/desktopAdapter';
+import { instantiateWorkflowMacro } from '../services/macroPresets';
 
 export interface CanvasState {
   nodes: Node<CanvasNodeData>[];
   edges: Edge[];
   viewport: Viewport;
   selectedNodeId: string | null;
+  selectedNodeIds: string[];
+  selectionMode: CanvasSelectionMode;
   copiedNodeData: CanvasNodeData | null;
   isSaving: boolean;
   saveStatusText: string;
@@ -32,6 +35,9 @@ export interface CanvasState {
   onEdgesChange: (changes: EdgeChange[]) => void;
   onConnect: (connection: Connection) => void;
   setSelectedNodeId: (id: string | null) => void;
+  setSelectedNodeIds: (ids: string[]) => void;
+  clearSelection: () => void;
+  setSelectionMode: (mode: CanvasSelectionMode) => void;
   setViewport: (vp: Viewport) => void;
 
   addNode: (options?: {
@@ -53,6 +59,15 @@ export interface CanvasState {
   duplicateNode: (id: string) => string | null;
   tidyUpLayout: () => void;
 
+  alignSelectedNodes: (direction: 'horizontal' | 'vertical') => void;
+  deleteSelectedNodes: () => void;
+  batchGenerate: () => Promise<void>;
+  batchDownload: () => Promise<{ count: number }>;
+  exportProjectAsJson: () => string;
+  importProjectFromJson: (jsonStr: string) => { success: boolean; message: string };
+  applyWorkflowMacro: (macro: WorkflowMacro, origin?: { x: number; y: number }) => void;
+  saveSelectedAsMacro: (name: string, description: string, tags?: string[]) => Promise<WorkflowMacro | null>;
+
   triggerGeneration: (nodeId: string) => Promise<void>;
   triggerInpaint: (sourceNodeId: string, maskDataUrl: string, prompt: string, strength?: number) => Promise<string | null>;
   triggerOutpaint: (sourceNodeId: string, direction: 'left' | 'right' | 'top' | 'bottom' | 'all', prompt?: string) => Promise<string | null>;
@@ -69,6 +84,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   edges: [],
   viewport: { x: 0, y: 0, zoom: 1 },
   selectedNodeId: null,
+  selectedNodeIds: [],
+  selectionMode: 'pan',
   copiedNodeData: null,
   isSaving: false,
   saveStatusText: '已与本地同步',
@@ -79,6 +96,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       edges: edges || [],
       viewport: viewport || { x: 0, y: 0, zoom: 1 },
       selectedNodeId: null,
+      selectedNodeIds: [],
     });
   },
 
@@ -86,16 +104,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     set((state) => {
       const updatedNodes = applyNodeChanges(changes, state.nodes as any) as Node<CanvasNodeData>[];
       
-      // Track selection changes
-      const selectChange = changes.find((c) => c.type === 'select') as any;
-      let newSelectedId = state.selectedNodeId;
-      if (selectChange) {
-        newSelectedId = selectChange.selected ? selectChange.id : null;
-      }
+      // Calculate current selected nodes from updated node list
+      const selectedNodes = updatedNodes.filter((n) => n.selected);
+      const selectedIds = selectedNodes.map((n) => n.id);
 
       return {
         nodes: updatedNodes,
-        selectedNodeId: newSelectedId,
+        selectedNodeIds: selectedIds,
+        selectedNodeId: selectedIds.length > 0 ? selectedIds[0] : null,
       };
     });
     get().triggerAutoSave();
@@ -147,7 +163,34 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().triggerAutoSave();
   },
 
-  setSelectedNodeId: (id) => set({ selectedNodeId: id }),
+  setSelectedNodeId: (id) =>
+    set((state) => ({
+      selectedNodeId: id,
+      selectedNodeIds: id ? [id] : [],
+      nodes: state.nodes.map((n) => ({
+        ...n,
+        selected: n.id === id,
+      })),
+    })),
+
+  setSelectedNodeIds: (ids) =>
+    set((state) => ({
+      selectedNodeIds: ids,
+      selectedNodeId: ids.length > 0 ? ids[0] : null,
+      nodes: state.nodes.map((n) => ({
+        ...n,
+        selected: ids.includes(n.id),
+      })),
+    })),
+
+  clearSelection: () =>
+    set((state) => ({
+      selectedNodeId: null,
+      selectedNodeIds: [],
+      nodes: state.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
+    })),
+
+  setSelectionMode: (mode) => set({ selectionMode: mode }),
 
   setViewport: (vp) => {
     set({ viewport: vp });
@@ -398,6 +441,221 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
     set({ nodes: updatedNodes });
     get().triggerAutoSave();
+  },
+
+  alignSelectedNodes: (direction: 'horizontal' | 'vertical') => {
+    const state = get();
+    const selected = state.nodes.filter((n) => state.selectedNodeIds.includes(n.id));
+    if (selected.length < 2) return;
+
+    if (direction === 'horizontal') {
+      // Sort left to right
+      const sorted = [...selected].sort((a, b) => a.position.x - b.position.x);
+      const startX = sorted[0].position.x;
+      const targetY = sorted[0].position.y;
+      const SPACING = 80;
+
+      let currentX = startX;
+      const newPositions = new Map<string, { x: number; y: number }>();
+      sorted.forEach((node) => {
+        const nodeWidth = node.data.width || 420;
+        newPositions.set(node.id, { x: currentX, y: targetY });
+        currentX += nodeWidth + SPACING;
+      });
+
+      set((s) => ({
+        nodes: s.nodes.map((n) => {
+          const pos = newPositions.get(n.id);
+          return pos ? { ...n, position: pos } : n;
+        }),
+      }));
+    } else {
+      // Sort top to bottom
+      const sorted = [...selected].sort((a, b) => a.position.y - b.position.y);
+      const targetX = sorted[0].position.x;
+      const startY = sorted[0].position.y;
+      const SPACING = 60;
+
+      let currentY = startY;
+      const newPositions = new Map<string, { x: number; y: number }>();
+      sorted.forEach((node) => {
+        const nodeHeight = node.data.height || 480;
+        newPositions.set(node.id, { x: targetX, y: currentY });
+        currentY += nodeHeight + SPACING;
+      });
+
+      set((s) => ({
+        nodes: s.nodes.map((n) => {
+          const pos = newPositions.get(n.id);
+          return pos ? { ...n, position: pos } : n;
+        }),
+      }));
+    }
+    get().triggerAutoSave();
+  },
+
+  deleteSelectedNodes: () => {
+    const state = get();
+    const toDelete = new Set(state.selectedNodeIds);
+    if (toDelete.size === 0) return;
+
+    set((s) => ({
+      nodes: s.nodes.filter((n) => !toDelete.has(n.id)),
+      edges: s.edges.filter((e) => !toDelete.has(e.source) && !toDelete.has(e.target)),
+      selectedNodeId: null,
+      selectedNodeIds: [],
+    }));
+    get().triggerAutoSave();
+  },
+
+  batchGenerate: async () => {
+    const state = get();
+    const idleNodes = state.nodes.filter(
+      (n) => state.selectedNodeIds.includes(n.id) && (n.data.status === 'idle' || n.data.status === 'error')
+    );
+
+    for (const node of idleNodes) {
+      get().triggerGeneration(node.id);
+    }
+  },
+
+  batchDownload: async () => {
+    const state = get();
+    const readyNodes = state.nodes.filter(
+      (n) => state.selectedNodeIds.includes(n.id) && Boolean(n.data.resultImageUrl)
+    );
+
+    let count = 0;
+    for (let i = 0; i < readyNodes.length; i++) {
+      const node = readyNodes[i];
+      const filename = `batch_${node.id}_${i + 1}.png`;
+      ImageProcessor.download(node.data.resultImageUrl!, filename);
+      count++;
+    }
+    return { count };
+  },
+
+  exportProjectAsJson: () => {
+    const activeProject = useProjectStore.getState().activeProject;
+    const state = get();
+    const exportPayload = {
+      version: '1.0.0',
+      projectId: activeProject?.id,
+      projectName: activeProject?.name || '无限画布工程',
+      exportedAt: Date.now(),
+      viewport: state.viewport,
+      nodes: state.nodes,
+      edges: state.edges,
+    };
+    return JSON.stringify(exportPayload, null, 2);
+  },
+
+  importProjectFromJson: (jsonStr: string) => {
+    try {
+      const data = JSON.parse(jsonStr);
+      if (!data.nodes || !Array.isArray(data.nodes) || !Array.isArray(data.edges)) {
+        return { success: false, message: '无效的画布工程文件格式' };
+      }
+
+      set({
+        nodes: data.nodes,
+        edges: data.edges,
+        viewport: data.viewport || { x: 0, y: 0, zoom: 1 },
+        selectedNodeId: null,
+        selectedNodeIds: [],
+      });
+
+      get().triggerAutoSave();
+      return {
+        success: true,
+        message: `成功导入工程，恢复了 ${data.nodes.length} 个节点和 ${data.edges.length} 条连线！`,
+      };
+    } catch (err: any) {
+      return { success: false, message: `导入解析失败: ${err?.message || err}` };
+    }
+  },
+
+  applyWorkflowMacro: (macro: WorkflowMacro, origin?: { x: number; y: number }) => {
+    let targetOrigin = origin;
+    if (!targetOrigin) {
+      const vp = get().viewport;
+      targetOrigin = {
+        x: (-vp.x + 350) / (vp.zoom || 1),
+        y: (-vp.y + 180) / (vp.zoom || 1),
+      };
+    }
+
+    const { nodes: newNodes, edges: newEdges } = instantiateWorkflowMacro(macro, targetOrigin);
+
+    set((s) => ({
+      nodes: [...s.nodes, ...newNodes],
+      edges: [...s.edges, ...newEdges],
+      selectedNodeIds: newNodes.map((n) => n.id),
+      selectedNodeId: newNodes[0]?.id || null,
+    }));
+
+    get().triggerAutoSave();
+  },
+
+  saveSelectedAsMacro: async (name: string, description: string, tags: string[] = []) => {
+    const state = get();
+    const selected = state.nodes.filter((n) => state.selectedNodeIds.includes(n.id));
+    if (selected.length === 0) return null;
+
+    const selectedIds = new Set(selected.map((n) => n.id));
+    const relevantEdges = state.edges.filter(
+      (e) => selectedIds.has(e.source) && selectedIds.has(e.target)
+    );
+
+    // Normalize position so top-left is (0, 0)
+    let minX = Infinity;
+    let minY = Infinity;
+    selected.forEach((n) => {
+      if (n.position.x < minX) minX = n.position.x;
+      if (n.position.y < minY) minY = n.position.y;
+    });
+
+    const macroNodes = selected.map((n) => ({
+      id: n.id,
+      type: n.type,
+      position: {
+        x: n.position.x - minX,
+        y: n.position.y - minY,
+      },
+      data: {
+        ...n.data,
+        resultImageUrl: undefined,
+        originalImageUrl: undefined,
+        status: 'idle' as const,
+        progress: undefined,
+      },
+    }));
+
+    const macroEdges = relevantEdges.map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      type: e.type,
+    }));
+
+    const macro: WorkflowMacro = {
+      id: `custom-macro-${Date.now()}`,
+      name: name.trim() || '自定义工作流宏',
+      description: description.trim() || `包含 ${selected.length} 个节点的自定义演化流程`,
+      category: 'custom',
+      tags,
+      nodes: macroNodes,
+      edges: macroEdges,
+      createdAt: Date.now(),
+    };
+
+    try {
+      await db.workflowMacros.put(macro);
+      return macro;
+    } catch (err) {
+      console.error('Failed to save workflow macro:', err);
+      return null;
+    }
   },
 
   triggerGeneration: async (nodeId) => {
