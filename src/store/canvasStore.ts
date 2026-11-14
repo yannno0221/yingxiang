@@ -54,6 +54,8 @@ export interface CanvasState {
   tidyUpLayout: () => void;
 
   triggerGeneration: (nodeId: string) => Promise<void>;
+  triggerInpaint: (sourceNodeId: string, maskDataUrl: string, prompt: string, strength?: number) => Promise<string | null>;
+  triggerOutpaint: (sourceNodeId: string, direction: 'left' | 'right' | 'top' | 'bottom' | 'all', prompt?: string) => Promise<string | null>;
   performCutout: (nodeId: string) => Promise<{ success: boolean; message: string }>;
   revealInExplorer: (nodeId: string) => Promise<{ success: boolean; message: string }>;
   deleteNode: (nodeId: string) => void;
@@ -441,6 +443,51 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }
 
     get().triggerAutoSave();
+  },
+
+  triggerInpaint: async (sourceNodeId: string, maskDataUrl: string, prompt: string, strength = 0.75) => {
+    const state = get();
+    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
+    if (!sourceNode || !sourceNode.data.resultImageUrl) return null;
+
+    const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 120;
+    const newY = sourceNode.position.y;
+
+    const childId = get().addNode({
+      x: newX,
+      y: newY,
+      prompt,
+      parentId: sourceNodeId,
+      sourceImageUrl: sourceNode.data.resultImageUrl,
+      title: `局部重绘 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 8)})`,
+    });
+
+    // Automatically trigger generation for child
+    get().triggerGeneration(childId);
+    return childId;
+  },
+
+  triggerOutpaint: async (sourceNodeId: string, direction = 'right', prompt = '') => {
+    const state = get();
+    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
+    if (!sourceNode || !sourceNode.data.resultImageUrl) return null;
+
+    const outpaintResult = await ImageProcessor.createOutpaintCanvas(sourceNode.data.resultImageUrl, direction);
+    const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 120;
+    const newY = sourceNode.position.y;
+
+    const dirLabel = direction === 'right' ? '右侧' : direction === 'left' ? '左侧' : direction === 'bottom' ? '下方' : direction === 'top' ? '上方' : '全向';
+    const childId = get().addNode({
+      x: newX,
+      y: newY,
+      prompt: prompt || `Outpainting expansion of: ${sourceNode.data.params.prompt}, extending canvas seamlessly`,
+      parentId: sourceNodeId,
+      sourceImageUrl: outpaintResult.dataUrl,
+      title: `画幅外扩 (${dirLabel})`,
+    });
+
+    get().triggerGeneration(childId);
+    return childId;
   },
 
   performCutout: async (nodeId) => {

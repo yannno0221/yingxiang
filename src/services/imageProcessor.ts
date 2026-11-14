@@ -148,6 +148,64 @@ export class ImageProcessor {
   }
 
   /**
+   * Generates outpainted canvas with directional padding
+   */
+  static async createOutpaintCanvas(
+    imageUrl: string,
+    direction: 'left' | 'right' | 'top' | 'bottom' | 'all' = 'right'
+  ): Promise<{ dataUrl: string; width: number; height: number }> {
+    const img = await this.loadImage(imageUrl);
+    const origW = img.naturalWidth || img.width || 800;
+    const origH = img.naturalHeight || img.height || 800;
+
+    let targetW = origW;
+    let targetH = origH;
+    let drawX = 0;
+    let drawY = 0;
+
+    if (direction === 'right') {
+      targetW = Math.round(origW * 1.6);
+      drawX = 0;
+      drawY = 0;
+    } else if (direction === 'left') {
+      targetW = Math.round(origW * 1.6);
+      drawX = targetW - origW;
+      drawY = 0;
+    } else if (direction === 'bottom') {
+      targetH = Math.round(origH * 1.6);
+      drawX = 0;
+      drawY = 0;
+    } else if (direction === 'top') {
+      targetH = Math.round(origH * 1.6);
+      drawX = 0;
+      drawY = targetH - origH;
+    } else {
+      // all directions
+      targetW = Math.round(origW * 1.5);
+      targetH = Math.round(origH * 1.5);
+      drawX = Math.round((targetW - origW) / 2);
+      drawY = Math.round((targetH - origH) / 2);
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      // Draw background pattern/fill in expanded space
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.4)';
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, drawX, drawY, origW, origH);
+    }
+
+    return {
+      dataUrl: canvas.toDataURL('image/png'),
+      width: targetW,
+      height: targetH,
+    };
+  }
+
+  /**
    * Download image locally
    */
   static download(url: string, filename: string = 'ai-generation.png') {

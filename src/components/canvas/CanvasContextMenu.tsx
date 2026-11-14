@@ -44,6 +44,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const duplicateNode = useCanvasStore((s) => s.duplicateNode);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const triggerGeneration = useCanvasStore((s) => s.triggerGeneration);
+  const triggerOutpaint = useCanvasStore((s) => s.triggerOutpaint);
   const performCutout = useCanvasStore((s) => s.performCutout);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
   const tidyUpLayout = useCanvasStore((s) => s.tidyUpLayout);
@@ -164,6 +165,19 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               >
                 <Sparkles className="w-4 h-4 text-emerald-400" />
                 <span>一键抠图 / 透明化</span>
+              </button>
+
+              <button
+                onClick={async () => {
+                  onClose();
+                  toast('🖼️ 正在画幅向右外扩扩展...', 'info');
+                  await triggerOutpaint(targetNode.id, 'right');
+                  toast('✨ 画幅外扩演化分支已生成！', 'success');
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <Maximize2 className="w-4 h-4 text-sky-400" />
+                <span>画幅向右外扩 (Outpaint)</span>
               </button>
 
               <button

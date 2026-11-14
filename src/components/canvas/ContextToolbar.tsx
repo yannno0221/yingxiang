@@ -9,11 +9,15 @@ import {
   Download,
   Loader2,
   Check,
+  Paintbrush,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
+import { InpaintModal } from './InpaintModal';
+import { CompareModal } from './CompareModal';
 
 export const ContextToolbar: React.FC = () => {
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
@@ -26,6 +30,8 @@ export const ContextToolbar: React.FC = () => {
 
   const [isProcessingCutout, setIsProcessingCutout] = useState(false);
   const [hasCopied, setHasCopied] = useState(false);
+  const [showInpaint, setShowInpaint] = useState(false);
+  const [showCompare, setShowCompare] = useState(false);
 
   const selectedNode = selectedNodeId ? nodes.find((n) => n.id === selectedNodeId) : null;
   const flow = useReactFlow();
@@ -33,6 +39,9 @@ export const ContextToolbar: React.FC = () => {
   if (!selectedNode || !selectedNode.data?.resultImageUrl) {
     return null;
   }
+
+  // Find upstream reference image for diff comparison
+  const compareSourceUrl = selectedNode.data.originalImageUrl || selectedNode.data.params.sourceImageUrl;
 
   // Convert node canvas position to screen viewport coordinates
   const screenPos = flow.flowToScreenPosition({
@@ -83,81 +92,130 @@ export const ContextToolbar: React.FC = () => {
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        left: `${screenPos.x}px`,
-        top: `${screenPos.y}px`,
-        transform: 'translate(-50%, -100%)',
-      }}
-      className="z-50 pointer-events-auto flex items-center gap-1 p-1.5 rounded-2xl bg-slate-900/90 backdrop-blur-2xl border border-white/20 shadow-2xl shadow-black/80 animate-fade-in text-xs"
-    >
-      {/* 📂 在文件夹中显示 */}
-      <button
-        onClick={handleRevealExplorer}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
-        title="在资源管理器中定位"
+    <>
+      <div
+        style={{
+          position: 'fixed',
+          left: `${screenPos.x}px`,
+          top: `${screenPos.y}px`,
+          transform: 'translate(-50%, -100%)',
+        }}
+        className="z-50 pointer-events-auto flex items-center gap-1 p-1.5 rounded-2xl bg-slate-900/90 backdrop-blur-2xl border border-white/20 shadow-2xl shadow-black/80 animate-fade-in text-xs"
       >
-        <FolderOpen className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
-        <span className="font-medium">在文件夹中显示</span>
-      </button>
+        {/* 🖌️ 局部重绘 */}
+        <button
+          onClick={() => setShowInpaint(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          title="涂抹蒙版并针对局部进行重绘"
+        >
+          <Paintbrush className="w-4 h-4 text-pink-400 group-hover:scale-110 transition-transform" />
+          <span className="font-medium">局部重绘</span>
+        </button>
 
-      <div className="w-[1px] h-4 bg-white/10 my-auto" />
+        <div className="w-[1px] h-4 bg-white/10 my-auto" />
 
-      {/* ✨ 一键抠图/透明 */}
-      <button
-        onClick={handleCutout}
-        disabled={isProcessingCutout}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors disabled:opacity-50 group"
-        title="智能消除背景并保留透明通道"
-      >
-        {isProcessingCutout ? (
-          <Loader2 className="w-4 h-4 text-emerald-400 animate-spin" />
-        ) : (
-          <Sparkles className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
+        {/* 🌿 拉出演化节点 */}
+        <button
+          onClick={handleEvolve}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          title="以此图为基础拉出图生图分支"
+        >
+          <GitBranch className="w-4 h-4 text-indigo-400 group-hover:scale-110 transition-transform" />
+          <span className="font-medium">拉出演化节点</span>
+        </button>
+
+        <div className="w-[1px] h-4 bg-white/10 my-auto" />
+
+        {/* ✨ 一键抠图/透明 */}
+        <button
+          onClick={handleCutout}
+          disabled={isProcessingCutout}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors disabled:opacity-50 group"
+          title="智能消除背景并保留透明通道"
+        >
+          {isProcessingCutout ? (
+            <Loader2 className="w-4 h-4 text-emerald-400 animate-spin" />
+          ) : (
+            <Sparkles className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
+          )}
+          <span className="font-medium">一键抠图</span>
+        </button>
+
+        {compareSourceUrl && (
+          <>
+            <div className="w-[1px] h-4 bg-white/10 my-auto" />
+            <button
+              onClick={() => setShowCompare(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+              title="演化前后效果对比滑块"
+            >
+              <SlidersHorizontal className="w-4 h-4 text-sky-400 group-hover:scale-110 transition-transform" />
+              <span className="font-medium">对比</span>
+            </button>
+          </>
         )}
-        <span className="font-medium">一键抠图/透明</span>
-      </button>
 
-      <div className="w-[1px] h-4 bg-white/10 my-auto" />
+        <div className="w-[1px] h-4 bg-white/10 my-auto" />
 
-      {/* 🌿 拉出演化节点 */}
-      <button
-        onClick={handleEvolve}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
-        title="以此图为基础拉出图生图分支"
-      >
-        <GitBranch className="w-4 h-4 text-indigo-400 group-hover:scale-110 transition-transform" />
-        <span className="font-medium">拉出演化节点</span>
-      </button>
+        {/* 📂 在文件夹中显示 */}
+        <button
+          onClick={handleRevealExplorer}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          title="在资源管理器中定位"
+        >
+          <FolderOpen className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+          <span className="font-medium">定位</span>
+        </button>
 
-      <div className="w-[1px] h-4 bg-white/10 my-auto" />
+        <div className="w-[1px] h-4 bg-white/10 my-auto" />
 
-      {/* 💬 发送给 Agent */}
-      <button
-        onClick={handleSendToAgent}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
-        title="发送至右侧 Agent 进行画风分析与提示词反推"
-      >
-        <MessageSquare className="w-4 h-4 text-sky-400 group-hover:scale-110 transition-transform" />
-        <span className="font-medium">发送给 Agent</span>
-      </button>
+        {/* 💬 发送给 Agent */}
+        <button
+          onClick={handleSendToAgent}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          title="发送至右侧 Agent 进行画风分析与提示词反推"
+        >
+          <MessageSquare className="w-4 h-4 text-sky-400 group-hover:scale-110 transition-transform" />
+          <span className="font-medium">Agent</span>
+        </button>
 
-      <div className="w-[1px] h-4 bg-white/10 my-auto" />
+        <div className="w-[1px] h-4 bg-white/10 my-auto" />
 
-      {/* 📋 复制/下载 */}
-      <button
-        onClick={handleCopyOrDownload}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
-        title="复制到剪贴板或另存为"
-      >
-        {hasCopied ? (
-          <Check className="w-4 h-4 text-emerald-400" />
-        ) : (
-          <Copy className="w-4 h-4 text-slate-300 group-hover:scale-110 transition-transform" />
-        )}
-        <span className="font-medium">{hasCopied ? '已复制' : '复制/保存'}</span>
-      </button>
-    </div>
+        {/* 📋 复制/下载 */}
+        <button
+          onClick={handleCopyOrDownload}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          title="复制到剪贴板或另存为"
+        >
+          {hasCopied ? (
+            <Check className="w-4 h-4 text-emerald-400" />
+          ) : (
+            <Copy className="w-4 h-4 text-slate-300 group-hover:scale-110 transition-transform" />
+          )}
+          <span className="font-medium">{hasCopied ? '已复制' : '保存'}</span>
+        </button>
+      </div>
+
+      {/* Inpaint Mask Editor Modal */}
+      <InpaintModal
+        isOpen={showInpaint}
+        onClose={() => setShowInpaint(false)}
+        nodeId={selectedNode.id}
+        imageUrl={selectedNode.data.resultImageUrl}
+        originalPrompt={selectedNode.data.params.prompt}
+      />
+
+      {/* Before / After Diff Comparison Modal */}
+      {compareSourceUrl && (
+        <CompareModal
+          isOpen={showCompare}
+          onClose={() => setShowCompare(false)}
+          beforeUrl={compareSourceUrl}
+          afterUrl={selectedNode.data.resultImageUrl}
+          titleBefore={selectedNode.data.originalImageUrl ? '去除背景前' : '上游演化源图'}
+          titleAfter={selectedNode.data.originalImageUrl ? '透明通道处理后' : '当前演化结果'}
+        />
+      )}
+    </>
   );
 };
