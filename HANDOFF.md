@@ -1,0 +1,121 @@
+# AI 无限画布桌面工作台 (AI Infinite Canvas Workbench)
+## 项目跨窗口上下文交接文档 (Project Context & Handoff Document)
+
+> 本文档由前序窗口工作区沉淀生成，旨在为新建的会话窗口提供完整的项目演进历史、技术架构、功能清单、测试基准以及后续推进方向。
+
+---
+
+## 1. 项目基本信息与核心约束
+
+- **项目名称**：AI 无限画布桌面工作台 (AI Infinite Canvas Desktop Workbench)
+- **代码仓库路径**：`d:\image agent` (Git 托管，最新分支 `main`)
+- **核心规范（严格执行）**：
+  1. 每次改动完成后，**必须创建一个对应的 Git commit**，以便追踪和回滚；
+  2. 每次改动后**必须编写或更新相关测试**，并在交付给用户前确保所有测试和验证全部通过。
+
+---
+
+## 2. 窗口历史演进与 Git 提交里程碑
+
+截至目前，本项目已历经多轮迭代推进，累计完成 10 次原子 Git 提交，所有功能均已就绪且经过自动化测试：
+
+| Commit ID | 类型 | 说明与完成特性 |
+| :--- | :---: | :--- |
+| `e8a5821` | 初始化 | 项目工程框架初始化：Vite 5 + React 18 + TS + Tailwind + `@xyflow/react` + Dexie |
+| `4dedeb5` | 规范 | 建立 `AGENTS.md` 行为准则（强制每次改动 Commit，交付前跑通测试） |
+| `34b161b` | 测试/MVP | 引入 Vitest 2.1.8 测试套件，构建 Canvas 拓扑、Agent Sidecar、MCP 宿主与图像处理基石 |
+| `80fb28c` | 交互打磨 | 画布高阶交互：右键上下文菜单、Ctrl+C/V/D 快捷键、外部图片拖拽入画布、血统树横向自动对齐 (`tidyUpLayout`) |
+| `c9c6e59` | 文档 | 沉淀 `PRODUCT_DESIGN.md` 产品架构与全功能蓝图设计说明书 |
+| `26be135` | 进阶工作流 | 局部重绘 (Inpainting) 画笔/橡皮擦蒙版编辑器、定向画幅外扩 (Outpainting)、版本对比 (Diff Slider) |
+| `2e4355e` | 演示体验 | 顶部互动式 Demo 评测体验浮条、内置 3 套开箱即用大型拓扑工程（赛博演化树、太阳朋克、电商设计） |
+| `30e90a5` | 参数升级 | 修复双击空白画布创建节点；扩展 8 种画幅；支持 4 种格式（PNG/WEBP/JPG/SVG）；3 档画质；构图词控优先 |
+| `ae25d7e` | 优先级重构 | 画幅新增「🤖 模型自定 (auto)」选项；实现**“提示词为主，参数设置为辅”**的全维度参数决策机制 |
+| `1d4de0d` | 流体交互 | **图片节点往后拉至空处自动生成新生图框，并将原节点作为参考图**（防误触，自动连线与继承上游图） |
+
+---
+
+## 3. 核心功能全景与实现细节
+
+### 3.1 无限画布与流体交互 (`src/components/canvas/`)
+- **视口与漫游**：平移（中键/左键拖拽、空格漫游）、缩放（10% ~ 500%）、自适应居中；
+- **空白画布双击**：双轨事件（`onPaneClick` + 容器 `onDoubleClick`），空白处双击立即在落点生成生图框；
+- **往后拉至空处衍生 (`onConnectStart` -> `onConnectEnd`)**：
+  - 用户从图片节点右侧发光锚点向后拖出连线；
+  - 拖至空白画布松手时，自动在落点实例化新节点，继承原图为 `sourceImageUrl`（展示【继承上游参考源图】胶囊），并建立发光 smoothstep 连线；
+- **右键上下文菜单 (`CanvasContextMenu.tsx`)**：
+  - 画布空白处右键：新建生图框、整理画布排版（自动横向树状对齐）、重置缩放、快速体验 Demo；
+  - 节点上右键：局部重绘、画幅外扩、版本对比、复制/副本/删除、一键抠图、在文件夹中显示。
+- **快捷键系统**：`Delete`/`Backspace` 删除、`Ctrl+C`/`Ctrl+V` 复制粘贴、`Ctrl+D` 副本、`Ctrl+0` 重置缩放、`Ctrl+Enter` 快速发起生图。
+
+### 3.2 图像生成与全维度参数决策 (`src/services/api.ts` & `src/components/canvas/ImageNode.tsx`)
+- **核心准则**：**提示词为主（Primary），参数设置为辅（Secondary）**。调整 UI 参数仅作为默认回退，绝不污染或修改提示词文本。
+- **画幅比例 (9 种)**：`auto` (模型自定), `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `21:9`。
+  - 提示词若写明 `3比4`、`三比四`、`16:9`、`--ar 3:4` 等，自动以提示词为准；
+- **图像画质 (3 档)**：
+  - 提示词出现 `高清`、`超清`、`8K`、`4K`、`极致细节`、`杰作`、`HD` 等自动锁定高质量（HD）；
+  - 出现 `草稿`、`速写`、`草图`、`低画质`、`低显存` 等自动锁定低质量；
+  - 出现 `标清`、`标准画质` 锁定标准质量；
+- **输出格式 (4 种)**：`PNG`、`WEBP`、`JPG`、`SVG`。
+  - 提示词出现 `SVG` / `矢量图`、`WEBP`、`JPG`、`透明底 PNG` 自动优先接管格式；
+- **UI 状态感知**：节点头部及提示词输入框下方实时提示 `词控比例`、`词控画质`、`词控格式` 标牌与动效反馈。
+
+### 3.3 专业编辑工具
+- **局部重绘 (`InpaintingModal.tsx`)**：HTML5 Canvas 互动涂抹蒙版、画笔粗细（5~80px）、橡皮擦擦除、重绘强度（0.1~1.0），生成带蒙版参数的子演化节点；
+- **画幅外扩 (`Outpainting`)**：向右横向延展或全向延展，自动衔接原图边界；
+- **版本对比 (`CompareModal.tsx`)**：左右拖动中线分割对比滑块（Before/After），直观审查重绘或演化细节；
+- **透明通道抠图 (`src/utils/imageProcessor.ts`)**：支持基于 Canvas 边缘色阈值智能抠图，生成透明 PNG 并在卡片上标注【已扣透明通道】。
+
+### 3.4 灵感助手 Sidecar 与 MCP 宿主 (`src/components/sidecar/`)
+- 抽屉式侧边栏（`Ctrl+J` 快捷键切换，可左右拖动调节宽度）；
+- 支持多模态看图（向 AI 发送画布中选中的图片进行视觉分析与风格反推）；
+- 智能提取 Markdown 中的 ` ```prompt ``` ` 卡片，提供一键【填入画布】，支持选中有图时拉出子分支、未选图时新建生图框；
+- MCP 协议配置解析（支持 stdio 与 SSE 格式，可配置 API 密钥与第三方模型端点）。
+
+---
+
+## 4. 关键代码架构与职责映射
+
+```
+d:\image agent\
+├── AGENTS.md                  # 用户行为准则（每次commit、更新测试、交接指引）
+├── PRD.md                     # 产品需求规格说明书
+├── PRODUCT_DESIGN.md          # 详细架构与模块规划文档
+├── src/
+│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasNodeData等）
+│   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB: projects, settings, chatSessions)
+│   ├── store/
+│   │   ├── canvasStore.ts     # 画布核心状态机（节点、连线、CRUD、拉拽衍生、横向排版等）
+│   │   ├── projectStore.ts    # 项目工程管理（多工程切换、内置 Demo 数据种子初始化）
+│   │   ├── settingsStore.ts   # 用户偏好与系统设置（默认画幅/质量/格式、背景换肤、API密钥等）
+│   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
+│   ├── services/
+│   │   ├── api.ts             # AIService (提示词优先级解析、GPT-Image/OpenAI通信、流式仿真)
+│   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
+│   ├── components/
+│   │   ├── canvas/            # 无限画布相关组件 (InfiniteCanvas, ImageNode, ContextToolbar, InpaintModal, CompareModal等)
+│   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, PromptCard等)
+│   │   └── settings/          # 设置弹窗 (SettingsModal)
+│   └── test/                  # 自动化测试套件 (41 个单元测试全覆盖)
+```
+
+---
+
+## 5. 验证基准与环境指引
+
+- **环境**：Windows 11 / PowerShell
+- **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`（若终端默认环境变量未加载 git 命令，请使用该绝对路径）
+- **开发服务启动**：`npm.cmd run dev`（后台服务默认运行于 `http://localhost:5173/`）
+- **测试运行**：`npm.cmd test` (`vitest run`，目前 **7 个测试文件、41 个用例 100% 通过**)
+- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
+
+---
+
+## 6. 后续演进建议与待办清单 (Roadmap / Next Steps)
+
+1. **真实 AI 后端与 Tauri 打包集成**：
+   - 接入 Tauri 2.0 Rust 原生层，调用系统级 `explorer.exe /select` 本地保存及文件系统；
+   - 接入真实的 OpenAI / FLUX / SD / ComfyUI WebSocket 管道；
+2. **多节点批量操作与框选 (Selection Box)**：
+   - 支持按住 Shift 框选多个图片节点，进行批量拖动、批量重绘或一键打包导出；
+3. **工作流宏预设 (Preset Macros)**：
+   - 允许用户将一组节点演化拓扑保存为工作流模板（例如：概念生图 -> 放大重绘 -> 背景外扩 -> 抠图输出）。
