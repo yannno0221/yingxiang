@@ -206,6 +206,77 @@ export class ImageProcessor {
   }
 
   /**
+   * Super-resolution upscale (2x / 4x) with edge-sharpening convolution
+   */
+  static async upscaleImage(
+    imageUrl: string,
+    scale: 2 | 4 = 2
+  ): Promise<{ dataUrl: string; width: number; height: number }> {
+    const img = await this.loadImage(imageUrl);
+    const origW = img.naturalWidth || img.width || 1024;
+    const origH = img.naturalHeight || img.height || 1024;
+
+    const targetW = origW * scale;
+    const targetH = origH * scale;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      throw new Error('Canvas 2D context not available for upscaling');
+    }
+
+    // High quality bicubic interpolation
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    // Apply unsharp mask edge enhancement kernel for crisp details
+    try {
+      const imgData = ctx.getImageData(0, 0, targetW, targetH);
+      const data = imgData.data;
+      const copy = new Uint8ClampedArray(data);
+
+      // 3x3 Sharpen kernel
+      const kernel = [
+        0, -0.35, 0,
+        -0.35, 2.4, -0.35,
+        0, -0.35, 0
+      ];
+
+      for (let y = 1; y < targetH - 1; y++) {
+        for (let x = 1; x < targetW - 1; x++) {
+          let r = 0, g = 0, b = 0;
+          let kIdx = 0;
+          for (let ky = -1; ky <= 1; ky++) {
+            for (let kx = -1; kx <= 1; kx++) {
+              const pIdx = ((y + ky) * targetW + (x + kx)) * 4;
+              const weight = kernel[kIdx++];
+              r += copy[pIdx] * weight;
+              g += copy[pIdx + 1] * weight;
+              b += copy[pIdx + 2] * weight;
+            }
+          }
+          const outIdx = (y * targetW + x) * 4;
+          data[outIdx] = Math.min(255, Math.max(0, r));
+          data[outIdx + 1] = Math.min(255, Math.max(0, g));
+          data[outIdx + 2] = Math.min(255, Math.max(0, b));
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    } catch {
+      // Fallback to high quality smooth scaling
+    }
+
+    return {
+      dataUrl: canvas.toDataURL('image/png'),
+      width: targetW,
+      height: targetH,
+    };
+  }
+
+  /**
    * Download image locally
    */
   static download(url: string, filename: string = 'ai-generation.png') {

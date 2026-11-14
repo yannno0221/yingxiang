@@ -11,6 +11,7 @@ import {
   Check,
   Paintbrush,
   SlidersHorizontal,
+  ZoomIn,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -25,11 +26,13 @@ export const ContextToolbar: React.FC = () => {
   const nodes = useCanvasStore((s) => s.nodes);
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const performCutout = useCanvasStore((s) => s.performCutout);
+  const triggerUpscale = useCanvasStore((s) => s.triggerUpscale);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
   const { toast } = useToast();
 
   const [isProcessingCutout, setIsProcessingCutout] = useState(false);
+  const [isUpscaling, setIsUpscaling] = useState(false);
   const [hasCopied, setHasCopied] = useState(false);
   const [showInpaint, setShowInpaint] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
@@ -72,6 +75,16 @@ export const ContextToolbar: React.FC = () => {
     const childId = evolveFromNode(selectedNode.id);
     if (childId) {
       toast('🌿 已从当前图拉出演化子分支！', 'success');
+    }
+  };
+
+  const handleUpscale = async (scale: 2 | 4) => {
+    setIsUpscaling(true);
+    toast(`🔍 正在进行 ${scale}x 超分辨率高清放大...`, 'info');
+    const childId = await triggerUpscale(selectedNode.id, scale);
+    setIsUpscaling(false);
+    if (childId) {
+      toast(`🎉 ${scale}x 超清放大已完成并生成演化节点！`, 'success');
     }
   };
 
@@ -129,6 +142,40 @@ export const ContextToolbar: React.FC = () => {
           <GitBranch className="w-4 h-4 text-indigo-400 group-hover:scale-110 transition-transform" />
           <span className="font-medium">拉出演化节点</span>
         </button>
+
+        <div className="w-[1px] h-4 bg-white/10 my-auto" />
+
+        {/* 🔍 超清放大 (2x / 4x) */}
+        <div className="relative group/upscale">
+          <button
+            onClick={() => handleUpscale(2)}
+            disabled={isUpscaling}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group disabled:opacity-50"
+            title="2x/4x 超分辨率细节增强放大"
+          >
+            {isUpscaling ? (
+              <Loader2 className="w-4 h-4 text-purple-400 animate-spin" />
+            ) : (
+              <ZoomIn className="w-4 h-4 text-purple-400 group-hover:scale-110 transition-transform" />
+            )}
+            <span className="font-medium">超清放大</span>
+          </button>
+
+          <div className="hidden group-hover/upscale:flex absolute bottom-full left-0 mb-1.5 bg-slate-900 border border-white/15 rounded-xl p-1 shadow-2xl flex-col gap-0.5 min-w-[100px] z-50">
+            <button
+              onClick={() => handleUpscale(2)}
+              className="px-2.5 py-1 text-left rounded-lg hover:bg-white/10 text-xs text-slate-300 hover:text-white"
+            >
+              2x 细节放大
+            </button>
+            <button
+              onClick={() => handleUpscale(4)}
+              className="px-2.5 py-1 text-left rounded-lg hover:bg-white/10 text-xs text-slate-300 hover:text-white"
+            >
+              4x 极致超清
+            </button>
+          </div>
+        </div>
 
         <div className="w-[1px] h-4 bg-white/10 my-auto" />
 

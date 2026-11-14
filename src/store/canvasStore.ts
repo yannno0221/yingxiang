@@ -29,8 +29,13 @@ export interface CanvasState {
   copiedNodeData: CanvasNodeData | null;
   isSaving: boolean;
   saveStatusText: string;
+  canUndo: boolean;
+  canRedo: boolean;
 
   initCanvas: (nodes: Node<CanvasNodeData>[], edges: Edge[], viewport?: Viewport) => void;
+  undo: () => void;
+  redo: () => void;
+  takeSnapshot: () => void;
   onNodesChange: (changes: NodeChange[]) => void;
   onEdgesChange: (changes: EdgeChange[]) => void;
   onConnect: (connection: Connection) => void;
@@ -69,6 +74,7 @@ export interface CanvasState {
   saveSelectedAsMacro: (name: string, description: string, tags?: string[]) => Promise<WorkflowMacro | null>;
 
   triggerGeneration: (nodeId: string) => Promise<void>;
+  triggerUpscale: (sourceNodeId: string, scale?: 2 | 4) => Promise<string | null>;
   triggerInpaint: (sourceNodeId: string, maskDataUrl: string, prompt: string, strength?: number) => Promise<string | null>;
   triggerOutpaint: (sourceNodeId: string, direction: 'left' | 'right' | 'top' | 'bottom' | 'all', prompt?: string) => Promise<string | null>;
   performCutout: (nodeId: string) => Promise<{ success: boolean; message: string }>;
@@ -78,6 +84,8 @@ export interface CanvasState {
 }
 
 let saveDebounceTimer: any = null;
+let historyPast: Array<{ nodes: Node<CanvasNodeData>[]; edges: Edge[] }> = [];
+let historyFuture: Array<{ nodes: Node<CanvasNodeData>[]; edges: Edge[] }> = [];
 
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   nodes: [],
@@ -89,15 +97,76 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   copiedNodeData: null,
   isSaving: false,
   saveStatusText: '已与本地同步',
+  canUndo: false,
+  canRedo: false,
 
   initCanvas: (nodes, edges, viewport) => {
+    historyPast = [];
+    historyFuture = [];
     set({
       nodes: nodes || [],
       edges: edges || [],
       viewport: viewport || { x: 0, y: 0, zoom: 1 },
       selectedNodeId: null,
       selectedNodeIds: [],
+      canUndo: false,
+      canRedo: false,
     });
+  },
+
+  takeSnapshot: () => {
+    const { nodes, edges } = get();
+    historyPast.push({
+      nodes: JSON.parse(JSON.stringify(nodes)),
+      edges: JSON.parse(JSON.stringify(edges)),
+    });
+    if (historyPast.length > 30) {
+      historyPast.shift();
+    }
+    historyFuture = [];
+    set({ canUndo: true, canRedo: false });
+  },
+
+  undo: () => {
+    if (historyPast.length === 0) return;
+    const previous = historyPast.pop()!;
+    const { nodes, edges } = get();
+
+    historyFuture.push({
+      nodes: JSON.parse(JSON.stringify(nodes)),
+      edges: JSON.parse(JSON.stringify(edges)),
+    });
+
+    set({
+      nodes: previous.nodes,
+      edges: previous.edges,
+      selectedNodeId: null,
+      selectedNodeIds: [],
+      canUndo: historyPast.length > 0,
+      canRedo: true,
+    });
+    get().triggerAutoSave();
+  },
+
+  redo: () => {
+    if (historyFuture.length === 0) return;
+    const next = historyFuture.pop()!;
+    const { nodes, edges } = get();
+
+    historyPast.push({
+      nodes: JSON.parse(JSON.stringify(nodes)),
+      edges: JSON.parse(JSON.stringify(edges)),
+    });
+
+    set({
+      nodes: next.nodes,
+      edges: next.edges,
+      selectedNodeId: null,
+      selectedNodeIds: [],
+      canUndo: true,
+      canRedo: historyFuture.length > 0,
+    });
+    get().triggerAutoSave();
   },
 
   onNodesChange: (changes) => {
@@ -198,6 +267,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   addNode: (options = {}) => {
+    get().takeSnapshot();
     const {
       x = 300,
       y = 200,
@@ -323,6 +393,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   pasteNode: (targetPos) => {
     const copied = get().copiedNodeData;
     if (!copied) return null;
+    get().takeSnapshot();
 
     let x = targetPos?.x;
     let y = targetPos?.y;
@@ -363,6 +434,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   duplicateNode: (id: string) => {
     const node = get().nodes.find((n) => n.id === id);
     if (!node) return null;
+    get().takeSnapshot();
 
     const newId = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const dupNode: Node<CanvasNodeData> = {
@@ -387,6 +459,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   tidyUpLayout: () => {
     const state = get();
     if (state.nodes.length <= 1) return;
+    get().takeSnapshot();
 
     // Identify roots and build parent-child map
     const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
@@ -447,6 +520,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const state = get();
     const selected = state.nodes.filter((n) => state.selectedNodeIds.includes(n.id));
     if (selected.length < 2) return;
+    get().takeSnapshot();
 
     if (direction === 'horizontal') {
       // Sort left to right
@@ -498,6 +572,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const state = get();
     const toDelete = new Set(state.selectedNodeIds);
     if (toDelete.size === 0) return;
+    get().takeSnapshot();
 
     set((s) => ({
       nodes: s.nodes.filter((n) => !toDelete.has(n.id)),
@@ -576,6 +651,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   applyWorkflowMacro: (macro: WorkflowMacro, origin?: { x: number; y: number }) => {
+    get().takeSnapshot();
     let targetOrigin = origin;
     if (!targetOrigin) {
       const vp = get().viewport;
@@ -706,6 +782,51 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().triggerAutoSave();
   },
 
+  triggerUpscale: async (sourceNodeId: string, scale: 2 | 4 = 2) => {
+    const state = get();
+    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
+    if (!sourceNode || !sourceNode.data.resultImageUrl) return null;
+
+    const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 120;
+    const newY = sourceNode.position.y;
+
+    const childId = get().addNode({
+      x: newX,
+      y: newY,
+      prompt: `[${scale}x 超分辨率放大] ${sourceNode.data.params.prompt || '超清细节增强'}`,
+      parentId: sourceNodeId,
+      sourceImageUrl: sourceNode.data.resultImageUrl,
+      title: `✨ 超清放大 (${scale}x)`,
+    });
+
+    get().updateNodeData(childId, {
+      status: 'generating',
+      progress: 25,
+      error: undefined,
+    });
+
+    try {
+      get().updateNodeData(childId, { progress: 65 });
+      const upscaled = await ImageProcessor.upscaleImage(sourceNode.data.resultImageUrl, scale);
+
+      get().updateNodeData(childId, {
+        status: 'success',
+        progress: 100,
+        resultImageUrl: upscaled.dataUrl,
+        originalImageUrl: sourceNode.data.resultImageUrl,
+        completedAt: Date.now(),
+      });
+      return childId;
+    } catch (err: any) {
+      console.error('Upscale failed:', err);
+      get().updateNodeData(childId, {
+        status: 'error',
+        error: `超分辨率放大失败: ${err?.message || err}`,
+      });
+      return null;
+    }
+  },
+
   triggerInpaint: async (sourceNodeId: string, maskDataUrl: string, prompt: string, strength = 0.75) => {
     const state = get();
     const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
@@ -784,6 +905,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   deleteNode: (nodeId) => {
+    get().takeSnapshot();
     set((state) => ({
       nodes: state.nodes.filter((n) => n.id !== nodeId),
       edges: state.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),

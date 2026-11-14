@@ -13,6 +13,9 @@ import {
   LayoutGrid,
   RefreshCw,
   ClipboardPaste,
+  ZoomIn,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -44,11 +47,16 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const duplicateNode = useCanvasStore((s) => s.duplicateNode);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const triggerGeneration = useCanvasStore((s) => s.triggerGeneration);
+  const triggerUpscale = useCanvasStore((s) => s.triggerUpscale);
   const triggerOutpaint = useCanvasStore((s) => s.triggerOutpaint);
   const performCutout = useCanvasStore((s) => s.performCutout);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
   const tidyUpLayout = useCanvasStore((s) => s.tidyUpLayout);
   const copiedNodeData = useCanvasStore((s) => s.copiedNodeData);
+  const undo = useCanvasStore((s) => s.undo);
+  const redo = useCanvasStore((s) => s.redo);
+  const canUndo = useCanvasStore((s) => s.canUndo);
+  const canRedo = useCanvasStore((s) => s.canRedo);
 
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
   const { fitView, zoomTo } = useReactFlow();
@@ -182,6 +190,32 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
 
               <button
                 onClick={async () => {
+                  toast('🔍 正在进行 2x 超分辨率高清放大...', 'info');
+                  onClose();
+                  const childId = await triggerUpscale(targetNode.id, 2);
+                  if (childId) toast('🎉 2x 超清放大已完成！', 'success');
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <ZoomIn className="w-4 h-4 text-purple-400" />
+                <span>超清放大 (2x)</span>
+              </button>
+
+              <button
+                onClick={async () => {
+                  toast('🔍 正在进行 4x 极致超清放大...', 'info');
+                  onClose();
+                  const childId = await triggerUpscale(targetNode.id, 4);
+                  if (childId) toast('🎉 4x 极致超清已完成！', 'success');
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <ZoomIn className="w-4 h-4 text-purple-400" />
+                <span>极致超清 (4x)</span>
+              </button>
+
+              <button
+                onClick={async () => {
                   onClose();
                   const res = await revealInExplorer(targetNode.id);
                   toast(res.message, res.success ? 'success' : 'error');
@@ -255,6 +289,38 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <span>粘贴节点</span>
             </div>
             <span className="text-[10px] text-slate-500 font-mono">Ctrl+V</span>
+          </button>
+
+          <button
+            onClick={() => {
+              undo();
+              toast('⏪ 已撤销操作', 'info');
+              onClose();
+            }}
+            disabled={!canUndo}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 disabled:opacity-40 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2.5">
+              <Undo2 className="w-4 h-4 text-slate-300" />
+              <span>撤销</span>
+            </div>
+            <span className="text-[10px] text-slate-500 font-mono">Ctrl+Z</span>
+          </button>
+
+          <button
+            onClick={() => {
+              redo();
+              toast('⏩ 已重做操作', 'info');
+              onClose();
+            }}
+            disabled={!canRedo}
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 disabled:opacity-40 text-left transition-colors"
+          >
+            <div className="flex items-center gap-2.5">
+              <Redo2 className="w-4 h-4 text-slate-300" />
+              <span>重做</span>
+            </div>
+            <span className="text-[10px] text-slate-500 font-mono">Ctrl+Y</span>
           </button>
 
           <div className="my-1 border-t border-white/5" />

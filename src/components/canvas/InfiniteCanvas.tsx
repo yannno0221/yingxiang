@@ -45,6 +45,8 @@ const CanvasInner: React.FC = () => {
   const copyNode = useCanvasStore((s) => s.copyNode);
   const pasteNode = useCanvasStore((s) => s.pasteNode);
   const duplicateNode = useCanvasStore((s) => s.duplicateNode);
+  const undo = useCanvasStore((s) => s.undo);
+  const redo = useCanvasStore((s) => s.redo);
   const initCanvas = useCanvasStore((s) => s.initCanvas);
 
   const activeProject = useProjectStore((s) => s.activeProject);
@@ -306,11 +308,28 @@ const CanvasInner: React.FC = () => {
         e.preventDefault();
         flow.zoomTo(1.0, { duration: 300 });
       }
+
+      // Undo: Ctrl + Z
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        undo();
+        toast('⏪ 已撤销上一步操作', 'info');
+      }
+
+      // Redo: Ctrl + Y or Ctrl + Shift + Z
+      if (
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')
+      ) {
+        e.preventDefault();
+        redo();
+        toast('⏩ 已重做操作', 'info');
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [deleteNode, deleteSelectedNodes, clearSelection, copyNode, pasteNode, duplicateNode, flow, toast]);
+  }, [deleteNode, deleteSelectedNodes, clearSelection, copyNode, pasteNode, duplicateNode, undo, redo, flow, toast]);
 
   // Drag & drop external images directly onto canvas
   const handleDragOver = (e: React.DragEvent) => {

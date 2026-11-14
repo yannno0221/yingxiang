@@ -17,6 +17,8 @@ import {
   Upload,
   Hand,
   MousePointer2,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -39,6 +41,10 @@ export const CanvasHeader: React.FC = () => {
   const setSelectionMode = useCanvasStore((s) => s.setSelectionMode);
   const exportProjectAsJson = useCanvasStore((s) => s.exportProjectAsJson);
   const importProjectFromJson = useCanvasStore((s) => s.importProjectFromJson);
+  const undo = useCanvasStore((s) => s.undo);
+  const redo = useCanvasStore((s) => s.redo);
+  const canUndo = useCanvasStore((s) => s.canUndo);
+  const canRedo = useCanvasStore((s) => s.canRedo);
 
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
   const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
@@ -126,6 +132,32 @@ export const CanvasHeader: React.FC = () => {
                 {saveStatusText}
               </span>
             </div>
+          </div>
+
+          {/* Undo / Redo */}
+          <div className="flex items-center p-1 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-xl">
+            <button
+              onClick={() => {
+                undo();
+                toast('⏪ 已撤销上一步操作', 'info');
+              }}
+              disabled={!canUndo}
+              className="p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-all"
+              title="撤销上一步操作 (Ctrl+Z)"
+            >
+              <Undo2 className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => {
+                redo();
+                toast('⏩ 已重做操作', 'info');
+              }}
+              disabled={!canRedo}
+              className="p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-all"
+              title="重做操作 (Ctrl+Y / Ctrl+Shift+Z)"
+            >
+              <Redo2 className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
