@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useState } from 'react';
+import React, { useEffect, useCallback, useState, useRef } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -8,6 +8,7 @@ import {
   MiniMap,
   useReactFlow,
   NodeTypes,
+  Connection,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
@@ -31,6 +32,7 @@ const CanvasInner: React.FC = () => {
   const onNodesChange = useCanvasStore((s) => s.onNodesChange);
   const onEdgesChange = useCanvasStore((s) => s.onEdgesChange);
   const onConnect = useCanvasStore((s) => s.onConnect);
+  const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const setViewport = useCanvasStore((s) => s.setViewport);
   const addNode = useCanvasStore((s) => s.addNode);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
@@ -44,6 +46,14 @@ const CanvasInner: React.FC = () => {
   const { toast } = useToast();
 
   const [contextMenu, setContextMenu] = useState<Omit<ContextMenuProps, 'onClose'> | null>(null);
+
+  // References for drag-connection-to-empty-space logic
+  const connectingNodeRef = useRef<{
+    nodeId: string | null;
+    handleId: string | null;
+    handleType: string | null;
+  } | null>(null);
+  const didConnectToHandleRef = useRef(false);
 
   // Initialize canvas from active project data
   useEffect(() => {
@@ -110,6 +120,80 @@ const CanvasInner: React.FC = () => {
       toast('✨ 双击空白处：已创建新生图框！', 'success');
     },
     [flow, addNode, toast]
+  );
+
+  // Connection Start: record which node & handle initiated the drag
+  const handleConnectStart = useCallback((_: any, params: any) => {
+    connectingNodeRef.current = params;
+    didConnectToHandleRef.current = false;
+  }, []);
+
+  // Connection Success: user successfully hooked up to an existing node's handle
+  const handleConnect = useCallback(
+    (connection: Connection) => {
+      didConnectToHandleRef.current = true;
+      onConnect(connection);
+    },
+    [onConnect]
+  );
+
+  // Connection End: user released connection line. If dropped on empty space, spawn an evolved node!
+  const handleConnectEnd = useCallback(
+    (event: any) => {
+      const connecting = connectingNodeRef.current;
+      connectingNodeRef.current = null;
+
+      // If already connected to an existing handle or missing source node info, do nothing
+      if (didConnectToHandleRef.current || !connecting?.nodeId) {
+        didConnectToHandleRef.current = false;
+        return;
+      }
+
+      const target = event.target as HTMLElement;
+      // If dropped onto an existing handle or node, do not create
+      if (
+        target &&
+        (target.closest('.react-flow__handle') ||
+          target.closest('.react-flow__node') ||
+          target.closest('header') ||
+          target.closest('button'))
+      ) {
+        return;
+      }
+
+      // Extract client position
+      const clientX = 'clientX' in event ? event.clientX : event.changedTouches?.[0]?.clientX;
+      const clientY = 'clientY' in event ? event.clientY : event.changedTouches?.[0]?.clientY;
+
+      if (clientX === undefined || clientY === undefined) {
+        return;
+      }
+
+      const dropFlowPos = flow.screenToFlowPosition({ x: clientX, y: clientY });
+      const sourceNode = useCanvasStore.getState().nodes.find((n) => n.id === connecting.nodeId);
+
+      if (!sourceNode) return;
+
+      // Check distance: avoid creating node if user just clicked or barely moved
+      const sourceRightX = sourceNode.position.x + (sourceNode.data.width || 420);
+      const sourceMidY = sourceNode.position.y + 240;
+      const distance = Math.hypot(dropFlowPos.x - sourceRightX, dropFlowPos.y - sourceMidY);
+
+      if (distance < 40) {
+        return;
+      }
+
+      // Automatically spawn an evolved image generation node with original node's image as reference
+      const newChildId = evolveFromNode(sourceNode.id, undefined, {
+        x: dropFlowPos.x - 20,
+        y: dropFlowPos.y - 120,
+      });
+
+      if (newChildId) {
+        toast('🌱 节点往后拉出空处：已自动创建衍生生图框，并继承参考图！', 'success');
+      }
+    },
+    [flow, evolveFromNode, toast]
   );
 
   // Handle Context Menu on Pane
@@ -266,7 +350,9 @@ const CanvasInner: React.FC = () => {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
+        onConnect={handleConnect}
+        onConnectStart={handleConnectStart}
+        onConnectEnd={handleConnectEnd}
         onMoveEnd={(_, vp) => setViewport(vp)}
         onPaneClick={handlePaneClick}
         onPaneContextMenu={handlePaneContextMenu}

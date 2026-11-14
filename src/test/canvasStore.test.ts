@@ -193,4 +193,41 @@ describe('Canvas Store (Infinite Canvas Logic)', () => {
     // Children should have distinct vertical positions
     expect(child1?.position.y).not.toBe(child2?.position.y);
   });
+
+  it('should support dragging out backwards to empty space: spawn evolved node at custom position with reference image', () => {
+    // 1. Create original image node with generated art
+    const originalId = useCanvasStore.getState().addNode({
+      x: 100,
+      y: 100,
+      prompt: 'Cyberpunk cityscape in rain',
+      title: '原始赛博城市',
+    });
+
+    useCanvasStore.getState().updateNodeData(originalId, {
+      status: 'success',
+      resultImageUrl: 'https://example.com/cyberpunk-original.webp',
+    });
+
+    // 2. Simulate user dragging handle backwards into empty canvas space at (800, 400)
+    const targetPos = { x: 800, y: 400 };
+    const evolvedId = useCanvasStore.getState().evolveFromNode(originalId, undefined, targetPos);
+
+    expect(evolvedId).toBeDefined();
+
+    const { nodes, edges } = useCanvasStore.getState();
+    const evolvedNode = nodes.find((n) => n.id === evolvedId);
+
+    // Verify node is spawned exactly at the target drag-drop coordinates
+    expect(evolvedNode).toBeDefined();
+    expect(evolvedNode?.position).toEqual(targetPos);
+
+    // Verify original node is set as reference image (sourceImageUrl)
+    expect(evolvedNode?.data.params.sourceImageUrl).toBe('https://example.com/cyberpunk-original.webp');
+    expect(evolvedNode?.data.parentId).toBe(originalId);
+    expect(evolvedNode?.data.params.prompt).toContain('Cyberpunk cityscape in rain');
+
+    // Verify directed edge links original to evolved node
+    const edge = edges.find((e) => e.source === originalId && e.target === evolvedId);
+    expect(edge).toBeDefined();
+  });
 });

@@ -47,7 +47,7 @@ export interface CanvasState {
   updateNodeData: (id: string, partial: Partial<CanvasNodeData>) => void;
   updateNodeParams: (id: string, partial: Partial<ImageGenerationParams>) => void;
   
-  evolveFromNode: (sourceNodeId: string, prompt?: string) => string | null;
+  evolveFromNode: (sourceNodeId: string, prompt?: string, targetPos?: { x: number; y: number }) => string | null;
   copyNode: (id: string) => boolean;
   pasteNode: (targetPos?: { x: number; y: number }) => string | null;
   duplicateNode: (id: string) => string | null;
@@ -247,22 +247,24 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().triggerAutoSave();
   },
 
-  evolveFromNode: (sourceNodeId, prompt = '') => {
+  evolveFromNode: (sourceNodeId, prompt = '', targetPos) => {
     const state = get();
     const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
     if (!sourceNode) return null;
 
-    const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 120;
-    const newY = sourceNode.position.y;
+    const newX = targetPos ? targetPos.x : (sourceNode.position.x + (sourceNode.data.width || 420) + 120);
+    const newY = targetPos ? targetPos.y : sourceNode.position.y;
 
-    const childPrompt = prompt || `Evolved variation of: ${sourceNode.data.params.prompt}`;
+    const childPrompt = prompt || (sourceNode.data.params.prompt ? `基于原图演化: ${sourceNode.data.params.prompt}` : '');
+    const sourceImage = sourceNode.data.resultImageUrl || (sourceNode.data.params.sourceImageUrl as string) || undefined;
+
     const childId = get().addNode({
       x: newX,
       y: newY,
       prompt: childPrompt,
       parentId: sourceNodeId,
-      sourceImageUrl: sourceNode.data.resultImageUrl,
-      title: `演化子分支 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '')})`,
+      sourceImageUrl: sourceImage,
+      title: `衍生节点 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 16)})`,
     });
 
     return childId;

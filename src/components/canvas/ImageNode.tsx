@@ -402,8 +402,11 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         type="source"
         position={Position.Right}
         id="source"
-        className="!w-4 !h-4 !bg-indigo-500 !border-2 !border-slate-900 -mr-2 transition-transform hover:scale-125 hover:!bg-indigo-400"
-      />
+        title="往后拉到空处：自动生成衍生生图框（自动继承原图为参考图）"
+        className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-slate-900 -mr-2.5 transition-transform hover:scale-125 hover:!bg-indigo-400 cursor-crosshair flex items-center justify-center shadow-lg shadow-indigo-500/40"
+      >
+        <span className="w-1.5 h-1.5 rounded-full bg-white opacity-90 pointer-events-none" />
+      </Handle>
     </div>
   );
 };
