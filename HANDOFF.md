@@ -33,6 +33,7 @@
 | `1d4de0d` | 流体交互 | **图片节点往后拉至空处自动生成新生图框，并将原节点作为参考图**（防误触，自动连线与继承上游图） |
 | `9cb3c91` | 文档沉淀 | 沉淀跨窗口交接文档 `HANDOFF.md` 与更新 `AGENTS.md` 规范要求 |
 | `d54b7e4` | 批量与工作流 | **多节点框选与批量操作栏**（等距对齐、批量出图/下载/删除）、**工作流宏预设中心**（三大工业级管线+自定义宏沉淀至 IndexedDB）、**工程全量 JSON 备份导入导出** |
+| `14f526b` | 凭据与架构解耦 | **重构模型凭证架构**：对齐 gpt-image-2 图像生成管道 (`/images/generations`) 与灵感助手管道 (`/chat/completions`)；彻底解耦生图模型与文本/推理 Agent（如 DeepSeek），修复错误路由并增加 DeepSeek 适配 |
 
 ---
 
@@ -100,7 +101,7 @@ d:\image agent\
 │   │   ├── canvas/            # 无限画布组件 (InfiniteCanvas, ImageNode, ContextToolbar, BatchActionBar, WorkflowModal等)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, PromptCard等)
 │   │   └── settings/          # 设置弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (8 个测试文件，49 个单元测试全覆盖)
+│   └── test/                  # 自动化测试套件 (9 个测试文件，52 个单元测试全覆盖)
 ```
 
 ---
@@ -110,7 +111,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`（若终端默认环境变量未加载 git 命令，请使用该绝对路径）
 - **开发服务启动**：`npm.cmd run dev`（后台服务默认运行于 `http://localhost:5173/`）
-- **测试运行**：`npm.cmd test` (`vitest run`，目前 **8 个测试文件、49 个用例 100% 通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，目前 **9 个测试文件、52 个用例 100% 通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---

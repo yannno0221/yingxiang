@@ -81,6 +81,8 @@ export interface MCPServerConfig {
   lastPing?: number;
 }
 
+export type AgentProvider = 'openai' | 'deepseek' | 'claude' | 'custom';
+
 export interface AppSettings {
   // Theme & Appearance
   wallpaperUrl: string;
@@ -95,15 +97,26 @@ export interface AppSettings {
   defaultFormat: ImageFormat;
   autoSaveInterval: number; // ms
   
-  // API Keys
-  openaiApiKey: string;
-  openaiBaseUrl: string;
-  claudeApiKey: string;
-  claudeBaseUrl: string;
-  deepseekApiKey: string;
-  deepseekBaseUrl: string;
-  customBaseUrl: string;
-  customApiKey: string;
+  // 1. Image Generation Engine Credentials (Reference: gpt-image-2-core) -> /v1/images/generations
+  imageApiKey: string;
+  imageBaseUrl: string;
+  imageModel: string; // 'gpt-image-2' | 'dall-e-3' | 'flux-schnell' | 'flux-dev'
+  
+  // 2. Sidecar Agent & Prompt Architect Credentials -> /v1/chat/completions
+  agentProvider: AgentProvider;
+  agentApiKey: string;
+  agentBaseUrl: string;
+  agentModel: string; // 'gpt-4o' | 'deepseek-chat' | 'deepseek-reasoner' | 'claude-3-5-sonnet'
+  
+  // Legacy compatibility fields
+  openaiApiKey?: string;
+  openaiBaseUrl?: string;
+  deepseekApiKey?: string;
+  deepseekBaseUrl?: string;
+  claudeApiKey?: string;
+  claudeBaseUrl?: string;
+  customApiKey?: string;
+  customBaseUrl?: string;
   
   // Shortcuts
   sidecarShortcut: string; // default Ctrl+J

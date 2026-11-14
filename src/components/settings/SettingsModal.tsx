@@ -30,12 +30,17 @@ export const SettingsModal: React.FC = () => {
   const defaultQuality = useSettingsStore((s) => s.defaultQuality);
   const defaultFormat = useSettingsStore((s) => s.defaultFormat);
 
-  const openaiApiKey = useSettingsStore((s) => s.openaiApiKey);
-  const openaiBaseUrl = useSettingsStore((s) => s.openaiBaseUrl);
-  const deepseekApiKey = useSettingsStore((s) => s.deepseekApiKey);
-  const deepseekBaseUrl = useSettingsStore((s) => s.deepseekBaseUrl);
-  const customApiKey = useSettingsStore((s) => s.customApiKey);
-  const customBaseUrl = useSettingsStore((s) => s.customBaseUrl);
+  // 1. Image Generation Engine credentials
+  const imageApiKey = useSettingsStore((s) => s.imageApiKey);
+  const imageBaseUrl = useSettingsStore((s) => s.imageBaseUrl);
+  const imageModel = useSettingsStore((s) => s.imageModel);
+
+  // 2. Sidecar Agent credentials
+  const agentProvider = useSettingsStore((s) => s.agentProvider);
+  const agentApiKey = useSettingsStore((s) => s.agentApiKey);
+  const agentBaseUrl = useSettingsStore((s) => s.agentBaseUrl);
+  const agentModel = useSettingsStore((s) => s.agentModel);
+
   const saveDirectory = useSettingsStore((s) => s.saveDirectory);
   const sidecarShortcut = useSettingsStore((s) => s.sidecarShortcut);
 
@@ -238,65 +243,237 @@ export const SettingsModal: React.FC = () => {
 
             {/* API Keys Tab */}
             {activeTab === 'api' && (
-              <div className="space-y-4">
-                <div className="p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/20 text-indigo-300 text-[11px] leading-relaxed">
-                  💡 <strong>本地优先隐私原则</strong>：所有 API Key 与通信凭据仅安全保存在您本地的
-                  SQLite/IndexedDB 数据库中，绝不上报任何外部服务器。如不填 Key，工作台将自动启用离线高保真仿真出图模式。
+              <div className="space-y-5">
+                <div className="p-3 rounded-2xl bg-indigo-950/40 border border-indigo-500/20 text-indigo-300 text-xs leading-relaxed flex items-start gap-2.5">
+                  <div className="p-1.5 rounded-lg bg-indigo-500/20 text-indigo-300 shrink-0 mt-0.5">
+                    <KeyRound className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    <strong className="text-indigo-200">双管道架构规范</strong>：系统将{' '}
+                    <strong>🎨 图像生成引擎</strong>（对应 gpt-image-2 规范，调用{' '}
+                    <code>/v1/images/generations</code>）与 <strong>🤖 灵感助手 Agent</strong>
+                    （调用 <code>/v1/chat/completions</code> 提示词对话与多模态识图）清晰分层。
+                    所有凭据仅保存在本地，未填 Key 时自动启用离线高保真仿真模式。
+                  </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-medium">OpenAI API Key</label>
-                  <input
-                    type="password"
-                    value={openaiApiKey}
-                    onChange={(e) => updateSettings({ openaiApiKey: e.target.value })}
-                    placeholder="sk-..."
-                    className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none"
-                  />
+                {/* Section 1: Image Generation Pipeline (gpt-image-2 standard) */}
+                <div className="p-4 rounded-2xl bg-slate-950/50 border border-white/10 space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">🎨</span>
+                      <div>
+                        <h4 className="font-semibold text-slate-100 text-xs">
+                          生图模型引擎凭证 (Image Generation)
+                        </h4>
+                        <p className="text-[11px] text-slate-400">
+                          参考 gpt-image-2 架构规范，对接 <code>/v1/images/generations</code> 生图管道
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      画布节点出图专用
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-slate-300 font-medium">生图 API Key (OpenAI / 中转)</label>
+                    <input
+                      type="password"
+                      value={imageApiKey}
+                      onChange={(e) =>
+                        updateSettings({ imageApiKey: e.target.value, openaiApiKey: e.target.value })
+                      }
+                      placeholder="sk-..."
+                      className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-slate-300 font-medium">生图 Base URL</label>
+                    <input
+                      type="text"
+                      value={imageBaseUrl}
+                      onChange={(e) =>
+                        updateSettings({ imageBaseUrl: e.target.value, openaiBaseUrl: e.target.value })
+                      }
+                      placeholder="https://api.openai.com/v1"
+                      className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
+                    />
+                    <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                      <span>常用预设：</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSettings({
+                            imageBaseUrl: 'https://api.openai.com/v1',
+                            openaiBaseUrl: 'https://api.openai.com/v1',
+                          })
+                        }
+                        className="hover:text-indigo-400 underline"
+                      >
+                        OpenAI 官方
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSettings({
+                            imageBaseUrl: 'https://api.siliconflow.cn/v1',
+                            openaiBaseUrl: 'https://api.siliconflow.cn/v1',
+                          })
+                        }
+                        className="hover:text-indigo-400 underline"
+                      >
+                        硅基流动
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-slate-300 font-medium">默认生图模型</label>
+                    <select
+                      value={imageModel || defaultModel}
+                      onChange={(e) =>
+                        updateSettings({ imageModel: e.target.value, defaultModel: e.target.value })
+                      }
+                      className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 text-xs focus:border-indigo-500 outline-none"
+                    >
+                      <option value="gpt-image-2">GPT-Image-2 (Tauri/本地架构推荐)</option>
+                      <option value="dall-e-3">OpenAI DALL-E 3 (原生高清)</option>
+                      <option value="flux-schnell">FLUX.1 Schnell (极速生成)</option>
+                      <option value="flux-dev">FLUX.1 Dev (艺术超清)</option>
+                    </select>
+                  </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-medium">OpenAI 兼容 Base URL</label>
-                  <input
-                    type="text"
-                    value={openaiBaseUrl}
-                    onChange={(e) => updateSettings({ openaiBaseUrl: e.target.value })}
-                    placeholder="https://api.openai.com/v1"
-                    className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none"
-                  />
-                </div>
+                {/* Section 2: Sidecar Agent Pipeline (/chat/completions) */}
+                <div className="p-4 rounded-2xl bg-slate-950/50 border border-white/10 space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">🤖</span>
+                      <div>
+                        <h4 className="font-semibold text-slate-100 text-xs">
+                          灵感助手与提示词架构师 (Sidecar Agent)
+                        </h4>
+                        <p className="text-[11px] text-slate-400">
+                          对接 <code>/v1/chat/completions</code> 对话接口，负责右侧侧边栏提示词打磨与多模态识图
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateSettings({
+                          agentApiKey: imageApiKey,
+                          agentBaseUrl: imageBaseUrl,
+                          agentProvider: 'openai',
+                          agentModel: 'gpt-4o',
+                        });
+                        toast('已将生图 API 凭据快速同步至灵感助手！', 'info');
+                      }}
+                      className="text-[10px] px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all font-medium"
+                      title="快速复用生图 Key"
+                    >
+                      复用生图配置
+                    </button>
+                  </div>
 
-                <div className="space-y-1.5 pt-2 border-t border-white/10">
-                  <label className="text-slate-300 font-medium">DeepSeek API Key</label>
-                  <input
-                    type="password"
-                    value={deepseekApiKey}
-                    onChange={(e) => updateSettings({ deepseekApiKey: e.target.value })}
-                    placeholder="sk-..."
-                    className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none"
-                  />
-                </div>
+                  {/* Provider selection tabs */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-300 font-medium">Agent 助手服务商</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        {
+                          id: 'openai',
+                          label: 'OpenAI (多模态看图)',
+                          url: 'https://api.openai.com/v1',
+                          model: 'gpt-4o',
+                        },
+                        {
+                          id: 'deepseek',
+                          label: 'DeepSeek (深度生图词思考)',
+                          url: 'https://api.deepseek.com',
+                          model: 'deepseek-chat',
+                        },
+                        {
+                          id: 'custom',
+                          label: '自定义聚合端点',
+                          url: 'https://api.openai.com/v1',
+                          model: 'gpt-4o',
+                        },
+                      ].map((prov) => (
+                        <button
+                          key={prov.id}
+                          type="button"
+                          onClick={() =>
+                            updateSettings({
+                              agentProvider: prov.id as any,
+                              agentBaseUrl: prov.url,
+                              agentModel: prov.model,
+                            })
+                          }
+                          className={`py-2 px-2 rounded-xl border text-center transition-all text-xs ${
+                            agentProvider === prov.id
+                              ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-medium'
+                              : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {prov.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-medium">第三方中转 / 兼容聚合 API Key (Custom)</label>
-                  <input
-                    type="password"
-                    value={customApiKey}
-                    onChange={(e) => updateSettings({ customApiKey: e.target.value })}
-                    placeholder="自定义中转站 API Key"
-                    className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none"
-                  />
-                </div>
+                  <div className="space-y-1.5">
+                    <label className="text-slate-300 font-medium">
+                      Agent API Key ({agentProvider === 'deepseek' ? 'DeepSeek Key' : 'API Key'})
+                    </label>
+                    <input
+                      type="password"
+                      value={agentApiKey}
+                      onChange={(e) => {
+                        updateSettings({ agentApiKey: e.target.value });
+                        if (agentProvider === 'deepseek') {
+                          updateSettings({ deepseekApiKey: e.target.value });
+                        }
+                      }}
+                      placeholder={
+                        agentProvider === 'deepseek'
+                          ? 'sk-... (DeepSeek 开放平台 API Key)'
+                          : 'sk-...'
+                      }
+                      className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
+                    />
+                    {agentProvider === 'deepseek' && (
+                      <p className="text-[11px] text-amber-400/90 leading-tight">
+                        ⚡ <strong>特别说明</strong>：DeepSeek 为顶级大语言模型，无生图能力，在此处专用于右侧助手进行多角度创意碰撞、词意拆解与专业生图 Prompt 生成。
+                      </p>
+                    )}
+                  </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-medium">第三方 Base URL</label>
-                  <input
-                    type="text"
-                    value={customBaseUrl}
-                    onChange={(e) => updateSettings({ customBaseUrl: e.target.value })}
-                    placeholder="https://api.siliconflow.cn/v1"
-                    className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none"
-                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-slate-300 font-medium">Agent Base URL</label>
+                      <input
+                        type="text"
+                        value={agentBaseUrl}
+                        onChange={(e) => updateSettings({ agentBaseUrl: e.target.value })}
+                        placeholder="https://api.openai.com/v1"
+                        className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-slate-300 font-medium">Agent 模型名称</label>
+                      <input
+                        type="text"
+                        value={agentModel}
+                        onChange={(e) => updateSettings({ agentModel: e.target.value })}
+                        placeholder={agentProvider === 'deepseek' ? 'deepseek-chat' : 'gpt-4o'}
+                        className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             )}

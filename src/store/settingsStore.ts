@@ -17,12 +17,24 @@ const DEFAULT_SETTINGS: AppSettings = {
   backgroundBlur: 16,
   overlayOpacity: 72,
 
-  defaultModel: 'dall-e-3',
+  defaultModel: 'gpt-image-2',
   defaultRatio: '1:1',
   defaultQuality: 'high',
   defaultFormat: 'png',
   autoSaveInterval: 500,
 
+  // 1. Image Generation Engine (/v1/images/generations)
+  imageApiKey: '',
+  imageBaseUrl: 'https://api.openai.com/v1',
+  imageModel: 'gpt-image-2',
+
+  // 2. Sidecar Agent & Prompt Architect (/v1/chat/completions)
+  agentProvider: 'openai',
+  agentApiKey: '',
+  agentBaseUrl: 'https://api.openai.com/v1',
+  agentModel: 'gpt-4o',
+
+  // Legacy fallback compatibility
   openaiApiKey: '',
   openaiBaseUrl: 'https://api.openai.com/v1',
   claudeApiKey: '',
@@ -60,6 +72,21 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         const loaded: Record<string, any> = {};
         for (const item of items) {
           loaded[item.key] = item.value;
+        }
+        // Auto migrate legacy keys if new separated keys are not set
+        if (!loaded.imageApiKey && (loaded.openaiApiKey || loaded.customApiKey)) {
+          loaded.imageApiKey = loaded.openaiApiKey || loaded.customApiKey;
+        }
+        if (!loaded.imageBaseUrl && (loaded.openaiBaseUrl || loaded.customBaseUrl)) {
+          loaded.imageBaseUrl = loaded.openaiBaseUrl || loaded.customBaseUrl;
+        }
+        if (!loaded.agentApiKey && (loaded.deepseekApiKey || loaded.openaiApiKey || loaded.customApiKey)) {
+          loaded.agentApiKey = loaded.deepseekApiKey || loaded.openaiApiKey || loaded.customApiKey;
+          if (loaded.deepseekApiKey) {
+            loaded.agentProvider = 'deepseek';
+            loaded.agentBaseUrl = loaded.deepseekBaseUrl || 'https://api.deepseek.com';
+            loaded.agentModel = 'deepseek-chat';
+          }
         }
         set((state) => ({ ...state, ...loaded }));
       }

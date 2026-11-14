@@ -167,9 +167,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           imageUrl: m.imageUrl,
         })),
         {
-          apiKey: settings.openaiApiKey || settings.customApiKey,
-          baseUrl: settings.openaiBaseUrl || settings.customBaseUrl,
-          model: settings.defaultModel,
+          apiKey: settings.agentApiKey || settings.imageApiKey || settings.openaiApiKey || settings.customApiKey,
+          baseUrl: settings.agentBaseUrl || settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
+          model: settings.agentModel || 'gpt-4o',
         }
       );
 

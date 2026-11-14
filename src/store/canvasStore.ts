@@ -674,8 +674,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       const result = await AIService.generateImage(
         node.data.params,
         {
-          apiKey: settings.openaiApiKey || settings.customApiKey,
-          baseUrl: settings.openaiBaseUrl || settings.customBaseUrl,
+          apiKey: settings.imageApiKey || settings.openaiApiKey || settings.customApiKey,
+          baseUrl: settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
         },
         (progress, statusText) => {
           get().updateNodeData(nodeId, { progress });

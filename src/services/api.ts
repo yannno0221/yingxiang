@@ -296,10 +296,18 @@ export class AIService {
 
     if (apiKey) {
       try {
+        const isDeepSeek = model.toLowerCase().includes('deepseek');
         const formattedMessages = [
           { role: 'system', content: systemPrompt },
           ...messages.map((m) => {
             if (m.imageUrl && m.role === 'user') {
+              if (isDeepSeek) {
+                // DeepSeek text/reasoning model doesn't accept image_url payload
+                return {
+                  role: 'user',
+                  content: `${m.content}\n\n[提示：画布中附带有参考图，请结合构图、光影及艺术意向进行提示词深化]`,
+                };
+              }
               return {
                 role: 'user',
                 content: [
