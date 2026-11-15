@@ -46,9 +46,9 @@ export const SettingsModal: React.FC = () => {
 
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const resetSettings = useSettingsStore((s) => s.resetSettings);
+  const activeTab = useSettingsStore((s) => s.settingsTab);
+  const setActiveTab = useSettingsStore((s) => s.setSettingsTab);
   const { toast } = useToast();
-
-  const [activeTab, setActiveTab] = useState<'appearance' | 'api' | 'defaults' | 'system'>('appearance');
 
   if (!isSettingsOpen) return null;
 
@@ -111,14 +111,19 @@ export const SettingsModal: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('api')}
-              className={`w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-left font-medium transition-all ${
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left font-medium transition-all ${
                 activeTab === 'api'
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
                   : 'text-slate-400 hover:text-white hover:bg-white/5'
               }`}
             >
-              <KeyRound className="w-4 h-4" />
-              <span>模型与 API Key</span>
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4" />
+                <span>模型与 API Key</span>
+              </div>
+              <span className="px-1.5 py-0.5 rounded text-[9px] bg-purple-400/20 text-purple-200 border border-purple-400/30">
+                多协议
+              </span>
             </button>
 
             <button

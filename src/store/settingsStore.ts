@@ -5,7 +5,9 @@ import { db } from '../db';
 
 interface SettingsState extends AppSettings {
   isSettingsOpen: boolean;
-  setSettingsOpen: (open: boolean) => void;
+  settingsTab: 'appearance' | 'api' | 'defaults' | 'system';
+  setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'defaults' | 'system') => void;
+  setSettingsTab: (tab: 'appearance' | 'api' | 'defaults' | 'system') => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   loadSettings: () => Promise<void>;
   resetSettings: () => void;
@@ -52,8 +54,15 @@ const DEFAULT_SETTINGS: AppSettings = {
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   ...DEFAULT_SETTINGS,
   isSettingsOpen: false,
+  settingsTab: 'api', // 默认聚焦最关键的模型与凭据配置
 
-  setSettingsOpen: (open) => set({ isSettingsOpen: open }),
+  setSettingsOpen: (open, tab) =>
+    set((state) => ({
+      isSettingsOpen: open,
+      settingsTab: tab || state.settingsTab || 'api',
+    })),
+
+  setSettingsTab: (tab) => set({ settingsTab: tab }),
 
   updateSettings: async (partial) => {
     set((state) => ({ ...state, ...partial }));

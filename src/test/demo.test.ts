@@ -18,12 +18,17 @@ describe('Interactive Demo Suite & Starter Canvas Topology', () => {
     const { projects } = useProjectStore.getState();
     expect(projects.length).toBe(3);
 
-    // Project 1: AI Cyber workbench with multi-branch evolution tree
+    // Project 1: AI Cyber workbench with multi-branch evolution tree and group frame
     const cyberProject = projects.find((p) => p.id === 'proj-starter-demo') as any;
     expect(cyberProject).toBeDefined();
-    expect(cyberProject?.nodeCount).toBe(4);
-    expect(cyberProject?.nodes.length).toBe(4);
+    expect(cyberProject?.nodes.length).toBe(5);
     expect(cyberProject?.edges.length).toBe(3);
+
+    // Verify sample frame node
+    const sampleFrame = cyberProject?.nodes.find((n: any) => n.id === 'frame-sample-1');
+    expect(sampleFrame).toBeDefined();
+    expect(sampleFrame?.type).toBe('groupFrameNode');
+    expect(sampleFrame?.data.childNodeIds).toEqual(['node-evolve-2', 'node-inpaint-3']);
 
     // Verify parent-child lineage connections
     const rootNode = cyberProject?.nodes.find((n: any) => n.id === 'node-root-1');

@@ -35,6 +35,9 @@ export const AgentSidecar: React.FC = () => {
   const sendMessage = useAgentStore((s) => s.sendMessage);
 
   const sidecarShortcut = useSettingsStore((s) => s.sidecarShortcut);
+  const agentProtocol = useSettingsStore((s) => s.agentProtocol);
+  const agentModel = useSettingsStore((s) => s.agentModel);
+  const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
   const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'chat' | 'mcp'>('chat');
@@ -147,6 +150,19 @@ export const AgentSidecar: React.FC = () => {
           </button>
         </div>
 
+        {/* Model Protocol Pill */}
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-purple-600/15 hover:bg-purple-600/25 border border-purple-500/30 text-purple-300 text-[10px] font-medium transition-all max-w-[130px] truncate"
+          title="点击配置 Agent 接口协议与自定义模型凭据"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+          <span className="truncate">
+            {agentProtocol === 'anthropic-claude' ? 'Claude' : 'OpenAI'}: {agentModel}
+          </span>
+        </button>
+
         {/* Right actions */}
         <div className="flex items-center gap-1.5">
           {activeTab === 'chat' && (
@@ -167,6 +183,19 @@ export const AgentSidecar: React.FC = () => {
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Model Protocol Pill */}
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-purple-600/15 hover:bg-purple-600/25 border border-purple-500/30 text-purple-300 text-[10px] font-medium transition-all max-w-[130px] truncate"
+          title="点击配置 Agent 接口协议与自定义模型凭据"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+          <span className="truncate">
+            {agentProtocol === 'anthropic-claude' ? 'Claude' : 'OpenAI'}: {agentModel}
+          </span>
+        </button>
       </div>
 
       {/* Sessions Bar (Only in Chat tab) */}

@@ -9,6 +9,7 @@ import {
   ChevronUp,
   X,
   Play,
+  FolderPlus,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -20,6 +21,8 @@ export const DemoGuidePill: React.FC = () => {
 
   const nodes = useCanvasStore((s) => s.nodes);
   const setSelectedNodeId = useCanvasStore((s) => s.setSelectedNodeId);
+  const setSelectedNodeIds = useCanvasStore((s) => s.setSelectedNodeIds);
+  const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
   const tidyUpLayout = useCanvasStore((s) => s.tidyUpLayout);
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const setSidecarOpen = useAgentStore((s) => s.setSidecarOpen);
@@ -59,6 +62,22 @@ export const DemoGuidePill: React.FC = () => {
   const handleTestTidyUp = () => {
     tidyUpLayout();
     toast('🪄 演示：已一键自动计算层级并梳理演化拓扑！', 'success');
+  };
+
+  const handleTestGroupFrame = () => {
+    const normalNodes = nodes.filter((n) => n.type !== 'groupFrameNode');
+    if (normalNodes.length >= 2) {
+      setSelectedNodeIds([normalNodes[0].id, normalNodes[1].id]);
+      const fId = createFrameFromSelection('概念设计探索画框', 'purple');
+      if (fId) {
+        toast('📦 演示：已自动将节点编组为智能画框，支持整体拖拽、换色与折叠！', 'success');
+      }
+    } else {
+      const fId = createFrameFromSelection('新画框容器', 'indigo');
+      if (fId) {
+        toast('📦 演示：已在视口中心生成全新智能画框容器！', 'success');
+      }
+    }
   };
 
   return (
@@ -132,6 +151,17 @@ export const DemoGuidePill: React.FC = () => {
                 <span>3. 测试拓扑谱系一键对齐</span>
               </div>
               <Play className="w-3 h-3 text-slate-500 group-hover:text-sky-400 transition-colors" />
+            </button>
+
+            <button
+              onClick={handleTestGroupFrame}
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-indigo-600/20 hover:border-indigo-500/30 border border-white/5 text-xs text-slate-200 transition-all text-left group"
+            >
+              <div className="flex items-center gap-2">
+                <FolderPlus className="w-3.5 h-3.5 text-purple-400 group-hover:scale-110 transition-transform" />
+                <span>4. 测试智能画框一键编组</span>
+              </div>
+              <Play className="w-3 h-3 text-slate-500 group-hover:text-purple-400 transition-colors" />
             </button>
 
             <p className="text-[10px] text-slate-500 text-center pt-1">

@@ -19,6 +19,7 @@ import {
   MousePointer2,
   Undo2,
   Redo2,
+  FolderPlus,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -45,6 +46,7 @@ export const CanvasHeader: React.FC = () => {
   const redo = useCanvasStore((s) => s.redo);
   const canUndo = useCanvasStore((s) => s.canUndo);
   const canRedo = useCanvasStore((s) => s.canRedo);
+  const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
 
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
   const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
@@ -171,6 +173,21 @@ export const CanvasHeader: React.FC = () => {
           >
             <Plus className="w-4 h-4" />
             <span>新建生图框</span>
+          </button>
+
+          {/* Create Group Frame Button */}
+          <button
+            onClick={() => {
+              const fId = createFrameFromSelection();
+              if (fId) {
+                toast('📦 已生成智能画框容器！(快捷键: Ctrl+G)', 'success');
+              }
+            }}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-purple-600/90 hover:bg-purple-500 backdrop-blur-xl border border-purple-400/30 text-white text-xs font-semibold shadow-lg shadow-purple-600/30 transition-all hover:scale-105 active:scale-95"
+            title="将选中节点编组成智能画框容器，或在画布中心新建画框 (Ctrl+G)"
+          >
+            <FolderPlus className="w-4 h-4" />
+            <span>智能画框</span>
           </button>
 
           {/* Workflow Macro Presets Button */}

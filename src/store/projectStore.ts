@@ -41,6 +41,21 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           viewport: { x: 80, y: 80, zoom: 0.75 },
           nodes: [
             {
+              id: 'frame-sample-1',
+              type: 'groupFrameNode',
+              position: { x: 590, y: 40 },
+              style: { width: 1060, height: 580, zIndex: -1 },
+              data: {
+                title: '光影变体与重绘演化编组 (Frame)',
+                color: 'purple',
+                width: 1060,
+                height: 580,
+                isCollapsed: false,
+                childNodeIds: ['node-evolve-2', 'node-inpaint-3'],
+                createdAt: Date.now() - 1000000,
+              },
+            },
+            {
               id: 'node-root-1',
               type: 'imageNode',
               position: { x: 100, y: 180 },
@@ -71,6 +86,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
                 height: 480,
                 createdAt: Date.now() - 1800000,
                 parentId: 'node-root-1',
+                frameId: 'frame-sample-1',
                 params: {
                   prompt: 'Evolved version with ethereal volumetric starlight, masterwork digital painting',
                   aspectRatio: '1:1',
@@ -93,6 +109,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
                 height: 480,
                 createdAt: Date.now() - 900000,
                 parentId: 'node-evolve-2',
+                frameId: 'frame-sample-1',
                 params: {
                   prompt: 'Wearing glowing cybernetic gold visor goggles with crystalline reflections',
                   aspectRatio: '1:1',
