@@ -77,6 +77,55 @@ describe('Sketchboard Node & Sketch-to-Image Pipeline', () => {
       expect(updated?.data.strokes).toEqual(sampleStrokes);
       expect(updated?.data.sketchDataUrl).toBe(sampleDataUrl);
     });
+
+    it('supports geometric shape strokes (rect, circle, triangle, line) and fill modes', () => {
+      const sketchId = useCanvasStore.getState().addSketchNode();
+
+      const geometricStrokes: CanvasSketchStroke[] = [
+        {
+          type: 'rect',
+          fillMode: 'fill',
+          points: [{ x: 10, y: 10 }, { x: 80, y: 80 }],
+          color: '#f43f5e',
+          width: 8,
+        },
+        {
+          type: 'circle',
+          fillMode: 'stroke',
+          points: [{ x: 100, y: 50 }, { x: 160, y: 110 }],
+          color: '#06b6d4',
+          width: 4,
+        },
+        {
+          type: 'triangle',
+          fillMode: 'stroke',
+          points: [{ x: 200, y: 20 }, { x: 260, y: 100 }],
+          color: '#eab308',
+          width: 3,
+        },
+        {
+          type: 'line',
+          fillMode: 'stroke',
+          points: [{ x: 50, y: 200 }, { x: 300, y: 200 }],
+          color: '#ffffff',
+          width: 6,
+        },
+      ];
+
+      useCanvasStore.getState().updateNodeData(sketchId, {
+        strokes: geometricStrokes,
+        strokeWidth: 12,
+      });
+
+      const updated = useCanvasStore.getState().nodes.find((n) => n.id === sketchId);
+      expect(updated?.data.strokes).toHaveLength(4);
+      expect(updated?.data.strokes[0].type).toBe('rect');
+      expect(updated?.data.strokes[0].fillMode).toBe('fill');
+      expect(updated?.data.strokes[1].type).toBe('circle');
+      expect(updated?.data.strokes[2].type).toBe('triangle');
+      expect(updated?.data.strokes[3].type).toBe('line');
+      expect(updated?.data.strokeWidth).toBe(12);
+    });
   });
 
   describe('Evolve to Image from Sketchboard', () => {

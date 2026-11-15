@@ -9,10 +9,19 @@ import {
   Sparkles,
   Sun,
   Moon,
-  Layers,
   ArrowRight,
+  Minus,
+  Square,
+  Circle,
+  Triangle,
+  Sliders,
 } from 'lucide-react';
-import { CanvasSketchNodeData, CanvasSketchStroke } from '../../types';
+import {
+  CanvasSketchNodeData,
+  CanvasSketchStroke,
+  SketchToolType,
+  SketchFillMode,
+} from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 
@@ -25,7 +34,90 @@ const PRESET_COLORS = [
   '#000000', // Black
 ];
 
-const PRESET_WIDTHS = [2, 4, 8, 16];
+function renderStrokeToContext(
+  ctx: CanvasRenderingContext2D,
+  stroke: CanvasSketchStroke,
+  bgColor: 'dark' | 'light'
+) {
+  const { type = 'brush', fillMode = 'stroke', points, color, width } = stroke;
+  if (!points || points.length === 0) return;
+
+  const isEraser = type === 'eraser';
+  const effectiveColor = isEraser ? (bgColor === 'dark' ? '#090d16' : '#ffffff') : color;
+  const effectiveWidth = isEraser ? width * 2.5 : width;
+
+  ctx.strokeStyle = effectiveColor;
+  ctx.fillStyle = effectiveColor;
+  ctx.lineWidth = effectiveWidth;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const p0 = points[0];
+  const p1 = points[points.length - 1];
+
+  if (type === 'rect') {
+    const rx = Math.min(p0.x, p1.x);
+    const ry = Math.min(p0.y, p1.y);
+    const rw = Math.abs(p1.x - p0.x);
+    const rh = Math.abs(p1.y - p0.y);
+
+    if (fillMode === 'fill') {
+      ctx.fillRect(rx, ry, rw, rh);
+    } else {
+      ctx.strokeRect(rx, ry, rw, rh);
+    }
+  } else if (type === 'circle') {
+    const cx = (p0.x + p1.x) / 2;
+    const cy = (p0.y + p1.y) / 2;
+    const rx = Math.abs(p1.x - p0.x) / 2;
+    const ry = Math.abs(p1.y - p0.y) / 2;
+
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
+    if (fillMode === 'fill') {
+      ctx.fill();
+    } else {
+      ctx.stroke();
+    }
+  } else if (type === 'triangle') {
+    const topX = (p0.x + p1.x) / 2;
+    const topY = Math.min(p0.y, p1.y);
+    const bottomY = Math.max(p0.y, p1.y);
+    const leftX = Math.min(p0.x, p1.x);
+    const rightX = Math.max(p0.x, p1.x);
+
+    ctx.beginPath();
+    ctx.moveTo(topX, topY);
+    ctx.lineTo(rightX, bottomY);
+    ctx.lineTo(leftX, bottomY);
+    ctx.closePath();
+
+    if (fillMode === 'fill') {
+      ctx.fill();
+    } else {
+      ctx.stroke();
+    }
+  } else if (type === 'line') {
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+  } else {
+    // Freehand brush or eraser
+    if (points.length < 2) {
+      ctx.beginPath();
+      ctx.arc(p0.x, p0.y, effectiveWidth / 2, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i].x, points[i].y);
+    }
+    ctx.stroke();
+  }
+}
 
 export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => {
   const sketchData = data as CanvasSketchNodeData;
@@ -35,19 +127,21 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
   const { toast } = useToast();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [tool, setTool] = useState<'brush' | 'eraser'>('brush');
+  const [tool, setTool] = useState<SketchToolType>('brush');
+  const [fillMode, setFillMode] = useState<SketchFillMode>('stroke');
   const [strokeWidth, setStrokeWidth] = useState<number>(sketchData.strokeWidth || 4);
   const [strokeColor, setStrokeColor] = useState<string>(sketchData.strokeColor || '#ffffff');
   const [bgColor, setBgColor] = useState<'dark' | 'light'>(sketchData.backgroundColor || 'dark');
   const [isDrawing, setIsDrawing] = useState(false);
   const [strokes, setStrokes] = useState<CanvasSketchStroke[]>(sketchData.strokes || []);
-  const [currentStroke, setCurrentStroke] = useState<{ x: number; y: number }[]>([]);
+  const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
+  const [currentStrokePoints, setCurrentStrokePoints] = useState<{ x: number; y: number }[]>([]);
 
-  const nodeWidth = (sketchData.width as number) || 380;
-  const nodeHeight = (sketchData.height as number) || 450;
-  const canvasHeight = Math.max(200, nodeHeight - 145);
+  const nodeWidth = (sketchData.width as number) || 400;
+  const nodeHeight = (sketchData.height as number) || 470;
+  const canvasHeight = Math.max(200, nodeHeight - 175);
 
-  // Redraw all strokes onto the canvas
+  // Redraw all committed strokes onto the canvas
   const redrawCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -75,20 +169,9 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
       ctx.stroke();
     }
 
-    // Render strokes
+    // Render all saved strokes
     strokes.forEach((stroke) => {
-      if (stroke.points.length < 2) return;
-      ctx.beginPath();
-      ctx.strokeStyle = stroke.color;
-      ctx.lineWidth = stroke.width;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
-      for (let i = 1; i < stroke.points.length; i++) {
-        ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
-      }
-      ctx.stroke();
+      renderStrokeToContext(ctx, stroke, bgColor);
     });
   }, [bgColor, strokes]);
 
@@ -110,7 +193,7 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
     });
   }, [id, strokes, strokeWidth, strokeColor, bgColor, updateNodeData]);
 
-  // Pointer event handlers for drawing
+  // Pointer event handlers with coordinate transformation
   const getCanvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
@@ -123,65 +206,132 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
     };
   };
 
+  // Constrain endpoint when Shift is pressed (square, circle, or 45-degree angle lines)
+  const getConstrainedPoint = (
+    p0: { x: number; y: number },
+    p1: { x: number; y: number },
+    isShift: boolean
+  ) => {
+    if (!isShift) return p1;
+
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+
+    if (tool === 'rect' || tool === 'circle' || tool === 'triangle') {
+      const side = Math.max(Math.abs(dx), Math.abs(dy));
+      return {
+        x: p0.x + (dx >= 0 ? side : -side),
+        y: p0.y + (dy >= 0 ? side : -side),
+      };
+    }
+
+    // For line and brush with Shift: lock to nearest 45 degrees
+    const angle = Math.atan2(dy, dx);
+    const snapAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+    const dist = Math.hypot(dx, dy);
+
+    return {
+      x: p0.x + dist * Math.cos(snapAngle),
+      y: p0.y + dist * Math.sin(snapAngle),
+    };
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.stopPropagation();
+    e.preventDefault();
     const canvas = canvasRef.current;
     if (!canvas) return;
     canvas.setPointerCapture(e.pointerId);
 
     const pt = getCanvasCoords(e);
     setIsDrawing(true);
-    setCurrentStroke([pt]);
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.beginPath();
-    ctx.strokeStyle = tool === 'eraser' ? (bgColor === 'dark' ? '#090d16' : '#ffffff') : strokeColor;
-    ctx.lineWidth = tool === 'eraser' ? strokeWidth * 2.5 : strokeWidth;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.moveTo(pt.x, pt.y);
+    setStartPoint(pt);
+    setCurrentStrokePoints([pt]);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawing) return;
+    if (!isDrawing || !startPoint) return;
     e.stopPropagation();
-    const pt = getCanvasCoords(e);
-    setCurrentStroke((prev) => [...prev, pt]);
+    e.preventDefault();
+
+    const rawPt = getCanvasCoords(e);
+    const pt = getConstrainedPoint(startPoint, rawPt, e.shiftKey);
 
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.lineTo(pt.x, pt.y);
-    ctx.stroke();
+    if (tool === 'brush' && !e.shiftKey) {
+      // Freehand drawing: append point and stroke incrementally
+      setCurrentStrokePoints((prev) => [...prev, pt]);
+      ctx.beginPath();
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = strokeWidth;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const prevPt = currentStrokePoints[currentStrokePoints.length - 1] || startPoint;
+      ctx.moveTo(prevPt.x, prevPt.y);
+      ctx.lineTo(pt.x, pt.y);
+      ctx.stroke();
+    } else {
+      // Geometric shape or shift-constrained straight line:
+      // Redraw canvas clean, then draw the live preview shape
+      redrawCanvas();
+      const previewStroke: CanvasSketchStroke = {
+        type: tool === 'brush' && e.shiftKey ? 'line' : tool,
+        fillMode,
+        points: [startPoint, pt],
+        color: tool === 'eraser' ? (bgColor === 'dark' ? '#090d16' : '#ffffff') : strokeColor,
+        width: strokeWidth,
+      };
+      renderStrokeToContext(ctx, previewStroke, bgColor);
+      setCurrentStrokePoints([startPoint, pt]);
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawing) return;
+    if (!isDrawing || !startPoint) return;
     e.stopPropagation();
+    e.preventDefault();
     setIsDrawing(false);
 
-    if (currentStroke.length > 0) {
-      const newStroke: CanvasSketchStroke = {
-        points: currentStroke,
-        color: tool === 'eraser' ? (bgColor === 'dark' ? '#090d16' : '#ffffff') : strokeColor,
-        width: tool === 'eraser' ? strokeWidth * 2.5 : strokeWidth,
-      };
-      const nextStrokes = [...strokes, newStroke];
-      setStrokes(nextStrokes);
-      setCurrentStroke([]);
+    const rawPt = getCanvasCoords(e);
+    const endPt = getConstrainedPoint(startPoint, rawPt, e.shiftKey);
 
-      // Auto update thumbnail
-      const canvas = canvasRef.current;
-      if (canvas) {
-        const dataUrl = canvas.toDataURL('image/png');
-        updateNodeData(id, {
-          sketchDataUrl: dataUrl,
-          strokes: nextStrokes,
-        });
-      }
+    let committedStroke: CanvasSketchStroke;
+
+    if (tool === 'brush' && !e.shiftKey) {
+      committedStroke = {
+        type: 'brush',
+        fillMode: 'stroke',
+        points: currentStrokePoints.length > 1 ? currentStrokePoints : [startPoint, endPt],
+        color: strokeColor,
+        width: strokeWidth,
+      };
+    } else {
+      committedStroke = {
+        type: tool === 'brush' && e.shiftKey ? 'line' : tool,
+        fillMode: tool === 'line' || tool === 'eraser' ? 'stroke' : fillMode,
+        points: [startPoint, endPt],
+        color: tool === 'eraser' ? (bgColor === 'dark' ? '#090d16' : '#ffffff') : strokeColor,
+        width: strokeWidth,
+      };
+    }
+
+    const nextStrokes = [...strokes, committedStroke];
+    setStrokes(nextStrokes);
+    setStartPoint(null);
+    setCurrentStrokePoints([]);
+
+    // Auto update thumbnail
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const dataUrl = canvas.toDataURL('image/png');
+      updateNodeData(id, {
+        sketchDataUrl: dataUrl,
+        strokes: nextStrokes,
+      });
     }
   };
 
@@ -210,7 +360,6 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
   const handleToggleBg = () => {
     const nextBg = bgColor === 'dark' ? 'light' : 'dark';
     setBgColor(nextBg);
-    // If switching to light bg and strokeColor is white, switch to black for contrast
     if (nextBg === 'light' && strokeColor === '#ffffff') {
       setStrokeColor('#000000');
     } else if (nextBg === 'dark' && strokeColor === '#000000') {
@@ -226,13 +375,15 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
     }
   };
 
+  const isShapeTool = tool === 'rect' || tool === 'circle' || tool === 'triangle';
+
   return (
     <div
       style={{
         width: nodeWidth,
         height: nodeHeight,
       }}
-      className={`relative rounded-3xl bg-slate-900/90 backdrop-blur-2xl border-2 transition-all shadow-2xl flex flex-col overflow-hidden ${
+      className={`relative rounded-3xl bg-slate-900/95 backdrop-blur-2xl border-2 transition-all shadow-2xl flex flex-col overflow-hidden select-none ${
         selected
           ? 'border-cyan-500 shadow-cyan-500/20 ring-2 ring-cyan-500/40'
           : 'border-white/10 hover:border-white/20'
@@ -240,8 +391,8 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
     >
       <NodeResizer
         isVisible={selected}
-        minWidth={300}
-        minHeight={360}
+        minWidth={320}
+        minHeight={380}
         onResize={(_, { width, height }) => {
           updateNodeData(id, { width, height });
         }}
@@ -256,7 +407,7 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
       />
 
       {/* Header Bar */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-950/70 border-b border-white/10 shrink-0">
+      <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-950/80 border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="p-1.5 rounded-lg bg-cyan-500/20 text-cyan-300">
             <Paintbrush className="w-4 h-4" />
@@ -290,19 +441,59 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
         </div>
       </div>
 
-      {/* Toolbar: Tools, Palette & Stroke Width */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-slate-950/40 border-b border-white/5 text-xs shrink-0">
-        {/* Tool Mode: Brush vs Eraser */}
-        <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-white/10">
+      {/* Toolbar: Shapes & Tools */}
+      <div className="nodrag nopan flex items-center justify-between px-3 py-1.5 bg-slate-950/60 border-b border-white/5 text-xs shrink-0 gap-2">
+        {/* Shape / Drawing Tools Group */}
+        <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-white/10 gap-0.5">
           <button
             type="button"
             onClick={() => setTool('brush')}
             className={`p-1 rounded-md transition-colors ${
               tool === 'brush' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
             }`}
-            title="画笔模式"
+            title="自由画笔 (按住 Shift 画直线)"
           >
             <Paintbrush className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTool('line')}
+            className={`p-1 rounded-md transition-colors ${
+              tool === 'line' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+            }`}
+            title="直线工具 (按住 Shift 锁定 45°/水平/垂直)"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTool('rect')}
+            className={`p-1 rounded-md transition-colors ${
+              tool === 'rect' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+            }`}
+            title="矩形工具 (按住 Shift 画正方形)"
+          >
+            <Square className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTool('circle')}
+            className={`p-1 rounded-md transition-colors ${
+              tool === 'circle' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+            }`}
+            title="椭圆工具 (按住 Shift 画正圆)"
+          >
+            <Circle className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTool('triangle')}
+            className={`p-1 rounded-md transition-colors ${
+              tool === 'triangle' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+            }`}
+            title="三角形工具 (按住 Shift 画等腰正三角形)"
+          >
+            <Triangle className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -316,45 +507,35 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
           </button>
         </div>
 
-        {/* Stroke Width Selector */}
-        <div className="flex items-center gap-1">
-          {PRESET_WIDTHS.map((w) => (
+        {/* Fill vs Stroke Mode Switcher */}
+        {isShapeTool && (
+          <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-white/10 gap-0.5">
             <button
-              key={w}
               type="button"
-              onClick={() => setStrokeWidth(w)}
-              className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono border transition-all ${
-                strokeWidth === w
-                  ? 'bg-cyan-600/30 border-cyan-500 text-cyan-200 font-bold'
-                  : 'bg-white/5 border-white/5 text-slate-400 hover:text-white'
+              onClick={() => setFillMode('stroke')}
+              className={`px-1.5 py-0.5 rounded text-[10px] transition-colors ${
+                fillMode === 'stroke'
+                  ? 'bg-cyan-600/40 text-cyan-200 border border-cyan-500/50 font-semibold'
+                  : 'text-slate-400 hover:text-white'
               }`}
-              title={`笔刷线宽: ${w}px`}
+              title="空心描边模式"
             >
-              {w}
+              描边
             </button>
-          ))}
-        </div>
-
-        {/* Color Palette */}
-        <div className="flex items-center gap-1">
-          {PRESET_COLORS.map((c) => (
             <button
-              key={c}
               type="button"
-              onClick={() => {
-                setStrokeColor(c);
-                if (tool === 'eraser') setTool('brush');
-              }}
-              style={{ backgroundColor: c }}
-              className={`w-4 h-4 rounded-full border border-black/40 transition-transform ${
-                strokeColor === c && tool === 'brush'
-                  ? 'ring-2 ring-cyan-400 scale-125'
-                  : 'hover:scale-110 opacity-80 hover:opacity-100'
+              onClick={() => setFillMode('fill')}
+              className={`px-1.5 py-0.5 rounded text-[10px] transition-colors ${
+                fillMode === 'fill'
+                  ? 'bg-cyan-600/40 text-cyan-200 border border-cyan-500/50 font-semibold'
+                  : 'text-slate-400 hover:text-white'
               }`}
-              title={`颜色: ${c}`}
-            />
-          ))}
-        </div>
+              title="实心填充模式"
+            >
+              填充
+            </button>
+          </div>
+        )}
 
         {/* Action Buttons: Undo & Clear */}
         <div className="flex items-center gap-0.5">
@@ -378,8 +559,54 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
         </div>
       </div>
 
-      {/* Drawing Canvas Area */}
-      <div className="relative flex-1 bg-black/40 overflow-hidden cursor-crosshair">
+      {/* Secondary Controls: Continuous Stroke Width Slider & Palette */}
+      <div className="nodrag nopan flex items-center justify-between px-3 py-1 bg-slate-950/40 border-b border-white/5 text-xs shrink-0 gap-3">
+        {/* Continuous Stroke Width Slider */}
+        <div className="flex items-center gap-2 flex-1 min-w-[120px]">
+          <Sliders className="w-3 h-3 text-cyan-400 shrink-0" />
+          <input
+            type="range"
+            min={1}
+            max={36}
+            value={strokeWidth}
+            onChange={(e) => setStrokeWidth(Number(e.target.value))}
+            className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
+            title={`当前笔触粗细: ${strokeWidth}px`}
+          />
+          <span className="font-mono text-[10px] text-cyan-300 w-7 shrink-0 text-right">
+            {strokeWidth}px
+          </span>
+        </div>
+
+        {/* Color Palette */}
+        <div className="flex items-center gap-1 shrink-0">
+          {PRESET_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => {
+                setStrokeColor(c);
+                if (tool === 'eraser') setTool('brush');
+              }}
+              style={{ backgroundColor: c }}
+              className={`w-3.5 h-3.5 rounded-full border border-black/40 transition-transform ${
+                strokeColor === c && tool !== 'eraser'
+                  ? 'ring-2 ring-cyan-400 scale-125'
+                  : 'hover:scale-110 opacity-80 hover:opacity-100'
+              }`}
+              title={`颜色: ${c}`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Drawing Canvas Area (nodrag nopan nowheel to prevent canvas pan) */}
+      <div
+        className="nodrag nopan nowheel relative flex-1 bg-black/40 overflow-hidden cursor-crosshair"
+        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
+      >
         <canvas
           ref={canvasRef}
           width={nodeWidth - 4}
@@ -387,22 +614,39 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          className="w-full h-full touch-none block"
+          className="nodrag nopan nowheel w-full h-full touch-none block"
         />
 
-        {strokes.length === 0 && (
+        {strokes.length === 0 && !isDrawing && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-500/50 text-xs gap-1 select-none">
             <Paintbrush className="w-6 h-6 stroke-1" />
-            <span>在此自由涂鸦手绘构图...</span>
+            <span>在此自由手绘涂鸦 (按住 Shift 锁正形/画直线)...</span>
           </div>
         )}
       </div>
 
       {/* Bottom Footer: Evolve Action */}
-      <div className="px-3.5 py-2.5 bg-slate-950/70 border-t border-white/10 flex items-center justify-between shrink-0">
-        <span className="text-[10px] text-slate-400 font-mono">
-          {strokes.length} 笔画 · {bgColor === 'dark' ? '暗色' : '亮色'}画板
-        </span>
+      <div className="px-3.5 py-2 bg-slate-950/80 border-t border-white/10 flex items-center justify-between shrink-0">
+        <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5">
+          <span>{strokes.length} 笔画</span>
+          <span>·</span>
+          <span className="text-cyan-400">
+            {tool === 'brush'
+              ? '自由笔'
+              : tool === 'line'
+              ? '直线'
+              : tool === 'rect'
+              ? '矩形'
+              : tool === 'circle'
+              ? '圆'
+              : tool === 'triangle'
+              ? '三角形'
+              : '橡皮擦'}
+          </span>
+          {isShapeTool && (
+            <span className="text-slate-500">({fillMode === 'fill' ? '实心' : '描边'})</span>
+          )}
+        </div>
 
         <button
           type="button"

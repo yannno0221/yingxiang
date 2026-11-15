@@ -66,7 +66,12 @@ export interface CanvasStickyNoteData extends Record<string, unknown> {
   [key: string]: unknown;
 }
 
+export type SketchToolType = 'brush' | 'line' | 'rect' | 'circle' | 'triangle' | 'eraser';
+export type SketchFillMode = 'stroke' | 'fill';
+
 export interface CanvasSketchStroke {
+  type?: SketchToolType;
+  fillMode?: SketchFillMode;
   points: Array<{ x: number; y: number }>;
   color: string;
   width: number;
