@@ -81,6 +81,7 @@ export interface MCPServerConfig {
   lastPing?: number;
 }
 
+export type AgentProtocol = 'openai-compatible' | 'anthropic-claude';
 export type AgentProvider = 'openai' | 'deepseek' | 'claude' | 'custom';
 
 export interface AppSettings {
@@ -102,11 +103,12 @@ export interface AppSettings {
   imageBaseUrl: string;
   imageModel: string; // 'gpt-image-2' | 'dall-e-3' | 'flux-schnell' | 'flux-dev'
   
-  // 2. Sidecar Agent & Prompt Architect Credentials -> /v1/chat/completions
-  agentProvider: AgentProvider;
+  // 2. Sidecar Agent & Prompt Architect Credentials (Custom Multi-Protocol)
+  agentProtocol: AgentProtocol; // 'openai-compatible' | 'anthropic-claude'
   agentApiKey: string;
   agentBaseUrl: string;
-  agentModel: string; // 'gpt-4o' | 'deepseek-chat' | 'deepseek-reasoner' | 'claude-3-5-sonnet'
+  agentModel: string; // e.g. 'gpt-4o', 'claude-3-5-sonnet-20241022', 'deepseek-chat', etc.
+  agentProvider?: AgentProvider;
   
   // Legacy compatibility fields
   openaiApiKey?: string;

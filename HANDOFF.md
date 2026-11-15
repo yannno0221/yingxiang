@@ -35,6 +35,7 @@
 | `d54b7e4` | 批量与工作流 | **多节点框选与批量操作栏**（等距对齐、批量出图/下载/删除）、**工作流宏预设中心**（三大工业级管线+自定义宏沉淀至 IndexedDB）、**工程全量 JSON 备份导入导出** |
 | `34b93b2` | 凭据与架构解耦 | **重构模型凭证架构**：对齐 gpt-image-2 图像生成管道 (`/images/generations`) 与灵感助手管道 (`/chat/completions`)；彻底解耦生图模型与文本/推理 Agent（如 DeepSeek），修复错误路由并增加 DeepSeek 适配 |
 | `652589a` | 放大与历史回退 | **2x / 4x 超分辨率超清细节放大管线**（双三次插值+边缘卷积锐化核、前后版本对比滑块联动）、**画布全局撤销/重做快照系统**（支持 Ctrl+Z / Ctrl+Y / 顶栏与右键菜单动作） |
+| `b9e782a` | 多协议与自定义助手 | **灵感助手与提示词架构师凭证模块彻底重构为纯自定义多协议接入架构**：支持 OpenAI 兼容协议 (`/chat/completions`) 与 Anthropic Claude 原生协议 (`/v1/messages` + `x-api-key`)；提供快捷模板药丸（OpenAI、Claude、DeepSeek、硅基流动、Ollama）与完全开放的 Base URL/Key/模型名称自定义输入；双管道彻底解耦与全量单测覆盖 |
 
 ---
 
@@ -112,7 +113,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`（若终端默认环境变量未加载 git 命令，请使用该绝对路径）
 - **开发服务启动**：`npm.cmd run dev`（后台服务默认运行于 `http://localhost:5173/`）
-- **测试运行**：`npm.cmd test` (`vitest run`，目前 **10 个测试文件、57 个用例 100% 通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，目前 **10 个测试文件、59 个用例 100% 通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---

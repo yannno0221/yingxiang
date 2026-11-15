@@ -13,7 +13,7 @@ import {
 import { useSettingsStore } from '../../store/settingsStore';
 import { WALLPAPER_PRESETS } from '../../assets/presets';
 import { useToast } from '../common/Toast';
-import { AspectRatio, Quality, ImageFormat } from '../../types';
+import { AspectRatio, Quality, ImageFormat, AgentProtocol } from '../../types';
 
 export const SettingsModal: React.FC = () => {
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen);
@@ -36,7 +36,7 @@ export const SettingsModal: React.FC = () => {
   const imageModel = useSettingsStore((s) => s.imageModel);
 
   // 2. Sidecar Agent credentials
-  const agentProvider = useSettingsStore((s) => s.agentProvider);
+  const agentProtocol = useSettingsStore((s) => s.agentProtocol);
   const agentApiKey = useSettingsStore((s) => s.agentApiKey);
   const agentBaseUrl = useSettingsStore((s) => s.agentBaseUrl);
   const agentModel = useSettingsStore((s) => s.agentModel);
@@ -346,17 +346,20 @@ export const SettingsModal: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Section 2: Sidecar Agent Pipeline (/chat/completions) */}
-                <div className="p-4 rounded-2xl bg-slate-950/50 border border-white/10 space-y-3.5">
+                {/* Section 2: Sidecar Agent Pipeline (Custom Multi-Protocol) */}
+                <div className="p-4 rounded-2xl bg-slate-950/50 border border-white/10 space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="text-base">🤖</span>
                       <div>
-                        <h4 className="font-semibold text-slate-100 text-xs">
-                          灵感助手与提示词架构师 (Sidecar Agent)
+                        <h4 className="font-semibold text-slate-100 text-xs flex items-center gap-1.5">
+                          灵感助手与提示词架构师 (Sidecar Agent - 自定义接入)
+                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                            多协议支持
+                          </span>
                         </h4>
                         <p className="text-[11px] text-slate-400">
-                          对接 <code>/v1/chat/completions</code> 对话接口，负责右侧侧边栏提示词打磨与多模态识图
+                          支持自定义接入 OpenAI、Claude、DeepSeek、硅基流动或自建端点，用于侧边栏对话生图词打磨与看图
                         </p>
                       </div>
                     </div>
@@ -366,112 +369,207 @@ export const SettingsModal: React.FC = () => {
                         updateSettings({
                           agentApiKey: imageApiKey,
                           agentBaseUrl: imageBaseUrl,
-                          agentProvider: 'openai',
+                          agentProtocol: 'openai-compatible',
                           agentModel: 'gpt-4o',
                         });
                         toast('已将生图 API 凭据快速同步至灵感助手！', 'info');
                       }}
-                      className="text-[10px] px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all font-medium"
-                      title="快速复用生图 Key"
+                      className="text-[10px] px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all font-medium flex items-center gap-1"
+                      title="快速复用生图 Key 与地址"
                     >
+                      <RotateCcw className="w-3 h-3" />
                       复用生图配置
                     </button>
                   </div>
 
-                  {/* Provider selection tabs */}
+                  {/* 1. Protocol Switcher */}
                   <div className="space-y-1.5">
-                    <label className="text-slate-300 font-medium">Agent 助手服务商</label>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-slate-300 font-medium">接口通信协议 (Protocol)</label>
+                      <span className="text-[11px] text-slate-400 font-mono">
+                        {agentProtocol === 'anthropic-claude' ? 'POST /v1/messages' : 'POST /v1/chat/completions'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSettings({
+                            agentProtocol: 'openai-compatible',
+                            agentBaseUrl:
+                              agentBaseUrl.includes('anthropic.com')
+                                ? 'https://api.openai.com/v1'
+                                : agentBaseUrl,
+                            agentModel: agentModel.includes('claude') ? 'gpt-4o' : agentModel,
+                          })
+                        }
+                        className={`p-2.5 rounded-xl border text-left transition-all text-xs flex flex-col gap-1 ${
+                          agentProtocol === 'openai-compatible'
+                            ? 'bg-indigo-600/20 border-indigo-500 text-indigo-200 font-medium shadow-sm shadow-indigo-500/10'
+                            : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-slate-200">OpenAI 兼容协议</span>
+                          {agentProtocol === 'openai-compatible' && <Check className="w-3.5 h-3.5 text-indigo-400" />}
+                        </div>
+                        <span className="text-[10px] text-slate-400 leading-tight">
+                          标准 <code>/chat/completions</code> 规范，兼容 OpenAI、DeepSeek、硅基流动、Ollama、OneAPI 等
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSettings({
+                            agentProtocol: 'anthropic-claude',
+                            agentBaseUrl:
+                              agentBaseUrl.includes('openai.com') || agentBaseUrl.includes('deepseek')
+                                ? 'https://api.anthropic.com/v1'
+                                : agentBaseUrl,
+                            agentModel:
+                              agentModel === 'gpt-4o' || agentModel === 'deepseek-chat'
+                                ? 'claude-3-5-sonnet-20241022'
+                                : agentModel,
+                          })
+                        }
+                        className={`p-2.5 rounded-xl border text-left transition-all text-xs flex flex-col gap-1 ${
+                          agentProtocol === 'anthropic-claude'
+                            ? 'bg-purple-600/20 border-purple-500 text-purple-200 font-medium shadow-sm shadow-purple-500/10'
+                            : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-slate-200">Anthropic Claude 原生协议</span>
+                          {agentProtocol === 'anthropic-claude' && <Check className="w-3.5 h-3.5 text-purple-400" />}
+                        </div>
+                        <span className="text-[10px] text-slate-400 leading-tight">
+                          原生 <code>/v1/messages</code> 规范，携带 <code>x-api-key</code> 与版本标头，原生支持 Claude 3.5
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 2. Quick Preset Pills */}
+                  <div className="space-y-1.5">
+                    <label className="text-slate-400 text-[11px]">常用模板快捷填入 (点击填入后仍可随意自定义修改)</label>
+                    <div className="flex flex-wrap gap-1.5">
                       {[
                         {
-                          id: 'openai',
-                          label: 'OpenAI (多模态看图)',
-                          url: 'https://api.openai.com/v1',
+                          name: '⚡ OpenAI 官方',
+                          protocol: 'openai-compatible' as AgentProtocol,
+                          baseUrl: 'https://api.openai.com/v1',
                           model: 'gpt-4o',
                         },
                         {
-                          id: 'deepseek',
-                          label: 'DeepSeek (深度生图词思考)',
-                          url: 'https://api.deepseek.com',
+                          name: '⚡ Anthropic Claude',
+                          protocol: 'anthropic-claude' as AgentProtocol,
+                          baseUrl: 'https://api.anthropic.com/v1',
+                          model: 'claude-3-5-sonnet-20241022',
+                        },
+                        {
+                          name: '⚡ DeepSeek (深度思考)',
+                          protocol: 'openai-compatible' as AgentProtocol,
+                          baseUrl: 'https://api.deepseek.com',
                           model: 'deepseek-chat',
                         },
                         {
-                          id: 'custom',
-                          label: '自定义聚合端点',
-                          url: 'https://api.openai.com/v1',
-                          model: 'gpt-4o',
+                          name: '⚡ 硅基流动 (SiliconFlow)',
+                          protocol: 'openai-compatible' as AgentProtocol,
+                          baseUrl: 'https://api.siliconflow.cn/v1',
+                          model: 'Qwen/Qwen2.5-72B-Instruct',
                         },
-                      ].map((prov) => (
+                        {
+                          name: '⚡ Ollama (本地)',
+                          protocol: 'openai-compatible' as AgentProtocol,
+                          baseUrl: 'http://localhost:11434/v1',
+                          model: 'llama3.2',
+                        },
+                      ].map((preset) => (
                         <button
-                          key={prov.id}
+                          key={preset.name}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
                             updateSettings({
-                              agentProvider: prov.id as any,
-                              agentBaseUrl: prov.url,
-                              agentModel: prov.model,
-                            })
-                          }
-                          className={`py-2 px-2 rounded-xl border text-center transition-all text-xs ${
-                            agentProvider === prov.id
-                              ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-medium'
-                              : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
-                          }`}
+                              agentProtocol: preset.protocol,
+                              agentBaseUrl: preset.baseUrl,
+                              agentModel: preset.model,
+                            });
+                            toast(`已快速应用「${preset.name}」模版参数`, 'info');
+                          }}
+                          className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 text-[11px] transition-all"
                         >
-                          {prov.label}
+                          {preset.name}
                         </button>
                       ))}
                     </div>
                   </div>
 
+                  {/* 3. Custom API Key */}
                   <div className="space-y-1.5">
-                    <label className="text-slate-300 font-medium">
-                      Agent API Key ({agentProvider === 'deepseek' ? 'DeepSeek Key' : 'API Key'})
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-slate-300 font-medium">
+                        自定义 Agent API Key / Token
+                      </label>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {agentProtocol === 'anthropic-claude'
+                          ? '鉴权标头: x-api-key'
+                          : '鉴权标头: Authorization: Bearer'}
+                      </span>
+                    </div>
                     <input
                       type="password"
                       value={agentApiKey}
-                      onChange={(e) => {
-                        updateSettings({ agentApiKey: e.target.value });
-                        if (agentProvider === 'deepseek') {
-                          updateSettings({ deepseekApiKey: e.target.value });
-                        }
-                      }}
+                      onChange={(e) => updateSettings({ agentApiKey: e.target.value })}
                       placeholder={
-                        agentProvider === 'deepseek'
-                          ? 'sk-... (DeepSeek 开放平台 API Key)'
-                          : 'sk-...'
+                        agentProtocol === 'anthropic-claude'
+                          ? 'sk-ant-api03-... (Anthropic 官方或中转 API Key)'
+                          : 'sk-... (支持 OpenAI / DeepSeek / 硅基 / OneAPI 等 Key)'
                       }
                       className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
                     />
-                    {agentProvider === 'deepseek' && (
-                      <p className="text-[11px] text-amber-400/90 leading-tight">
-                        ⚡ <strong>特别说明</strong>：DeepSeek 为顶级大语言模型，无生图能力，在此处专用于右侧助手进行多角度创意碰撞、词意拆解与专业生图 Prompt 生成。
-                      </p>
-                    )}
                   </div>
 
+                  {/* 4. Custom Base URL & Model Name */}
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <label className="text-slate-300 font-medium">Agent Base URL</label>
+                      <label className="text-slate-300 font-medium">自定义 Base URL (服务接口前缀)</label>
                       <input
                         type="text"
                         value={agentBaseUrl}
                         onChange={(e) => updateSettings({ agentBaseUrl: e.target.value })}
-                        placeholder="https://api.openai.com/v1"
+                        placeholder={
+                          agentProtocol === 'anthropic-claude'
+                            ? 'https://api.anthropic.com/v1'
+                            : 'https://api.openai.com/v1'
+                        }
                         className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
                       />
+                      <p className="text-[10px] text-slate-500">
+                        实际端点:{' '}
+                        <code className="text-slate-400">
+                          {agentBaseUrl || (agentProtocol === 'anthropic-claude' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1')}
+                          {agentProtocol === 'anthropic-claude' ? '/messages' : '/chat/completions'}
+                        </code>
+                      </p>
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-slate-300 font-medium">Agent 模型名称</label>
+                      <label className="text-slate-300 font-medium">自定义模型名称 (Model ID)</label>
                       <input
                         type="text"
                         value={agentModel}
                         onChange={(e) => updateSettings({ agentModel: e.target.value })}
-                        placeholder={agentProvider === 'deepseek' ? 'deepseek-chat' : 'gpt-4o'}
+                        placeholder={
+                          agentProtocol === 'anthropic-claude'
+                            ? 'claude-3-5-sonnet-20241022'
+                            : 'gpt-4o / deepseek-chat'
+                        }
                         className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
                       />
+                      <p className="text-[10px] text-slate-500">
+                        可任意输入厂商模型 ID 或自建权重名称
+                      </p>
                     </div>
                   </div>
                 </div>

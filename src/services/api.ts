@@ -271,7 +271,7 @@ export class AIService {
   }
 
   /**
-   * Sidecar Agent Chat Completion (Supports Multimodal Image Analysis)
+   * Sidecar Agent Chat Completion (Supports Multimodal Image Analysis, Multi-Protocol: OpenAI & Anthropic Claude)
    */
   static async chatWithAgent(
     messages: { role: string; content: string; imageUrl?: string }[],
@@ -279,11 +279,13 @@ export class AIService {
       apiKey?: string;
       baseUrl?: string;
       model?: string;
+      protocol?: 'openai-compatible' | 'anthropic-claude';
     }
-  ): Promise<{ content: string; suggestedPrompts: string[] }> {
+  ): Promise<{ content: string; reply?: string; suggestedPrompts: string[] }> {
     const apiKey = config.apiKey?.trim();
     const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
     const model = config.model || 'gpt-4o';
+    const protocol = config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
 
     const systemPrompt = `你是一款嵌入在专业 AI 无限画布工作台（AI Infinite Canvas）中的多模态视觉创作架构师助手。
 你的职责是帮助创作者深化视觉创意、优化生图词（Prompt）、推敲光影构图与演化分支。
@@ -296,6 +298,85 @@ export class AIService {
 
     if (apiKey) {
       try {
+        if (protocol === 'anthropic-claude') {
+          // Anthropic Claude Protocol: /v1/messages
+          const endpoint = baseUrl.endsWith('/messages')
+            ? baseUrl
+            : `${baseUrl.replace(/\/+$/, '')}/messages`;
+
+          const claudeMessages = messages.map((m) => {
+            const role = m.role === 'assistant' ? 'assistant' : 'user';
+            const contentParts: any[] = [];
+
+            if (m.imageUrl && role === 'user') {
+              const match = m.imageUrl.match(/^data:(image\/[a-zA-Z+]+);base64,(.+)$/);
+              if (match) {
+                contentParts.push({
+                  type: 'image',
+                  source: {
+                    type: 'base64',
+                    media_type: match[1],
+                    data: match[2],
+                  },
+                });
+              } else {
+                contentParts.push({
+                  type: 'text',
+                  text: `[参考图像: ${m.imageUrl}]`,
+                });
+              }
+            }
+
+            contentParts.push({
+              type: 'text',
+              text: m.content,
+            });
+
+            return {
+              role,
+              content: contentParts,
+            };
+          });
+
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': apiKey,
+              'anthropic-version': '2023-06-01',
+              'dangerously-allow-browser': 'true',
+            },
+            body: JSON.stringify({
+              model: model || 'claude-3-5-sonnet-20241022',
+              max_tokens: 2048,
+              system: systemPrompt,
+              messages: claudeMessages,
+              temperature: 0.7,
+            }),
+          });
+
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData?.error?.message || `Claude API 错误: ${response.status}`);
+          }
+
+          const data = await response.json();
+          let content = '';
+          if (Array.isArray(data.content)) {
+            content = data.content.map((c: any) => c.text || '').join('');
+          } else if (typeof data.content === 'string') {
+            content = data.content;
+          }
+
+          const suggestedPrompts = this.extractPrompts(content);
+          return { content, reply: content, suggestedPrompts };
+        }
+
+        // OpenAI-Compatible Protocol: /v1/chat/completions
+        const endpoint = baseUrl.endsWith('/chat/completions')
+          ? baseUrl
+          : `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
+
         const isDeepSeek = model.toLowerCase().includes('deepseek');
         const formattedMessages = [
           { role: 'system', content: systemPrompt },
@@ -323,7 +404,7 @@ export class AIService {
           }),
         ];
 
-        const response = await fetch(`${baseUrl}/chat/completions`, {
+        const response = await fetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -345,7 +426,7 @@ export class AIService {
         const content = data.choices?.[0]?.message?.content || '';
         const suggestedPrompts = this.extractPrompts(content);
 
-        return { content, suggestedPrompts };
+        return { content, reply: content, suggestedPrompts };
       } catch (err) {
         console.warn('Agent Chat API failed, using smart offline fallback:', err);
       }
@@ -392,7 +473,7 @@ Masterpiece, ${userText || 'a cyberpunk floating cyber oasis at twilight'}, cine
       ];
     }
 
-    return { content, suggestedPrompts };
+    return { content, reply: content, suggestedPrompts };
   }
 
   /**

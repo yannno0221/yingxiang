@@ -28,11 +28,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   imageBaseUrl: 'https://api.openai.com/v1',
   imageModel: 'gpt-image-2',
 
-  // 2. Sidecar Agent & Prompt Architect (/v1/chat/completions)
-  agentProvider: 'openai',
+  // 2. Sidecar Agent & Prompt Architect (/v1/chat/completions or /v1/messages)
+  agentProtocol: 'openai-compatible',
   agentApiKey: '',
   agentBaseUrl: 'https://api.openai.com/v1',
   agentModel: 'gpt-4o',
+  agentProvider: 'custom',
 
   // Legacy fallback compatibility
   openaiApiKey: '',
@@ -86,6 +87,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
             loaded.agentProvider = 'deepseek';
             loaded.agentBaseUrl = loaded.deepseekBaseUrl || 'https://api.deepseek.com';
             loaded.agentModel = 'deepseek-chat';
+          }
+        }
+        if (!loaded.agentProtocol) {
+          if (loaded.agentBaseUrl?.includes('anthropic') || loaded.claudeApiKey) {
+            loaded.agentProtocol = 'anthropic-claude';
+          } else {
+            loaded.agentProtocol = 'openai-compatible';
           }
         }
         set((state) => ({ ...state, ...loaded }));
