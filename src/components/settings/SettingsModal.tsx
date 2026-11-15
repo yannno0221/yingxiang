@@ -9,6 +9,10 @@ import {
   Check,
   RotateCcw,
   Sparkles,
+  Video,
+  Volume2,
+  VolumeX,
+  Link,
 } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { WALLPAPER_PRESETS } from '../../assets/presets';
@@ -22,8 +26,13 @@ export const SettingsModal: React.FC = () => {
   // Settings state
   const wallpaperUrl = useSettingsStore((s) => s.wallpaperUrl);
   const wallpaperPreset = useSettingsStore((s) => s.wallpaperPreset);
+  const wallpaperType = useSettingsStore((s) => s.wallpaperType);
+  const videoMuted = useSettingsStore((s) => s.videoMuted ?? true);
   const backgroundBlur = useSettingsStore((s) => s.backgroundBlur);
   const overlayOpacity = useSettingsStore((s) => s.overlayOpacity);
+
+  const [urlInput, setUrlInput] = useState('');
+  const [showUrlInput, setShowUrlInput] = useState(false);
 
   const defaultModel = useSettingsStore((s) => s.defaultModel);
   const defaultRatio = useSettingsStore((s) => s.defaultRatio);
@@ -55,17 +64,47 @@ export const SettingsModal: React.FC = () => {
   const handleCustomWallpaperUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (file.size > 120 * 1024 * 1024) {
+        toast('⚠️ 视频文件较大 (大于120MB)，建议适度压缩以保持顺畅', 'info');
+      }
+
+      const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|ogg)$/i.test(file.name);
       const reader = new FileReader();
       reader.onload = (ev) => {
         const url = ev.target?.result as string;
         updateSettings({
           wallpaperUrl: url,
-          wallpaperPreset: 'custom-upload',
+          wallpaperPreset: isVideo ? 'custom-video' : 'custom-upload',
+          wallpaperType: isVideo ? 'video' : 'image',
+          videoMuted: true,
         });
-        toast('🖼️ 自定义背景壁纸已成功应用！', 'success');
+        toast(
+          isVideo ? '🎬 自定义动态视频壁纸已成功应用！' : '🖼️ 自定义背景壁纸已成功应用！',
+          'success'
+        );
       };
       reader.readAsDataURL(file);
     }
+  };
+
+  const handleApplyUrl = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = urlInput.trim();
+    if (!trimmed) return;
+
+    const isVideo = /\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(trimmed);
+    updateSettings({
+      wallpaperUrl: trimmed,
+      wallpaperPreset: isVideo ? 'custom-video' : 'custom-upload',
+      wallpaperType: isVideo ? 'video' : 'image',
+      videoMuted: true,
+    });
+    setUrlInput('');
+    setShowUrlInput(false);
+    toast(
+      isVideo ? '🎬 在线动态视频壁纸已成功应用！' : '🖼️ 在线背景壁纸已成功应用！',
+      'success'
+    );
   };
 
   return (
@@ -166,6 +205,7 @@ export const SettingsModal: React.FC = () => {
                           updateSettings({
                             wallpaperUrl: preset.url,
                             wallpaperPreset: preset.id,
+                            wallpaperType: preset.type || 'image',
                           })
                         }
                         className={`group relative h-20 rounded-xl overflow-hidden cursor-pointer border-2 transition-all ${
@@ -205,17 +245,136 @@ export const SettingsModal: React.FC = () => {
                     ))}
                   </div>
 
-                  {/* Upload Local Custom Wallpaper */}
-                  <label className="flex items-center justify-center gap-2 p-3 rounded-xl border border-dashed border-white/20 hover:border-indigo-500/60 bg-white/[0.02] hover:bg-indigo-950/20 cursor-pointer text-slate-300 transition-all">
-                    <Upload className="w-4 h-4 text-indigo-400" />
-                    <span>上传本地高清壁纸 (JPG / PNG)</span>
-                    <input
-                      type="file"
-                      accept="image/png, image/jpeg, image/webp"
-                      onChange={handleCustomWallpaperUpload}
-                      className="hidden"
-                    />
-                  </label>
+                  {/* Upload Local Custom Wallpaper or Video */}
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <label className="flex-1 flex items-center justify-center gap-2 p-2.5 rounded-xl border border-dashed border-white/20 hover:border-indigo-500/60 bg-white/[0.02] hover:bg-indigo-950/20 cursor-pointer text-slate-300 transition-all text-xs group">
+                        {wallpaperType === 'video' ? (
+                          <Video className="w-4 h-4 text-purple-400 group-hover:scale-110 transition-transform" />
+                        ) : (
+                          <Upload className="w-4 h-4 text-indigo-400 group-hover:scale-110 transition-transform" />
+                        )}
+                        <span>上传本地壁纸或动态视频 (JPG / PNG / MP4 / WEBM)</span>
+                        <input
+                          type="file"
+                          accept="image/png, image/jpeg, image/webp, video/mp4, video/webm, video/quicktime, video/ogg"
+                          onChange={handleCustomWallpaperUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowUrlInput(!showUrlInput)}
+                        className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-white/10 hover:border-white/20 bg-white/[0.02] hover:bg-white/[0.05] text-slate-300 text-xs transition-all"
+                        title="输入网络图片或视频直链"
+                      >
+                        <Link className="w-4 h-4 text-indigo-400" />
+                        <span>网络直链</span>
+                      </button>
+                    </div>
+
+                    {/* Online URL input form */}
+                    {showUrlInput && (
+                      <form
+                        onSubmit={handleApplyUrl}
+                        className="flex items-center gap-2 p-2 rounded-xl bg-slate-950/80 border border-white/10 animate-fade-in"
+                      >
+                        <Link className="w-4 h-4 text-indigo-400 shrink-0 ml-2" />
+                        <input
+                          type="url"
+                          value={urlInput}
+                          onChange={(e) => setUrlInput(e.target.value)}
+                          placeholder="粘贴在线图片或动态视频 MP4 / WebM 直链..."
+                          className="flex-1 bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none px-2 py-1"
+                        />
+                        <button
+                          type="submit"
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-all"
+                        >
+                          应用
+                        </button>
+                      </form>
+                    )}
+
+                    {/* Custom Media Active Banner */}
+                    {(wallpaperPreset === 'custom-upload' || wallpaperPreset === 'custom-video') && (
+                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-indigo-950/30 border border-indigo-500/30 text-indigo-200">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-12 h-8 rounded-lg overflow-hidden bg-black/60 border border-white/10 shrink-0 flex items-center justify-center">
+                            {wallpaperType === 'video' ? (
+                              <video
+                                src={wallpaperUrl}
+                                autoPlay
+                                loop
+                                muted
+                                playsInline
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <img
+                                src={wallpaperUrl}
+                                alt="Custom"
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-xs font-medium">
+                              <span>
+                                {wallpaperType === 'video' ? '🎬 动态视频壁纸已生效' : '🖼️ 自定义图片壁纸已生效'}
+                              </span>
+                              {wallpaperType === 'video' && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] bg-purple-500/30 text-purple-200 border border-purple-500/40">
+                                  Live Video
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              已应用为全局无限画布背景
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {wallpaperType === 'video' && (
+                            <button
+                              type="button"
+                              onClick={() => updateSettings({ videoMuted: !videoMuted })}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs transition-colors"
+                              title={videoMuted ? '当前已静音 (点击开启原声)' : '当前播放原声 (点击静音)'}
+                            >
+                              {videoMuted ? (
+                                <>
+                                  <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                                  <span>已静音</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                                  <span>原声</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSettings({
+                                wallpaperPreset: WALLPAPER_PRESETS[0].id,
+                                wallpaperUrl: WALLPAPER_PRESETS[0].url,
+                                wallpaperType: 'image',
+                              })
+                            }
+                            className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-rose-300 text-xs transition-colors"
+                            title="恢复官方默认壁纸"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>重置</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Blur Slider */}

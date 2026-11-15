@@ -10,6 +10,8 @@ import { useSettingsStore } from './store/settingsStore';
 export const AppContent: React.FC = () => {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const wallpaperUrl = useSettingsStore((s) => s.wallpaperUrl);
+  const wallpaperType = useSettingsStore((s) => s.wallpaperType);
+  const videoMuted = useSettingsStore((s) => s.videoMuted ?? true);
   const backgroundBlur = useSettingsStore((s) => s.backgroundBlur);
   const overlayOpacity = useSettingsStore((s) => s.overlayOpacity);
   const loadSettings = useSettingsStore((s) => s.loadSettings);
@@ -18,17 +20,36 @@ export const AppContent: React.FC = () => {
     loadSettings();
   }, []);
 
+  const isVideoWallpaper = Boolean(
+    wallpaperType === 'video' ||
+      (wallpaperUrl && (wallpaperUrl.startsWith('data:video/') || /\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(wallpaperUrl)))
+  );
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a0c10] text-slate-100">
-      {/* Background Wallpaper with dynamic blur and glassmorphism overlay */}
+      {/* Background Wallpaper (Live Video or High-res Image) with dynamic blur and glassmorphism overlay */}
       {wallpaperUrl && (
-        <div
-          className="absolute inset-0 z-0 bg-cover bg-center pointer-events-none transition-all duration-500"
-          style={{
-            backgroundImage: `url(${wallpaperUrl})`,
-            filter: `blur(${backgroundBlur}px) scale(1.05)`,
-          }}
-        />
+        isVideoWallpaper ? (
+          <video
+            src={wallpaperUrl}
+            autoPlay
+            loop
+            muted={videoMuted}
+            playsInline
+            className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none transition-all duration-500"
+            style={{
+              filter: `blur(${backgroundBlur}px) scale(1.05)`,
+            }}
+          />
+        ) : (
+          <div
+            className="absolute inset-0 z-0 bg-cover bg-center pointer-events-none transition-all duration-500"
+            style={{
+              backgroundImage: `url(${wallpaperUrl})`,
+              filter: `blur(${backgroundBlur}px) scale(1.05)`,
+            }}
+          />
+        )
       )}
 
       {/* Dark Overlay Layer */}

@@ -16,6 +16,8 @@ interface SettingsState extends AppSettings {
 const DEFAULT_SETTINGS: AppSettings = {
   wallpaperUrl: WALLPAPER_PRESETS[0].url,
   wallpaperPreset: WALLPAPER_PRESETS[0].id,
+  wallpaperType: 'image',
+  videoMuted: true,
   backgroundBlur: 16,
   overlayOpacity: 72,
 

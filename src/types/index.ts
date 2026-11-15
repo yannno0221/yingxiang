@@ -104,6 +104,8 @@ export interface AppSettings {
   // Theme & Appearance
   wallpaperUrl: string;
   wallpaperPreset: string;
+  wallpaperType?: 'image' | 'video';
+  videoMuted?: boolean;
   backgroundBlur: number; // 0 - 40px
   overlayOpacity: number; // 0 - 100%
   

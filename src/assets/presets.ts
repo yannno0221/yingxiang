@@ -2,6 +2,7 @@ export interface WallpaperPreset {
   id: string;
   name: string;
   url: string;
+  type?: 'image' | 'video';
   gradient?: string;
 }
 
