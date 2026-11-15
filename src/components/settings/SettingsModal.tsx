@@ -13,6 +13,10 @@ import {
   Volume2,
   VolumeX,
   Link,
+  Cpu,
+  Server,
+  Activity,
+  HardDrive,
 } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { WALLPAPER_PRESETS } from '../../assets/presets';
@@ -43,6 +47,10 @@ export const SettingsModal: React.FC = () => {
   const imageApiKey = useSettingsStore((s) => s.imageApiKey);
   const imageBaseUrl = useSettingsStore((s) => s.imageBaseUrl);
   const imageModel = useSettingsStore((s) => s.imageModel);
+  const engineMode = useSettingsStore((s) => s.engineMode || 'cloud');
+  const localEngineType = useSettingsStore((s) => s.localEngineType || 'comfyui');
+  const localEndpoint = useSettingsStore((s) => s.localEndpoint || 'http://127.0.0.1:8188');
+  const testLocalConnection = useSettingsStore((s) => s.testLocalConnection);
 
   // 2. Sidecar Agent credentials
   const agentProtocol = useSettingsStore((s) => s.agentProtocol);
@@ -434,86 +442,181 @@ export const SettingsModal: React.FC = () => {
                       <span className="text-base">🎨</span>
                       <div>
                         <h4 className="font-semibold text-slate-100 text-xs">
-                          生图模型引擎凭证 (Image Generation)
+                          生图模型算力管道 (Generation Pipeline)
                         </h4>
                         <p className="text-[11px] text-slate-400">
-                          参考 gpt-image-2 架构规范，对接 <code>/v1/images/generations</code> 生图管道
+                          支持云端兼容 API 或无缝桥接本地 ComfyUI / SD-WebUI 算力
                         </p>
                       </div>
                     </div>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      画布节点出图专用
-                    </span>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-slate-300 font-medium">生图 API Key (OpenAI / 中转)</label>
-                    <input
-                      type="password"
-                      value={imageApiKey}
-                      onChange={(e) =>
-                        updateSettings({ imageApiKey: e.target.value, openaiApiKey: e.target.value })
-                      }
-                      placeholder="sk-..."
-                      className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-slate-300 font-medium">生图 Base URL</label>
-                    <input
-                      type="text"
-                      value={imageBaseUrl}
-                      onChange={(e) =>
-                        updateSettings({ imageBaseUrl: e.target.value, openaiBaseUrl: e.target.value })
-                      }
-                      placeholder="https://api.openai.com/v1"
-                      className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
-                    />
-                    <div className="flex items-center gap-2 text-[10px] text-slate-500">
-                      <span>常用预设：</span>
+                    
+                    {/* Mode Toggle: Cloud vs Local */}
+                    <div className="flex items-center p-0.5 rounded-xl bg-slate-900 border border-white/10 text-[10px]">
                       <button
                         type="button"
-                        onClick={() =>
-                          updateSettings({
-                            imageBaseUrl: 'https://api.openai.com/v1',
-                            openaiBaseUrl: 'https://api.openai.com/v1',
-                          })
-                        }
-                        className="hover:text-indigo-400 underline"
+                        onClick={() => updateSettings({ engineMode: 'cloud' })}
+                        className={`px-2 py-1 rounded-lg transition-all flex items-center gap-1 ${
+                          engineMode === 'cloud'
+                            ? 'bg-indigo-600 text-white font-semibold shadow'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
                       >
-                        OpenAI 官方
+                        <Server className="w-3 h-3" />
+                        <span>云端 API</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          updateSettings({
-                            imageBaseUrl: 'https://api.siliconflow.cn/v1',
-                            openaiBaseUrl: 'https://api.siliconflow.cn/v1',
-                          })
-                        }
-                        className="hover:text-indigo-400 underline"
+                        onClick={() => updateSettings({ engineMode: 'local' })}
+                        className={`px-2 py-1 rounded-lg transition-all flex items-center gap-1 ${
+                          engineMode === 'local'
+                            ? 'bg-purple-600 text-white font-semibold shadow'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
                       >
-                        硅基流动
+                        <HardDrive className="w-3 h-3" />
+                        <span>本地算力 (ComfyUI)</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-slate-300 font-medium">默认生图模型</label>
-                    <select
-                      value={imageModel || defaultModel}
-                      onChange={(e) =>
-                        updateSettings({ imageModel: e.target.value, defaultModel: e.target.value })
-                      }
-                      className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 text-xs focus:border-indigo-500 outline-none"
-                    >
-                      <option value="gpt-image-2">GPT-Image-2 (Tauri/本地架构推荐)</option>
-                      <option value="dall-e-3">OpenAI DALL-E 3 (原生高清)</option>
-                      <option value="flux-schnell">FLUX.1 Schnell (极速生成)</option>
-                      <option value="flux-dev">FLUX.1 Dev (艺术超清)</option>
-                    </select>
-                  </div>
+                  {engineMode === 'local' ? (
+                    /* Local Engine Panel */
+                    <div className="p-3.5 rounded-xl bg-purple-950/20 border border-purple-500/30 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-purple-200 flex items-center gap-1.5">
+                          <Cpu className="w-3.5 h-3.5 text-purple-400" />
+                          <span>本地显卡算力引擎配置</span>
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          无需消耗云端 Token · 100% 隐私掌控
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateSettings({ localEngineType: 'comfyui', localEndpoint: 'http://127.0.0.1:8188' })}
+                          className={`p-2 rounded-xl border text-xs font-medium text-left transition-all ${
+                            localEngineType === 'comfyui'
+                              ? 'bg-purple-600/30 border-purple-500 text-white ring-1 ring-purple-500/50'
+                              : 'bg-slate-900 border-white/10 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <div className="font-semibold text-slate-200">ComfyUI 原生</div>
+                          <div className="text-[10px] text-slate-500 font-mono">默认 8188 端口</div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => updateSettings({ localEngineType: 'sd-webui', localEndpoint: 'http://127.0.0.1:7860' })}
+                          className={`p-2 rounded-xl border text-xs font-medium text-left transition-all ${
+                            localEngineType === 'sd-webui'
+                              ? 'bg-purple-600/30 border-purple-500 text-white ring-1 ring-purple-500/50'
+                              : 'bg-slate-900 border-white/10 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <div className="font-semibold text-slate-200">SD-WebUI / Forge</div>
+                          <div className="text-[10px] text-slate-500 font-mono">默认 7860 端口</div>
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-slate-300 font-medium text-xs">本地服务 API 监听端点</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={localEndpoint}
+                            onChange={(e) => updateSettings({ localEndpoint: e.target.value })}
+                            placeholder="http://127.0.0.1:8188"
+                            className="flex-1 bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-purple-500 outline-none text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await testLocalConnection();
+                              toast(res.message, res.ok ? 'success' : 'info');
+                            }}
+                            className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-purple-200 hover:text-white transition-colors shrink-0 flex items-center gap-1.5"
+                          >
+                            <Activity className="w-3.5 h-3.5 text-purple-400" />
+                            <span>测试连通性</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Cloud API Panel */
+                    <>
+                      <div className="space-y-1.5">
+                        <label className="text-slate-300 font-medium">生图 API Key (OpenAI / 中转)</label>
+                        <input
+                          type="password"
+                          value={imageApiKey}
+                          onChange={(e) =>
+                            updateSettings({ imageApiKey: e.target.value, openaiApiKey: e.target.value })
+                          }
+                          placeholder="sk-..."
+                          className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-slate-300 font-medium">生图 Base URL</label>
+                        <input
+                          type="text"
+                          value={imageBaseUrl}
+                          onChange={(e) =>
+                            updateSettings({ imageBaseUrl: e.target.value, openaiBaseUrl: e.target.value })
+                          }
+                          placeholder="https://api.openai.com/v1"
+                          className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none text-xs"
+                        />
+                        <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                          <span>常用预设：</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSettings({
+                                imageBaseUrl: 'https://api.openai.com/v1',
+                                openaiBaseUrl: 'https://api.openai.com/v1',
+                              })
+                            }
+                            className="hover:text-indigo-400 underline"
+                          >
+                            OpenAI 官方
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSettings({
+                                imageBaseUrl: 'https://api.siliconflow.cn/v1',
+                                openaiBaseUrl: 'https://api.siliconflow.cn/v1',
+                              })
+                            }
+                            className="hover:text-indigo-400 underline"
+                          >
+                            硅基流动
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-slate-300 font-medium">默认生图模型</label>
+                        <select
+                          value={imageModel || defaultModel}
+                          onChange={(e) =>
+                            updateSettings({ imageModel: e.target.value, defaultModel: e.target.value })
+                          }
+                          className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-slate-100 text-xs focus:border-indigo-500 outline-none"
+                        >
+                          <option value="gpt-image-2">GPT-Image-2 (Tauri/本地架构推荐)</option>
+                          <option value="dall-e-3">OpenAI DALL-E 3 (原生高清)</option>
+                          <option value="flux-schnell">FLUX.1 Schnell (极速生成)</option>
+                          <option value="flux-dev">FLUX.1 Dev (艺术超清)</option>
+                        </select>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Section 2: Sidecar Agent Pipeline (Custom Multi-Protocol) */}

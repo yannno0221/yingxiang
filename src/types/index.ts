@@ -19,6 +19,24 @@ export type FrameThemeColor = 'indigo' | 'purple' | 'emerald' | 'amber' | 'rose'
 
 export type StickyNoteColor = 'amber' | 'emerald' | 'rose' | 'sky' | 'purple';
 
+export type FrameLayoutMode = 'free' | 'row' | 'grid' | 'column';
+
+export type MotionCameraType =
+  | 'zoom_in'
+  | 'zoom_out'
+  | 'pan_left'
+  | 'pan_right'
+  | 'crane_up'
+  | 'orbit'
+  | 'ambient';
+
+export interface MotionParams {
+  cameraType: MotionCameraType;
+  strength: number; // 1 - 10
+  duration: number; // 3 or 5
+  prompt?: string;
+}
+
 export interface CanvasStickyNoteData extends Record<string, unknown> {
   title: string;
   content: string;
@@ -39,6 +57,7 @@ export interface CanvasFrameData extends Record<string, unknown> {
   childNodeIds: string[];
   createdAt: number;
   description?: string;
+  layoutMode?: FrameLayoutMode;
   [key: string]: unknown;
 }
 
@@ -70,6 +89,9 @@ export interface CanvasNodeData extends Record<string, unknown> {
   variations?: ImageVariation[];
   activeVariationIndex?: number;
   isFavorite?: boolean;
+  mediaType?: 'image' | 'video';
+  resultVideoUrl?: string;
+  motionParams?: MotionParams;
   [key: string]: unknown;
 }
 
@@ -144,6 +166,9 @@ export interface AppSettings {
   imageApiKey: string;
   imageBaseUrl: string;
   imageModel: string; // 'gpt-image-2' | 'dall-e-3' | 'flux-schnell' | 'flux-dev'
+  engineMode?: 'cloud' | 'local'; // 'cloud' API vs 'local' ComfyUI/WebUI
+  localEngineType?: 'comfyui' | 'sd-webui';
+  localEndpoint?: string; // e.g. 'http://127.0.0.1:8188' or 'http://127.0.0.1:7860'
   
   // 2. Sidecar Agent & Prompt Architect Credentials (Custom Multi-Protocol)
   agentProtocol: AgentProtocol; // 'openai-compatible' | 'anthropic-claude'

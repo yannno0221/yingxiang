@@ -12,6 +12,7 @@ import {
   Paintbrush,
   SlidersHorizontal,
   ZoomIn,
+  Film,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -19,6 +20,7 @@ import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
 import { InpaintModal } from './InpaintModal';
 import { CompareModal } from './CompareModal';
+import { MotionModal } from './MotionModal';
 
 export const ContextToolbar: React.FC = () => {
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
@@ -37,6 +39,7 @@ export const ContextToolbar: React.FC = () => {
   const [hasCopied, setHasCopied] = useState(false);
   const [showInpaint, setShowInpaint] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
+  const [showMotion, setShowMotion] = useState(false);
 
   // If multiple nodes are selected, let BatchActionBar handle the UI instead
   if (selectedNodeIds.length > 1) {
@@ -194,6 +197,18 @@ export const ContextToolbar: React.FC = () => {
           <span className="font-medium">一键抠图</span>
         </button>
 
+        <div className="w-[1px] h-4 bg-white/10 my-auto" />
+
+        {/* 🎬 运镜视频 (Image-to-Video) */}
+        <button
+          onClick={() => setShowMotion(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          title="生成动态运镜视频 (Image-to-Video)"
+        >
+          <Film className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+          <span className="font-medium">运镜视频</span>
+        </button>
+
         {compareSourceUrl && (
           <>
             <div className="w-[1px] h-4 bg-white/10 my-auto" />
@@ -269,6 +284,15 @@ export const ContextToolbar: React.FC = () => {
           titleAfter={selectedNode.data.originalImageUrl ? '透明通道处理后' : '当前演化结果'}
         />
       )}
+
+      {/* Motion Video Generation Modal */}
+      <MotionModal
+        isOpen={showMotion}
+        onClose={() => setShowMotion(false)}
+        nodeId={selectedNode.id}
+        sourceImageUrl={selectedNode.data.resultImageUrl}
+        currentPrompt={selectedNode.data.params?.prompt}
+      />
     </>
   );
 };

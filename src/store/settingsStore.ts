@@ -11,6 +11,7 @@ interface SettingsState extends AppSettings {
   updateSettings: (partial: Partial<AppSettings>) => void;
   loadSettings: () => Promise<void>;
   resetSettings: () => void;
+  testLocalConnection: () => Promise<{ ok: boolean; message: string }>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -31,6 +32,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   imageApiKey: '',
   imageBaseUrl: 'https://api.openai.com/v1',
   imageModel: 'gpt-image-2',
+  engineMode: 'cloud',
+  localEngineType: 'comfyui',
+  localEndpoint: 'http://127.0.0.1:8188',
 
   // 2. Sidecar Agent & Prompt Architect (/v1/chat/completions or /v1/messages)
   agentProtocol: 'openai-compatible',
@@ -116,5 +120,28 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   resetSettings: () => {
     set({ ...DEFAULT_SETTINGS });
+  },
+
+  testLocalConnection: async () => {
+    const endpoint = get().localEndpoint || 'http://127.0.0.1:8188';
+    try {
+      // Attempt to probe local endpoints (ComfyUI /system_stats or SD-WebUI /docs)
+      const res = await fetch(`${endpoint.replace(/\/$/, '')}/system_stats`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(2500),
+      }).catch(() => null);
+
+      if (res && res.ok) {
+        return { ok: true, message: `✅ 成功连通本地算力服务 (${endpoint})，ComfyUI 引擎已在线！` };
+      }
+      
+      const ping = await fetch(endpoint, { method: 'HEAD', signal: AbortSignal.timeout(2000) }).catch(() => null);
+      if (ping) {
+        return { ok: true, message: `✅ 成功探测到本地服务端点 (${endpoint}) 正常在线！` };
+      }
+      return { ok: false, message: `⚠️ 未探测到本地运行服务 (${endpoint})，请确认 ComfyUI / WebUI 已启动` };
+    } catch (err: any) {
+      return { ok: false, message: `连接异常: ${err?.message || err}` };
+    }
   },
 }));

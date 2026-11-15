@@ -13,8 +13,12 @@ import {
   Check,
   Edit2,
   Sparkles,
+  LayoutGrid,
+  Rows,
+  Columns,
+  Grid,
 } from 'lucide-react';
-import { CanvasFrameData, FrameThemeColor } from '../../types';
+import { CanvasFrameData, FrameThemeColor, FrameLayoutMode } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 
@@ -104,11 +108,13 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const toggleFrameCollapse = useCanvasStore((s) => s.toggleFrameCollapse);
   const generateFrameNodes = useCanvasStore((s) => s.generateFrameNodes);
   const downloadFrameImages = useCanvasStore((s) => s.downloadFrameImages);
+  const autoLayoutFrame = useCanvasStore((s) => s.autoLayoutFrame);
   const { toast } = useToast();
 
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState(frameData?.title || '画框容器');
   const [showColorPicker, setShowColorPicker] = useState(false);
+  const [showLayoutMenu, setShowLayoutMenu] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
@@ -245,6 +251,69 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
 
         {/* Right Section: Action Controls */}
         <div className="flex items-center gap-1">
+          {/* Auto Layout Menu (Row / Grid / Column) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowLayoutMenu(!showLayoutMenu);
+              }}
+              disabled={childCount === 0}
+              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-indigo-300 disabled:opacity-40 transition-colors flex items-center gap-1"
+              title="Auto-Layout: 自动排列对齐画框内节点"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+
+            {showLayoutMenu && (
+              <div
+                className="absolute right-0 top-full mt-1.5 p-1.5 bg-slate-900/95 border border-white/15 rounded-2xl shadow-2xl backdrop-blur-xl flex flex-col gap-1 min-w-[140px] z-50 animate-fade-in"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="px-2 py-1 text-[10px] text-slate-400 font-semibold border-b border-white/10">
+                  📐 自动排版模式
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    autoLayoutFrame(id, 'row');
+                    setShowLayoutMenu(false);
+                    toast('➡️ 已将画框内节点按水平流式对齐！', 'success');
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-slate-200 hover:text-white transition-colors text-left"
+                >
+                  <Rows className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>水平流式 (Row)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    autoLayoutFrame(id, 'grid');
+                    setShowLayoutMenu(false);
+                    toast('⊞ 已将画框内节点按双列网格对齐！', 'success');
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-slate-200 hover:text-white transition-colors text-left"
+                >
+                  <Grid className="w-3.5 h-3.5 text-pink-400" />
+                  <span>双列网格 (Grid)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    autoLayoutFrame(id, 'column');
+                    setShowLayoutMenu(false);
+                    toast('⬇️ 已将画框内节点按纵向时间线堆叠！', 'success');
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-slate-200 hover:text-white transition-colors text-left"
+                >
+                  <Columns className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>垂直列排 (Column)</span>
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Theme Palette Picker */}
           <div className="relative">
             <button

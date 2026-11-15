@@ -14,10 +14,15 @@ import {
   ChevronLeft,
   ChevronRight,
   GitBranch,
+  Film,
+  Volume2,
+  VolumeX,
+  Video,
 } from 'lucide-react';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
 import { AIService } from '../../services/api';
+import { MotionModal } from './MotionModal';
 
 const RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
   { label: '🤖 模型自定', value: 'auto' },
@@ -57,6 +62,8 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
   const [promptInput, setPromptInput] = useState(nodeData.params.prompt);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showMotionModal, setShowMotionModal] = useState(false);
+  const [isVideoMuted, setIsVideoMuted] = useState(true);
 
   // Sync external prompt updates (e.g. from Agent card fill)
   React.useEffect(() => {
@@ -205,14 +212,42 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
           </div>
         )}
 
-        {/* Display Image or Placeholder */}
-        {nodeData.status === 'success' && nodeData.resultImageUrl ? (
+        {/* Display Image, Video, or Placeholder */}
+        {nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl) ? (
           <div className="relative rounded-xl overflow-hidden border border-white/10 group/img bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:12px_12px] bg-slate-950">
-            <img
-              src={nodeData.resultImageUrl}
-              alt={nodeData.params.prompt}
-              className={`w-full object-contain ${aspectStyle} transition-transform duration-300 group-hover/img:scale-[1.01]`}
-            />
+            {nodeData.mediaType === 'video' && nodeData.resultVideoUrl ? (
+              <div className="relative w-full overflow-hidden flex items-center justify-center">
+                <video
+                  src={nodeData.resultVideoUrl}
+                  poster={nodeData.resultImageUrl}
+                  autoPlay
+                  loop
+                  muted={isVideoMuted}
+                  playsInline
+                  className={`w-full object-contain ${aspectStyle}`}
+                />
+                {/* Video Audio Control */}
+                <div className="absolute bottom-2 right-2 flex items-center gap-1.5 opacity-0 group-hover/img:opacity-100 transition-opacity bg-black/70 backdrop-blur-md px-2 py-1 rounded-xl border border-white/10 text-white text-[10px]">
+                  <button
+                    onClick={() => setIsVideoMuted(!isVideoMuted)}
+                    className="p-1 rounded hover:bg-white/20 transition-colors"
+                    title={isVideoMuted ? '点击开启声音' : '静音'}
+                  >
+                    {isVideoMuted ? (
+                      <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-pink-400" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <img
+                src={nodeData.resultImageUrl}
+                alt={nodeData.params.prompt}
+                className={`w-full object-contain ${aspectStyle} transition-transform duration-300 group-hover/img:scale-[1.01]`}
+              />
+            )}
 
             {/* Favorite Star Button */}
             <button
@@ -226,6 +261,23 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             >
               <Star className={`w-3.5 h-3.5 ${nodeData.isFavorite ? 'fill-current text-white' : ''}`} />
             </button>
+
+            {/* Motion Video Badge */}
+            {nodeData.mediaType === 'video' ? (
+              <div className="absolute top-2 right-2 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600 to-indigo-600 text-white text-[10px] font-bold backdrop-blur-md shadow-lg flex items-center gap-1">
+                <Film className="w-3 h-3 text-pink-200 animate-pulse" />
+                <span>运镜视频</span>
+              </div>
+            ) : (
+              <button
+                onClick={() => setShowMotionModal(true)}
+                className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 hover:bg-pink-600/90 text-white/70 hover:text-white text-[10px] font-medium backdrop-blur-md border border-white/15 opacity-0 group-hover/img:opacity-100 transition-all flex items-center gap-1 shadow-md"
+                title="以此图为基础生成动态运镜视频 (Image-to-Video)"
+              >
+                <Film className="w-3 h-3 text-amber-300" />
+                <span>运镜</span>
+              </button>
+            )}
 
             {/* Variations / History Iterations Carousel Controller */}
             {nodeData.variations && nodeData.variations.length > 1 && (
@@ -264,7 +316,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             )}
 
             {nodeData.hasCutout && (
-              <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[10px] font-medium backdrop-blur-md shadow-lg flex items-center gap-1">
+              <div className="absolute top-2 right-16 px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[10px] font-medium backdrop-blur-md shadow-lg flex items-center gap-1">
                 <CheckCircle className="w-3 h-3" />
                 已扣透明通道
               </div>
@@ -466,6 +518,17 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
       >
         <span className="w-1.5 h-1.5 rounded-full bg-white opacity-90 pointer-events-none" />
       </Handle>
+
+      {/* Motion Video Generation Modal */}
+      {showMotionModal && (
+        <MotionModal
+          isOpen={showMotionModal}
+          onClose={() => setShowMotionModal(false)}
+          nodeId={id}
+          sourceImageUrl={nodeData.resultImageUrl || ''}
+          currentPrompt={nodeData.params?.prompt}
+        />
+      )}
     </div>
   );
 };

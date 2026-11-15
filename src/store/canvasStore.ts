@@ -20,6 +20,8 @@ import {
   StickyNoteColor,
   CanvasStickyNoteData,
   ImageVariation,
+  FrameLayoutMode,
+  MotionParams,
 } from '../types';
 import { db } from '../db';
 import { useProjectStore } from './projectStore';
@@ -64,6 +66,9 @@ export interface CanvasState {
     title?: string;
     resultImageUrl?: string;
     edgeLabel?: string;
+    mediaType?: 'image' | 'video';
+    resultVideoUrl?: string;
+    motionParams?: MotionParams;
   }) => string;
 
   addStickyNote: (params?: {
@@ -78,6 +83,7 @@ export interface CanvasState {
   updateNodeParams: (id: string, partial: Partial<ImageGenerationParams>) => void;
   
   evolveFromNode: (sourceNodeId: string, prompt?: string, targetPos?: { x: number; y: number }) => string | null;
+  generateMotionVideo: (sourceNodeId: string, params: MotionParams) => string | null;
   copyNode: (id: string) => boolean;
   pasteNode: (targetPos?: { x: number; y: number }) => string | null;
   duplicateNode: (id: string) => string | null;
@@ -98,6 +104,7 @@ export interface CanvasState {
   deleteFrame: (frameId: string, deleteChildren?: boolean) => void;
   toggleFrameCollapse: (frameId: string) => void;
   updateFrameData: (frameId: string, partial: Partial<CanvasFrameData>) => void;
+  autoLayoutFrame: (frameId: string, mode: FrameLayoutMode) => void;
   generateFrameNodes: (frameId: string) => Promise<void>;
   downloadFrameImages: (frameId: string) => Promise<{ count: number }>;
 
@@ -344,6 +351,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       sourceImageUrl,
       title = '生图框 (Frame)',
       resultImageUrl,
+      mediaType = 'image',
+      resultVideoUrl,
+      motionParams,
     } = options;
 
     const id = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -355,8 +365,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       position: { x, y },
       data: {
         title,
-        status: resultImageUrl ? 'success' : 'idle',
+        status: (resultImageUrl || resultVideoUrl) ? 'success' : 'idle',
         resultImageUrl,
+        mediaType,
+        resultVideoUrl,
+        motionParams,
         createdAt: Date.now(),
         width: 420,
         height: 480,
@@ -487,6 +500,57 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       sourceImageUrl: sourceImage,
       title: `衍生节点 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 16)})`,
       edgeLabel: '🌿 图生图衍生',
+    });
+
+    return childId;
+  },
+
+  generateMotionVideo: (sourceNodeId: string, params: MotionParams) => {
+    get().takeSnapshot();
+    const state = get();
+    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
+    if (!sourceNode) return null;
+
+    const sourceImage =
+      sourceNode.data.resultImageUrl ||
+      (sourceNode.data.params?.sourceImageUrl as string) ||
+      '';
+
+    const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 140;
+    const newY = sourceNode.position.y;
+
+    const cameraLabels: Record<string, string> = {
+      zoom_in: '推近运镜 (Zoom In)',
+      zoom_out: '拉远运镜 (Zoom Out)',
+      pan_left: '向左平移 (Pan Left)',
+      pan_right: '向右平移 (Pan Right)',
+      crane_up: '航拍升镜 (Crane Up)',
+      orbit: '360°环绕 (Orbit 360)',
+      ambient: '呼吸光效 (Ambient)',
+    };
+
+    const cameraTitle = cameraLabels[params.cameraType] || '运镜动画';
+
+    // Cinematic sample video for instant fluid preview
+    const sampleVideoUrl =
+      'https://assets.mixkit.co/videos/preview/mixkit-futuristic-city-with-flying-cars-and-traffic-at-night-42867-large.mp4';
+
+    const childPrompt =
+      params.prompt ||
+      `Cinematic motion: ${cameraTitle}, strength: ${params.strength}, duration: ${params.duration}s. ${sourceNode.data.params?.prompt || ''}`;
+
+    const childId = get().addNode({
+      x: newX,
+      y: newY,
+      prompt: childPrompt,
+      parentId: sourceNodeId,
+      sourceImageUrl: sourceImage,
+      resultImageUrl: sourceImage,
+      title: `运镜视频: ${cameraTitle}`,
+      edgeLabel: '🎬 图生视频演化',
+      mediaType: 'video',
+      resultVideoUrl: sampleVideoUrl,
+      motionParams: params,
     });
 
     return childId;
@@ -1038,6 +1102,127 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           : n
       ),
     }));
+    get().triggerAutoSave();
+  },
+
+  autoLayoutFrame: (frameId: string, mode: FrameLayoutMode = 'row') => {
+    const state = get();
+    const frameNode = state.nodes.find((n) => n.id === frameId);
+    if (!frameNode) return;
+
+    const childIds = (frameNode.data?.childNodeIds as string[]) || [];
+    if (childIds.length === 0) return;
+
+    get().takeSnapshot();
+
+    const padding = 36;
+    const headerHeight = 64;
+    const gap = 24;
+
+    const startX = frameNode.position.x + padding;
+    const startY = frameNode.position.y + headerHeight + padding;
+
+    // Filter and collect child nodes in order
+    const childNodes = childIds
+      .map((id) => state.nodes.find((n) => n.id === id))
+      .filter(Boolean) as Node<any>[];
+
+    const childPositionMap = new Map<string, { x: number; y: number }>();
+
+    let totalWidth = 0;
+    let totalHeight = 0;
+
+    if (mode === 'row') {
+      let curX = startX;
+      let maxHeight = 0;
+
+      childNodes.forEach((node) => {
+        const w = (node.data?.width as number) || 420;
+        const h = (node.data?.height as number) || 480;
+        childPositionMap.set(node.id, { x: curX, y: startY });
+        curX += w + gap;
+        if (h > maxHeight) maxHeight = h;
+      });
+
+      totalWidth = curX - startX - gap + padding * 2;
+      totalHeight = headerHeight + padding + maxHeight + padding;
+    } else if (mode === 'grid') {
+      const cols = 2;
+      let maxColWidths = [0, 0];
+      let rowHeights: number[] = [];
+
+      childNodes.forEach((node, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const w = (node.data?.width as number) || 420;
+        const h = (node.data?.height as number) || 480;
+
+        if (w > maxColWidths[col]) maxColWidths[col] = w;
+        if (!rowHeights[row] || h > rowHeights[row]) rowHeights[row] = h;
+      });
+
+      let currentY = startY;
+      for (let r = 0; r < rowHeights.length; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = r * cols + c;
+          if (idx < childNodes.length) {
+            const node = childNodes[idx];
+            const posX = startX + (c === 0 ? 0 : maxColWidths[0] + gap);
+            childPositionMap.set(node.id, { x: posX, y: currentY });
+          }
+        }
+        currentY += (rowHeights[r] || 480) + gap;
+      }
+
+      totalWidth = maxColWidths[0] + (childNodes.length > 1 ? maxColWidths[1] + gap : 0) + padding * 2;
+      totalHeight = (currentY - startY - gap) + headerHeight + padding * 2;
+    } else if (mode === 'column') {
+      let curY = startY;
+      let maxWidth = 0;
+
+      childNodes.forEach((node) => {
+        const w = (node.data?.width as number) || 420;
+        const h = (node.data?.height as number) || 480;
+        childPositionMap.set(node.id, { x: startX, y: curY });
+        curY += h + gap;
+        if (w > maxWidth) maxWidth = w;
+      });
+
+      totalWidth = maxWidth + padding * 2;
+      totalHeight = (curY - startY - gap) + headerHeight + padding * 2;
+    }
+
+    const finalWidth = Math.max(totalWidth, 520);
+    const finalHeight = Math.max(totalHeight, 380);
+
+    const updatedNodes = state.nodes.map((n) => {
+      if (n.id === frameId) {
+        return {
+          ...n,
+          style: {
+            ...n.style,
+            width: finalWidth,
+            height: finalHeight,
+          },
+          data: {
+            ...n.data,
+            width: finalWidth,
+            height: finalHeight,
+            layoutMode: mode,
+          },
+        };
+      }
+      const newPos = childPositionMap.get(n.id);
+      if (newPos) {
+        return {
+          ...n,
+          position: newPos,
+        };
+      }
+      return n;
+    });
+
+    set({ nodes: updatedNodes });
     get().triggerAutoSave();
   },
 
