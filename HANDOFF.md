@@ -48,6 +48,7 @@
 | `bc30db5` | 本地算力与实时管道 | **实装 ComfyUI 本地工作流 WebSocket 实时执行管道、节点算力引擎双向切换与参数微调**：构建 `ComfyUIService`，支持文生图/图生图标准 API Prompt 图构建（CheckpointLoader, CLIPTextEncode, EmptyLatentImage, KSampler, VAEDecode, SaveImage），支持 WebSocket 实时进度流（0%~100% 采样步数与阶段文本）与高拟真离线仿真；生图节点与设置面板支持「☁️ 云端 API」与「⚡ 本地 ComfyUI」无缝切换并微调 Steps / CFG / Sampler；完成全量 98 项单测 100% 覆盖。 |
 | `150bd37` | 多源融合与条件调配 | **实装多参考图融合演化节点 (Image Blender)、动态拓扑汇流、权重调配与 LatentBlend 管道**：任意图片节点支持从 1..N 个上游参考源拉线接入，自动分配 `🎨 风格` / `📐 构图` / `👤 角色` / `🌿 内容` 角色与连线徽章，角色切换与连线标签实时双向同步；卡片内置融合工作托盘支持调节各参考源权重 (10%~100%) 与一键断开；ComfyUI 支持 `LatentBlend` 潜空间加权融合与 API Prompt 增强；宏中心新增双源融合开箱管线；全量 105 项单测 100% 绿灯。 |
 | `9b87d5a` | 辅助吸附与连线定制 | **实装智能辅助对齐磁吸导线 (Smart Guides & Snapping) 与连线流向/形态切换系统**：拖拽节点时实时探测相邻节点中心与边缘，显示发光参考虚线并自动吸附；支持平滑直角折线 (`smoothstep`)、贝塞尔曲线 (`bezier`) 与几何直线 (`straight`) 实时切换与持久化；支持连线脉冲流动光效开/关；顶栏与设置面板提供直观交互开关；全量 117 项单测 100% 绿灯。 |
+| `[待生成]` | 提示词矩阵与排列演化 | **实装提示词矩阵拓展与笛卡尔积排列演化引擎 (Prompt Matrix Expander)**：支持 `{选项A | 选项B}` 多槽位矩阵语法解析与笛卡尔积组合计算；生图卡片自动点亮矩阵解析徽章并支持 `MatrixModal` 可视化透视预览与按需勾选；支持一键将 N 个组合在画布中整齐网格铺开，自动继承参考图、生成 `🔲 矩阵 #N` 血统连线徽章，并支持一键自动编组为智能画框与单步 Ctrl+Z 撤销；全量 128 项单测 100% 绿灯。 |
 
 ---
 
@@ -164,6 +165,23 @@
   - 支持连线脉冲流动光效一键开/关；
   - 画布顶栏显式增设吸附开关（🧲 磁吸）、连线形态切换（🔀 折线/曲线/直线）与流动光效按钮；设置面板【外观换肤】同步提供完整配置。
 
+### 3.10 提示词矩阵拓展与多维排列演化引擎 (Prompt Matrix & Permutation Expander)
+- **语法解析与笛卡尔积组合引擎 (`PromptMatrixService.ts`)**：
+  - 支持多槽位花括号语法，如 `A {cyberpunk | anime} warrior with a {sword | staff} in {rain | snow}`；
+  - 自动递归计算多维度选项笛卡尔积（例如 2 × 2 × 2 = 8 种变体），自动过滤空项与去重空格；
+  - 提供安全防溢出截断保护（`maxLimit: 48`），保证 UI 与画布极致流畅；
+  - 精确计算网格布局坐标算法 (`computeLayoutPositions`)，以母节点右侧为起点规整排列；
+- **节点就地感应与透视预览窗 (`ImageNode.tsx` & `MatrixModal.tsx`)**：
+  - 生图卡片输入框实时感应矩阵语法，自动浮现青蓝色发光胶囊：`识别到矩阵语法: N 槽位 · M 组合`，点击弹出【展开矩阵】；
+  - `MatrixModal` 展示原始模版提示词、各个槽位选项卡片、理论组合总数；
+  - 提供全量排列组合双列预览卡片，支持一键【全选/取消全选】与按需单项勾选；
+  - 提供排布列数选择（单列/双列/三列）、自动编组画框选项（支持 6 款画框主题色）与立即并发生成开关；
+- **拓扑展开与画布协同 (`canvasStore.ts`)**：
+  - 点击展开即在母节点右侧以整齐网格实例化所有子节点，自动打上 `(变体 #N: 槽位取值)` 标题；
+  - 自动建立父子连线，打上 `🔲 矩阵 #N: 槽位取值` 高对比度连线徽章，并继承原图参考与连线形态；
+  - 支持一键将整个矩阵子节点封装进智能画框；
+  - 完整记录画布快照，支持通过 `Ctrl + Z` 一键完整撤销恢复母节点初始状态。
+
 ---
 
 ## 4. 关键代码架构与职责映射
@@ -178,24 +196,25 @@ d:\image agent\
 │   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, SmartGuideLine等）
 │   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB: projects, settings, chatSessions)
 │   ├── store/
-│   │   ├── canvasStore.ts     # 画布核心状态机（节点、连线形态/光效、导线、变体切换、便签、撤销重做、编组等）
+│   │   ├── canvasStore.ts     # 画布核心状态机（节点、连线形态/光效、导线、变体切换、便签、撤销重做、编组、矩阵展开等）
 │   │   ├── projectStore.ts    # 项目工程管理（全特性示例工程模板、热升级迁移机制、工程克隆等）
 │   │   ├── settingsStore.ts   # 用户偏好与系统设置（动态视频壁纸、连线形态、吸附开关与阈值、背景换肤、协议凭证等）
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
 │   ├── services/
 │   │   ├── api.ts             # AIService (提示词优先级解析、双管道通信、流式仿真)
 │   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务 (工作流 API Prompt 生成、WebSocket 进度订阅与出图)
+│   │   ├── promptMatrix.ts    # 提示词矩阵语法解析与笛卡尔积网格排布引擎 (PromptMatrixService)
 │   │   ├── smartGuides.ts     # 智能吸附与辅助导线计算引擎 (SmartGuidesEngine)
 │   │   ├── desktopAdapter.ts  # 桌面与系统适配层 (Tauri/Web/explorer.exe 兼容)
 │   │   ├── imageProcessor.ts  # 本地图像管道 (海报渲染、透明通道抠图、蒙版合成、外扩画布)
 │   │   ├── macroPresets.ts    # 工作流宏预设中心 (四大工业级管线与自定义宏)
 │   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
 │   ├── components/
-│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
+│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, MatrixModal, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (21 个测试文件，117 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (22 个测试文件，128 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -205,7 +224,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**21 个测试文件、117 个测试用例 100% 绿灯全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，**22 个测试文件、128 个测试用例 100% 绿灯全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 4s)
 
 ---

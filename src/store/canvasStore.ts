@@ -34,6 +34,7 @@ import { AIService } from '../services/api';
 import { ImageProcessor } from '../services/imageProcessor';
 import { DesktopAdapter } from '../services/desktopAdapter';
 import { instantiateWorkflowMacro } from '../services/macroPresets';
+import { PromptMatrixService, MatrixPermutation } from '../services/promptMatrix';
 
 export interface CanvasState {
   nodes: Node<any>[];
@@ -126,6 +127,16 @@ export interface CanvasState {
   switchNodeVariation: (nodeId: string, index: number) => void;
   toggleNodeFavorite: (nodeId: string) => void;
   branchFromVariation: (nodeId: string, variationIndex: number) => string | null;
+  expandPromptMatrix: (
+    sourceNodeId: string,
+    options?: {
+      permutations?: MatrixPermutation[];
+      columns?: number;
+      autoGroupIntoFrame?: boolean;
+      autoGenerate?: boolean;
+      frameTheme?: FrameThemeColor;
+    }
+  ) => { createdNodeIds: string[]; frameId?: string | null };
   updateReferenceImage: (
     targetNodeId: string,
     refId: string,
@@ -1527,6 +1538,154 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
 
     return childId;
+  },
+
+  expandPromptMatrix: (sourceNodeId: string, options = {}) => {
+    const state = get();
+    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
+    if (!sourceNode) return { createdNodeIds: [] };
+
+    const promptText = sourceNode.data.params?.prompt || '';
+    let permutations = options.permutations;
+    if (!permutations || permutations.length === 0) {
+      const parseRes = PromptMatrixService.parse(promptText);
+      if (!parseRes.hasMatrix || parseRes.permutations.length <= 1) {
+        return { createdNodeIds: [] };
+      }
+      permutations = parseRes.permutations;
+    }
+
+    get().takeSnapshot();
+    const settings = useSettingsStore.getState();
+
+    const nodeWidth = (sourceNode.data.width as number) || 420;
+    const nodeHeight = (sourceNode.data.height as number) || 490;
+    const columns = options.columns || (permutations.length <= 2 ? 1 : permutations.length <= 6 ? 2 : 3);
+
+    const positions = PromptMatrixService.computeLayoutPositions(
+      sourceNode.position,
+      permutations.length,
+      {
+        columns,
+        nodeWidth,
+        nodeHeight,
+        gapX: 60,
+        gapY: 50,
+        startXOffset: nodeWidth + 120,
+      }
+    );
+
+    const createdNodeIds: string[] = [];
+    const newChildNodes: Node<CanvasNodeData>[] = [];
+    const newEdges: Edge[] = [];
+
+    const sourceImage =
+      sourceNode.data.resultImageUrl ||
+      (sourceNode.data.params?.sourceImageUrl as string) ||
+      undefined;
+
+    permutations.forEach((perm, idx) => {
+      const childId = `node-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`;
+      createdNodeIds.push(childId);
+
+      const pos = positions[idx] || {
+        x: sourceNode.position.x + nodeWidth + 120 + (idx % columns) * (nodeWidth + 60),
+        y: sourceNode.position.y + Math.floor(idx / columns) * (nodeHeight + 50),
+      };
+
+      const titleSummary = perm.label ? `(${perm.label})` : `(变体 #${perm.index + 1})`;
+
+      newChildNodes.push({
+        id: childId,
+        type: 'imageNode',
+        position: pos,
+        data: {
+          title: `${sourceNode.data.title || '生图框'} ${titleSummary}`,
+          status: 'idle',
+          progress: 0,
+          aspectRatio: sourceNode.data.aspectRatio,
+          width: nodeWidth,
+          height: nodeHeight,
+          createdAt: Date.now() + idx,
+          parentId: sourceNodeId,
+          params: {
+            ...sourceNode.data.params,
+            prompt: perm.prompt,
+            sourceImageUrl: sourceImage,
+          },
+          sourceImageUrl: sourceImage,
+        },
+      });
+
+      newEdges.push({
+        id: `edge-${sourceNodeId}-${childId}`,
+        source: sourceNodeId,
+        target: childId,
+        type: settings.canvasEdgeType || 'smoothstep',
+        animated: settings.canvasEdgeAnimated ?? true,
+        style: { stroke: '#06b6d4', strokeWidth: 2.5 },
+        label: `🔲 矩阵 #${perm.index + 1}: ${perm.label}`,
+        labelStyle: { fill: '#67e8f9', fontSize: 10, fontWeight: 600 },
+        labelBgStyle: { fill: '#083344', fillOpacity: 0.9, rx: 6, ry: 6 },
+        labelBgPadding: [6, 4] as [number, number],
+      });
+    });
+
+    let frameId: string | null = null;
+    let finalNodes = [...state.nodes, ...newChildNodes];
+
+    if (options.autoGroupIntoFrame && newChildNodes.length > 0) {
+      const minX = Math.min(...newChildNodes.map((n) => n.position.x));
+      const minY = Math.min(...newChildNodes.map((n) => n.position.y));
+      const maxX = Math.max(...newChildNodes.map((n) => n.position.x + nodeWidth));
+      const maxY = Math.max(...newChildNodes.map((n) => n.position.y + nodeHeight));
+
+      const frameX = minX - 40;
+      const frameY = minY - 60;
+      const frameW = Math.max(360, maxX - minX + 80);
+      const frameH = Math.max(260, maxY - minY + 100);
+
+      frameId = `frame-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const frameNode: Node<any> = {
+        id: frameId,
+        type: 'groupFrameNode',
+        position: { x: frameX, y: frameY },
+        style: { width: frameW, height: frameH, zIndex: -1 },
+        selected: false,
+        data: {
+          title: `🔲 提示词矩阵 (${newChildNodes.length} 变体)`,
+          color: options.frameTheme || 'cyan',
+          width: frameW,
+          height: frameH,
+          isCollapsed: false,
+          childNodeIds: createdNodeIds,
+          createdAt: Date.now(),
+        },
+      };
+
+      const childSet = new Set(createdNodeIds);
+      finalNodes = [
+        frameNode,
+        ...finalNodes.map((n) => (childSet.has(n.id) ? { ...n, data: { ...n.data, frameId } } : n)),
+      ];
+    }
+
+    set({
+      nodes: finalNodes,
+      edges: [...state.edges, ...newEdges],
+      selectedNodeIds: createdNodeIds,
+      selectedNodeId: createdNodeIds[0] || null,
+    });
+
+    get().triggerAutoSave();
+
+    if (options.autoGenerate && createdNodeIds.length > 0) {
+      createdNodeIds.forEach((nid) => {
+        get().triggerGeneration(nid);
+      });
+    }
+
+    return { createdNodeIds, frameId };
   },
 
   updateReferenceImage: (targetNodeId, refId, partial) => {

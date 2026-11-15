@@ -21,12 +21,15 @@ import {
   Zap,
   Cloud,
   Cpu,
+  LayoutGrid,
 } from 'lucide-react';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { AIService } from '../../services/api';
 import { MotionModal } from './MotionModal';
+import { PromptMatrixService } from '../../services/promptMatrix';
+import { MatrixModal } from './MatrixModal';
 
 const RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
   { label: '🤖 模型自定', value: 'auto' },
@@ -72,7 +75,12 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const [promptInput, setPromptInput] = useState(nodeData.params.prompt);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showMotionModal, setShowMotionModal] = useState(false);
+  const [showMatrixModal, setShowMatrixModal] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
+
+  const matrixResult = React.useMemo(() => {
+    return PromptMatrixService.parse(promptInput);
+  }, [promptInput]);
 
   // Sync external prompt updates (e.g. from Agent card fill)
   React.useEffect(() => {
@@ -507,6 +515,27 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             }}
           />
 
+          {/* Prompt Matrix Permutation Trigger Pill */}
+          {matrixResult.hasMatrix && matrixResult.totalCombinations > 1 && (
+            <div className="flex items-center justify-between p-2 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-[11px] animate-fade-in shadow-sm">
+              <div className="flex items-center gap-1.5 truncate">
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0 animate-pulse" />
+                <span className="font-semibold text-cyan-300">
+                  矩阵语法: {matrixResult.slots.length} 槽位 · {matrixResult.totalCombinations} 组合
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMatrixModal(true)}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium shadow-sm transition-all hover:scale-105 active:scale-95 shrink-0"
+                title="预览并展开笛卡尔积变体网络"
+              >
+                <LayoutGrid className="w-3 h-3" />
+                <span>展开矩阵</span>
+              </button>
+            </div>
+          )}
+
           {/* Prompt Priority Active Banner */}
           {(promptOverrides.ratio || promptOverrides.quality || promptOverrides.format) && (
             <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px]">
@@ -775,6 +804,15 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
           nodeId={id}
           sourceImageUrl={nodeData.resultImageUrl || ''}
           currentPrompt={nodeData.params?.prompt}
+        />
+      )}
+
+      {/* Prompt Matrix Expansion Modal */}
+      {showMatrixModal && (
+        <MatrixModal
+          isOpen={showMatrixModal}
+          onClose={() => setShowMatrixModal(false)}
+          nodeId={id}
         />
       )}
     </div>
