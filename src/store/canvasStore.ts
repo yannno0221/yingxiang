@@ -831,6 +831,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       type: 'groupFrameNode',
       position: { x: frameX, y: frameY },
       style: { width: frameW, height: frameH, zIndex: -1 },
+      selected: true,
       data: {
         title: title?.trim() || `编组画框 ${state.nodes.filter((n) => n.type === 'groupFrameNode').length + 1}`,
         color: color || 'indigo',
@@ -843,11 +844,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     };
 
     const childSet = new Set(childIds);
-    const updatedNodes = state.nodes.map((n) =>
-      childSet.has(n.id)
-        ? { ...n, data: { ...n.data, frameId } }
-        : n
-    );
+    const updatedNodes = state.nodes.map((n) => ({
+      ...n,
+      selected: false,
+      data: childSet.has(n.id) ? { ...n.data, frameId } : n.data,
+    }));
 
     set({
       nodes: [frameNode, ...updatedNodes],

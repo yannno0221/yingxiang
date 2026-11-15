@@ -158,7 +158,7 @@ export const SettingsModal: React.FC = () => {
               <div className="space-y-5">
                 <div>
                   <h3 className="font-semibold text-slate-200 mb-2">背景壁纸换肤 (Wallpaper)</h3>
-                  <div className="grid grid-cols-3 gap-3 mb-3">
+                  <div className="grid grid-cols-4 gap-2.5 mb-3">
                     {WALLPAPER_PRESETS.map((preset) => (
                       <div
                         key={preset.id}

@@ -96,7 +96,7 @@ const COLOR_MAP: Record<
 };
 
 export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
-  const frameData = data as unknown as CanvasFrameData;
+  const frameData = (data || {}) as unknown as CanvasFrameData;
   const nodes = useCanvasStore((s) => s.nodes);
   const updateFrameData = useCanvasStore((s) => s.updateFrameData);
   const ungroupFrame = useCanvasStore((s) => s.ungroupFrame);
@@ -107,17 +107,17 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const { toast } = useToast();
 
   const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [titleInput, setTitleInput] = useState(frameData.title || '画框容器');
+  const [titleInput, setTitleInput] = useState(frameData?.title || '画框容器');
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
-  const theme = COLOR_MAP[frameData.color || 'indigo'];
-  const childIds = new Set(frameData.childNodeIds || []);
+  const theme = COLOR_MAP[frameData?.color as FrameThemeColor] || COLOR_MAP.indigo;
+  const childIds = new Set(frameData?.childNodeIds || []);
   const childNodes = nodes.filter((n) => childIds.has(n.id));
   const childCount = childNodes.length;
   const readyCount = childNodes.filter((n) => Boolean(n.data?.resultImageUrl)).length;
-  const isCollapsed = Boolean(frameData.isCollapsed);
+  const isCollapsed = Boolean(frameData?.isCollapsed);
 
   useEffect(() => {
     setTitleInput(frameData.title || '画框容器');
@@ -132,7 +132,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
 
   const handleSaveTitle = () => {
     const trimmed = titleInput.trim();
-    if (trimmed && trimmed !== frameData.title) {
+    if (trimmed && trimmed !== frameData?.title) {
       updateFrameData(id, { title: trimmed });
       toast(`已重命名画框为「${trimmed}」`, 'info');
     }
@@ -143,7 +143,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     if (e.key === 'Enter') {
       handleSaveTitle();
     } else if (e.key === 'Escape') {
-      setTitleInput(frameData.title || '画框容器');
+      setTitleInput(frameData?.title || '画框容器');
       setIsEditingTitle(false);
     }
   };

@@ -29,6 +29,7 @@ export const ContextToolbar: React.FC = () => {
   const triggerUpscale = useCanvasStore((s) => s.triggerUpscale);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
+  const flow = useReactFlow();
   const { toast } = useToast();
 
   const [isProcessingCutout, setIsProcessingCutout] = useState(false);
@@ -43,14 +44,13 @@ export const ContextToolbar: React.FC = () => {
   }
 
   const selectedNode = selectedNodeId ? nodes.find((n) => n.id === selectedNodeId) : null;
-  const flow = useReactFlow();
 
   if (!selectedNode || !selectedNode.data?.resultImageUrl) {
     return null;
   }
 
   // Find upstream reference image for diff comparison
-  const compareSourceUrl = selectedNode.data.originalImageUrl || selectedNode.data.params.sourceImageUrl;
+  const compareSourceUrl = selectedNode.data.originalImageUrl || selectedNode.data?.params?.sourceImageUrl;
 
   // Convert node canvas position to screen viewport coordinates
   const screenPos = flow.flowToScreenPosition({
