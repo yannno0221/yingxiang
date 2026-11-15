@@ -4,6 +4,10 @@ import { db } from '../db';
 import { AIService } from '../services/api';
 import { useSettingsStore } from './settingsStore';
 import { useCanvasStore } from './canvasStore';
+import {
+  AgentPersonaService,
+  PersonaBrainstormResult,
+} from '../services/agentPersonas';
 
 interface AgentState {
   isSidecarOpen: boolean;
@@ -14,6 +18,14 @@ interface AgentState {
   isStreaming: boolean;
   pendingImage: string | null;
 
+  // Multi-Agent Personas & Brainstorming
+  activePersonaId: string | 'all';
+  brainstormConcept: string;
+  brainstormResults: PersonaBrainstormResult[];
+  isBrainstorming: boolean;
+
+  setActivePersonaId: (id: string | 'all') => void;
+  setBrainstormConcept: (concept: string) => void;
   setSidecarOpen: (open: boolean) => void;
   toggleSidecar: () => void;
   setSidecarWidth: (width: number) => void;
@@ -26,6 +38,19 @@ interface AgentState {
 
   sendMessage: (content: string) => Promise<void>;
   fillPromptIntoCanvas: (prompt: string) => { nodeId: string; evolved: boolean };
+
+  runMultiAgentBrainstorm: (
+    concept?: string,
+    imageUrl?: string
+  ) => Promise<PersonaBrainstormResult[]>;
+  deployBrainstormToCanvas: (
+    results?: PersonaBrainstormResult[],
+    parentNodeId?: string
+  ) => { nodeIds: string[]; frameId: string };
+  deploySinglePersonaToCanvas: (
+    result: PersonaBrainstormResult,
+    parentNodeId?: string
+  ) => string;
 }
 
 export const useAgentStore = create<AgentState>((set, get) => ({
@@ -37,6 +62,14 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   isStreaming: false,
   pendingImage: null,
 
+  // Multi-Agent Personas & Brainstorming
+  activePersonaId: 'all',
+  brainstormConcept: '',
+  brainstormResults: [],
+  isBrainstorming: false,
+
+  setActivePersonaId: (id) => set({ activePersonaId: id }),
+  setBrainstormConcept: (concept) => set({ brainstormConcept: concept }),
   setSidecarOpen: (open) => set({ isSidecarOpen: open }),
   toggleSidecar: () => set((state) => ({ isSidecarOpen: !state.isSidecarOpen })),
   setSidecarWidth: (width) => set({ sidecarWidth: Math.max(300, Math.min(650, width)) }),
@@ -158,6 +191,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     await db.chatSessions.put(updatedSession);
 
     const settings = useSettingsStore.getState();
+    const persona = state.activePersonaId !== 'all' ? AgentPersonaService.getPersona(state.activePersonaId) : undefined;
 
     try {
       const response = await AIService.chatWithAgent(
@@ -171,6 +205,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           baseUrl: settings.agentBaseUrl || settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
           model: settings.agentModel || 'gpt-4o',
           protocol: settings.agentProtocol || 'openai-compatible',
+          systemPrompt: persona?.systemPrompt,
         }
       );
 
@@ -224,6 +259,180 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         title: '灵感生图框 (Agent Generated)',
       });
       return { nodeId, evolved: false };
+    }
+  },
+
+  runMultiAgentBrainstorm: async (concept?: string, imageUrl?: string) => {
+    const state = get();
+    const cleanConcept = (concept || state.brainstormConcept || '').trim() || '未来视界中的神秘主体';
+    const cleanImage = imageUrl || state.pendingImage || undefined;
+
+    set({ isBrainstorming: true, brainstormConcept: cleanConcept });
+
+    const settings = useSettingsStore.getState();
+
+    try {
+      const results = await AgentPersonaService.runBrainstorm(cleanConcept, cleanImage, {
+        apiKey: settings.agentApiKey || settings.imageApiKey || settings.openaiApiKey || settings.customApiKey,
+        baseUrl: settings.agentBaseUrl || settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
+        model: settings.agentModel || 'gpt-4o',
+        protocol: settings.agentProtocol || 'openai-compatible',
+      });
+
+      set({
+        brainstormResults: results,
+        isBrainstorming: false,
+      });
+
+      return results;
+    } catch (err) {
+      console.error('Brainstorm error:', err);
+      const fallbackResults = AgentPersonaService.generateOfflineBrainstorm(cleanConcept, cleanImage);
+      set({
+        brainstormResults: fallbackResults,
+        isBrainstorming: false,
+      });
+      return fallbackResults;
+    }
+  },
+
+  deployBrainstormToCanvas: (results?: PersonaBrainstormResult[], parentNodeId?: string) => {
+    const state = get();
+    const brainstormList = results || state.brainstormResults;
+    if (!brainstormList || brainstormList.length === 0) {
+      return { nodeIds: [], frameId: '' };
+    }
+
+    const canvasStore = useCanvasStore.getState();
+    canvasStore.takeSnapshot();
+
+    // Check parent node: either passed in or currently selected node on canvas
+    const pId = parentNodeId || canvasStore.selectedNodeId;
+    const parentNode = pId ? canvasStore.nodes.find((n) => n.id === pId) : null;
+
+    let originX = 150;
+    let originY = 150;
+    let parentImage: string | undefined = undefined;
+
+    if (parentNode) {
+      originX = parentNode.position.x + (parentNode.data.width || 420) + 160;
+      originY = parentNode.position.y - 120;
+      parentImage =
+        parentNode.data.resultImageUrl ||
+        (parentNode.data.params?.sourceImageUrl as string) ||
+        undefined;
+    } else {
+      const vp = canvasStore.viewport;
+      originX = (-vp.x + (typeof window !== 'undefined' ? window.innerWidth : 1200) / 2 - 450) / (vp.zoom || 1);
+      originY = (-vp.y + (typeof window !== 'undefined' ? window.innerHeight : 800) / 2 - 350) / (vp.zoom || 1);
+    }
+
+    const concept = state.brainstormConcept.trim() || '灵感脑暴';
+    const createdNodeIds: string[] = [];
+
+    // Arrange in 2x2 grid
+    brainstormList.slice(0, 4).forEach((item, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const posX = originX + col * 460;
+      const posY = originY + row * 540;
+
+      const nodeId = canvasStore.addNode({
+        x: posX,
+        y: posY,
+        prompt: item.suggestedPrompt,
+        title: `[${item.tag}] ${concept.slice(0, 12)}`,
+        parentId: parentNode?.id,
+        sourceImageUrl: parentImage,
+        edgeLabel: item.tag,
+      });
+
+      // Update edge stroke color to match persona accentColor
+      if (parentNode?.id) {
+        const edgeId = `edge-${parentNode.id}-${nodeId}`;
+        useCanvasStore.setState((s) => ({
+          edges: s.edges.map((e) =>
+            e.id === edgeId
+              ? {
+                  ...e,
+                  style: { stroke: item.accentColor || '#6366f1', strokeWidth: 3 },
+                  labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 600 },
+                  labelBgStyle: { fill: '#0f172a', fillOpacity: 0.95, rx: 6, ry: 6 },
+                }
+              : e
+          ),
+        }));
+      }
+
+      createdNodeIds.push(nodeId);
+    });
+
+    // Auto-Group all created nodes into a smart frame
+    useCanvasStore.setState({
+      selectedNodeIds: createdNodeIds,
+      selectedNodeId: createdNodeIds[0] || null,
+    });
+
+    const frameTitle = `⚡ 专家风暴: ${concept.slice(0, 16)}`;
+    const frameId = useCanvasStore.getState().createFrameFromSelection(frameTitle, 'indigo');
+
+    return { nodeIds: createdNodeIds, frameId: frameId || '' };
+  },
+
+  deploySinglePersonaToCanvas: (result: PersonaBrainstormResult, parentNodeId?: string) => {
+    const canvasStore = useCanvasStore.getState();
+    canvasStore.takeSnapshot();
+
+    const pId = parentNodeId || canvasStore.selectedNodeId;
+    const parentNode = pId ? canvasStore.nodes.find((n) => n.id === pId) : null;
+    const concept = get().brainstormConcept.trim() || '灵感推演';
+
+    if (parentNode) {
+      const newX = parentNode.position.x + (parentNode.data.width || 420) + 140;
+      const newY = parentNode.position.y;
+      const parentImage =
+        parentNode.data.resultImageUrl ||
+        (parentNode.data.params?.sourceImageUrl as string) ||
+        undefined;
+
+      const nodeId = canvasStore.addNode({
+        x: newX,
+        y: newY,
+        prompt: result.suggestedPrompt,
+        title: `[${result.tag}] ${concept.slice(0, 12)}`,
+        parentId: parentNode.id,
+        sourceImageUrl: parentImage,
+        edgeLabel: result.tag,
+      });
+
+      const edgeId = `edge-${parentNode.id}-${nodeId}`;
+      useCanvasStore.setState((s) => ({
+        edges: s.edges.map((e) =>
+          e.id === edgeId
+            ? {
+                ...e,
+                style: { stroke: result.accentColor || '#6366f1', strokeWidth: 3 },
+                labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 600 },
+                labelBgStyle: { fill: '#0f172a', fillOpacity: 0.95, rx: 6, ry: 6 },
+              }
+            : e
+        ),
+      }));
+
+      return nodeId;
+    } else {
+      const vp = canvasStore.viewport;
+      const posX = (-vp.x + (typeof window !== 'undefined' ? window.innerWidth : 1200) / 2 - 200) / (vp.zoom || 1);
+      const posY = (-vp.y + (typeof window !== 'undefined' ? window.innerHeight : 800) / 2 - 200) / (vp.zoom || 1);
+
+      const nodeId = canvasStore.addNode({
+        x: posX,
+        y: posY,
+        prompt: result.suggestedPrompt,
+        title: `[${result.tag}] ${concept.slice(0, 12)}`,
+      });
+
+      return nodeId;
     }
   },
 }));

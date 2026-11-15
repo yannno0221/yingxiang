@@ -206,6 +206,29 @@
 
 ---
 
+### 里程碑 3.6：方向 F — 灵感助手多专家分身头脑风暴与分支发散 (Multi-Agent Personas & Brainstorming)
+
+- **4 大核心视觉专家分身架构 (`src/services/agentPersonas.ts`)**：
+  - **🎨 构图大师 (Composition Pioneer)**：专注黄金分割、对角线透视、极限宽画幅 (21:9)、微距景深、极简负空间与动态运镜；祖母绿 (`#10b981`) 标识；
+  - **🎬 电影布光 (Cinematic Lighting Director)**：专注丁达尔体积光束、伦勃朗光、青橙冷暖互补、宽银幕变形镜头眩光与柯达 5219 胶片微粒；琥珀金 (`#f59e0b`) 标识；
+  - **✨ 商业时尚 (Commercial Fashion Stylist)**：专注 Vogue 封面大片质感、高定剪裁、液态金属与丝光漆皮、极简高级灰微水泥棚拍与奢华柔光箱；玫红 (`#d946ef`) 标识；
+  - **🚀 科幻先锋 (Sci-Fi Avant-Garde)**：专注硬表面纳米机械装甲、有机生化机体、戴森球巨构、全息 HUD 发光电路与虚幻引擎 5 流明光追；霓虹蓝 (`#06b6d4`) 标识。
+- **专家头脑风暴会议模式 (Brainstorm Meeting Mode)**：
+  - 支持基于创作者输入的种子创意，或关联挂载画布中选中的现有图片节点/本地上传参考图；
+  - 4 位专家并发推演，输出各自领域的独家见解 (`critique`)、美学核心标签 (`aestheticFocus`) 与针对性雕琢的高质量英文生图词 (`suggestedPrompt`)；
+  - 支持线上 LLM 结构化 JSON 会议推演，兼具离线高品质动态多模态逆向生成。
+- **一键全部分发入画布 (`deployBrainstormToCanvas`)**：
+  - **2x2 智能网格排布**：以父节点右侧或视口中心为原点，整齐展开 4 个专家子生图框；
+  - **衍生连线与专家标签色彩**：若画布中存在选中父节点，自动建立从父节点引出的 4 条演化连线，打上各专家的专属标签徽章（如 `🎨 构图大师`、`🎬 电影布光`），并以专家的专属主题色进行连线发光渲染；
+  - **自动编组智能画框**：自动计算 4 个子节点的外接包围盒，一键生成 `⚡ 专家风暴: [种子主题]` 智能画框并将 4 节点完整纳管。
+- **单专家对话切换 (Persona 1-on-1 Chat Switching)**：
+  - 侧边栏对话面板支持随时在【全能视觉架构师】与 4 大专家之间无缝切换，对话时动态注入该专家的专属 System Prompt，深度定制交流语境。
+- **交互组件与测试保障**：
+  - 新增 `src/components/sidecar/BrainstormPanel.tsx`，在侧边栏增设【专家风暴】Tab 与聊天输入框快捷入口；
+  - 新增 `src/test/agentBrainstorm.test.ts`，全量 24 个测试文件，145 个测试用例 100% 绿灯全部通过。
+
+---
+
 ## 4. 关键代码架构与职责映射
 
 ```
@@ -224,6 +247,7 @@ d:\image agent\
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
 │   ├── services/
 │   │   ├── api.ts             # AIService (提示词优先级解析、双管道通信、流式仿真)
+│   │   ├── agentPersonas.ts   # 4 大视觉专家分身定义、头脑风暴会议调度与多模态反推引擎 (AgentPersonaService)
 │   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务 (工作流 API Prompt 生成、WebSocket 进度订阅与出图)
 │   │   ├── promptMatrix.ts    # 提示词矩阵语法解析与笛卡尔积网格排布引擎 (PromptMatrixService)
 │   │   ├── smartGuides.ts     # 智能吸附与辅助导线计算引擎 (SmartGuidesEngine)
@@ -234,9 +258,9 @@ d:\image agent\
 │   ├── components/
 │   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SketchNode, MatrixModal, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
-│   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, PromptCard等)
+│   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, BrainstormPanel, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (23 个测试文件，135 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (24 个测试文件，145 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -246,8 +270,8 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**23 个测试文件、136 个测试用例 100% 绿灯全部通过**)
-- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 3.5s)
+- **测试运行**：`npm.cmd test` (`vitest run`，**24 个测试文件、145 个测试用例 100% 绿灯全部通过**)
+- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 4s)
 
 ---
 

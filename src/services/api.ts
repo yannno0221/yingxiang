@@ -344,6 +344,7 @@ export class AIService {
       baseUrl?: string;
       model?: string;
       protocol?: 'openai-compatible' | 'anthropic-claude';
+      systemPrompt?: string;
     }
   ): Promise<{ content: string; reply?: string; suggestedPrompts: string[] }> {
     const apiKey = config.apiKey?.trim();
@@ -351,7 +352,7 @@ export class AIService {
     const model = config.model || 'gpt-4o';
     const protocol = config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
 
-    const systemPrompt = `你是一款嵌入在专业 AI 无限画布工作台（AI Infinite Canvas）中的多模态视觉创作架构师助手。
+    const defaultSystemPrompt = `你是一款嵌入在专业 AI 无限画布工作台（AI Infinite Canvas）中的多模态视觉创作架构师助手。
 你的职责是帮助创作者深化视觉创意、优化生图词（Prompt）、推敲光影构图与演化分支。
 当你分析完毕并给出建议后，请务必单独给出 1~2 段经过精细润色、可以直接用于生图的高质量英文生图提示词。
 必须将提示词用如下格式包裹输出：
@@ -359,6 +360,8 @@ export class AIService {
 [这里写你的英文提示词，包含主体、画风、镜头、光影细节]
 \`\`\`
 前端会自动抓取该标记并生成【提示词卡片】，支持一键填入画布。`;
+
+    const systemPrompt = config.systemPrompt?.trim() || defaultSystemPrompt;
 
     if (apiKey) {
       try {
