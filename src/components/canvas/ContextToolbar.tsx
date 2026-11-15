@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   ZoomIn,
   Film,
+  Palette,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -21,6 +22,7 @@ import { ImageProcessor } from '../../services/imageProcessor';
 import { InpaintModal } from './InpaintModal';
 import { CompareModal } from './CompareModal';
 import { MotionModal } from './MotionModal';
+import { ColorPaletteModal } from './ColorPaletteModal';
 
 export const ContextToolbar: React.FC = () => {
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
@@ -40,6 +42,7 @@ export const ContextToolbar: React.FC = () => {
   const [showInpaint, setShowInpaint] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
   const [showMotion, setShowMotion] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
 
   // If multiple nodes are selected, let BatchActionBar handle the UI instead
   if (selectedNodeIds.length > 1) {
@@ -199,6 +202,18 @@ export const ContextToolbar: React.FC = () => {
 
         <div className="w-[1px] h-4 bg-white/10 my-auto" />
 
+        {/* 🎨 提取色板 (Color Palette) */}
+        <button
+          onClick={() => setShowPalette(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          title="提取画面主导色板与色彩和弦"
+        >
+          <Palette className="w-4 h-4 text-pink-400 group-hover:scale-110 transition-transform" />
+          <span className="font-medium">色板</span>
+        </button>
+
+        <div className="w-[1px] h-4 bg-white/10 my-auto" />
+
         {/* 🎬 运镜视频 (Image-to-Video) */}
         <button
           onClick={() => setShowMotion(true)}
@@ -292,6 +307,16 @@ export const ContextToolbar: React.FC = () => {
         nodeId={selectedNode.id}
         sourceImageUrl={selectedNode.data.resultImageUrl}
         currentPrompt={selectedNode.data.params?.prompt}
+      />
+
+      {/* Color Palette & Harmony Modal */}
+      <ColorPaletteModal
+        isOpen={showPalette}
+        onClose={() => setShowPalette(false)}
+        sourceNodeId={selectedNode.id}
+        imageUrl={selectedNode.data.resultImageUrl}
+        nodeTitle={selectedNode.data.title}
+        originalPrompt={selectedNode.data.params?.prompt}
       />
     </>
   );

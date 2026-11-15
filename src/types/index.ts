@@ -55,6 +55,17 @@ export interface MotionParams {
   prompt?: string;
 }
 
+export interface ColorPaletteItem {
+  hex: string;
+  rgb: { r: number; g: number; b: number };
+  hsl: { h: number; s: number; l: number };
+  percentage: number;
+  name: string;
+  isDark: boolean;
+}
+
+export type ColorHarmonyType = 'dominant' | 'complementary' | 'analogous' | 'triadic' | 'monochromatic';
+
 export interface CanvasStickyNoteData extends Record<string, unknown> {
   title: string;
   content: string;
@@ -63,6 +74,7 @@ export interface CanvasStickyNoteData extends Record<string, unknown> {
   height: number;
   createdAt: number;
   frameId?: string;
+  palette?: ColorPaletteItem[];
   [key: string]: unknown;
 }
 

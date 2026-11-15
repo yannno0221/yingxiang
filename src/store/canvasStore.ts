@@ -27,6 +27,7 @@ import {
   ReferenceConditionType,
   CanvasEdgeType,
   SmartGuideLine,
+  ColorPaletteItem,
 } from '../types';
 import { db } from '../db';
 import { useProjectStore } from './projectStore';
@@ -36,6 +37,7 @@ import { ImageProcessor } from '../services/imageProcessor';
 import { DesktopAdapter } from '../services/desktopAdapter';
 import { instantiateWorkflowMacro } from '../services/macroPresets';
 import { PromptMatrixService, MatrixPermutation } from '../services/promptMatrix';
+import { ColorPaletteService } from '../services/colorPalette';
 
 export interface CanvasState {
   nodes: Node<any>[];
@@ -154,6 +156,17 @@ export interface CanvasState {
     partial: Partial<ReferenceImageItem>
   ) => void;
   removeReferenceImage: (targetNodeId: string, refId: string) => void;
+
+  createPaletteStickyNote: (
+    sourceNodeId: string,
+    palette: ColorPaletteItem[],
+    title?: string
+  ) => string;
+  evolveWithPalette: (
+    sourceNodeId: string,
+    palette: ColorPaletteItem[],
+    customPrompt?: string
+  ) => string | null;
 
   deleteNode: (nodeId: string) => void;
   triggerAutoSave: () => void;
@@ -732,6 +745,111 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       title: `草图生图: ${sketchNode.data.title || '手绘衍生'}`,
       edgeLabel: '✏️ 线稿草图参考',
     });
+
+    return childId;
+  },
+
+  createPaletteStickyNote: (sourceNodeId: string, palette: ColorPaletteItem[], title?: string) => {
+    const state = get();
+    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
+    if (!sourceNode) return '';
+
+    get().takeSnapshot();
+
+    const id = `palette-note-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const targetX = sourceNode.position.x;
+    const targetY = sourceNode.position.y + (sourceNode.data.height || 480) + 60;
+
+    const noteTitle = title || `🎨 色彩基准: ${sourceNode.data.title.replace(' (Root)', '').slice(0, 14)}`;
+
+    const colorLines = palette.map((c) => `• ${c.name}: ${c.hex} (${c.percentage}%)`).join('\n');
+    const palettePrompt = ColorPaletteService.formatPalettePrompt(palette, undefined, sourceNode.data.params?.prompt);
+    const noteContent = `【主导色阶萃取】\n${colorLines}\n\n【调色控制词】\n${palettePrompt}`;
+
+    const newNote: Node<CanvasStickyNoteData> = {
+      id,
+      type: 'stickyNoteNode',
+      position: { x: targetX, y: targetY },
+      data: {
+        title: noteTitle,
+        content: noteContent,
+        color: 'sky',
+        width: 320,
+        height: 280,
+        createdAt: Date.now(),
+        palette,
+        sourceNodeId,
+      },
+    };
+
+    const settings = useSettingsStore.getState();
+    const newEdge = {
+      id: `edge-${sourceNodeId}-${id}`,
+      source: sourceNodeId,
+      target: id,
+      type: settings.canvasEdgeType || 'smoothstep',
+      animated: settings.canvasEdgeAnimated ?? true,
+      style: { stroke: palette[0]?.hex || '#0ea5e9', strokeWidth: 3 },
+      label: '🎨 色彩基准',
+      labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 600 },
+      labelBgStyle: { fill: '#0f172a', fillOpacity: 0.95, rx: 6, ry: 6 },
+      labelBgPadding: [6, 4] as [number, number],
+    };
+
+    set((s) => ({
+      nodes: [...s.nodes, newNote],
+      edges: [...s.edges, newEdge],
+      selectedNodeId: id,
+      selectedNodeIds: [id],
+    }));
+
+    get().triggerAutoSave();
+    return id;
+  },
+
+  evolveWithPalette: (sourceNodeId: string, palette: ColorPaletteItem[], customPrompt?: string) => {
+    const state = get();
+    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
+    if (!sourceNode) return null;
+
+    get().takeSnapshot();
+
+    const originalPrompt = customPrompt || sourceNode.data.params?.prompt || 'Masterpiece visual art';
+    const evolvedPrompt = ColorPaletteService.formatPalettePrompt(palette, undefined, originalPrompt);
+
+    const sourceImage =
+      sourceNode.data.resultImageUrl ||
+      (sourceNode.data.params?.sourceImageUrl as string) ||
+      undefined;
+
+    const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 140;
+    const newY = sourceNode.position.y;
+
+    const childId = get().addNode({
+      x: newX,
+      y: newY,
+      prompt: evolvedPrompt,
+      parentId: sourceNodeId,
+      sourceImageUrl: sourceImage,
+      title: `色彩演化: ${sourceNode.data.title.replace(' (Root)', '').slice(0, 14)}`,
+      edgeLabel: '🎨 色调一致演化',
+    });
+
+    if (childId && palette[0]?.hex) {
+      const edgeId = `edge-${sourceNodeId}-${childId}`;
+      set((s) => ({
+        edges: s.edges.map((e) =>
+          e.id === edgeId
+            ? {
+                ...e,
+                style: { stroke: palette[0].hex, strokeWidth: 3 },
+                labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 600 },
+                labelBgStyle: { fill: '#0f172a', fillOpacity: 0.95, rx: 6, ry: 6 },
+              }
+            : e
+        ),
+      }));
+    }
 
     return childId;
   },

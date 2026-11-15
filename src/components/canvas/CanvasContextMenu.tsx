@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
   Plus,
@@ -24,10 +24,12 @@ import {
   Download,
   StickyNote,
   Paintbrush,
+  Palette,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useToast } from '../common/Toast';
+import { ColorPaletteModal } from './ColorPaletteModal';
 
 export interface ContextMenuProps {
   x: number;
@@ -80,16 +82,18 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const { toast } = useToast();
 
   const targetNode = targetNodeId ? nodes.find((n) => n.id === targetNodeId) : null;
+  const [showPaletteModal, setShowPaletteModal] = useState(false);
 
   // Close when clicking outside
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
+      if (showPaletteModal) return;
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !showPaletteModal) onClose();
     };
 
     window.addEventListener('mousedown', handleClick);
@@ -98,7 +102,23 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
       window.removeEventListener('mousedown', handleClick);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose]);
+  }, [onClose, showPaletteModal]);
+
+  if (showPaletteModal && targetNode?.data?.resultImageUrl) {
+    return (
+      <ColorPaletteModal
+        isOpen={true}
+        onClose={() => {
+          setShowPaletteModal(false);
+          onClose();
+        }}
+        sourceNodeId={targetNode.id}
+        imageUrl={targetNode.data.resultImageUrl}
+        nodeTitle={targetNode.data.title}
+        originalPrompt={targetNode.data.params?.prompt}
+      />
+    );
+  }
 
   // Adjust menu coordinates so it doesn't overflow screen
   const menuWidth = 220;
@@ -320,6 +340,16 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               >
                 <FolderOpen className="w-4 h-4 text-amber-400" />
                 <span>在文件夹中显示</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowPaletteModal(true);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <Palette className="w-4 h-4 text-pink-400" />
+                <span>🎨 提取色板与色彩和弦</span>
               </button>
 
               <button

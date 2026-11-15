@@ -229,6 +229,32 @@
 
 ---
 
+### 里程碑 3.7：方向 G — 智能色彩吸取与视觉和弦调色板生成器 (Color Palette Extractor & Harmony Generator)
+
+- **图像主导色彩量化萃取算法 (`src/services/colorPalette.ts`)**：
+  - 基于高效率 100x100 采样画布与 4-bit 空间颜色桶聚类量化，支持 4~8 阶自适应色彩抽取；
+  - 自动过滤极端透明通道像素，确保针对抠图与透明元素精准采样；
+  - 计算每种主导色彩的百分比权重、RGB、HSL、感知明度 (`isDark`) 与 26 种艺术/电影感色彩名称（如“赛博钛青”、“熔金暖珀”、“霓虹电紫”、“翡翠深森”等）；
+- **古典与现代 5 大色彩和弦推导 (`generateHarmonies`)**：
+  - **画面主导色谱 (Dominant Spectrum)**：提取原图的前景、主体与背景主要色阶分布；
+  - **互补对立和弦 (Complementary)**：180° 对立互补与 150°/210° 分裂互补，打造戏剧性张力与电影双色温布光；
+  - **邻近自然和弦 (Analogous)**：色相相差 ±30°/±60° 的邻近相容色，视觉温和高级；
+  - **三合几何和弦 (Triadic)**：色相环 120° 等边三等分，多维度色彩活力对比；
+  - **单色明度阶梯 (Monochromatic)**：同色相下的 5 级精细明暗梯级，打造极简高级质感；
+- **全流程画布协同与演化动线 (`canvasStore.ts` & `StickyNoteNode.tsx`)**：
+  - **生成色彩标尺便签 (`createPaletteStickyNote`)**：一键在原图正下方生成便签节点，直观展示色块阶梯阵列、HEX 码与色彩名称，并建立标记为 `🎨 色彩基准` 的演化连线；便签色块支持点击一键复制 Hex 码；
+  - **一键调色板注入下游生图 (`evolveWithPalette`)**：从原图衍生子生图节点，自动将选中的调色板与和弦语法（`[Color Grading: ...]`）注入提示词末尾，建立标记为 `🎨 色调一致演化` 的连线并继承母图参考；
+  - **便签就地衍生**：色彩便签底部提供【🚀 衍生色彩子节点】快捷按钮，就地拉出下一代生图框；
+- **沉浸式交互弹窗与入口 (`ColorPaletteModal.tsx`, `ContextToolbar.tsx`, `CanvasContextMenu.tsx`)**：
+  - 图片悬浮工具栏增设【🎨 色板】快捷胶囊；
+  - 画布右键菜单增设【🎨 提取色板与色彩和弦】入口；
+  - 沉浸式弹窗展示源图、色彩分布能量条 (Spectrum Ribbon)、采样深度滑块 (4~8色)、和弦切换卡片、色块一键复制及色彩约束 Prompt 实时预览；
+- **测试套件**：
+  - 新增 `src/test/colorPalette.test.ts`（覆盖色彩数学转换、量化抽取、5大和弦生成、提示词拼装与画布拓扑连线）；
+  - 全量 25 个测试文件，155 个测试用例 100% 绿灯全量通过。
+
+---
+
 ## 4. 关键代码架构与职责映射
 
 ```
@@ -238,15 +264,16 @@ d:\image agent\
 ├── PRODUCT_DESIGN.md          # 详细架构与模块规划文档
 ├── HANDOFF.md                 # 跨窗口交接与全功能演进全景文档
 ├── src/
-│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, CanvasSketchNodeData等）
+│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, ColorPaletteItem, ColorHarmonyType等）
 │   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB: projects, settings, chatSessions)
 │   ├── store/
-│   │   ├── canvasStore.ts     # 画布核心状态机（节点、草图板、连线形态/光效、导线、变体、便签、编组、矩阵展开等）
+│   │   ├── canvasStore.ts     # 画布核心状态机（节点、草图板、调色板便签/衍生、连线形态/光效、导线、变体、编组、矩阵等）
 │   │   ├── projectStore.ts    # 项目工程管理（全特性示例工程模板、热升级迁移机制、工程克隆等）
 │   │   ├── settingsStore.ts   # 用户偏好与系统设置（动态视频壁纸、连线形态、吸附开关与阈值、背景换肤、协议凭证等）
-│   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
+│   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态、4大专家头脑风暴
 │   ├── services/
 │   │   ├── api.ts             # AIService (提示词优先级解析、双管道通信、流式仿真)
+│   │   ├── colorPalette.ts    # 智能色彩量化抽取、色彩和弦生成与 Prompt 调色控制词引擎 (ColorPaletteService)
 │   │   ├── agentPersonas.ts   # 4 大视觉专家分身定义、头脑风暴会议调度与多模态反推引擎 (AgentPersonaService)
 │   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务 (工作流 API Prompt 生成、WebSocket 进度订阅与出图)
 │   │   ├── promptMatrix.ts    # 提示词矩阵语法解析与笛卡尔积网格排布引擎 (PromptMatrixService)
@@ -256,11 +283,11 @@ d:\image agent\
 │   │   ├── macroPresets.ts    # 工作流宏预设中心 (四大工业级管线与自定义宏)
 │   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
 │   ├── components/
-│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SketchNode, MatrixModal, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
+│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SketchNode, MatrixModal, ColorPaletteModal, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, BrainstormPanel, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (24 个测试文件，145 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (25 个测试文件，155 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -270,8 +297,8 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**24 个测试文件、145 个测试用例 100% 绿灯全部通过**)
-- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 4s)
+- **测试运行**：`npm.cmd test` (`vitest run`，**25 个测试文件、155 个测试用例 100% 绿灯全部通过**)
+- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 3.5s)
 
 ---
 
