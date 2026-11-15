@@ -338,11 +338,11 @@ export const CanvasHeader: React.FC = () => {
           {/* Export High-Res Canvas Poster */}
           <button
             onClick={() => setShowExportPoster(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-900/80 hover:bg-slate-800 backdrop-blur-xl border border-white/10 text-slate-200 text-xs font-medium shadow-xl transition-all hover:scale-105 active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-gradient-to-r from-pink-950/60 to-purple-950/60 hover:from-pink-900/80 hover:to-purple-900/80 backdrop-blur-xl border border-pink-500/40 text-pink-200 hover:text-white text-xs font-semibold shadow-lg shadow-pink-600/20 transition-all hover:scale-105 active:scale-95"
             title="导出高清全景长图海报 (PNG / 2x Retina)"
           >
             <FileImage className="w-4 h-4 text-pink-400" />
-            <span className="hidden lg:inline">导出海报</span>
+            <span>导出海报</span>
           </button>
 
           {/* Export Project JSON */}
