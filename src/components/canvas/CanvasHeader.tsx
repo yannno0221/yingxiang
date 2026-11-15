@@ -23,6 +23,7 @@ import {
   Search,
   Edit2,
   Check,
+  StickyNote,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -51,6 +52,7 @@ export const CanvasHeader: React.FC = () => {
   const canUndo = useCanvasStore((s) => s.canUndo);
   const canRedo = useCanvasStore((s) => s.canRedo);
   const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
+  const addStickyNote = useCanvasStore((s) => s.addStickyNote);
 
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
   const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
@@ -104,6 +106,11 @@ export const CanvasHeader: React.FC = () => {
       prompt: '',
       title: '空间生图框 (New Frame)',
     });
+  };
+
+  const handleAddNewStickyNote = () => {
+    addStickyNote();
+    toast('📝 已在画布添加灵感便签！', 'success');
   };
 
   const handleTidyUp = () => {
@@ -271,6 +278,16 @@ export const CanvasHeader: React.FC = () => {
           >
             <FolderPlus className="w-4 h-4" />
             <span>智能画框</span>
+          </button>
+
+          {/* Add Sticky Note Button */}
+          <button
+            onClick={handleAddNewStickyNote}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-600/90 hover:bg-amber-500 backdrop-blur-xl border border-amber-400/30 text-white text-xs font-semibold shadow-lg shadow-amber-600/20 transition-all hover:scale-105 active:scale-95"
+            title="在画布上放置一个灵感便签便利贴"
+          >
+            <StickyNote className="w-4 h-4 text-amber-200" />
+            <span>便签</span>
           </button>
 
           {/* Workflow Macro Presets Button */}

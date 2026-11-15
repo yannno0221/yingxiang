@@ -17,6 +17,8 @@ import {
   CanvasSelectionMode,
   FrameThemeColor,
   CanvasFrameData,
+  StickyNoteColor,
+  CanvasStickyNoteData,
 } from '../types';
 import { db } from '../db';
 import { useProjectStore } from './projectStore';
@@ -27,7 +29,7 @@ import { DesktopAdapter } from '../services/desktopAdapter';
 import { instantiateWorkflowMacro } from '../services/macroPresets';
 
 export interface CanvasState {
-  nodes: Node<CanvasNodeData>[];
+  nodes: Node<any>[];
   edges: Edge[];
   viewport: Viewport;
   selectedNodeId: string | null;
@@ -39,7 +41,7 @@ export interface CanvasState {
   canUndo: boolean;
   canRedo: boolean;
 
-  initCanvas: (nodes: Node<CanvasNodeData>[], edges: Edge[], viewport?: Viewport) => void;
+  initCanvas: (nodes: Node<any>[], edges: Edge[], viewport?: Viewport) => void;
   undo: () => void;
   redo: () => void;
   takeSnapshot: () => void;
@@ -60,6 +62,15 @@ export interface CanvasState {
     sourceImageUrl?: string;
     title?: string;
     resultImageUrl?: string;
+    edgeLabel?: string;
+  }) => string;
+
+  addStickyNote: (params?: {
+    x?: number;
+    y?: number;
+    title?: string;
+    content?: string;
+    color?: StickyNoteColor;
   }) => string;
 
   updateNodeData: (id: string, partial: Partial<CanvasNodeData>) => void;
@@ -100,8 +111,8 @@ export interface CanvasState {
 }
 
 let saveDebounceTimer: any = null;
-let historyPast: Array<{ nodes: Node<CanvasNodeData>[]; edges: Edge[] }> = [];
-let historyFuture: Array<{ nodes: Node<CanvasNodeData>[]; edges: Edge[] }> = [];
+let historyPast: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
+let historyFuture: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   nodes: [],
@@ -371,6 +382,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             type: 'smoothstep',
             animated: true,
             style: { stroke: '#6366f1', strokeWidth: 3 },
+            label: options.edgeLabel || undefined,
+            labelStyle: { fill: '#c7d2fe', fontSize: 10, fontWeight: 500 },
+            labelBgStyle: { fill: '#1e1b4b', fillOpacity: 0.9, rx: 6, ry: 6 },
+            labelBgPadding: [6, 4] as [number, number],
           },
         ];
       }
@@ -381,6 +396,42 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         selectedNodeId: id,
       };
     });
+
+    get().triggerAutoSave();
+    return id;
+  },
+
+  addStickyNote: (params = {}) => {
+    get().takeSnapshot();
+    const id = `note-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    let targetX = params.x;
+    let targetY = params.y;
+
+    if (targetX === undefined || targetY === undefined) {
+      const vp = get().viewport;
+      targetX = (-vp.x + 380 + Math.random() * 80) / (vp.zoom || 1);
+      targetY = (-vp.y + 180 + Math.random() * 80) / (vp.zoom || 1);
+    }
+
+    const newNote: Node = {
+      id,
+      type: 'stickyNoteNode',
+      position: { x: targetX, y: targetY },
+      data: {
+        title: params.title || '灵感便签',
+        content: params.content || '',
+        color: params.color || 'amber',
+        width: 280,
+        height: 220,
+        createdAt: Date.now(),
+      },
+    };
+
+    set((s) => ({
+      nodes: [...s.nodes, newNote],
+      selectedNodeId: id,
+      selectedNodeIds: [id],
+    }));
 
     get().triggerAutoSave();
     return id;
@@ -430,6 +481,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       parentId: sourceNodeId,
       sourceImageUrl: sourceImage,
       title: `衍生节点 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 16)})`,
+      edgeLabel: '🌿 图生图衍生',
     });
 
     return childId;
@@ -1089,6 +1141,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       parentId: sourceNodeId,
       sourceImageUrl: sourceNode.data.resultImageUrl,
       title: `✨ 超清放大 (${scale}x)`,
+      edgeLabel: `🔍 ${scale}x 放大`,
     });
 
     get().updateNodeData(childId, {
@@ -1134,6 +1187,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       parentId: sourceNodeId,
       sourceImageUrl: sourceNode.data.resultImageUrl,
       title: `局部重绘 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 8)})`,
+      edgeLabel: '🖌️ 局部重绘',
     });
 
     // Automatically trigger generation for child
@@ -1158,6 +1212,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       parentId: sourceNodeId,
       sourceImageUrl: outpaintResult.dataUrl,
       title: `画幅外扩 (${dirLabel})`,
+      edgeLabel: `↔️ 外扩 (${dirLabel})`,
     });
 
     get().triggerGeneration(childId);

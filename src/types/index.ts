@@ -17,6 +17,19 @@ export interface ImageGenerationParams {
 
 export type FrameThemeColor = 'indigo' | 'purple' | 'emerald' | 'amber' | 'rose' | 'slate' | 'cyan';
 
+export type StickyNoteColor = 'amber' | 'emerald' | 'rose' | 'sky' | 'purple';
+
+export interface CanvasStickyNoteData extends Record<string, unknown> {
+  title: string;
+  content: string;
+  color: StickyNoteColor;
+  width: number;
+  height: number;
+  createdAt: number;
+  frameId?: string;
+  [key: string]: unknown;
+}
+
 export interface CanvasFrameData extends Record<string, unknown> {
   title: string;
   color: FrameThemeColor;

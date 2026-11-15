@@ -10,6 +10,7 @@ import {
   CornerDownLeft,
   X,
   Box,
+  StickyNote,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
@@ -42,11 +43,14 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
     const q = query.toLowerCase();
     const titleMatch = (n.data?.title as string || '').toLowerCase().includes(q);
     const promptMatch = (n.data?.params?.prompt as string || '').toLowerCase().includes(q);
+    const contentMatch = (n.data?.content as string || '').toLowerCase().includes(q);
     const statusMatch = (n.data?.status as string || '').toLowerCase().includes(q);
     const ratioMatch = (n.data?.params?.aspectRatio as string || '').toLowerCase().includes(q);
     const isFrame = n.type === 'groupFrameNode';
-    const frameMatch = isFrame && ('画框' .includes(q) || 'frame'.includes(q));
-    return titleMatch || promptMatch || statusMatch || ratioMatch || frameMatch;
+    const isSticky = n.type === 'stickyNoteNode';
+    const frameMatch = isFrame && ('画框'.includes(q) || 'frame'.includes(q));
+    const stickyMatch = isSticky && ('便签'.includes(q) || 'note'.includes(q));
+    return titleMatch || promptMatch || contentMatch || statusMatch || ratioMatch || frameMatch || stickyMatch;
   });
 
   const handleSelectNode = (nodeId: string) => {
@@ -135,9 +139,10 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
             filteredNodes.map((n, idx) => {
               const isSelected = idx === selectedIndex;
               const isFrame = n.type === 'groupFrameNode';
+              const isSticky = n.type === 'stickyNoteNode';
               const imgUrl = (n.data?.resultImageUrl as string) || (n.data?.params?.sourceImageUrl as string);
-              const title = (n.data?.title as string) || (isFrame ? '智能画框' : '未命名节点');
-              const prompt = (n.data?.params?.prompt as string) || '';
+              const title = (n.data?.title as string) || (isFrame ? '智能画框' : isSticky ? '灵感便签' : '未命名节点');
+              const prompt = (n.data?.params?.prompt as string) || (n.data?.content as string) || '';
               const ratio = (n.data?.params?.aspectRatio as string) || '1:1';
               const status = n.data?.status as string;
 
@@ -158,6 +163,8 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                       <img src={imgUrl} alt={title} className="w-full h-full object-cover" />
                     ) : isFrame ? (
                       <Box className="w-5 h-5 text-purple-400" />
+                    ) : isSticky ? (
+                      <StickyNote className="w-5 h-5 text-amber-400" />
                     ) : status === 'generating' ? (
                       <Loader2 className="w-5 h-5 text-indigo-400 animate-spin" />
                     ) : status === 'error' ? (
@@ -174,6 +181,10 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                       {isFrame ? (
                         <span className="px-1.5 py-0.5 rounded text-[9px] bg-purple-500/20 text-purple-300 border border-purple-500/30">
                           容器画框
+                        </span>
+                      ) : isSticky ? (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          灵感便签
                         </span>
                       ) : (
                         <span className="px-1.5 py-0.5 rounded text-[9px] bg-white/10 text-slate-400 font-mono">

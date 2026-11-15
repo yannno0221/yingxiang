@@ -22,6 +22,7 @@ import {
   ChevronRight,
   Play,
   Download,
+  StickyNote,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -47,6 +48,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const nodes = useCanvasStore((s) => s.nodes);
   const addNode = useCanvasStore((s) => s.addNode);
+  const addStickyNote = useCanvasStore((s) => s.addStickyNote);
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const copyNode = useCanvasStore((s) => s.copyNode);
   const pasteNode = useCanvasStore((s) => s.pasteNode);
@@ -362,6 +364,18 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
           >
             <Plus className="w-4 h-4 text-indigo-400" />
             <span>在此处新建生图框</span>
+          </button>
+
+          <button
+            onClick={() => {
+              addStickyNote({ x: canvasX - 140, y: canvasY - 110 });
+              toast('📝 已在此处创建灵感便签！', 'success');
+              onClose();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <StickyNote className="w-4 h-4 text-amber-400" />
+            <span>在此处新建灵感便签</span>
           </button>
 
           {selectedNodeIds.length > 0 ? (

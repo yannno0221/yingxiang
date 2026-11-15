@@ -15,6 +15,7 @@ import '@xyflow/react/dist/style.css';
 
 import { ImageNode } from './ImageNode';
 import { GroupFrameNode } from './GroupFrameNode';
+import { StickyNoteNode } from './StickyNoteNode';
 import { ContextToolbar } from './ContextToolbar';
 import { BatchActionBar } from './BatchActionBar';
 import { CanvasHeader } from './CanvasHeader';
@@ -27,6 +28,7 @@ import { useToast } from '../common/Toast';
 const nodeTypes: NodeTypes = {
   imageNode: ImageNode as any,
   groupFrameNode: GroupFrameNode as any,
+  stickyNoteNode: StickyNoteNode as any,
 };
 
 const CanvasInner: React.FC = () => {
