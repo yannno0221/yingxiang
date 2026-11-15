@@ -19,6 +19,7 @@ import {
   CanvasFrameData,
   StickyNoteColor,
   CanvasStickyNoteData,
+  ImageVariation,
 } from '../types';
 import { db } from '../db';
 import { useProjectStore } from './projectStore';
@@ -106,6 +107,10 @@ export interface CanvasState {
   triggerOutpaint: (sourceNodeId: string, direction: 'left' | 'right' | 'top' | 'bottom' | 'all', prompt?: string) => Promise<string | null>;
   performCutout: (nodeId: string) => Promise<{ success: boolean; message: string }>;
   revealInExplorer: (nodeId: string) => Promise<{ success: boolean; message: string }>;
+  switchNodeVariation: (nodeId: string, index: number) => void;
+  toggleNodeFavorite: (nodeId: string) => void;
+  branchFromVariation: (nodeId: string, variationIndex: number) => string | null;
+
   deleteNode: (nodeId: string) => void;
   triggerAutoSave: () => void;
 }
@@ -1101,12 +1106,35 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         }
       );
 
+      const existingVariations: ImageVariation[] = node.data.variations ? [...node.data.variations] : [];
+
+      if (node.data.resultImageUrl && !existingVariations.some((v) => v.imageUrl === node.data.resultImageUrl)) {
+        existingVariations.push({
+          id: `var-prev-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          imageUrl: node.data.resultImageUrl,
+          prompt: node.data.params.prompt,
+          createdAt: node.data.completedAt || node.data.createdAt,
+          aspectRatio: node.data.params.aspectRatio,
+        });
+      }
+
+      const newVar: ImageVariation = {
+        id: `var-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        imageUrl: result.imageUrl,
+        prompt: node.data.params.prompt,
+        createdAt: Date.now(),
+        aspectRatio: result.effectiveRatio,
+      };
+      existingVariations.push(newVar);
+
       get().updateNodeData(nodeId, {
         status: 'success',
         progress: 100,
         statusText: undefined,
         resultImageUrl: result.imageUrl,
         completedAt: Date.now(),
+        variations: existingVariations,
+        activeVariationIndex: existingVariations.length - 1,
       });
 
       // Update project thumbnail if not set
@@ -1124,6 +1152,50 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }
 
     get().triggerAutoSave();
+  },
+
+  switchNodeVariation: (nodeId: string, index: number) => {
+    const node = get().nodes.find((n) => n.id === nodeId);
+    if (!node || !node.data.variations || !node.data.variations[index]) return;
+
+    const targetVar = node.data.variations[index];
+    get().updateNodeData(nodeId, {
+      resultImageUrl: targetVar.imageUrl,
+      activeVariationIndex: index,
+    });
+    get().triggerAutoSave();
+  },
+
+  toggleNodeFavorite: (nodeId: string) => {
+    const node = get().nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+    const current = Boolean(node.data.isFavorite);
+    get().updateNodeData(nodeId, {
+      isFavorite: !current,
+    });
+    get().triggerAutoSave();
+  },
+
+  branchFromVariation: (nodeId: string, variationIndex: number) => {
+    const node = get().nodes.find((n) => n.id === nodeId);
+    if (!node || !node.data.variations || !node.data.variations[variationIndex]) return null;
+
+    const targetVar = node.data.variations[variationIndex];
+    const newX = node.position.x + (node.data.width || 420) + 120;
+    const newY = node.position.y + 60;
+
+    const childId = get().addNode({
+      x: newX,
+      y: newY,
+      prompt: targetVar.prompt,
+      parentId: nodeId,
+      sourceImageUrl: targetVar.imageUrl,
+      resultImageUrl: targetVar.imageUrl,
+      title: `${node.data.title.replace(' (Root)', '').slice(0, 10)} (分支 V${variationIndex + 1})`,
+      edgeLabel: `🌿 变体分支 V${variationIndex + 1}`,
+    });
+
+    return childId;
   },
 
   triggerUpscale: async (sourceNodeId: string, scale: 2 | 4 = 2) => {

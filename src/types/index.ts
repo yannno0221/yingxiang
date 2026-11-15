@@ -42,6 +42,14 @@ export interface CanvasFrameData extends Record<string, unknown> {
   [key: string]: unknown;
 }
 
+export interface ImageVariation {
+  id: string;
+  imageUrl: string;
+  prompt: string;
+  createdAt: number;
+  aspectRatio?: AspectRatio;
+}
+
 export interface CanvasNodeData extends Record<string, unknown> {
   title: string;
   params: ImageGenerationParams;
@@ -59,6 +67,9 @@ export interface CanvasNodeData extends Record<string, unknown> {
   parentId?: string; // Upstream lineage node ID
   aspectRatioLabel?: string;
   frameId?: string; // Belonging frame ID
+  variations?: ImageVariation[];
+  activeVariationIndex?: number;
+  isFavorite?: boolean;
   [key: string]: unknown;
 }
 

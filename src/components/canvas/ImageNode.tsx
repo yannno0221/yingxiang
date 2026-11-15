@@ -10,6 +10,10 @@ import {
   AlertTriangle,
   CheckCircle,
   FileImage,
+  Star,
+  ChevronLeft,
+  ChevronRight,
+  GitBranch,
 } from 'lucide-react';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -45,6 +49,11 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const updateParams = useCanvasStore((s) => s.updateNodeParams);
   const triggerGen = useCanvasStore((s) => s.triggerGeneration);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
+  const switchNodeVariation = useCanvasStore((s) => s.switchNodeVariation);
+  const toggleNodeFavorite = useCanvasStore((s) => s.toggleNodeFavorite);
+  const branchFromVariation = useCanvasStore((s) => s.branchFromVariation);
+
+  const activeVarIndex = nodeData.activeVariationIndex ?? (nodeData.variations ? nodeData.variations.length - 1 : 0);
 
   const [promptInput, setPromptInput] = useState(nodeData.params.prompt);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -204,6 +213,56 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               alt={nodeData.params.prompt}
               className={`w-full object-contain ${aspectStyle} transition-transform duration-300 group-hover/img:scale-[1.01]`}
             />
+
+            {/* Favorite Star Button */}
+            <button
+              onClick={() => toggleNodeFavorite(id)}
+              className={`absolute top-2 left-2 p-1.5 rounded-full backdrop-blur-md border transition-all ${
+                nodeData.isFavorite
+                  ? 'bg-amber-500/90 border-amber-300 text-white shadow-lg shadow-amber-500/30'
+                  : 'bg-black/50 border-white/10 text-white/50 hover:text-white hover:bg-black/70 opacity-0 group-hover/img:opacity-100'
+              }`}
+              title={nodeData.isFavorite ? '已收藏 (点击取消)' : '星标收藏此图'}
+            >
+              <Star className={`w-3.5 h-3.5 ${nodeData.isFavorite ? 'fill-current text-white' : ''}`} />
+            </button>
+
+            {/* Variations / History Iterations Carousel Controller */}
+            {nodeData.variations && nodeData.variations.length > 1 && (
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/15 text-[10px] text-slate-300 flex items-center gap-1.5 shadow-xl opacity-90 hover:opacity-100 transition-opacity">
+                <button
+                  disabled={activeVarIndex <= 0}
+                  onClick={() => switchNodeVariation(id, activeVarIndex - 1)}
+                  className="p-0.5 rounded hover:bg-white/10 text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent"
+                  title="查看上一变体版本"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="font-mono text-indigo-300 font-medium">
+                  V{activeVarIndex + 1}/{nodeData.variations.length}
+                </span>
+                <button
+                  disabled={activeVarIndex >= nodeData.variations.length - 1}
+                  onClick={() => switchNodeVariation(id, activeVarIndex + 1)}
+                  className="p-0.5 rounded hover:bg-white/10 text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent"
+                  title="查看下一变体版本"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+
+                <div className="w-[1px] h-3 bg-white/15 mx-0.5" />
+
+                <button
+                  onClick={() => branchFromVariation(id, activeVarIndex)}
+                  className="flex items-center gap-1 hover:text-indigo-300 transition-colors"
+                  title="将当前变体另存为独立分支"
+                >
+                  <GitBranch className="w-3 h-3 text-indigo-400" />
+                  <span>分叉</span>
+                </button>
+              </div>
+            )}
+
             {nodeData.hasCutout && (
               <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[10px] font-medium backdrop-blur-md shadow-lg flex items-center gap-1">
                 <CheckCircle className="w-3 h-3" />

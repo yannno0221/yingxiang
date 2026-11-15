@@ -11,6 +11,8 @@ import {
   X,
   Box,
   StickyNote,
+  Star,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
@@ -23,6 +25,7 @@ interface CanvasSearchModalProps {
 export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, onClose }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [filterType, setFilterType] = useState<'all' | 'favorites' | 'images' | 'frames' | 'notes'>('all');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const nodes = useCanvasStore((s) => s.nodes);
@@ -34,11 +37,18 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
     if (isOpen) {
       setQuery('');
       setSelectedIndex(0);
+      setFilterType('all');
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [isOpen]);
 
   const filteredNodes = nodes.filter((n) => {
+    // Type filter
+    if (filterType === 'favorites' && !n.data?.isFavorite) return false;
+    if (filterType === 'images' && n.type !== 'imageNode') return false;
+    if (filterType === 'frames' && n.type !== 'groupFrameNode') return false;
+    if (filterType === 'notes' && n.type !== 'stickyNoteNode') return false;
+
     if (!query.trim()) return true;
     const q = query.toLowerCase();
     const titleMatch = (n.data?.title as string || '').toLowerCase().includes(q);
@@ -128,6 +138,38 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
           </kbd>
         </div>
 
+        {/* Category Filter Pills */}
+        <div className="flex items-center gap-1.5 px-3 py-2 bg-slate-950/40 border-b border-white/5 overflow-x-auto">
+          {[
+            { id: 'all', label: '全部', icon: Sparkles },
+            { id: 'favorites', label: '星标收藏', icon: Star, color: 'text-amber-400' },
+            { id: 'images', label: '生图节点', icon: ImageIcon, color: 'text-indigo-400' },
+            { id: 'frames', label: '智能画框', icon: Box, color: 'text-purple-400' },
+            { id: 'notes', label: '灵感便签', icon: StickyNote, color: 'text-emerald-400' },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = filterType === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setFilterType(item.id as any);
+                  setSelectedIndex(0);
+                }}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-medium transition-all ${
+                  active
+                    ? 'bg-indigo-600 text-white shadow-md'
+                    : 'bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Icon className={`w-3 h-3 ${item.color && !active ? item.color : ''}`} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Results List */}
         <div className="max-h-[380px] overflow-y-auto divide-y divide-white/5 p-2">
           {filteredNodes.length === 0 ? (
@@ -193,6 +235,9 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                       )}
                       {status === 'success' && (
                         <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                      )}
+                      {Boolean(n.data?.isFavorite) && (
+                        <Star className="w-3 h-3 text-amber-400 fill-current shrink-0" />
                       )}
                     </div>
                     {prompt && (

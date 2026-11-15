@@ -24,6 +24,7 @@ import {
   Edit2,
   Check,
   StickyNote,
+  FileImage,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -32,6 +33,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { ShortcutsModal } from './ShortcutsModal';
 import { WorkflowModal } from './WorkflowModal';
 import { CanvasSearchModal } from './CanvasSearchModal';
+import { ExportPosterModal } from './ExportPosterModal';
 import { useToast } from '../common/Toast';
 
 export const CanvasHeader: React.FC = () => {
@@ -61,6 +63,7 @@ export const CanvasHeader: React.FC = () => {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showWorkflowModal, setShowWorkflowModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
+  const [showExportPoster, setShowExportPoster] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -332,6 +335,16 @@ export const CanvasHeader: React.FC = () => {
             </button>
           </div>
 
+          {/* Export High-Res Canvas Poster */}
+          <button
+            onClick={() => setShowExportPoster(true)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-900/80 hover:bg-slate-800 backdrop-blur-xl border border-white/10 text-slate-200 text-xs font-medium shadow-xl transition-all hover:scale-105 active:scale-95"
+            title="导出高清全景长图海报 (PNG / 2x Retina)"
+          >
+            <FileImage className="w-4 h-4 text-pink-400" />
+            <span className="hidden lg:inline">导出海报</span>
+          </button>
+
           {/* Export Project JSON */}
           <button
             onClick={handleExportJson}
@@ -425,6 +438,9 @@ export const CanvasHeader: React.FC = () => {
 
       {/* Canvas Node Search & Jump Modal */}
       <CanvasSearchModal isOpen={showSearchModal} onClose={() => setShowSearchModal(false)} />
+
+      {/* Export Canvas Poster Modal */}
+      <ExportPosterModal isOpen={showExportPoster} onClose={() => setShowExportPoster(false)} />
     </>
   );
 };
