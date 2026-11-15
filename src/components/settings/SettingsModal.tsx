@@ -17,11 +17,14 @@ import {
   Server,
   Activity,
   HardDrive,
+  Magnet,
+  Route,
 } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
+import { useCanvasStore } from '../../store/canvasStore';
 import { WALLPAPER_PRESETS } from '../../assets/presets';
 import { useToast } from '../common/Toast';
-import { AspectRatio, Quality, ImageFormat, AgentProtocol } from '../../types';
+import { AspectRatio, Quality, ImageFormat, AgentProtocol, CanvasEdgeType } from '../../types';
 
 export const SettingsModal: React.FC = () => {
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen);
@@ -34,6 +37,13 @@ export const SettingsModal: React.FC = () => {
   const videoMuted = useSettingsStore((s) => s.videoMuted ?? true);
   const backgroundBlur = useSettingsStore((s) => s.backgroundBlur);
   const overlayOpacity = useSettingsStore((s) => s.overlayOpacity);
+  const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
+  const canvasEdgeAnimated = useSettingsStore((s) => s.canvasEdgeAnimated ?? true);
+  const smartGuidesEnabled = useSettingsStore((s) => s.smartGuidesEnabled ?? true);
+  const snapThreshold = useSettingsStore((s) => s.snapThreshold ?? 8);
+
+  const setEdgeType = useCanvasStore((s) => s.setEdgeType);
+  const setEdgeAnimated = useCanvasStore((s) => s.setEdgeAnimated);
 
   const [urlInput, setUrlInput] = useState('');
   const [showUrlInput, setShowUrlInput] = useState(false);
@@ -420,6 +430,119 @@ export const SettingsModal: React.FC = () => {
                     onChange={(e) => updateSettings({ overlayOpacity: Number(e.target.value) })}
                     className="w-full accent-indigo-500 bg-slate-800 rounded-lg cursor-pointer"
                   />
+                </div>
+
+                {/* Canvas Alignment & Edge Routing */}
+                <div className="space-y-4 pt-4 border-t border-white/10">
+                  <div>
+                    <h4 className="font-semibold text-slate-200 text-xs flex items-center gap-1.5">
+                      <Route className="w-4 h-4 text-cyan-400" />
+                      <span>画布连线形态与流向 (Edge Routing & Animation)</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      定制节点间拓扑连接线的几何形态与动态流动光效
+                    </p>
+                  </div>
+
+                  {/* Edge Type selector */}
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: 'smoothstep' as const, label: '平滑直角折线', desc: '工业级清晰排布' },
+                      { id: 'bezier' as const, label: '贝塞尔曲线', desc: '灵动弧线过渡' },
+                      { id: 'straight' as const, label: '几何直线', desc: '最短路径直连' },
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setEdgeType(item.id)}
+                        className={`p-2.5 rounded-xl border text-left transition-all text-xs ${
+                          canvasEdgeType === item.id
+                            ? 'bg-cyan-950/40 border-cyan-500 text-cyan-200 ring-1 ring-cyan-500/40'
+                            : 'bg-white/5 border-white/10 text-slate-300 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        <div className="font-semibold">{item.label}</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">{item.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Edge Pulse Animation Toggle */}
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/60 border border-white/10">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1.5 rounded-lg bg-cyan-500/20 text-cyan-300">
+                        <Activity className="w-3.5 h-3.5" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-medium text-slate-200">连线脉冲流动光效</div>
+                        <div className="text-[10px] text-slate-400">展示节点之间的数据流转与动态流动</div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEdgeAnimated(!canvasEdgeAnimated)}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        canvasEdgeAnimated ? 'bg-cyan-600' : 'bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                          canvasEdgeAnimated ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Smart Snapping & Guides */}
+                <div className="space-y-4 pt-4 border-t border-white/10">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-semibold text-slate-200 text-xs flex items-center gap-1.5">
+                        <Magnet className="w-4 h-4 text-indigo-400" />
+                        <span>智能辅助对齐与磁吸导线 (Smart Guides & Snapping)</span>
+                      </h4>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        拖拽卡片节点时自动探测相邻节点的中心与边缘，显示辅助对齐参考虚线并自动吸附
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => updateSettings({ smartGuidesEnabled: !smartGuidesEnabled })}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        smartGuidesEnabled ? 'bg-indigo-600' : 'bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                          smartGuidesEnabled ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {smartGuidesEnabled && (
+                    <div className="space-y-2 p-3 rounded-xl bg-slate-900/60 border border-white/10">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-300">吸附感应阈值 (Snap Threshold)</span>
+                        <span className="font-mono text-indigo-400">{snapThreshold} px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={4}
+                        max={20}
+                        step={1}
+                        value={snapThreshold}
+                        onChange={(e) => updateSettings({ snapThreshold: Number(e.target.value) })}
+                        className="w-full accent-indigo-500 bg-slate-800 rounded-lg cursor-pointer"
+                      />
+                      <div className="flex justify-between text-[10px] text-slate-500">
+                        <span>4px (微弱轻吸)</span>
+                        <span>8px (标准推荐)</span>
+                        <span>20px (强力磁吸)</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

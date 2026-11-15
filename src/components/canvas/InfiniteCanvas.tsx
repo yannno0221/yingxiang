@@ -21,8 +21,11 @@ import { BatchActionBar } from './BatchActionBar';
 import { CanvasHeader } from './CanvasHeader';
 import { CanvasContextMenu, ContextMenuProps } from './CanvasContextMenu';
 import { DemoGuidePill } from './DemoGuidePill';
+import { SmartGuideOverlay } from './SmartGuideOverlay';
+import { SmartGuidesEngine } from '../../services/smartGuides';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useProjectStore } from '../../store/projectStore';
+import { useSettingsStore } from '../../store/settingsStore';
 import { useToast } from '../common/Toast';
 
 const nodeTypes: NodeTypes = {
@@ -58,6 +61,51 @@ const CanvasInner: React.FC = () => {
   const { toast } = useToast();
 
   const [contextMenu, setContextMenu] = useState<Omit<ContextMenuProps, 'onClose'> | null>(null);
+
+  const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
+  const canvasEdgeAnimated = useSettingsStore((s) => s.canvasEdgeAnimated ?? true);
+
+  // Smart Guides Snapping Handler
+  const handleNodeDrag = useCallback((_: any, node: any) => {
+    const { smartGuidesEnabled = true, snapThreshold = 8 } = useSettingsStore.getState();
+    if (!smartGuidesEnabled) {
+      useCanvasStore.getState().setActiveGuideLines([]);
+      return;
+    }
+
+    const allNodes = useCanvasStore.getState().nodes;
+    const result = SmartGuidesEngine.calculateSnap(
+      {
+        id: node.id,
+        position: node.position,
+        width: node.data?.width || node.measured?.width || node.width || 420,
+        height: node.data?.height || node.measured?.height || node.height || 480,
+      },
+      allNodes.map((n) => ({
+        id: n.id,
+        position: n.position,
+        width: n.data?.width || (n as any).measured?.width || n.width || 420,
+        height: n.data?.height || (n as any).measured?.height || n.height || 480,
+        hidden: n.hidden,
+      })),
+      { snapThreshold, enabled: smartGuidesEnabled }
+    );
+
+    useCanvasStore.getState().setActiveGuideLines(result.guideLines);
+
+    if (
+      result.guideLines.length > 0 &&
+      (result.snappedPosition.x !== node.position.x || result.snappedPosition.y !== node.position.y)
+    ) {
+      node.position.x = result.snappedPosition.x;
+      node.position.y = result.snappedPosition.y;
+    }
+  }, []);
+
+  const handleNodeDragStop = useCallback(() => {
+    useCanvasStore.getState().setActiveGuideLines([]);
+    useCanvasStore.getState().triggerAutoSave();
+  }, []);
 
   // References for drag-connection-to-empty-space logic
   const connectingNodeRef = useRef<{
@@ -421,6 +469,8 @@ const CanvasInner: React.FC = () => {
         onConnect={handleConnect}
         onConnectStart={handleConnectStart}
         onConnectEnd={handleConnectEnd}
+        onNodeDrag={handleNodeDrag}
+        onNodeDragStop={handleNodeDragStop}
         onMoveEnd={(_, vp) => setViewport(vp)}
         onPaneClick={handlePaneClick}
         onPaneContextMenu={handlePaneContextMenu}
@@ -436,12 +486,13 @@ const CanvasInner: React.FC = () => {
         selectionKeyCode={selectionMode === 'pan' ? 'Shift' : null}
         multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
         defaultEdgeOptions={{
-          type: 'smoothstep',
-          animated: true,
+          type: canvasEdgeType,
+          animated: canvasEdgeAnimated,
           style: { stroke: '#6366f1', strokeWidth: 2.5 },
         }}
         className="touch-none"
       >
+        <SmartGuideOverlay />
         <Background
           variant={BackgroundVariant.Dots}
           gap={24}

@@ -24,6 +24,8 @@ import {
   MotionParams,
   ReferenceImageItem,
   ReferenceConditionType,
+  CanvasEdgeType,
+  SmartGuideLine,
 } from '../types';
 import { db } from '../db';
 import { useProjectStore } from './projectStore';
@@ -45,6 +47,10 @@ export interface CanvasState {
   saveStatusText: string;
   canUndo: boolean;
   canRedo: boolean;
+  activeGuideLines: SmartGuideLine[];
+  setActiveGuideLines: (guides: SmartGuideLine[]) => void;
+  setEdgeType: (type: CanvasEdgeType) => void;
+  setEdgeAnimated: (animated: boolean) => void;
 
   initCanvas: (nodes: Node<any>[], edges: Edge[], viewport?: Viewport) => void;
   undo: () => void;
@@ -147,6 +153,29 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   saveStatusText: '已与本地同步',
   canUndo: false,
   canRedo: false,
+  activeGuideLines: [],
+
+  setActiveGuideLines: (guides) => set({ activeGuideLines: guides }),
+
+  setEdgeType: (type) => {
+    const updatedEdges = get().edges.map((e) => ({
+      ...e,
+      type,
+    }));
+    set({ edges: updatedEdges });
+    useSettingsStore.getState().updateSettings({ canvasEdgeType: type });
+    get().triggerAutoSave();
+  },
+
+  setEdgeAnimated: (animated) => {
+    const updatedEdges = get().edges.map((e) => ({
+      ...e,
+      animated,
+    }));
+    set({ edges: updatedEdges });
+    useSettingsStore.getState().updateSettings({ canvasEdgeAnimated: animated });
+    get().triggerAutoSave();
+  },
 
   initCanvas: (nodes, edges, viewport) => {
     historyPast = [];
@@ -358,11 +387,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         });
       }
 
+      const settings = useSettingsStore.getState();
       const newEdges = addEdge(
         {
           ...connection,
-          type: 'smoothstep',
-          animated: true,
+          type: settings.canvasEdgeType || 'smoothstep',
+          animated: settings.canvasEdgeAnimated ?? true,
           style: { stroke: '#6366f1', strokeWidth: 3 },
           label: edgeLabel,
           labelStyle: { fill: '#c7d2fe', fontSize: 10, fontWeight: 500 },
@@ -505,8 +535,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             id: `edge-${parentId}-${id}`,
             source: parentId,
             target: id,
-            type: 'smoothstep',
-            animated: true,
+            type: settings.canvasEdgeType || 'smoothstep',
+            animated: settings.canvasEdgeAnimated ?? true,
             style: { stroke: '#6366f1', strokeWidth: 3 },
             label: options.edgeLabel || undefined,
             labelStyle: { fill: '#c7d2fe', fontSize: 10, fontWeight: 500 },

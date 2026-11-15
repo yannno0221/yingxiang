@@ -47,6 +47,7 @@
 | `513920e` | 运镜动画与自动排版 | **实装图生视频运镜动画、智能画框 Auto-Layout 与 ComfyUI 本地算力桥接**：图片节点与悬浮工具栏支持一键唤起 `MotionModal`，提供 7 种专业电影级运镜风格选择、动感强度与时长设定，在右侧拉出打有「🎬 图生视频演化」徽章的视频节点，支持原生 `<video>` 循环播放与静音切换；智能画框新增【📐 自动排版】引擎，支持水平流式 (Row)、双列网格 (Grid)、垂直时间线 (Column) 自动规整内部节点并自适应扩缩外框；设置面板新增本地显卡算力支持（ComfyUI 8188 / SD-WebUI 7860）与一键连通性探测。 |
 | `bc30db5` | 本地算力与实时管道 | **实装 ComfyUI 本地工作流 WebSocket 实时执行管道、节点算力引擎双向切换与参数微调**：构建 `ComfyUIService`，支持文生图/图生图标准 API Prompt 图构建（CheckpointLoader, CLIPTextEncode, EmptyLatentImage, KSampler, VAEDecode, SaveImage），支持 WebSocket 实时进度流（0%~100% 采样步数与阶段文本）与高拟真离线仿真；生图节点与设置面板支持「☁️ 云端 API」与「⚡ 本地 ComfyUI」无缝切换并微调 Steps / CFG / Sampler；完成全量 98 项单测 100% 覆盖。 |
 | `150bd37` | 多源融合与条件调配 | **实装多参考图融合演化节点 (Image Blender)、动态拓扑汇流、权重调配与 LatentBlend 管道**：任意图片节点支持从 1..N 个上游参考源拉线接入，自动分配 `🎨 风格` / `📐 构图` / `👤 角色` / `🌿 内容` 角色与连线徽章，角色切换与连线标签实时双向同步；卡片内置融合工作托盘支持调节各参考源权重 (10%~100%) 与一键断开；ComfyUI 支持 `LatentBlend` 潜空间加权融合与 API Prompt 增强；宏中心新增双源融合开箱管线；全量 105 项单测 100% 绿灯。 |
+| `[待生成]` | 辅助吸附与连线定制 | **实装智能辅助对齐磁吸导线 (Smart Guides & Snapping) 与连线流向/形态切换系统**：拖拽节点时实时探测相邻节点中心与边缘，显示发光参考虚线并自动吸附；支持平滑直角折线 (`smoothstep`)、贝塞尔曲线 (`bezier`) 与几何直线 (`straight`) 实时切换与持久化；支持连线脉冲流动光效开/关；顶栏与设置面板提供直观交互开关；全量 117 项单测 100% 绿灯。 |
 
 ---
 
@@ -150,6 +151,19 @@
 - **工业级工作流宏预设中心升级**：
   - 新增内置工业级宏 `🎛️ 多参考图风格与线稿融合管线 (Multi-Reference Blender)`，开箱即用体验画风源 + 构图线稿源汇流至中心融合节点的完整演化链路。
 
+### 3.9 画布智能辅助吸附导线与连线形态流向系统 (Smart Guides & Edge Routing)
+- **智能磁吸对齐引擎 (`SmartGuidesEngine.ts` & `SmartGuideOverlay.tsx`)**：
+  - 拖拽卡片节点时，实时探测画布所有相邻目标节点；
+  - 精准计算水平中心线 (X-Axis Center)、垂直中心线 (Y-Axis Center)、上下边界与左右边缘；
+  - 在吸附阈值（默认 8px，可在设置中 4px~20px 自由滑动微调）内自动吸附对齐；
+  - 动态渲染高精度 SVG 辅助对齐导线，带有发光高亮与 `水平居中对齐 / 垂直居中对齐 / 左右边缘对齐` 胶囊药丸，支持自由缩放平移矩阵自适应；
+  - 拖拽松手时导线自动淡出并触发工程自动持久化；
+- **连线形态与流向脉冲切换 (`canvasEdgeType` & `canvasEdgeAnimated`)**：
+  - 支持 **平滑直角折线 (`smoothstep`)**、**贝塞尔曲线 (`bezier`)** 与 **几何直线 (`straight`)** 三种形态无缝循环切换；
+  - 切换时现有连线与后续衍生连线全局实时生效，并持久化到用户本地偏好；
+  - 支持连线脉冲流动光效一键开/关；
+  - 画布顶栏显式增设吸附开关（🧲 磁吸）、连线形态切换（🔀 折线/曲线/直线）与流动光效按钮；设置面板【外观换肤】同步提供完整配置。
+
 ---
 
 ## 4. 关键代码架构与职责映射
@@ -161,26 +175,27 @@ d:\image agent\
 ├── PRODUCT_DESIGN.md          # 详细架构与模块规划文档
 ├── HANDOFF.md                 # 跨窗口交接与全功能演进全景文档
 ├── src/
-│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasNodeData, Variations等）
+│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, SmartGuideLine等）
 │   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB: projects, settings, chatSessions)
 │   ├── store/
-│   │   ├── canvasStore.ts     # 画布核心状态机（节点、连线、变体切换、便签、撤销重做、编组等）
+│   │   ├── canvasStore.ts     # 画布核心状态机（节点、连线形态/光效、导线、变体切换、便签、撤销重做、编组等）
 │   │   ├── projectStore.ts    # 项目工程管理（全特性示例工程模板、热升级迁移机制、工程克隆等）
-│   │   ├── settingsStore.ts   # 用户偏好与系统设置（动态视频壁纸、背景换肤、协议凭证等）
+│   │   ├── settingsStore.ts   # 用户偏好与系统设置（动态视频壁纸、连线形态、吸附开关与阈值、背景换肤、协议凭证等）
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
 │   ├── services/
 │   │   ├── api.ts             # AIService (提示词优先级解析、双管道通信、流式仿真)
 │   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务 (工作流 API Prompt 生成、WebSocket 进度订阅与出图)
+│   │   ├── smartGuides.ts     # 智能吸附与辅助导线计算引擎 (SmartGuidesEngine)
 │   │   ├── desktopAdapter.ts  # 桌面与系统适配层 (Tauri/Web/explorer.exe 兼容)
 │   │   ├── imageProcessor.ts  # 本地图像管道 (海报渲染、透明通道抠图、蒙版合成、外扩画布)
 │   │   ├── macroPresets.ts    # 工作流宏预设中心 (四大工业级管线与自定义宏)
 │   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
 │   ├── components/
-│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
+│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (20 个测试文件，105 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (21 个测试文件，117 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -190,8 +205,8 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**20 个测试文件、105 个测试用例 100% 绿灯全部通过**)
-- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时 3.6s)
+- **测试运行**：`npm.cmd test` (`vitest run`，**21 个测试文件、117 个测试用例 100% 绿灯全部通过**)
+- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 4s)
 
 ---
 

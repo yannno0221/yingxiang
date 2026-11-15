@@ -215,6 +215,23 @@ export interface AppSettings {
   
   // Native integration
   saveDirectory: string;
+
+  // Canvas Edge Routing & Smart Guides
+  canvasEdgeType?: CanvasEdgeType;
+  canvasEdgeAnimated?: boolean;
+  smartGuidesEnabled?: boolean;
+  snapThreshold?: number;
+}
+
+export type CanvasEdgeType = 'smoothstep' | 'bezier' | 'straight';
+
+export interface SmartGuideLine {
+  id: string;
+  type: 'vertical' | 'horizontal';
+  position: number;
+  label: string;
+  start: number;
+  end: number;
 }
 
 export type CanvasSelectionMode = 'pan' | 'select';

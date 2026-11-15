@@ -60,6 +60,11 @@ const DEFAULT_SETTINGS: AppSettings = {
 
   sidecarShortcut: 'Control+j',
   saveDirectory: 'D:\\image agent\\output',
+
+  canvasEdgeType: 'smoothstep',
+  canvasEdgeAnimated: true,
+  smartGuidesEnabled: true,
+  snapThreshold: 8,
 };
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({

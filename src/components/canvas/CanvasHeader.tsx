@@ -25,6 +25,9 @@ import {
   Check,
   StickyNote,
   FileImage,
+  Magnet,
+  Route,
+  Activity,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -35,6 +38,7 @@ import { WorkflowModal } from './WorkflowModal';
 import { CanvasSearchModal } from './CanvasSearchModal';
 import { ExportPosterModal } from './ExportPosterModal';
 import { useToast } from '../common/Toast';
+import { CanvasEdgeType } from '../../types';
 
 export const CanvasHeader: React.FC = () => {
   const activeProject = useProjectStore((s) => s.activeProject);
@@ -60,6 +64,14 @@ export const CanvasHeader: React.FC = () => {
   const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
   const renameProject = useProjectStore((s) => s.renameProject);
+
+  const setEdgeType = useCanvasStore((s) => s.setEdgeType);
+  const setEdgeAnimated = useCanvasStore((s) => s.setEdgeAnimated);
+  const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
+  const canvasEdgeAnimated = useSettingsStore((s) => s.canvasEdgeAnimated ?? true);
+  const smartGuidesEnabled = useSettingsStore((s) => s.smartGuidesEnabled ?? true);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
+
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showWorkflowModal, setShowWorkflowModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
@@ -150,6 +162,31 @@ export const CanvasHeader: React.FC = () => {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+  };
+
+  const handleToggleSnapping = () => {
+    const next = !smartGuidesEnabled;
+    updateSettings({ smartGuidesEnabled: next });
+    toast(next ? '🧲 已开启智能辅助吸附导线' : '⚪ 已关闭辅助吸附', 'info');
+  };
+
+  const handleCycleEdgeType = () => {
+    const order: CanvasEdgeType[] = ['smoothstep', 'bezier', 'straight'];
+    const currentIndex = order.indexOf(canvasEdgeType);
+    const nextType = order[(currentIndex + 1) % order.length];
+    setEdgeType(nextType);
+    const labels: Record<CanvasEdgeType, string> = {
+      smoothstep: '直角折线 (Smoothstep)',
+      bezier: '贝塞尔曲线 (Bezier)',
+      straight: '几何直线 (Straight)',
+    };
+    toast(`🔀 连线形态已切换为：${labels[nextType]}`, 'info');
+  };
+
+  const handleToggleEdgeAnimation = () => {
+    const next = !canvasEdgeAnimated;
+    setEdgeAnimated(next);
+    toast(next ? '✨ 已开启连线脉冲流动光效' : '⏸️ 已暂停连线流动光效', 'info');
   };
 
   return (
@@ -332,6 +369,47 @@ export const CanvasHeader: React.FC = () => {
               title="框选模式 (左键拖动绘制选框)"
             >
               <MousePointer2 className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Smart Snapping & Edge Routing Controls */}
+          <div className="flex items-center p-1 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-xl">
+            {/* Magnetic Snapping */}
+            <button
+              onClick={handleToggleSnapping}
+              className={`p-1.5 rounded-xl transition-all ${
+                smartGuidesEnabled
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+              title={smartGuidesEnabled ? '智能吸附对齐：已开启 (点击关闭)' : '智能吸附对齐：已关闭 (点击开启)'}
+            >
+              <Magnet className="w-4 h-4" />
+            </button>
+
+            {/* Edge Routing Style Cycle */}
+            <button
+              onClick={handleCycleEdgeType}
+              className="flex items-center gap-1 px-2 py-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-all text-xs font-mono"
+              title={`连线形态：${canvasEdgeType === 'smoothstep' ? '平滑直角折线' : canvasEdgeType === 'bezier' ? '贝塞尔曲线' : '几何直线'} (点击切换)`}
+            >
+              <Route className="w-4 h-4 text-cyan-400" />
+              <span className="text-[11px] hidden lg:inline">
+                {canvasEdgeType === 'smoothstep' ? '折线' : canvasEdgeType === 'bezier' ? '曲线' : '直线'}
+              </span>
+            </button>
+
+            {/* Edge Flowing Pulse Animation */}
+            <button
+              onClick={handleToggleEdgeAnimation}
+              className={`p-1.5 rounded-xl transition-all ${
+                canvasEdgeAnimated
+                  ? 'text-cyan-300 bg-cyan-950/40 border border-cyan-500/30'
+                  : 'text-slate-500 hover:text-slate-300'
+              }`}
+              title={canvasEdgeAnimated ? '连线流动光效：已开启 (点击暂停)' : '连线流动光效：已暂停 (点击开启)'}
+            >
+              <Activity className="w-4 h-4" />
             </button>
           </div>
 
