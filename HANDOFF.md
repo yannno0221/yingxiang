@@ -38,6 +38,7 @@
 | `c50c494` | 多协议与自定义助手 | **灵感助手与提示词架构师凭证模块彻底重构为纯自定义多协议接入架构**：支持 OpenAI 兼容协议 (`/chat/completions`) 与 Anthropic Claude 原生协议 (`/v1/messages` + `x-api-key`)；提供快捷模板药丸（OpenAI、Claude、DeepSeek、硅基流动、Ollama）与完全开放的 Base URL/Key/模型名称自定义输入；双管道彻底解耦与全量单测覆盖 |
 | `32586a7` | 智能容器与画框 | **画布节点智能容器/编组画框 (Frame & Grouping)**：框选多节点一键编组生成智能画框 (Ctrl+G)；支持外接矩形自动计算与 NodeResizer 自由拉伸；画框拖动时内部所有子节点丝滑跟随联动平移；支持折叠/展开释放画布空间；支持 7 种主题色彩切换；支持画框内一键批量出图、一键打包下载、解散编组 (Ctrl+Shift+G) 与彻底删除 |
 | `b0b39f0` | 画框可见性与直达入口 | **画框显性化与凭据直达交互增强**：顶栏显式增设【📦 智能画框】按钮；Demo 导览浮条增设画框体验入口；默认示例工程直接内置紫色智能画框演化树；侧边栏展示当前模型协议药丸并支持一键直达【模型与 API Key】设置卡片 |
+| `229839d` | 稳定性与外观扩充 | **彻底修复框选/多选/Ctrl+G 编组 React Hooks 崩溃 Bug 并实装 8 款电影级艺术壁纸**：拔除 `ContextToolbar` 中 `useReactFlow` 条件调用导致的致命崩溃；加固画框拖动与子节点联动防御；设置面板【外观与换肤】全面扩充 8 款质感艺术壁纸（4 列大卡片网格呈现）；新增全量多选与编组回归测试套件 |
 
 ---
 
@@ -115,7 +116,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`（若终端默认环境变量未加载 git 命令，请使用该绝对路径）
 - **开发服务启动**：`npm.cmd run dev`（后台服务默认运行于 `http://localhost:5173/`）
-- **测试运行**：`npm.cmd test` (`vitest run`，目前 **11 个测试文件、65 个用例 100% 通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，目前 **13 个测试文件、70 个用例 100% 通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---
