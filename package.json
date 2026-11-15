@@ -10,10 +10,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@types/jszip": "^3.4.0",
     "@xyflow/react": "^12.3.6",
     "canvas-confetti": "^1.9.3",
     "clsx": "^2.1.1",
     "dexie": "^4.0.10",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

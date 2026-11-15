@@ -26,6 +26,8 @@ import {
   Paintbrush,
   Palette,
   SlidersHorizontal,
+  Archive,
+  Zap,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -246,6 +248,37 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <SlidersHorizontal className="w-4 h-4 text-sky-400" />
               <span>🔍 A/B 深度对比评测</span>
             </button>
+          )}
+
+          {selectedNodeIds.length > 1 && (
+            <>
+              <button
+                onClick={async () => {
+                  onClose();
+                  toast(`📦 正在为选中的 ${selectedNodeIds.length} 个节点打包 ZIP 资产包...`, 'info');
+                  const res = await useCanvasStore.getState().batchExportZip();
+                  if (res) {
+                    toast(`🎉 成功导出 ZIP 资产包：${res.filename} (共 ${res.totalAssets} 张)`, 'success');
+                  }
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-left transition-colors font-semibold"
+              >
+                <Archive className="w-4 h-4 text-emerald-400" />
+                <span>📦 打包导出为 ZIP 资产包</span>
+              </button>
+              <button
+                onClick={async () => {
+                  onClose();
+                  toast(`🔍 正在批量 2x 超清放大选中的节点...`, 'info');
+                  const childIds = await useCanvasStore.getState().batchUpscale(2);
+                  toast(`✨ 已生成 ${childIds.length} 个 2x 超清放大子节点！`, 'success');
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              >
+                <Zap className="w-4 h-4 text-amber-400" />
+                <span>⚡ 批量 2x 超清放大</span>
+              </button>
+            </>
           )}
 
           <button

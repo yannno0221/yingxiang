@@ -38,6 +38,7 @@ import { DesktopAdapter } from '../services/desktopAdapter';
 import { instantiateWorkflowMacro } from '../services/macroPresets';
 import { PromptMatrixService, MatrixPermutation } from '../services/promptMatrix';
 import { ColorPaletteService } from '../services/colorPalette';
+import { AssetExporter, ExportZipOptions } from '../services/assetExporter';
 
 export interface CanvasState {
   nodes: Node<any>[];
@@ -116,6 +117,10 @@ export interface CanvasState {
   deleteSelectedNodes: () => void;
   batchGenerate: () => Promise<void>;
   batchDownload: () => Promise<{ count: number }>;
+  batchUpscale: (scale?: 2 | 4) => Promise<string[]>;
+  batchCutout: () => Promise<string[]>;
+  batchStyleTransfer: (stylePrompt: string, styleName?: string) => Promise<string[]>;
+  batchExportZip: (options?: ExportZipOptions) => Promise<{ filename: string; totalAssets: number } | null>;
   exportProjectAsJson: () => string;
   importProjectFromJson: (jsonStr: string) => { success: boolean; message: string };
   applyWorkflowMacro: (macro: WorkflowMacro, origin?: { x: number; y: number }) => void;
@@ -1131,6 +1136,186 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       count++;
     }
     return { count };
+  },
+
+  batchUpscale: async (scale: 2 | 4 = 2) => {
+    const state = get();
+    const readyNodes = state.nodes.filter(
+      (n) => state.selectedNodeIds.includes(n.id) && Boolean(n.data.resultImageUrl)
+    );
+    if (readyNodes.length === 0) return [];
+
+    get().takeSnapshot();
+    const createdIds: string[] = [];
+
+    for (let i = 0; i < readyNodes.length; i++) {
+      const node = readyNodes[i];
+      const newX = node.position.x + (node.data.width || 420) + 120;
+      const newY = node.position.y;
+
+      const childId = get().addNode({
+        x: newX,
+        y: newY,
+        prompt: `[${scale}x 超清超分辨率] ${node.data.params?.prompt || ''}`,
+        parentId: node.id,
+        sourceImageUrl: node.data.resultImageUrl,
+        title: `${node.data.title.replace(' (Root)', '').slice(0, 10)} (${scale}x 放大)`,
+        edgeLabel: `🔍 ${scale}x 放大`,
+      });
+
+      createdIds.push(childId);
+
+      get().updateNodeData(childId, {
+        status: 'generating',
+        progress: 30,
+        statusText: `正在执行 ${scale}x 超清细节增强...`,
+      });
+
+      try {
+        const upscaled = await ImageProcessor.upscaleImage(node.data.resultImageUrl!, scale);
+        get().updateNodeData(childId, {
+          status: 'success',
+          progress: 100,
+          statusText: undefined,
+          resultImageUrl: upscaled.dataUrl,
+          originalImageUrl: node.data.resultImageUrl,
+          completedAt: Date.now(),
+        });
+      } catch (err: any) {
+        get().updateNodeData(childId, {
+          status: 'error',
+          error: `放大失败: ${err?.message || err}`,
+        });
+      }
+    }
+
+    get().triggerAutoSave();
+    return createdIds;
+  },
+
+  batchCutout: async () => {
+    const state = get();
+    const readyNodes = state.nodes.filter(
+      (n) => state.selectedNodeIds.includes(n.id) && Boolean(n.data.resultImageUrl)
+    );
+    if (readyNodes.length === 0) return [];
+
+    get().takeSnapshot();
+    const createdIds: string[] = [];
+
+    for (let i = 0; i < readyNodes.length; i++) {
+      const node = readyNodes[i];
+      const newX = node.position.x + (node.data.width || 420) + 120;
+      const newY = node.position.y;
+
+      const childId = get().addNode({
+        x: newX,
+        y: newY,
+        prompt: `[智能去底透明通道] ${node.data.params?.prompt || ''}`,
+        parentId: node.id,
+        sourceImageUrl: node.data.resultImageUrl,
+        title: `透明抠图 (${node.data.title.replace(' (Root)', '').slice(0, 10)})`,
+        edgeLabel: '✂️ 智能抠图',
+      });
+
+      createdIds.push(childId);
+
+      get().updateNodeData(childId, {
+        status: 'generating',
+        progress: 30,
+        statusText: '正在识别主体轮廓与边缘羽化...',
+      });
+
+      try {
+        const cutoutDataUrl = await ImageProcessor.removeBackground(node.data.resultImageUrl!);
+        get().updateNodeData(childId, {
+          status: 'success',
+          progress: 100,
+          statusText: undefined,
+          resultImageUrl: cutoutDataUrl,
+          originalImageUrl: node.data.resultImageUrl,
+          hasCutout: true,
+          completedAt: Date.now(),
+        });
+      } catch (err: any) {
+        get().updateNodeData(childId, {
+          status: 'error',
+          error: `抠图失败: ${err?.message || err}`,
+        });
+      }
+    }
+
+    get().triggerAutoSave();
+    return createdIds;
+  },
+
+  batchStyleTransfer: async (stylePrompt: string, styleName?: string) => {
+    const state = get();
+    const targetNodes = state.nodes.filter((n) => state.selectedNodeIds.includes(n.id));
+    if (targetNodes.length === 0) return [];
+
+    get().takeSnapshot();
+    const createdIds: string[] = [];
+
+    for (let i = 0; i < targetNodes.length; i++) {
+      const node = targetNodes[i];
+      const newX = node.position.x + (node.data.width || 420) + 120;
+      const newY = node.position.y;
+      const sourceImage = node.data.resultImageUrl || (node.data.params?.sourceImageUrl as string) || undefined;
+
+      const basePrompt = node.data.params?.prompt || '';
+      const combinedPrompt = basePrompt ? `${basePrompt}, ${stylePrompt}` : stylePrompt;
+
+      const childId = get().addNode({
+        x: newX,
+        y: newY,
+        prompt: combinedPrompt,
+        parentId: node.id,
+        sourceImageUrl: sourceImage,
+        title: `${styleName || '风格'}: ${node.data.title.replace(' (Root)', '').slice(0, 8)}`,
+        edgeLabel: `🎨 ${styleName || '风格迁移'}`,
+      });
+
+      createdIds.push(childId);
+      // Auto trigger generation for styled child
+      get().triggerGeneration(childId);
+    }
+
+    get().triggerAutoSave();
+    return createdIds;
+  },
+
+  batchExportZip: async (options?: ExportZipOptions) => {
+    const state = get();
+    const activeProject = useProjectStore.getState().activeProject;
+    const projectName = options?.projectName || activeProject?.name || '无限画布项目';
+
+    // Prefer selected nodes if any, otherwise all image-bearing nodes
+    let targetNodes = state.nodes.filter(
+      (n) => state.selectedNodeIds.includes(n.id) && (Boolean(n.data.resultImageUrl) || Boolean(n.data.params?.sourceImageUrl))
+    );
+
+    if (targetNodes.length === 0) {
+      targetNodes = state.nodes.filter(
+        (n) => Boolean(n.data.resultImageUrl) || Boolean(n.data.params?.sourceImageUrl)
+      );
+    }
+
+    if (targetNodes.length === 0) {
+      return null;
+    }
+
+    const { blob, filename, totalAssets } = await AssetExporter.exportNodesAsZip(
+      targetNodes,
+      state.edges,
+      {
+        projectName,
+        ...options,
+      }
+    );
+
+    AssetExporter.downloadZip(blob, filename);
+    return { filename, totalAssets };
   },
 
   exportProjectAsJson: () => {

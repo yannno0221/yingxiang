@@ -281,6 +281,35 @@
 
 ---
 
+### 里程碑 3.9：方向 J — 批量任务流水线与资产包一键打包导出 (Batch Action Runner & Multi-Asset ZIP Exporter)
+
+- **多资产 ZIP 打包导出引擎 (`src/services/assetExporter.ts`)**：
+  - 基于工业级 `JSZip` 库，支持多选节点或画布全量出图资产打包导出；
+  - **安全命名格式化**：自动转义并清洗特殊字符，支持灵活的命名模版（`{index}_{title}_{id}.png`）；
+  - **纯离线单文件画册查看器 (`index.html` Contact Sheet)**：
+    - 完全独立、零外部 CDN 依赖，纯内嵌暗黑美学样式与原生 JavaScript；
+    - 响应式瀑布流/网格缩略图浏览、一键复制 Prompt、参数 Pills 标签（模型、尺寸、比例、种子等）；
+    - 内置全屏 Lightbox 大图浏览，支持 ESC 关闭与键盘快捷翻页；
+    - 顶部实时搜索过滤框（按 Prompt、标题、模型即时过滤）与优胜方案/收藏筛选标签；
+  - **机器清单 `manifest.json`**：完整记录所有资产的 ID、提示词、负向词、模型、分辨率、种子、是否优胜/收藏以及画布拓扑父子血缘关系 (`lineage.edges`)；
+  - **工程快照 `project.json`**：一键包含选中节点的完整工程结构，支持随时重新导入无限画布复原拓扑；
+  - **说明文档 `README.txt`**：清晰指引资产目录与使用方式；
+  - 提供实时压缩进度回调（`onProgress`，支持进度条百分比与当前处理文件展示）。
+- **批量任务流水线 (`src/store/canvasStore.ts`)**：
+  - **批量 2x / 4x 高清放大 (`batchUpscale`)**：对选中的已出图节点批量执行超分辨率锐化放大，自动在原节点右侧派生放大子节点并建立 `🔍 [scale]x 放大` 连线；
+  - **批量智能去底抠图 (`batchCutout`)**：对选中的已出图节点批量移除纯色背景并保留透明通道，派生透明 PNG 子节点并建立 `✂️ 智能抠图` 连线；
+  - **批量风格演化迁移 (`batchStyleTransfer`)**：支持注入赛博霓虹、吉卜力水彩、微缩粘土、80s复古胶片、暗黑写实科幻或自定义风格提示词，批量派生演化子节点并触发生成；
+  - **端到端一键导出 (`batchExportZip`)**：整合工程名称与配置项，调用打包引擎直接在浏览器中触发 ZIP 下载。
+- **现代化多选浮动操作面板 (`src/components/canvas/BatchActionBar.tsx`)**：
+  - 增设【⚡ 批量流水线】操作气泡，一键触发批量 2x/4x 放大、批量抠图与风格迁移弹窗；
+  - 增设【📦 ZIP 资产包】按钮与专属导出配置弹窗（可定制包名、是否包含 HTML 画册、manifest、工程快照，带动态进度条与完成提示）；
+  - 右键上下文菜单 (`CanvasContextMenu.tsx`) 同步支持多选时的一键打包导出与批量 2x 放大快捷入口。
+- **测试套件**：
+  - 新增 `src/test/batchPipelineAndExport.test.ts`（包含安全文件名过滤、DataURL 解码、Contact Sheet HTML 结构生成、ZIP 包内部结构与元数据校验、批量放大/抠图/风格迁移/ZIP 导出的完整状态机测试）；
+  - 全量 27 个测试文件，169 个测试用例 100% 绿灯全量通过。
+
+---
+
 ## 4. 关键代码架构与职责映射
 
 ```
@@ -293,12 +322,13 @@ d:\image agent\
 │   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, ColorPaletteItem, ComparisonMode等）
 │   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB: projects, settings, chatSessions)
 │   ├── store/
-│   │   ├── canvasStore.ts     # 画布核心状态机（节点、草图板、调色板便签/衍生、Winner打标、连线形态/光效、导线、变体、编组、矩阵等）
+│   │   ├── canvasStore.ts     # 画布核心状态机（节点、草图板、调色板便签/衍生、Winner打标、批量流水线、ZIP导出、连线形态/光效、导线、变体、编组、矩阵等）
 │   │   ├── projectStore.ts    # 项目工程管理（全特性示例工程模板、热升级迁移机制、工程克隆等）
 │   │   ├── settingsStore.ts   # 用户偏好与系统设置（动态视频壁纸、连线形态、吸附开关与阈值、背景换肤、协议凭证等）
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态、4大专家头脑风暴
 │   ├── services/
 │   │   ├── api.ts             # AIService (提示词优先级解析、双管道通信、流式仿真)
+│   │   ├── assetExporter.ts   # 多资产 ZIP 打包导出引擎、manifest.json 与离线 Contact Sheet HTML 查看器
 │   │   ├── promptDiff.ts      # 提示词语义子句分词、差异比对与相似度计算引擎 (PromptDiffService)
 │   │   ├── colorPalette.ts    # 智能色彩量化抽取、色彩和弦生成与 Prompt 调色控制词引擎 (ColorPaletteService)
 │   │   ├── agentPersonas.ts   # 4 大视觉专家分身定义、头脑风暴会议调度与多模态反推引擎 (AgentPersonaService)
@@ -306,15 +336,15 @@ d:\image agent\
 │   │   ├── promptMatrix.ts    # 提示词矩阵语法解析与笛卡尔积网格排布引擎 (PromptMatrixService)
 │   │   ├── smartGuides.ts     # 智能吸附与辅助导线计算引擎 (SmartGuidesEngine)
 │   │   ├── desktopAdapter.ts  # 桌面与系统适配层 (Tauri/Web/explorer.exe 兼容)
-│   │   ├── imageProcessor.ts  # 本地图像管道 (海报渲染、透明通道抠图、蒙版合成、外扩画布)
+│   │   ├── imageProcessor.ts  # 本地图像管道 (海报渲染、透明通道抠图、超清超分辨率、蒙版合成、外扩画布)
 │   │   ├── macroPresets.ts    # 工作流宏预设中心 (四大工业级管线与自定义宏)
 │   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
 │   ├── components/
-│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SketchNode, MatrixModal, ColorPaletteModal, CompareModal, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
+│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SketchNode, MatrixModal, ColorPaletteModal, CompareModal, BatchActionBar, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, BrainstormPanel, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (26 个测试文件，161 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (27 个测试文件，169 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -324,8 +354,8 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**26 个测试文件、161 个测试用例 100% 绿灯全部通过**)
-- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 3.5s)
+- **测试运行**：`npm.cmd test` (`vitest run`，**27 个测试文件、169 个测试用例 100% 绿灯全部通过**)
+- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 3.8s)
 
 ---
 
