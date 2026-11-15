@@ -16,6 +16,12 @@ import {
   ZoomIn,
   Undo2,
   Redo2,
+  FolderPlus,
+  Ungroup,
+  ChevronDown,
+  ChevronRight,
+  Play,
+  Download,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -57,6 +63,13 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const redo = useCanvasStore((s) => s.redo);
   const canUndo = useCanvasStore((s) => s.canUndo);
   const canRedo = useCanvasStore((s) => s.canRedo);
+  const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+  const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
+  const ungroupFrame = useCanvasStore((s) => s.ungroupFrame);
+  const deleteFrame = useCanvasStore((s) => s.deleteFrame);
+  const toggleFrameCollapse = useCanvasStore((s) => s.toggleFrameCollapse);
+  const generateFrameNodes = useCanvasStore((s) => s.generateFrameNodes);
+  const downloadFrameImages = useCanvasStore((s) => s.downloadFrameImages);
 
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
   const { fitView, zoomTo } = useReactFlow();
@@ -96,8 +109,87 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
       className="fixed z-50 w-56 rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/15 p-1.5 shadow-2xl text-xs select-none animate-fade-in text-slate-200"
     >
       {targetNode ? (
-        // Node Context Menu Options
-        <div className="space-y-0.5">
+        targetNode.type === 'groupFrameNode' ? (
+          // Group Frame Context Menu
+          <div className="space-y-0.5">
+            <div className="px-3 py-1 text-[10px] text-slate-500 font-medium border-b border-white/5 truncate">
+              📦 画框容器: {targetNode.data?.title || '未命名画框'}
+            </div>
+
+            <button
+              onClick={() => {
+                toggleFrameCollapse(targetNode.id);
+                onClose();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            >
+              {targetNode.data?.isCollapsed ? (
+                <ChevronRight className="w-4 h-4 text-indigo-400" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-indigo-400" />
+              )}
+              <span>{targetNode.data?.isCollapsed ? '展开画框' : '折叠画框'}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                generateFrameNodes(targetNode.id);
+                toast('⚡ 已触发画框内所有待出图节点的生成任务！', 'success');
+                onClose();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            >
+              <Play className="w-4 h-4 text-emerald-400 fill-current" />
+              <span>一键生成画框内节点</span>
+            </button>
+
+            <button
+              onClick={async () => {
+                const res = await downloadFrameImages(targetNode.id);
+                toast(`📥 已批量触发 ${res.count} 张图像下载`, 'success');
+                onClose();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            >
+              <Download className="w-4 h-4 text-sky-400" />
+              <span>一键下载画框内图片</span>
+            </button>
+
+            <button
+              onClick={() => {
+                ungroupFrame(targetNode.id);
+                toast('📦 已解散画框编组（保留内部所有节点）', 'info');
+                onClose();
+              }}
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            >
+              <div className="flex items-center gap-2.5">
+                <Ungroup className="w-4 h-4 text-amber-400" />
+                <span>解散画框编组</span>
+              </div>
+              <span className="text-[10px] text-slate-500 font-mono">Ctrl+Shift+G</span>
+            </button>
+
+            <div className="my-1 border-t border-white/5" />
+
+            <button
+              onClick={() => {
+                deleteFrame(targetNode.id, true);
+                toast('🗑️ 已删除画框及其内部全部节点', 'info');
+                onClose();
+              }}
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-rose-500/10 text-rose-300 hover:text-rose-200 text-left transition-colors"
+            >
+              <div className="flex items-center gap-2.5">
+                <Trash2 className="w-4 h-4 text-rose-400" />
+                <span>删除画框与节点</span>
+              </div>
+              <span className="text-[10px] text-rose-400/60 font-mono">Del</span>
+            </button>
+          </div>
+        ) : (
+          // Node Context Menu Options
+          <div className="space-y-0.5">
           <div className="px-3 py-1 text-[10px] text-slate-500 font-medium border-b border-white/5 truncate">
             {targetNode.data.title}
           </div>
@@ -257,6 +349,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
             <span className="text-[10px] text-rose-400/60 font-mono">Del</span>
           </button>
         </div>
+        )
       ) : (
         // Canvas Pane Context Menu Options
         <div className="space-y-0.5">
@@ -270,6 +363,39 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
             <Plus className="w-4 h-4 text-indigo-400" />
             <span>在此处新建生图框</span>
           </button>
+
+          {selectedNodeIds.length > 0 ? (
+            <button
+              onClick={() => {
+                const fId = createFrameFromSelection();
+                if (fId) {
+                  toast('📦 已将选中节点编组成智能画框容器！', 'success');
+                }
+                onClose();
+              }}
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors text-indigo-300"
+            >
+              <div className="flex items-center gap-2.5">
+                <FolderPlus className="w-4 h-4 text-indigo-400" />
+                <span>编组选中节点为画框</span>
+              </div>
+              <span className="text-[10px] text-slate-500 font-mono">Ctrl+G</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                const fId = createFrameFromSelection();
+                if (fId) {
+                  toast('📦 已创建空白画框容器！', 'success');
+                }
+                onClose();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            >
+              <FolderPlus className="w-4 h-4 text-purple-400" />
+              <span>新建画框容器 (Frame)</span>
+            </button>
+          )}
 
           <button
             onClick={() => {

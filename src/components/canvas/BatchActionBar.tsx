@@ -11,6 +11,7 @@ import {
   BookmarkPlus,
   Loader2,
   Check,
+  FolderPlus,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -24,6 +25,7 @@ export const BatchActionBar: React.FC = () => {
   const batchGenerate = useCanvasStore((s) => s.batchGenerate);
   const batchDownload = useCanvasStore((s) => s.batchDownload);
   const saveSelectedAsMacro = useCanvasStore((s) => s.saveSelectedAsMacro);
+  const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
 
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
@@ -183,6 +185,21 @@ export const BatchActionBar: React.FC = () => {
         >
           <BookmarkPlus className="w-4 h-4 text-amber-400" />
           <span>存为宏模板</span>
+        </button>
+
+        {/* Group into Frame */}
+        <button
+          onClick={() => {
+            const fId = createFrameFromSelection();
+            if (fId) {
+              toast('📦 已将选中节点编组成智能画框容器！', 'success');
+            }
+          }}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-indigo-600/30 text-indigo-300 hover:text-indigo-100 transition-all active:scale-95"
+          title="将选中的节点编组成智能画框容器 (Ctrl+G)"
+        >
+          <FolderPlus className="w-4 h-4 text-indigo-400" />
+          <span>编组画框</span>
         </button>
 
         <div className="w-[1px] h-5 bg-white/10 mx-0.5" />

@@ -14,6 +14,7 @@ import {
 import '@xyflow/react/dist/style.css';
 
 import { ImageNode } from './ImageNode';
+import { GroupFrameNode } from './GroupFrameNode';
 import { ContextToolbar } from './ContextToolbar';
 import { BatchActionBar } from './BatchActionBar';
 import { CanvasHeader } from './CanvasHeader';
@@ -25,6 +26,7 @@ import { useToast } from '../common/Toast';
 
 const nodeTypes: NodeTypes = {
   imageNode: ImageNode as any,
+  groupFrameNode: GroupFrameNode as any,
 };
 
 const CanvasInner: React.FC = () => {
@@ -324,6 +326,31 @@ const CanvasInner: React.FC = () => {
         e.preventDefault();
         redo();
         toast('⏩ 已重做操作', 'info');
+      }
+
+      // Group to Frame: Ctrl + G
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        const fId = useCanvasStore.getState().createFrameFromSelection();
+        if (fId) {
+          toast('📦 已将选中节点编组成智能画框容器！', 'success');
+        }
+      }
+
+      // Ungroup Frame: Ctrl + Shift + G
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        const curNodes = useCanvasStore.getState().nodes;
+        const currentSelId = useCanvasStore.getState().selectedNodeId;
+        const targetFrame = curNodes.find(
+          (n) => n.id === currentSelId && n.type === 'groupFrameNode'
+        );
+        if (targetFrame) {
+          useCanvasStore.getState().ungroupFrame(targetFrame.id);
+          toast('📦 已解散当前画框编组', 'info');
+        } else {
+          toast('请先选中需要解散的画框容器', 'info');
+        }
       }
     };
 

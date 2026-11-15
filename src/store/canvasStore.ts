@@ -10,7 +10,14 @@ import {
   EdgeChange,
   Viewport,
 } from '@xyflow/react';
-import { CanvasNodeData, ImageGenerationParams, WorkflowMacro, CanvasSelectionMode } from '../types';
+import {
+  CanvasNodeData,
+  ImageGenerationParams,
+  WorkflowMacro,
+  CanvasSelectionMode,
+  FrameThemeColor,
+  CanvasFrameData,
+} from '../types';
 import { db } from '../db';
 import { useProjectStore } from './projectStore';
 import { useSettingsStore } from './settingsStore';
@@ -72,6 +79,15 @@ export interface CanvasState {
   importProjectFromJson: (jsonStr: string) => { success: boolean; message: string };
   applyWorkflowMacro: (macro: WorkflowMacro, origin?: { x: number; y: number }) => void;
   saveSelectedAsMacro: (name: string, description: string, tags?: string[]) => Promise<WorkflowMacro | null>;
+
+  // Frame & Grouping operations
+  createFrameFromSelection: (title?: string, color?: FrameThemeColor) => string | null;
+  ungroupFrame: (frameId: string) => void;
+  deleteFrame: (frameId: string, deleteChildren?: boolean) => void;
+  toggleFrameCollapse: (frameId: string) => void;
+  updateFrameData: (frameId: string, partial: Partial<CanvasFrameData>) => void;
+  generateFrameNodes: (frameId: string) => Promise<void>;
+  downloadFrameImages: (frameId: string) => Promise<{ count: number }>;
 
   triggerGeneration: (nodeId: string) => Promise<void>;
   triggerUpscale: (sourceNodeId: string, scale?: 2 | 4) => Promise<string | null>;
@@ -171,8 +187,44 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   onNodesChange: (changes) => {
     set((state) => {
-      const updatedNodes = applyNodeChanges(changes, state.nodes as any) as Node<CanvasNodeData>[];
-      
+      // 1. Detect if any groupFrameNode moved and calculate delta
+      const childDeltas = new Map<string, { dx: number; dy: number }>();
+      changes.forEach((c) => {
+        if (c.type === 'position' && c.position) {
+          const oldNode = state.nodes.find((n) => n.id === c.id);
+          if (oldNode && oldNode.type === 'groupFrameNode') {
+            const dx = c.position.x - oldNode.position.x;
+            const dy = c.position.y - oldNode.position.y;
+            if (dx !== 0 || dy !== 0) {
+              const childIds = (oldNode.data?.childNodeIds as string[]) || [];
+              childIds.forEach((cId) => {
+                childDeltas.set(cId, { dx, dy });
+              });
+            }
+          }
+        }
+      });
+
+      // 2. Apply standard React Flow node changes
+      let updatedNodes = applyNodeChanges(changes, state.nodes as any) as Node<CanvasNodeData>[];
+
+      // 3. Shift child nodes if their parent frame moved
+      if (childDeltas.size > 0) {
+        updatedNodes = updatedNodes.map((n) => {
+          const delta = childDeltas.get(n.id);
+          if (delta) {
+            return {
+              ...n,
+              position: {
+                x: n.position.x + delta.dx,
+                y: n.position.y + delta.dy,
+              },
+            };
+          }
+          return n;
+        });
+      }
+
       // Calculate current selected nodes from updated node list
       const selectedNodes = updatedNodes.filter((n) => n.selected);
       const selectedIds = selectedNodes.map((n) => n.id);
@@ -732,6 +784,238 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       console.error('Failed to save workflow macro:', err);
       return null;
     }
+  },
+
+  // ----------------------------------------------------
+  // Frame & Grouping Implementation
+  // ----------------------------------------------------
+  createFrameFromSelection: (title?: string, color?: FrameThemeColor) => {
+    const state = get();
+    // Exclude any existing frame nodes from grouping
+    const selectedNodes = state.nodes.filter(
+      (n) => state.selectedNodeIds.includes(n.id) && n.type !== 'groupFrameNode'
+    );
+
+    get().takeSnapshot();
+
+    let frameX = 200;
+    let frameY = 150;
+    let frameW = 560;
+    let frameH = 460;
+    const childIds: string[] = [];
+
+    if (selectedNodes.length > 0) {
+      const minX = Math.min(...selectedNodes.map((n) => n.position.x));
+      const minY = Math.min(...selectedNodes.map((n) => n.position.y));
+      const maxX = Math.max(
+        ...selectedNodes.map((n) => n.position.x + ((n.data?.width as number) || 420))
+      );
+      const maxY = Math.max(
+        ...selectedNodes.map((n) => n.position.y + ((n.data?.height as number) || 480))
+      );
+
+      frameX = minX - 40;
+      frameY = minY - 60;
+      frameW = Math.max(360, maxX - minX + 80);
+      frameH = Math.max(260, maxY - minY + 100);
+      selectedNodes.forEach((n) => childIds.push(n.id));
+    } else {
+      const vp = state.viewport;
+      frameX = (-vp.x + 250) / (vp.zoom || 1);
+      frameY = (-vp.y + 150) / (vp.zoom || 1);
+    }
+
+    const frameId = `frame-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const frameNode: Node<any> = {
+      id: frameId,
+      type: 'groupFrameNode',
+      position: { x: frameX, y: frameY },
+      style: { width: frameW, height: frameH, zIndex: -1 },
+      data: {
+        title: title?.trim() || `编组画框 ${state.nodes.filter((n) => n.type === 'groupFrameNode').length + 1}`,
+        color: color || 'indigo',
+        width: frameW,
+        height: frameH,
+        isCollapsed: false,
+        childNodeIds: childIds,
+        createdAt: Date.now(),
+      },
+    };
+
+    const childSet = new Set(childIds);
+    const updatedNodes = state.nodes.map((n) =>
+      childSet.has(n.id)
+        ? { ...n, data: { ...n.data, frameId } }
+        : n
+    );
+
+    set({
+      nodes: [frameNode, ...updatedNodes],
+      selectedNodeIds: [frameId],
+      selectedNodeId: frameId,
+    });
+
+    get().triggerAutoSave();
+    return frameId;
+  },
+
+  ungroupFrame: (frameId: string) => {
+    const state = get();
+    const frameNode = state.nodes.find((n) => n.id === frameId);
+    if (!frameNode) return;
+
+    get().takeSnapshot();
+
+    const childIds = new Set((frameNode.data?.childNodeIds as string[]) || []);
+
+    const updatedNodes = state.nodes
+      .filter((n) => n.id !== frameId)
+      .map((n) => {
+        if (childIds.has(n.id)) {
+          const newData = { ...n.data };
+          delete newData.frameId;
+          return { ...n, hidden: false, data: newData };
+        }
+        return n;
+      });
+
+    const updatedEdges = state.edges.map((e) => ({ ...e, hidden: false }));
+
+    set({
+      nodes: updatedNodes,
+      edges: updatedEdges,
+      selectedNodeId: null,
+      selectedNodeIds: [],
+    });
+    get().triggerAutoSave();
+  },
+
+  deleteFrame: (frameId: string, deleteChildren = false) => {
+    if (!deleteChildren) {
+      get().ungroupFrame(frameId);
+      return;
+    }
+
+    const state = get();
+    const frameNode = state.nodes.find((n) => n.id === frameId);
+    if (!frameNode) return;
+
+    get().takeSnapshot();
+
+    const childIds = new Set((frameNode.data?.childNodeIds as string[]) || []);
+    childIds.add(frameId);
+
+    set((s) => ({
+      nodes: s.nodes.filter((n) => !childIds.has(n.id)),
+      edges: s.edges.filter((e) => !childIds.has(e.source) && !childIds.has(e.target)),
+      selectedNodeId: null,
+      selectedNodeIds: [],
+    }));
+    get().triggerAutoSave();
+  },
+
+  toggleFrameCollapse: (frameId: string) => {
+    const state = get();
+    const frameNode = state.nodes.find((n) => n.id === frameId);
+    if (!frameNode || frameNode.type !== 'groupFrameNode') return;
+
+    get().takeSnapshot();
+
+    const willCollapse = !frameNode.data.isCollapsed;
+    const childIds = new Set((frameNode.data?.childNodeIds as string[]) || []);
+
+    const updatedNodes = state.nodes.map((n) => {
+      if (n.id === frameId) {
+        return {
+          ...n,
+          style: {
+            ...n.style,
+            height: willCollapse ? 72 : (n.data.height as number) || 400,
+          },
+          data: {
+            ...n.data,
+            isCollapsed: willCollapse,
+          },
+        };
+      }
+      if (childIds.has(n.id)) {
+        return {
+          ...n,
+          hidden: willCollapse,
+        };
+      }
+      return n;
+    });
+
+    const updatedEdges = state.edges.map((e) => {
+      if (childIds.has(e.source) || childIds.has(e.target)) {
+        return {
+          ...e,
+          hidden: willCollapse,
+        };
+      }
+      return e;
+    });
+
+    set({ nodes: updatedNodes, edges: updatedEdges });
+    get().triggerAutoSave();
+  },
+
+  updateFrameData: (frameId: string, partial: Partial<CanvasFrameData>) => {
+    set((state) => ({
+      nodes: state.nodes.map((n) =>
+        n.id === frameId
+          ? {
+              ...n,
+              style: {
+                ...n.style,
+                width: partial.width !== undefined ? partial.width : n.style?.width,
+                height: partial.height !== undefined ? partial.height : n.style?.height,
+              },
+              data: {
+                ...n.data,
+                ...partial,
+              },
+            }
+          : n
+      ),
+    }));
+    get().triggerAutoSave();
+  },
+
+  generateFrameNodes: async (frameId: string) => {
+    const state = get();
+    const frameNode = state.nodes.find((n) => n.id === frameId);
+    if (!frameNode) return;
+
+    const childIds = new Set((frameNode.data?.childNodeIds as string[]) || []);
+    const idleNodes = state.nodes.filter(
+      (n) => childIds.has(n.id) && (n.data.status === 'idle' || n.data.status === 'error')
+    );
+
+    for (const node of idleNodes) {
+      get().triggerGeneration(node.id);
+    }
+  },
+
+  downloadFrameImages: async (frameId: string) => {
+    const state = get();
+    const frameNode = state.nodes.find((n) => n.id === frameId);
+    if (!frameNode) return { count: 0 };
+
+    const childIds = new Set((frameNode.data?.childNodeIds as string[]) || []);
+    const readyNodes = state.nodes.filter(
+      (n) => childIds.has(n.id) && Boolean(n.data.resultImageUrl)
+    );
+
+    let count = 0;
+    for (let i = 0; i < readyNodes.length; i++) {
+      const node = readyNodes[i];
+      const filename = `${frameNode.data.title || 'frame'}_${node.id}_${i + 1}.png`;
+      ImageProcessor.download(node.data.resultImageUrl as string, filename);
+      count++;
+    }
+    return { count };
   },
 
   triggerGeneration: async (nodeId) => {

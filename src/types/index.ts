@@ -15,6 +15,20 @@ export interface ImageGenerationParams {
   seed?: number;
 }
 
+export type FrameThemeColor = 'indigo' | 'purple' | 'emerald' | 'amber' | 'rose' | 'slate' | 'cyan';
+
+export interface CanvasFrameData extends Record<string, unknown> {
+  title: string;
+  color: FrameThemeColor;
+  width: number;
+  height: number;
+  isCollapsed?: boolean;
+  childNodeIds: string[];
+  createdAt: number;
+  description?: string;
+  [key: string]: unknown;
+}
+
 export interface CanvasNodeData extends Record<string, unknown> {
   title: string;
   params: ImageGenerationParams;
@@ -30,6 +44,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   height: number;
   parentId?: string; // Upstream lineage node ID
   aspectRatioLabel?: string;
+  frameId?: string; // Belonging frame ID
   [key: string]: unknown;
 }
 

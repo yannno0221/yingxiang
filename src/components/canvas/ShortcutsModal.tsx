@@ -20,6 +20,9 @@ const SHORTCUT_GROUPS = [
     category: '节点空间操作',
     shortcuts: [
       { key: '右键点击', desc: '弹出上下文高阶操作菜单' },
+      { key: 'Ctrl + G', desc: '将选中节点编组成智能画框容器 (Frame)' },
+      { key: 'Ctrl + Shift + G', desc: '解散选中的画框编组 (保留内部节点)' },
+      { key: 'Ctrl + Z / Ctrl + Y', desc: '全局撤销与重做画布操作快照' },
       { key: 'Ctrl + C / Ctrl + V', desc: '复制并粘贴所选节点数据' },
       { key: 'Ctrl + D', desc: '快速生成选中节点的微距副本' },
       { key: 'Delete / Backspace', desc: '删除当前选中的节点及其连线' },
