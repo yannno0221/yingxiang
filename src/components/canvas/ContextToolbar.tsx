@@ -293,10 +293,12 @@ export const ContextToolbar: React.FC = () => {
         <CompareModal
           isOpen={showCompare}
           onClose={() => setShowCompare(false)}
+          nodeA={(selectedNode.data.parentId ? nodes.find((n) => n.id === selectedNode.data.parentId) : null) as any}
+          nodeB={selectedNode as any}
           beforeUrl={compareSourceUrl}
           afterUrl={selectedNode.data.resultImageUrl}
           titleBefore={selectedNode.data.originalImageUrl ? '去除背景前' : '上游演化源图'}
-          titleAfter={selectedNode.data.originalImageUrl ? '透明通道处理后' : '当前演化结果'}
+          titleAfter={selectedNode.data.originalImageUrl ? '透明通道处理后' : selectedNode.data.title}
         />
       )}
 

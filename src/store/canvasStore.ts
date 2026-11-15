@@ -139,6 +139,7 @@ export interface CanvasState {
   revealInExplorer: (nodeId: string) => Promise<{ success: boolean; message: string }>;
   switchNodeVariation: (nodeId: string, index: number) => void;
   toggleNodeFavorite: (nodeId: string) => void;
+  setNodeWinner: (nodeId: string, isWinner: boolean) => void;
   branchFromVariation: (nodeId: string, variationIndex: number) => string | null;
   expandPromptMatrix: (
     sourceNodeId: string,
@@ -1714,6 +1715,16 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const current = Boolean(node.data.isFavorite);
     get().updateNodeData(nodeId, {
       isFavorite: !current,
+    });
+    get().triggerAutoSave();
+  },
+
+  setNodeWinner: (nodeId: string, isWinner: boolean) => {
+    const node = get().nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+    get().updateNodeData(nodeId, {
+      isWinner,
+      isFavorite: isWinner ? true : node.data.isFavorite,
     });
     get().triggerAutoSave();
   },

@@ -12,10 +12,12 @@ import {
   Loader2,
   Check,
   FolderPlus,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useToast } from '../common/Toast';
+import { CompareModal } from './CompareModal';
 
 export const BatchActionBar: React.FC = () => {
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
@@ -33,6 +35,7 @@ export const BatchActionBar: React.FC = () => {
   const { toast } = useToast();
 
   const [isSavingMacro, setIsSavingMacro] = useState(false);
+  const [showCompareModal, setShowCompareModal] = useState(false);
   const [macroName, setMacroName] = useState('');
   const [macroDesc, setMacroDesc] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
@@ -187,6 +190,18 @@ export const BatchActionBar: React.FC = () => {
           <span>存为宏模板</span>
         </button>
 
+        {/* A/B Compare Button for exactly 2 nodes */}
+        {selectedNodeIds.length === 2 && readyCount === 2 && (
+          <button
+            onClick={() => setShowCompareModal(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-sky-600/30 to-indigo-600/30 hover:from-sky-600/50 hover:to-indigo-600/50 text-sky-200 hover:text-white border border-sky-400/30 transition-all active:scale-95 shadow-md shadow-sky-950/40"
+            title="开启两图深度对比评测镜 (A/B Compare)"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-sky-300" />
+            <span>A/B 深度对比</span>
+          </button>
+        )}
+
         {/* Group into Frame */}
         <button
           onClick={() => {
@@ -310,6 +325,16 @@ export const BatchActionBar: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {/* A/B Multi-Mode Compare Modal */}
+      {showCompareModal && selectedNodes.length === 2 && (
+        <CompareModal
+          isOpen={showCompareModal}
+          onClose={() => setShowCompareModal(false)}
+          nodeA={selectedNodes[0] as any}
+          nodeB={selectedNodes[1] as any}
+        />
       )}
     </>
   );

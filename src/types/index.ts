@@ -144,11 +144,14 @@ export interface CanvasNodeData extends Record<string, unknown> {
   variations?: ImageVariation[];
   activeVariationIndex?: number;
   isFavorite?: boolean;
+  isWinner?: boolean;
   mediaType?: 'image' | 'video';
   resultVideoUrl?: string;
   motionParams?: MotionParams;
   [key: string]: unknown;
 }
+
+export type ComparisonMode = 'curtain' | 'side-by-side' | 'difference' | 'flicker';
 
 export interface ProjectMetadata {
   id: string;

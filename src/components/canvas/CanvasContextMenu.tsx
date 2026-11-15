@@ -25,11 +25,13 @@ import {
   StickyNote,
   Paintbrush,
   Palette,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useToast } from '../common/Toast';
 import { ColorPaletteModal } from './ColorPaletteModal';
+import { CompareModal } from './CompareModal';
 
 export interface ContextMenuProps {
   x: number;
@@ -83,17 +85,18 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
 
   const targetNode = targetNodeId ? nodes.find((n) => n.id === targetNodeId) : null;
   const [showPaletteModal, setShowPaletteModal] = useState(false);
+  const [showCompareModal, setShowCompareModal] = useState(false);
 
   // Close when clicking outside
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (showPaletteModal) return;
+      if (showPaletteModal || showCompareModal) return;
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !showPaletteModal) onClose();
+      if (e.key === 'Escape' && !showPaletteModal && !showCompareModal) onClose();
     };
 
     window.addEventListener('mousedown', handleClick);
@@ -102,7 +105,22 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
       window.removeEventListener('mousedown', handleClick);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose, showPaletteModal]);
+  }, [onClose, showPaletteModal, showCompareModal]);
+
+  if (showCompareModal && selectedNodeIds.length === 2) {
+    const selNodes = nodes.filter((n) => selectedNodeIds.includes(n.id));
+    return (
+      <CompareModal
+        isOpen={true}
+        onClose={() => {
+          setShowCompareModal(false);
+          onClose();
+        }}
+        nodeA={selNodes[0] as any}
+        nodeB={selNodes[1] as any}
+      />
+    );
+  }
 
   if (showPaletteModal && targetNode?.data?.resultImageUrl) {
     return (
@@ -217,6 +235,18 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
           <div className="px-3 py-1 text-[10px] text-slate-500 font-medium border-b border-white/5 truncate">
             {targetNode.data.title}
           </div>
+
+          {selectedNodeIds.length === 2 && (
+            <button
+              onClick={() => {
+                setShowCompareModal(true);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 text-left transition-colors font-semibold"
+            >
+              <SlidersHorizontal className="w-4 h-4 text-sky-400" />
+              <span>🔍 A/B 深度对比评测</span>
+            </button>
+          )}
 
           <button
             onClick={() => {

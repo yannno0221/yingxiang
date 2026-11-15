@@ -255,6 +255,32 @@
 
 ---
 
+### 里程碑 3.8：方向 I — 高级双图深度对比评测镜与 Prompt Diff 引擎 (Multi-Mode Visual Diff & Parameter Inspector)
+
+- **任意双图对比选定与启动触发 (`BatchActionBar.tsx`, `ContextToolbar.tsx`, `CanvasContextMenu.tsx`)**：
+  - **多选触发**：当画布中多选任意 2 个生成完成的节点时，底部操作栏高亮呈现【🔍 A/B 深度对比】；
+  - **右键菜单**：多选 2 个节点时右键菜单增加【🔍 A/B 深度对比评测】入口；
+  - **单节点对比升级**：悬浮工具栏点击【对比】升级为支持自动关联上游父节点或原图并接入深度对比器；
+  - **位置互换**：弹窗顶栏提供【⇄ 交换 A/B】按钮，实时切换左右基准图。
+- **4 大专业级视觉对比模式 (`CompareModal.tsx`)**：
+  - **中线卷帘 (Curtain Split Slider)**：0%~100% 连续滑动中线，清晰透视两图在重绘/放大前后的像素交界变化；
+  - **双路像素级同步漫游与缩放 (Synchronized Dual Pan & Zoom)**：左右视口严格同步，单侧拖拽漫游或滚轮缩放时，对侧 1:1 同步响应（支持 50%~400% 缩放与一键重置）；
+  - **差值热力图模式 (Difference Heatmap)**：基于 `mix-blend-mode: difference` 算法，完全一致像素呈现纯黑，微调/噪点/构图变化处呈现彩色发光，并支持高反差对比增强；
+  - **闪烁与洋葱皮模式 (Flicker / Onion Skin)**：支持 1Hz/2Hz 周期性交替闪烁，或通过洋葱皮滑块调节双图半透明交叠比率。
+- **提示词语义级差异高亮比对 (`src/services/promptDiff.ts`)**：
+  - 自动将双图生图词按语义子句分词与归一化对比；
+  - **差异高亮**：绿色边框加粗高亮方案 B 新增词组，红色划线删除显示方案 A 特有词组；
+  - 计算双图文本相似度百分比与增删统计标签。
+- **优选方案加冕与分支衍生 (`setNodeWinner` & `ImageNode.tsx`)**：
+  - 弹窗内可直接点击【🏆 设为优胜】将方案 A 或 B 设为当前演化的 Winner；
+  - 画布对应生图框上方渲染尊贵金色【🏆 优胜方案】勋章；
+  - 支持一键复制两方提示词，或直接从此节点继续拉出下游演化子节点。
+- **测试套件**：
+  - 新增 `src/test/visualDiffAndCompare.test.ts`（覆盖提示词差异分词、相似度计算、Winner 状态设置与双选流程）；
+  - 全量 26 个测试文件，161 个测试用例 100% 绿灯全量通过。
+
+---
+
 ## 4. 关键代码架构与职责映射
 
 ```
@@ -264,15 +290,16 @@ d:\image agent\
 ├── PRODUCT_DESIGN.md          # 详细架构与模块规划文档
 ├── HANDOFF.md                 # 跨窗口交接与全功能演进全景文档
 ├── src/
-│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, ColorPaletteItem, ColorHarmonyType等）
+│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, ColorPaletteItem, ComparisonMode等）
 │   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB: projects, settings, chatSessions)
 │   ├── store/
-│   │   ├── canvasStore.ts     # 画布核心状态机（节点、草图板、调色板便签/衍生、连线形态/光效、导线、变体、编组、矩阵等）
+│   │   ├── canvasStore.ts     # 画布核心状态机（节点、草图板、调色板便签/衍生、Winner打标、连线形态/光效、导线、变体、编组、矩阵等）
 │   │   ├── projectStore.ts    # 项目工程管理（全特性示例工程模板、热升级迁移机制、工程克隆等）
 │   │   ├── settingsStore.ts   # 用户偏好与系统设置（动态视频壁纸、连线形态、吸附开关与阈值、背景换肤、协议凭证等）
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态、4大专家头脑风暴
 │   ├── services/
 │   │   ├── api.ts             # AIService (提示词优先级解析、双管道通信、流式仿真)
+│   │   ├── promptDiff.ts      # 提示词语义子句分词、差异比对与相似度计算引擎 (PromptDiffService)
 │   │   ├── colorPalette.ts    # 智能色彩量化抽取、色彩和弦生成与 Prompt 调色控制词引擎 (ColorPaletteService)
 │   │   ├── agentPersonas.ts   # 4 大视觉专家分身定义、头脑风暴会议调度与多模态反推引擎 (AgentPersonaService)
 │   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务 (工作流 API Prompt 生成、WebSocket 进度订阅与出图)
@@ -283,11 +310,11 @@ d:\image agent\
 │   │   ├── macroPresets.ts    # 工作流宏预设中心 (四大工业级管线与自定义宏)
 │   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
 │   ├── components/
-│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SketchNode, MatrixModal, ColorPaletteModal, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
+│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SketchNode, MatrixModal, ColorPaletteModal, CompareModal, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, BrainstormPanel, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (25 个测试文件，155 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (26 个测试文件，161 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -297,7 +324,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**25 个测试文件、155 个测试用例 100% 绿灯全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，**26 个测试文件、161 个测试用例 100% 绿灯全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 3.5s)
 
 ---

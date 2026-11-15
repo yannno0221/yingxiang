@@ -22,6 +22,7 @@ import {
   Cloud,
   Cpu,
   LayoutGrid,
+  Trophy,
 } from 'lucide-react';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -401,6 +402,17 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             >
               <Star className={`w-3.5 h-3.5 ${nodeData.isFavorite ? 'fill-current text-white' : ''}`} />
             </button>
+
+            {/* Winner Trophy Badge */}
+            {nodeData.isWinner && (
+              <div
+                className="absolute top-2 left-10 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-300 text-slate-950 text-[10px] font-bold backdrop-blur-md shadow-lg shadow-amber-500/30 flex items-center gap-1 border border-yellow-200 z-10"
+                title="本次演化盲测优胜方案"
+              >
+                <Trophy className="w-3 h-3 text-slate-950 fill-current" />
+                <span>优胜方案</span>
+              </div>
+            )}
 
             {/* Motion Video Badge */}
             {nodeData.mediaType === 'video' ? (
