@@ -18,9 +18,13 @@ import {
   Volume2,
   VolumeX,
   Video,
+  Zap,
+  Cloud,
+  Cpu,
 } from 'lucide-react';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
+import { useSettingsStore } from '../../store/settingsStore';
 import { AIService } from '../../services/api';
 import { MotionModal } from './MotionModal';
 
@@ -60,6 +64,9 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
   const activeVarIndex = nodeData.activeVariationIndex ?? (nodeData.variations ? nodeData.variations.length - 1 : 0);
 
+  const globalEngineMode = useSettingsStore((s) => s.engineMode);
+  const effectiveEngine = nodeData.params.engineMode || globalEngineMode || 'cloud';
+
   const [promptInput, setPromptInput] = useState(nodeData.params.prompt);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showMotionModal, setShowMotionModal] = useState(false);
@@ -73,6 +80,10 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const handlePromptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setPromptInput(e.target.value);
     updateParams(id, { prompt: e.target.value });
+  };
+
+  const handleEngineChange = (engine: 'cloud' | 'local') => {
+    updateParams(id, { engineMode: engine });
   };
 
   const handleRatioChange = (ratio: AspectRatio) => {
@@ -184,6 +195,24 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               title="提示词指定了画质级别"
             >
               词控: {effectiveQuality === 'low' ? '低质量' : effectiveQuality === 'standard' ? '标清' : '高清'}
+            </span>
+          )}
+
+          {effectiveEngine === 'local' ? (
+            <span
+              className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 flex items-center gap-1 font-mono font-medium"
+              title="当前采用本地 ComfyUI 算力 (8188 端口)"
+            >
+              <Zap className="w-2.5 h-2.5 text-purple-400" />
+              ComfyUI
+            </span>
+          ) : (
+            <span
+              className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-slate-400 border border-white/5 flex items-center gap-1 font-mono"
+              title="当前采用云端 API 算力"
+            >
+              <Cloud className="w-2.5 h-2.5 text-indigo-400" />
+              云端API
             </span>
           )}
 
@@ -473,6 +502,122 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                 ))}
               </div>
             </div>
+
+            {/* Compute Engine Selector */}
+            <div className="pt-2 border-t border-white/5">
+              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                <span className="flex items-center gap-1">
+                  <Cpu className="w-3 h-3 text-indigo-400" />
+                  算力执行引擎 (Compute Engine)
+                </span>
+                <span className="text-[10px] text-indigo-300 font-mono">
+                  {effectiveEngine === 'local' ? '本地 ComfyUI' : '云端 GPT-Image'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleEngineChange('cloud')}
+                  className={`py-1.5 px-2 text-[10px] font-medium rounded-lg border transition-all flex items-center justify-center gap-1.5 ${
+                    effectiveEngine === 'cloud'
+                      ? 'bg-indigo-600/30 border-indigo-500 text-white font-bold ring-1 ring-indigo-500/50'
+                      : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
+                  }`}
+                >
+                  <Cloud className="w-3 h-3 text-indigo-400" />
+                  <span>☁️ 云端 API</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleEngineChange('local')}
+                  className={`py-1.5 px-2 text-[10px] font-medium rounded-lg border transition-all flex items-center justify-center gap-1.5 ${
+                    effectiveEngine === 'local'
+                      ? 'bg-purple-600/30 border-purple-500 text-purple-200 font-bold ring-1 ring-purple-500/50'
+                      : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
+                  }`}
+                >
+                  <Zap className="w-3 h-3 text-purple-400" />
+                  <span>⚡ 本地 ComfyUI</span>
+                </button>
+              </div>
+            </div>
+
+            {/* ComfyUI Fine-tuning (When local engine selected) */}
+            {effectiveEngine === 'local' && (
+              <div className="p-2.5 rounded-xl bg-purple-950/20 border border-purple-500/20 space-y-2">
+                <div className="flex items-center justify-between text-[10px] text-purple-300 font-medium">
+                  <span>ComfyUI 采样调度参数</span>
+                  <span className="text-slate-500 font-mono">端口 8188</span>
+                </div>
+                
+                {/* Steps */}
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="text-slate-400">采样步数 (Steps)</span>
+                  <div className="flex items-center gap-1">
+                    {[15, 20, 28, 35].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => updateParams(id, { comfyuiSteps: st })}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono border transition-all ${
+                          (nodeData.params.comfyuiSteps || 20) === st
+                            ? 'bg-purple-600/40 border-purple-400 text-white font-bold'
+                            : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* CFG Scale */}
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="text-slate-400">提示词引导 (CFG)</span>
+                  <div className="flex items-center gap-1">
+                    {[5.0, 7.0, 9.0].map((cfgVal) => (
+                      <button
+                        key={cfgVal}
+                        type="button"
+                        onClick={() => updateParams(id, { comfyuiCfg: cfgVal })}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono border transition-all ${
+                          (nodeData.params.comfyuiCfg || 7.0) === cfgVal
+                            ? 'bg-purple-600/40 border-purple-400 text-white font-bold'
+                            : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
+                        }`}
+                      >
+                        {cfgVal.toFixed(1)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Sampler */}
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="text-slate-400">采样器 (Sampler)</span>
+                  <div className="flex items-center gap-1">
+                    {[
+                      { label: 'Euler', value: 'euler' },
+                      { label: 'DPM++ 2M', value: 'dpmpp_2m_karras' },
+                      { label: 'Ancestral', value: 'euler_ancestral' },
+                    ].map((smp) => (
+                      <button
+                        key={smp.value}
+                        type="button"
+                        onClick={() => updateParams(id, { comfyuiSampler: smp.value })}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono border transition-all ${
+                          (nodeData.params.comfyuiSampler || 'euler') === smp.value
+                            ? 'bg-purple-600/40 border-purple-400 text-white font-bold'
+                            : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
+                        }`}
+                      >
+                        {smp.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center justify-between text-xs text-slate-400 pt-1 border-t border-white/5">
               <span>模型架构</span>

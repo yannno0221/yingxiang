@@ -45,6 +45,7 @@
 | `a1c6d3a` | 变体时光机与海报导出 | **实装节点历史变体轮播时光机、星标收藏系统、分类过滤器与全画布高清海报导出 (Poster Exporter)**：重复生图自动留存历史版本，节点卡片支持 `< V1/N >` 左右轮播切换历史变体并支持一键分叉另存为分支；节点支持 ⭐️ 星标收藏；全局搜索支持星标/生图/画框/便签分类过滤；顶栏新增【🖼️ 导出海报】，支持全量或选区以 1x/2x 高清印刷级分辨率与多种底色风格导出为 PNG 海报，并附带彩带粒子特效 |
 | `eeb5aef` | 显性化呈现与热升级 | **启动大厅显性化直达与示范工程热升级**：大厅顶部门户增设 v1.2 高级特性全景横幅与【⚡ 立即体验最新全特性演示画布】一键直达；官方示范工程内置变体轮播 `< V1/3 >`（预置3变体并点亮金色星标）、现成灵感便签、4 类连线血统徽章、紫色智能画框与 2x 超分辨率放大节点；支持老缓存自动热升级与一键重置；顶栏【导出海报】高亮常驻；Demo 浮条增设变体/便签一键评估。 |
 | `513920e` | 运镜动画与自动排版 | **实装图生视频运镜动画、智能画框 Auto-Layout 与 ComfyUI 本地算力桥接**：图片节点与悬浮工具栏支持一键唤起 `MotionModal`，提供 7 种专业电影级运镜风格选择、动感强度与时长设定，在右侧拉出打有「🎬 图生视频演化」徽章的视频节点，支持原生 `<video>` 循环播放与静音切换；智能画框新增【📐 自动排版】引擎，支持水平流式 (Row)、双列网格 (Grid)、垂直时间线 (Column) 自动规整内部节点并自适应扩缩外框；设置面板新增本地显卡算力支持（ComfyUI 8188 / SD-WebUI 7860）与一键连通性探测。 |
+| *(最新推进)* | 本地算力与实时管道 | **实装 ComfyUI 本地工作流 WebSocket 实时执行管道、节点算力引擎双向切换与参数微调**：构建 `ComfyUIService`，支持文生图/图生图标准 API Prompt 图构建（CheckpointLoader, CLIPTextEncode, EmptyLatentImage, KSampler, VAEDecode, SaveImage），支持 WebSocket 实时进度流（0%~100% 采样步数与阶段文本）与高拟真离线仿真；生图节点与设置面板支持「☁️ 云端 API」与「⚡ 本地 ComfyUI」无缝切换并微调 Steps / CFG / Sampler；完成全量 98 项单测 100% 覆盖。 |
 
 ---
 
@@ -120,6 +121,19 @@
   - 内置 OpenAI、Claude、DeepSeek、硅基流动、Ollama 快捷模板，支持全自定义 Base URL / API Key / 模型名称；
   - 多模态看图与风格反推；提示词一键填入画布。
 
+### 3.7 ComfyUI 本地算力与 WebSocket 实时执行管道 (`src/services/comfyuiService.ts`)
+- **标准 API Prompt 工作流拓扑构建**：
+  - 文生图 (txt2img)：自动编排 `CheckpointLoaderSimple` -> `CLIPTextEncode` (正向/负向) -> `EmptyLatentImage` (按 9 种画幅精准映射潜空间像素分辨率) -> `KSampler` -> `VAEDecode` -> `SaveImage`；
+  - 图生图 (img2img)：通过 `LoadImage` 接入上游参考图并经 `VAEEncode`，由 `KSampler` 结合 `denoisingStrength` 完成演化扩散；
+- **WebSocket 实时流式进度反馈**：
+  - 动态订阅 ComfyUI `ws://.../ws?clientId=...`；
+  - 实时捕获节点执行 `executing`、采样步数 `progress` (`value/max` 计算精准百分比并打上 `[ComfyUI] KSampler 采样中 (14/20 步, 70%)...`)；
+  - 任务完成时提取输出文件并通过 `/view` 获取图像写回画布节点；具备 HTTP `/history` 降级轮询与高拟真离线仿真模式；
+- **节点级与全局算力无缝切换**：
+  - 图片卡片显式标注 `⚡ ComfyUI` / `☁️ 云端API` 胶囊徽章；
+  - 节点高级配置抽屉支持切换算力引擎，并在选中本地时展开采样步数 (15/20/28/35)、提示词引导 CFG (5.0/7.0/9.0) 与采样器 (Euler/DPM++ 2M/Ancestral) 专属微调；
+  - 设置面板具备全局 ComfyUI 默认参数配置。
+
 ---
 
 ## 4. 关键代码架构与职责映射
@@ -140,6 +154,7 @@ d:\image agent\
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
 │   ├── services/
 │   │   ├── api.ts             # AIService (提示词优先级解析、双管道通信、流式仿真)
+│   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务 (工作流 API Prompt 生成、WebSocket 进度订阅与出图)
 │   │   ├── desktopAdapter.ts  # 桌面与系统适配层 (Tauri/Web/explorer.exe 兼容)
 │   │   ├── imageProcessor.ts  # 本地图像管道 (海报渲染、透明通道抠图、蒙版合成、外扩画布)
 │   │   ├── macroPresets.ts    # 工作流宏预设中心 (三大工业级管线与自定义宏)
@@ -149,7 +164,7 @@ d:\image agent\
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (18 个测试文件，92 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (19 个测试文件，98 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -159,7 +174,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**18 个测试文件、92 个测试用例 100% 绿灯全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，**19 个测试文件、98 个测试用例 100% 绿灯全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时 3.6s)
 
 ---

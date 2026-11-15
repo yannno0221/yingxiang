@@ -35,6 +35,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   engineMode: 'cloud',
   localEngineType: 'comfyui',
   localEndpoint: 'http://127.0.0.1:8188',
+  comfyuiCheckpoint: 'v1-5-pruned-emaonly.safetensors',
+  comfyuiSteps: 20,
+  comfyuiCfg: 7.0,
+  comfyuiSampler: 'euler',
+  comfyuiScheduler: 'normal',
 
   // 2. Sidecar Agent & Prompt Architect (/v1/chat/completions or /v1/messages)
   agentProtocol: 'openai-compatible',

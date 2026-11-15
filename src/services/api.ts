@@ -1,5 +1,6 @@
 import { ImageGenerationParams, ChatMessage, AspectRatio, ImageFormat, Quality } from '../types';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
+import { ComfyUIService } from './comfyuiService';
 
 export interface GenerateImageResponse {
   imageUrl: string;
@@ -164,6 +165,14 @@ export class AIService {
     config: {
       apiKey?: string;
       baseUrl?: string;
+      engineMode?: 'cloud' | 'local';
+      localEngineType?: 'comfyui' | 'sd-webui';
+      localEndpoint?: string;
+      comfyuiCheckpoint?: string;
+      comfyuiSteps?: number;
+      comfyuiCfg?: number;
+      comfyuiSampler?: string;
+      comfyuiScheduler?: string;
     } = {},
     onProgress?: (progress: number, statusText: string) => void
   ): Promise<GenerateImageResponse> {
@@ -178,6 +187,43 @@ export class AIService {
       effectiveFormat,
       promptOverrides,
     } = this.resolveEffectiveParameters(params);
+
+    // Route to local ComfyUI engine if configured or requested on node
+    const effectiveEngineMode = params.engineMode || config.engineMode || 'cloud';
+    if (effectiveEngineMode === 'local' && (config.localEngineType || 'comfyui') === 'comfyui') {
+      try {
+        const comfyRes = await ComfyUIService.execute(
+          {
+            ...params,
+            aspectRatio: effectiveRatio,
+            outputFormat: effectiveFormat,
+            quality: effectiveQuality,
+          },
+          {
+            endpoint: config.localEndpoint || 'http://127.0.0.1:8188',
+            checkpoint: params.comfyuiCheckpoint || config.comfyuiCheckpoint,
+            steps: params.comfyuiSteps || config.comfyuiSteps,
+            cfg: params.comfyuiCfg || config.comfyuiCfg,
+            sampler: params.comfyuiSampler || config.comfyuiSampler,
+            scheduler: params.comfyuiScheduler || config.comfyuiScheduler,
+          },
+          onProgress
+        );
+
+        return {
+          imageUrl: comfyRes.imageUrl,
+          revisedPrompt: `[ComfyUI 本地算力] 步数: ${params.comfyuiSteps || config.comfyuiSteps || 20}, 采样器: ${params.comfyuiSampler || config.comfyuiSampler || 'euler'}, 构图: ${effectiveRatio}. ${prompt}`,
+          effectiveRatio,
+          effectiveQuality,
+          effectiveFormat,
+          format: effectiveFormat,
+          promptOverrides,
+        };
+      } catch (err: any) {
+        console.warn('ComfyUI execution failed, falling back:', err);
+        throw err;
+      }
+    }
 
     // If API Key is configured, make real API call
     if (apiKey) {

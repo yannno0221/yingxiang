@@ -13,6 +13,12 @@ export interface ImageGenerationParams {
   sourceImageUrl?: string; // For img2img evolution
   denoisingStrength?: number; // 0.1 to 1.0
   seed?: number;
+  engineMode?: 'cloud' | 'local';
+  comfyuiSteps?: number;
+  comfyuiCfg?: number;
+  comfyuiSampler?: string;
+  comfyuiScheduler?: string;
+  comfyuiCheckpoint?: string;
 }
 
 export type FrameThemeColor = 'indigo' | 'purple' | 'emerald' | 'amber' | 'rose' | 'slate' | 'cyan';
@@ -169,6 +175,11 @@ export interface AppSettings {
   engineMode?: 'cloud' | 'local'; // 'cloud' API vs 'local' ComfyUI/WebUI
   localEngineType?: 'comfyui' | 'sd-webui';
   localEndpoint?: string; // e.g. 'http://127.0.0.1:8188' or 'http://127.0.0.1:7860'
+  comfyuiCheckpoint?: string;
+  comfyuiSteps?: number;
+  comfyuiCfg?: number;
+  comfyuiSampler?: string;
+  comfyuiScheduler?: string;
   
   // 2. Sidecar Agent & Prompt Architect Credentials (Custom Multi-Protocol)
   agentProtocol: AgentProtocol; // 'openai-compatible' | 'anthropic-claude'

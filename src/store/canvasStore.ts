@@ -1285,6 +1285,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         {
           apiKey: settings.imageApiKey || settings.openaiApiKey || settings.customApiKey,
           baseUrl: settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
+          engineMode: node.data.params.engineMode || settings.engineMode,
+          localEngineType: settings.localEngineType,
+          localEndpoint: settings.localEndpoint,
+          comfyuiCheckpoint: node.data.params.comfyuiCheckpoint || settings.comfyuiCheckpoint,
+          comfyuiSteps: node.data.params.comfyuiSteps || settings.comfyuiSteps,
+          comfyuiCfg: node.data.params.comfyuiCfg || settings.comfyuiCfg,
+          comfyuiSampler: node.data.params.comfyuiSampler || settings.comfyuiSampler,
+          comfyuiScheduler: node.data.params.comfyuiScheduler || settings.comfyuiScheduler,
         },
         (progress, statusText) => {
           get().updateNodeData(nodeId, { progress, statusText });

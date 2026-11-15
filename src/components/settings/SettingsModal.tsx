@@ -51,6 +51,11 @@ export const SettingsModal: React.FC = () => {
   const localEngineType = useSettingsStore((s) => s.localEngineType || 'comfyui');
   const localEndpoint = useSettingsStore((s) => s.localEndpoint || 'http://127.0.0.1:8188');
   const testLocalConnection = useSettingsStore((s) => s.testLocalConnection);
+  const comfyuiCheckpoint = useSettingsStore((s) => s.comfyuiCheckpoint || 'v1-5-pruned-emaonly.safetensors');
+  const comfyuiSteps = useSettingsStore((s) => s.comfyuiSteps || 20);
+  const comfyuiCfg = useSettingsStore((s) => s.comfyuiCfg || 7.0);
+  const comfyuiSampler = useSettingsStore((s) => s.comfyuiSampler || 'euler');
+  const comfyuiScheduler = useSettingsStore((s) => s.comfyuiScheduler || 'normal');
 
   // 2. Sidecar Agent credentials
   const agentProtocol = useSettingsStore((s) => s.agentProtocol);
@@ -543,6 +548,85 @@ export const SettingsModal: React.FC = () => {
                           </button>
                         </div>
                       </div>
+
+                      {/* ComfyUI Specific Workflow Presets & Parameters */}
+                      {localEngineType === 'comfyui' && (
+                        <div className="p-3.5 rounded-2xl bg-purple-950/20 border border-purple-500/20 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-purple-300 text-xs">ComfyUI 工作流默认配置</span>
+                            <span className="text-[10px] text-slate-400 font-mono">标准 API 节点拓扑</span>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-slate-300 text-[11px]">默认 Checkpoint 模型 (ckpt_name)</label>
+                            <input
+                              type="text"
+                              value={comfyuiCheckpoint}
+                              onChange={(e) => updateSettings({ comfyuiCheckpoint: e.target.value })}
+                              placeholder="v1-5-pruned-emaonly.safetensors 或 sd_xl_base_1.0.safetensors"
+                              className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-1.5 text-slate-100 font-mono focus:border-purple-500 outline-none text-xs"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <label className="text-slate-300 text-[11px]">采样步数 (Steps: 10~50)</label>
+                              <input
+                                type="number"
+                                min={5}
+                                max={100}
+                                value={comfyuiSteps}
+                                onChange={(e) => updateSettings({ comfyuiSteps: Number(e.target.value) || 20 })}
+                                className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-1.5 text-slate-100 font-mono focus:border-purple-500 outline-none text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-slate-300 text-[11px]">提示词引导系数 (CFG: 1~20)</label>
+                              <input
+                                type="number"
+                                step={0.5}
+                                min={1}
+                                max={30}
+                                value={comfyuiCfg}
+                                onChange={(e) => updateSettings({ comfyuiCfg: Number(e.target.value) || 7.0 })}
+                                className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-1.5 text-slate-100 font-mono focus:border-purple-500 outline-none text-xs"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <label className="text-slate-300 text-[11px]">采样算法 (Sampler)</label>
+                              <select
+                                value={comfyuiSampler}
+                                onChange={(e) => updateSettings({ comfyuiSampler: e.target.value })}
+                                className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-1.5 text-slate-100 font-mono focus:border-purple-500 outline-none text-xs"
+                              >
+                                <option value="euler">euler</option>
+                                <option value="euler_ancestral">euler_ancestral</option>
+                                <option value="dpmpp_2m_karras">dpmpp_2m_karras</option>
+                                <option value="dpmpp_sde_karras">dpmpp_sde_karras</option>
+                                <option value="ddim">ddim</option>
+                                <option value="uni_pc">uni_pc</option>
+                              </select>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-slate-300 text-[11px]">调度器 (Scheduler)</label>
+                              <select
+                                value={comfyuiScheduler}
+                                onChange={(e) => updateSettings({ comfyuiScheduler: e.target.value })}
+                                className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-1.5 text-slate-100 font-mono focus:border-purple-500 outline-none text-xs"
+                              >
+                                <option value="normal">normal</option>
+                                <option value="karras">karras</option>
+                                <option value="exponential">exponential</option>
+                                <option value="sgm_uniform">sgm_uniform</option>
+                                <option value="simple">simple</option>
+                              </select>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     /* Cloud API Panel */
