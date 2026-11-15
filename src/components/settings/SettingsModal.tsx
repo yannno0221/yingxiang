@@ -174,17 +174,23 @@ export const SettingsModal: React.FC = () => {
                             : 'border-white/10 hover:border-white/30'
                         }`}
                       >
-                        {preset.url ? (
-                          <img
-                            src={preset.url}
-                            alt={preset.name}
-                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-slate-950 flex items-center justify-center text-slate-500 text-[10px]">
-                            沉浸暗色
-                          </div>
-                        )}
+                        <div className={`w-full h-full bg-gradient-to-br ${preset.gradient || 'from-slate-900 to-slate-950'} flex items-center justify-center`}>
+                          {preset.url ? (
+                            <img
+                              src={preset.url}
+                              alt={preset.name}
+                              loading="lazy"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLElement).style.display = 'none';
+                              }}
+                              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-slate-950 flex items-center justify-center text-slate-500 text-[10px]">
+                              沉浸暗色
+                            </div>
+                          )}
+                        </div>
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-1.5">
                           <span className="text-[10px] text-white truncate font-medium">
                             {preset.name.split(' ')[0]}

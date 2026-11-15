@@ -14,6 +14,8 @@ interface ProjectState {
   openProject: (id: string) => Promise<void>;
   closeProject: () => void;
   deleteProject: (id: string) => Promise<void>;
+  cloneProject: (id: string) => Promise<string | null>;
+  renameProject: (id: string, newName: string, description?: string) => Promise<void>;
   updateProjectMeta: (id: string, partial: Partial<ProjectMetadata>) => Promise<void>;
 }
 
@@ -306,6 +308,54 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         activeProject: state.activeProject?.id === id ? null : state.activeProject,
       };
     });
+  },
+
+  cloneProject: async (id: string) => {
+    try {
+      const source = await db.projects.get(id);
+      if (!source) return null;
+
+      const newId = `proj-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const clonedProject: ProjectData = {
+        ...source,
+        id: newId,
+        name: `${source.name} (副本)`,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+
+      await db.projects.add(clonedProject);
+      set((state) => ({
+        projects: [
+          {
+            id: clonedProject.id,
+            name: clonedProject.name,
+            description: clonedProject.description,
+            thumbnailUrl: clonedProject.thumbnailUrl,
+            nodeCount: clonedProject.nodeCount,
+            createdAt: clonedProject.createdAt,
+            updatedAt: clonedProject.updatedAt,
+            viewport: clonedProject.viewport,
+          },
+          ...state.projects,
+        ],
+      }));
+      return newId;
+    } catch (e) {
+      console.error('Failed to clone project:', e);
+      return null;
+    }
+  },
+
+  renameProject: async (id: string, newName: string, description?: string) => {
+    const updatePayload: Partial<ProjectMetadata> = {
+      name: newName.trim(),
+      updatedAt: Date.now(),
+    };
+    if (description !== undefined) {
+      updatePayload.description = description.trim();
+    }
+    await get().updateProjectMeta(id, updatePayload);
   },
 
   updateProjectMeta: async (id: string, partial: Partial<ProjectMetadata>) => {

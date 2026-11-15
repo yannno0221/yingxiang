@@ -20,6 +20,9 @@ import {
   Undo2,
   Redo2,
   FolderPlus,
+  Search,
+  Edit2,
+  Check,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -27,6 +30,7 @@ import { useAgentStore } from '../../store/agentStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { ShortcutsModal } from './ShortcutsModal';
 import { WorkflowModal } from './WorkflowModal';
+import { CanvasSearchModal } from './CanvasSearchModal';
 import { useToast } from '../common/Toast';
 
 export const CanvasHeader: React.FC = () => {
@@ -51,12 +55,47 @@ export const CanvasHeader: React.FC = () => {
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
   const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
+  const renameProject = useProjectStore((s) => s.renameProject);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showWorkflowModal, setShowWorkflowModal] = useState(false);
+  const [showSearchModal, setShowSearchModal] = useState(false);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleInput, setTitleInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   const { fitView } = useReactFlow();
+
+  // Global Ctrl+F / Cmd+F handler for quick node search
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        const target = e.target as HTMLElement;
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+          return;
+        }
+        e.preventDefault();
+        setShowSearchModal((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const handleStartRename = () => {
+    setTitleInput(activeProject?.name || '');
+    setIsEditingTitle(true);
+  };
+
+  const handleSaveRename = async () => {
+    if (!activeProject || !titleInput.trim()) {
+      setIsEditingTitle(false);
+      return;
+    }
+    await renameProject(activeProject.id, titleInput.trim());
+    setIsEditingTitle(false);
+    toast('✨ 工程名称已成功更新！', 'success');
+  };
 
   const handleAddNewFrame = () => {
     addNode({
@@ -117,12 +156,43 @@ export const CanvasHeader: React.FC = () => {
             <span>大厅</span>
           </button>
 
-          <div className="flex items-center gap-3 px-4 py-2 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-xl text-xs">
-            <span className="font-semibold text-slate-100 tracking-wide">
-              {activeProject?.name || '无限创作画布'}
-            </span>
+          <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-xl text-xs">
+            {isEditingTitle ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSaveRename();
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  value={titleInput}
+                  onChange={(e) => setTitleInput(e.target.value)}
+                  onBlur={handleSaveRename}
+                  className="bg-slate-950 border border-indigo-500/50 rounded-lg px-2 py-0.5 text-xs text-white focus:outline-none w-32"
+                />
+                <button
+                  type="submit"
+                  className="p-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white"
+                >
+                  <Check className="w-3 h-3" />
+                </button>
+              </form>
+            ) : (
+              <button
+                onClick={handleStartRename}
+                className="group flex items-center gap-1.5 font-semibold text-slate-100 tracking-wide hover:text-indigo-300 transition-colors"
+                title="点击重命名工程"
+              >
+                <span className="max-w-[150px] truncate">{activeProject?.name || '无限创作画布'}</span>
+                <Edit2 className="w-3 h-3 text-slate-500 group-hover:text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+              </button>
+            )}
+
             <span className="w-1 h-1 rounded-full bg-slate-600" />
-            <span className="text-slate-400 font-mono">{nodes.length} 个节点</span>
+            <span className="text-slate-400 font-mono">{nodes.length} 节点</span>
             <span className="w-1 h-1 rounded-full bg-slate-600" />
             <div className="flex items-center gap-1.5 text-[11px] text-emerald-400">
               {isSaving ? (
@@ -135,6 +205,19 @@ export const CanvasHeader: React.FC = () => {
               </span>
             </div>
           </div>
+
+          {/* Quick Search Button (Ctrl + F) */}
+          <button
+            onClick={() => setShowSearchModal(true)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-900/80 hover:bg-slate-800/90 backdrop-blur-xl border border-white/10 text-slate-200 text-xs font-medium shadow-xl transition-all hover:scale-105 active:scale-95 group"
+            title="全局搜索节点与提示词 (Ctrl + F)"
+          >
+            <Search className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform" />
+            <span className="hidden md:inline">搜索</span>
+            <kbd className="hidden sm:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-slate-400">
+              Ctrl+F
+            </kbd>
+          </button>
 
           {/* Undo / Redo */}
           <div className="flex items-center p-1 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-xl">
@@ -322,6 +405,9 @@ export const CanvasHeader: React.FC = () => {
 
       {/* Workflow Macro Modal */}
       <WorkflowModal isOpen={showWorkflowModal} onClose={() => setShowWorkflowModal(false)} />
+
+      {/* Canvas Node Search & Jump Modal */}
+      <CanvasSearchModal isOpen={showSearchModal} onClose={() => setShowSearchModal(false)} />
     </>
   );
 };

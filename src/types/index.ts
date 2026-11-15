@@ -34,6 +34,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   params: ImageGenerationParams;
   status: NodeStatus;
   progress?: number;
+  statusText?: string;
   resultImageUrl?: string;
   originalImageUrl?: string; // Backup before cutout
   hasCutout?: boolean;

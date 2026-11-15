@@ -219,11 +219,11 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             <div className="relative z-10 w-12 h-12 rounded-full border-2 border-indigo-500/30 border-t-indigo-400 animate-spin flex items-center justify-center">
               <Sparkles className="w-5 h-5 text-indigo-400" />
             </div>
-            <div className="relative z-10 text-center space-y-1.5">
+            <div className="relative z-10 text-center space-y-1.5 px-4">
               <p className="text-xs font-medium text-slate-200">
-                GPT-Image 深度扩散中... {nodeData.progress || 30}%
+                {nodeData.statusText || `深度扩散生成中... ${nodeData.progress || 30}%`}
               </p>
-              <div className="w-48 h-1.5 bg-slate-700/50 rounded-full overflow-hidden">
+              <div className="w-48 h-1.5 bg-slate-700/50 rounded-full overflow-hidden mx-auto">
                 <div
                   className="h-full bg-indigo-500 rounded-full transition-all duration-300 shadow-[0_0_10px_#6366f1]"
                   style={{ width: `${nodeData.progress || 30}%` }}

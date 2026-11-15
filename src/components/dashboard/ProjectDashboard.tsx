@@ -10,6 +10,8 @@ import {
   Search,
   ExternalLink,
   Laptop,
+  Copy,
+  Edit2,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -21,12 +23,15 @@ export const ProjectDashboard: React.FC = () => {
   const createProject = useProjectStore((s) => s.createProject);
   const openProject = useProjectStore((s) => s.openProject);
   const deleteProject = useProjectStore((s) => s.deleteProject);
+  const cloneProject = useProjectStore((s) => s.cloneProject);
+  const renameProject = useProjectStore((s) => s.renameProject);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectDesc, setNewProjectDesc] = useState('');
+  const [editProjectData, setEditProjectData] = useState<{ id: string; name: string; desc: string } | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -45,6 +50,32 @@ export const ProjectDashboard: React.FC = () => {
     setNewProjectDesc('');
     toast('✨ 新画布工程创建成功！', 'success');
     openProject(id);
+  };
+
+  const handleClone = async (e: React.MouseEvent, id: string, name: string) => {
+    e.stopPropagation();
+    const newId = await cloneProject(id);
+    if (newId) {
+      toast(`📋 已成功克隆工程「${name}」为副本！`, 'success');
+    } else {
+      toast('克隆工程失败', 'error');
+    }
+  };
+
+  const handleOpenEdit = (e: React.MouseEvent, id: string, name: string, desc?: string) => {
+    e.stopPropagation();
+    setEditProjectData({ id, name, desc: desc || '' });
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editProjectData || !editProjectData.name.trim()) {
+      toast('工程名称不能为空', 'error');
+      return;
+    }
+    await renameProject(editProjectData.id, editProjectData.name.trim(), editProjectData.desc.trim());
+    toast('✨ 工程信息已成功更新！', 'success');
+    setEditProjectData(null);
   };
 
   const handleDelete = async (e: React.MouseEvent, id: string, name: string) => {
@@ -171,14 +202,30 @@ export const ProjectDashboard: React.FC = () => {
                   <span>{project.nodeCount || 0} 个节点</span>
                 </div>
 
-                {/* Delete button */}
-                <button
-                  onClick={(e) => handleDelete(e, project.id, project.name)}
-                  className="absolute top-3 right-3 p-1.5 rounded-full bg-slate-950/80 hover:bg-rose-600 backdrop-blur-md border border-white/10 text-slate-400 hover:text-white transition-colors opacity-0 group-hover:opacity-100 shadow-lg"
-                  title="删除工程"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {/* Action buttons: Clone, Edit, Delete */}
+                <div className="absolute top-3 right-3 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    onClick={(e) => handleClone(e, project.id, project.name)}
+                    className="p-1.5 rounded-full bg-slate-950/80 hover:bg-indigo-600 backdrop-blur-md border border-white/10 text-slate-300 hover:text-white transition-colors shadow-lg"
+                    title="克隆/复制此工程"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={(e) => handleOpenEdit(e, project.id, project.name, project.description)}
+                    className="p-1.5 rounded-full bg-slate-950/80 hover:bg-amber-600 backdrop-blur-md border border-white/10 text-slate-300 hover:text-white transition-colors shadow-lg"
+                    title="重命名与编辑信息"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={(e) => handleDelete(e, project.id, project.name)}
+                    className="p-1.5 rounded-full bg-slate-950/80 hover:bg-rose-600 backdrop-blur-md border border-white/10 text-slate-400 hover:text-white transition-colors shadow-lg"
+                    title="删除工程"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
 
               {/* Card Footer Info */}
@@ -209,6 +256,62 @@ export const ProjectDashboard: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* Edit Project Modal */}
+      {editProjectData && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <form
+            onSubmit={handleEditSubmit}
+            className="w-full max-w-md rounded-3xl bg-slate-900 border border-white/20 p-6 space-y-4 shadow-2xl animate-fade-in"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <h3 className="font-semibold text-base text-slate-100 flex items-center gap-2">
+                <Edit2 className="w-5 h-5 text-amber-400" />
+                <span>编辑工程信息</span>
+              </h3>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs text-slate-300 font-medium">工程名称</label>
+              <input
+                type="text"
+                autoFocus
+                value={editProjectData.name}
+                onChange={(e) => setEditProjectData({ ...editProjectData, name: e.target.value })}
+                placeholder="工程名称..."
+                className="w-full bg-slate-950 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-all"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs text-slate-300 font-medium">工程备注与目标 (选填)</label>
+              <textarea
+                value={editProjectData.desc}
+                onChange={(e) => setEditProjectData({ ...editProjectData, desc: e.target.value })}
+                placeholder="记录本次创作的主题构思、艺术流派或客户需求..."
+                rows={3}
+                className="w-full bg-slate-950 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-all resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3">
+              <button
+                type="button"
+                onClick={() => setEditProjectData(null)}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-slate-400 font-medium transition-colors"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white shadow-lg shadow-amber-600/30 transition-all active:scale-95"
+              >
+                保存修改
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* New Project Modal */}
       {showCreateModal && (

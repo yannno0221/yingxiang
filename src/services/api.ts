@@ -203,7 +203,7 @@ export class AIService {
             'Authorization': `Bearer ${apiKey}`,
           },
           body: JSON.stringify({
-            model: model.includes('dall-e') || model.includes('gpt-image') ? model : 'dall-e-3',
+            model: model || 'dall-e-3',
             prompt: sourceImageUrl ? `${prompt} (Referencing image style and visual elements)` : prompt,
             n: 1,
             size: size,

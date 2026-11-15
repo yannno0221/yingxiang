@@ -1028,24 +1028,31 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().updateNodeData(nodeId, {
       status: 'generating',
       progress: 10,
+      statusText: '正在解析构图与模型参数...',
       error: undefined,
     });
 
     try {
+      const effectiveParams = {
+        ...node.data.params,
+        model: node.data.params.model || settings.imageModel || settings.defaultModel || 'dall-e-3',
+      };
+
       const result = await AIService.generateImage(
-        node.data.params,
+        effectiveParams,
         {
           apiKey: settings.imageApiKey || settings.openaiApiKey || settings.customApiKey,
           baseUrl: settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
         },
         (progress, statusText) => {
-          get().updateNodeData(nodeId, { progress });
+          get().updateNodeData(nodeId, { progress, statusText });
         }
       );
 
       get().updateNodeData(nodeId, {
         status: 'success',
         progress: 100,
+        statusText: undefined,
         resultImageUrl: result.imageUrl,
         completedAt: Date.now(),
       });
