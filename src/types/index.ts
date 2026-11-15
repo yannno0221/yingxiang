@@ -66,6 +66,26 @@ export interface CanvasStickyNoteData extends Record<string, unknown> {
   [key: string]: unknown;
 }
 
+export interface CanvasSketchStroke {
+  points: Array<{ x: number; y: number }>;
+  color: string;
+  width: number;
+}
+
+export interface CanvasSketchNodeData extends Record<string, unknown> {
+  title: string;
+  sketchDataUrl?: string;
+  strokeWidth: number;
+  strokeColor: string;
+  backgroundColor: 'dark' | 'light';
+  strokes: CanvasSketchStroke[];
+  width: number;
+  height: number;
+  createdAt: number;
+  frameId?: string;
+  [key: string]: unknown;
+}
+
 export interface CanvasFrameData extends Record<string, unknown> {
   title: string;
   color: FrameThemeColor;

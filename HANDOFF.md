@@ -49,6 +49,7 @@
 | `150bd37` | 多源融合与条件调配 | **实装多参考图融合演化节点 (Image Blender)、动态拓扑汇流、权重调配与 LatentBlend 管道**：任意图片节点支持从 1..N 个上游参考源拉线接入，自动分配 `🎨 风格` / `📐 构图` / `👤 角色` / `🌿 内容` 角色与连线徽章，角色切换与连线标签实时双向同步；卡片内置融合工作托盘支持调节各参考源权重 (10%~100%) 与一键断开；ComfyUI 支持 `LatentBlend` 潜空间加权融合与 API Prompt 增强；宏中心新增双源融合开箱管线；全量 105 项单测 100% 绿灯。 |
 | `9b87d5a` | 辅助吸附与连线定制 | **实装智能辅助对齐磁吸导线 (Smart Guides & Snapping) 与连线流向/形态切换系统**：拖拽节点时实时探测相邻节点中心与边缘，显示发光参考虚线并自动吸附；支持平滑直角折线 (`smoothstep`)、贝塞尔曲线 (`bezier`) 与几何直线 (`straight`) 实时切换与持久化；支持连线脉冲流动光效开/关；顶栏与设置面板提供直观交互开关；全量 117 项单测 100% 绿灯。 |
 | `5abeda7` | 提示词矩阵与排列演化 | **实装提示词矩阵拓展与笛卡尔积排列演化引擎 (Prompt Matrix Expander)**：支持 `{选项A | 选项B}` 多槽位矩阵语法解析与笛卡尔积组合计算；生图卡片自动点亮矩阵解析徽章并支持 `MatrixModal` 可视化透视预览与按需勾选；支持一键将 N 个组合在画布中整齐网格铺开，自动继承参考图、生成 `🔲 矩阵 #N` 血统连线徽章，并支持一键自动编组为智能画框与单步 Ctrl+Z 撤销；全量 128 项单测 100% 绿灯。 |
+| `[待生成]` | 手绘草图与线稿演化 | **实装画布手绘涂鸦草图板 (Sketchboard Node) 与 Sketch-to-Image 线稿引导生图系统**：全功能 HTML5 笔触绘制引擎，支持画笔/橡皮擦、4 档线宽、6 款色彩、亮白/暗黑底色切换与撤销清空；支持从草图板一键衍生生图框继承线稿参考图，或手动拉线连接打上 `✏️ 线稿草图参考` 徽章并指定 `composition` 构图条件；支持 NodeResizer 拉伸、画框编组与撤销重做；全量 135 项单测 100% 绿灯。 |
 
 ---
 
@@ -182,6 +183,23 @@
   - 支持一键将整个矩阵子节点封装进智能画框；
   - 完整记录画布快照，支持通过 `Ctrl + Z` 一键完整撤销恢复母节点初始状态。
 
+### 3.11 画布手绘涂鸦草图板与 Sketch-to-Image 线稿引导生图 (Sketchboard Node & Lineart Evolution)
+- **手绘涂鸦画板节点 (`SketchNode.tsx`)**：
+  - 作为第一类公民节点深度融入画布坐标系统，顶栏【✏️ 草图板】或右键菜单一键放置；
+  - 基于高精度 HTML5 Canvas 笔触引擎，支持自由书写/线稿勾勒与网格对齐底纹；
+  - **工具栏完备控制**：
+    - `Brush` 画笔 vs `Eraser` 橡皮擦双模式切换；
+    - 4 档线宽快速切换（2px 细线、4px 标准、8px 轮廓、16px 粗笔刷）；
+    - 6 色高饱和荧光调色板（纯白、青蓝、玫瑰粉、琥珀金、翡翠绿、纯黑）；
+    - 画布背景一键反色（暗黑底极客草图板 vs 亮白底白描线稿板，自动适配笔触对比度）；
+    - 撤销上一笔 (`Undo`) 与一键清空画板 (`Clear`)；
+- **线稿演化与参考图继承 (`evolveFromSketch` & `onConnect`)**：
+  - **一键衍生**：画板底部提供【🚀 衍生生图框】，点击即可在右侧生成子生图框，自动继承草图 Base64 数据并打上 `✏️ 线稿草图参考` 徽章；
+  - **自由拉线**：从草图板右侧发光锚点手动连接下游生图框时，系统自动识别节点类型并将连线标记为 `✏️ 线稿草图参考`，自动将条件角色注入为 `composition`（构图控制）；
+- **容器与画布集成**：
+  - 支持 `NodeResizer` 自由拉伸画板尺寸并自适应重绘笔触；
+  - 支持被框选并编组进智能画框随框平移；支持全局 `Ctrl + Z` 完整撤销重做。
+
 ---
 
 ## 4. 关键代码架构与职责映射
@@ -193,10 +211,10 @@ d:\image agent\
 ├── PRODUCT_DESIGN.md          # 详细架构与模块规划文档
 ├── HANDOFF.md                 # 跨窗口交接与全功能演进全景文档
 ├── src/
-│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, SmartGuideLine等）
+│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, CanvasSketchNodeData等）
 │   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB: projects, settings, chatSessions)
 │   ├── store/
-│   │   ├── canvasStore.ts     # 画布核心状态机（节点、连线形态/光效、导线、变体切换、便签、撤销重做、编组、矩阵展开等）
+│   │   ├── canvasStore.ts     # 画布核心状态机（节点、草图板、连线形态/光效、导线、变体、便签、编组、矩阵展开等）
 │   │   ├── projectStore.ts    # 项目工程管理（全特性示例工程模板、热升级迁移机制、工程克隆等）
 │   │   ├── settingsStore.ts   # 用户偏好与系统设置（动态视频壁纸、连线形态、吸附开关与阈值、背景换肤、协议凭证等）
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
@@ -210,11 +228,11 @@ d:\image agent\
 │   │   ├── macroPresets.ts    # 工作流宏预设中心 (四大工业级管线与自定义宏)
 │   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
 │   ├── components/
-│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, MatrixModal, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
+│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SketchNode, MatrixModal, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (22 个测试文件，128 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (23 个测试文件，135 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -224,8 +242,8 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**22 个测试文件、128 个测试用例 100% 绿灯全部通过**)
-- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 4s)
+- **测试运行**：`npm.cmd test` (`vitest run`，**23 个测试文件、135 个测试用例 100% 绿灯全部通过**)
+- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 3.8s)
 
 ---
 

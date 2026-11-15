@@ -16,6 +16,7 @@ import '@xyflow/react/dist/style.css';
 import { ImageNode } from './ImageNode';
 import { GroupFrameNode } from './GroupFrameNode';
 import { StickyNoteNode } from './StickyNoteNode';
+import { SketchNode } from './SketchNode';
 import { ContextToolbar } from './ContextToolbar';
 import { BatchActionBar } from './BatchActionBar';
 import { CanvasHeader } from './CanvasHeader';
@@ -32,6 +33,7 @@ const nodeTypes: NodeTypes = {
   imageNode: ImageNode as any,
   groupFrameNode: GroupFrameNode as any,
   stickyNoteNode: StickyNoteNode as any,
+  sketchNode: SketchNode as any,
 };
 
 const CanvasInner: React.FC = () => {

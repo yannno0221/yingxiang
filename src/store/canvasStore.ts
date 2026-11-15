@@ -19,6 +19,7 @@ import {
   CanvasFrameData,
   StickyNoteColor,
   CanvasStickyNoteData,
+  CanvasSketchNodeData,
   ImageVariation,
   FrameLayoutMode,
   MotionParams,
@@ -89,10 +90,20 @@ export interface CanvasState {
     color?: StickyNoteColor;
   }) => string;
 
-  updateNodeData: (id: string, partial: Partial<CanvasNodeData>) => void;
+  addSketchNode: (params?: {
+    x?: number;
+    y?: number;
+    title?: string;
+    width?: number;
+    height?: number;
+    backgroundColor?: 'dark' | 'light';
+  }) => string;
+
+  updateNodeData: (id: string, partial: Partial<CanvasNodeData | any>) => void;
   updateNodeParams: (id: string, partial: Partial<ImageGenerationParams>) => void;
   
   evolveFromNode: (sourceNodeId: string, prompt?: string, targetPos?: { x: number; y: number }) => string | null;
+  evolveFromSketch: (sketchNodeId: string, prompt?: string) => string | null;
   generateMotionVideo: (sourceNodeId: string, params: MotionParams) => string | null;
   copyNode: (id: string) => boolean;
   pasteNode: (targetPos?: { x: number; y: number }) => string | null;
@@ -355,8 +366,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       const sourceNode = state.nodes.find((n) => n.id === connection.source);
       const targetNode = state.nodes.find((n) => n.id === connection.target);
 
+      const isSketch = sourceNode?.type === 'sketchNode';
       const refImgUrl =
         sourceNode?.data?.resultImageUrl ||
+        (sourceNode?.data?.sketchDataUrl as string) ||
         (sourceNode?.data?.params?.sourceImageUrl as string) ||
         '';
 
@@ -373,7 +386,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
       let newRole: ReferenceConditionType = 'style';
       let edgeLabel = '🎨 风格参考';
-      if (existingRefs.length === 1) {
+      if (isSketch) {
+        newRole = 'composition';
+        edgeLabel = '✏️ 线稿草图参考';
+      } else if (existingRefs.length === 1) {
         newRole = 'composition';
         edgeLabel = '📐 构图/线稿参考';
       } else if (existingRefs.length === 2) {
@@ -515,6 +531,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         title,
         status: (resultImageUrl || resultVideoUrl) ? 'success' : 'idle',
         resultImageUrl,
+        sourceImageUrl,
         mediaType,
         resultVideoUrl,
         motionParams,
@@ -604,6 +621,45 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     return id;
   },
 
+  addSketchNode: (params = {}) => {
+    get().takeSnapshot();
+    const id = `sketch-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    let targetX = params.x;
+    let targetY = params.y;
+
+    if (targetX === undefined || targetY === undefined) {
+      const vp = get().viewport;
+      targetX = (-vp.x + 360 + Math.random() * 80) / (vp.zoom || 1);
+      targetY = (-vp.y + 160 + Math.random() * 80) / (vp.zoom || 1);
+    }
+
+    const newSketch: Node<CanvasSketchNodeData> = {
+      id,
+      type: 'sketchNode',
+      position: { x: targetX, y: targetY },
+      data: {
+        title: params.title || '手绘草图板',
+        sketchDataUrl: '',
+        strokeWidth: 4,
+        strokeColor: '#ffffff',
+        backgroundColor: params.backgroundColor || 'dark',
+        strokes: [],
+        width: params.width || 380,
+        height: params.height || 450,
+        createdAt: Date.now(),
+      },
+    };
+
+    set((s) => ({
+      nodes: [...s.nodes, newSketch],
+      selectedNodeId: id,
+      selectedNodeIds: [id],
+    }));
+
+    get().triggerAutoSave();
+    return id;
+  },
+
   updateNodeData: (id, partial) => {
     set((state) => ({
       nodes: state.nodes.map((n) =>
@@ -649,6 +705,32 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       sourceImageUrl: sourceImage,
       title: `衍生节点 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 16)})`,
       edgeLabel: '🌿 图生图衍生',
+    });
+
+    return childId;
+  },
+
+  evolveFromSketch: (sketchNodeId, prompt = '') => {
+    const state = get();
+    const sketchNode = state.nodes.find((n) => n.id === sketchNodeId);
+    if (!sketchNode) return null;
+
+    get().takeSnapshot();
+    const sketchDataUrl = (sketchNode.data.sketchDataUrl as string) || '';
+    const newX = sketchNode.position.x + ((sketchNode.data.width as number) || 380) + 120;
+    const newY = sketchNode.position.y;
+
+    const childPrompt =
+      prompt || 'Masterpiece, concept art based on hand-drawn sketch composition, high resolution, detailed';
+
+    const childId = get().addNode({
+      x: newX,
+      y: newY,
+      prompt: childPrompt,
+      parentId: sketchNodeId,
+      sourceImageUrl: sketchDataUrl,
+      title: `草图生图: ${sketchNode.data.title || '手绘衍生'}`,
+      edgeLabel: '✏️ 线稿草图参考',
     });
 
     return childId;

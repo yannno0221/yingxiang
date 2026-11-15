@@ -24,6 +24,7 @@ import {
   Edit2,
   Check,
   StickyNote,
+  Paintbrush,
   FileImage,
   Magnet,
   Route,
@@ -59,6 +60,7 @@ export const CanvasHeader: React.FC = () => {
   const canRedo = useCanvasStore((s) => s.canRedo);
   const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
   const addStickyNote = useCanvasStore((s) => s.addStickyNote);
+  const addSketchNode = useCanvasStore((s) => s.addSketchNode);
 
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
   const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
@@ -126,6 +128,11 @@ export const CanvasHeader: React.FC = () => {
   const handleAddNewStickyNote = () => {
     addStickyNote();
     toast('📝 已在画布添加灵感便签！', 'success');
+  };
+
+  const handleAddNewSketchNode = () => {
+    addSketchNode();
+    toast('✏️ 已在画布放置手绘草图板！可在此自由绘制构图并衍生生图。', 'success');
   };
 
   const handleTidyUp = () => {
@@ -328,6 +335,16 @@ export const CanvasHeader: React.FC = () => {
           >
             <StickyNote className="w-4 h-4 text-amber-200" />
             <span>便签</span>
+          </button>
+
+          {/* Add Sketchboard Button */}
+          <button
+            onClick={handleAddNewSketchNode}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-cyan-600/90 hover:bg-cyan-500 backdrop-blur-xl border border-cyan-400/30 text-white text-xs font-semibold shadow-lg shadow-cyan-600/20 transition-all hover:scale-105 active:scale-95"
+            title="在画布上放置一个手绘涂鸦草图板"
+          >
+            <Paintbrush className="w-4 h-4 text-cyan-200" />
+            <span>草图板</span>
           </button>
 
           {/* Workflow Macro Presets Button */}

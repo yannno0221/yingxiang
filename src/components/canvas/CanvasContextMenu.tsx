@@ -23,6 +23,7 @@ import {
   Play,
   Download,
   StickyNote,
+  Paintbrush,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -49,6 +50,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const nodes = useCanvasStore((s) => s.nodes);
   const addNode = useCanvasStore((s) => s.addNode);
   const addStickyNote = useCanvasStore((s) => s.addStickyNote);
+  const addSketchNode = useCanvasStore((s) => s.addSketchNode);
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const copyNode = useCanvasStore((s) => s.copyNode);
   const pasteNode = useCanvasStore((s) => s.pasteNode);
@@ -364,6 +366,18 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
           >
             <Plus className="w-4 h-4 text-indigo-400" />
             <span>在此处新建生图框</span>
+          </button>
+
+          <button
+            onClick={() => {
+              addSketchNode({ x: canvasX - 190, y: canvasY - 160 });
+              toast('✏️ 已在此处创建手绘草图板！', 'success');
+              onClose();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <Paintbrush className="w-4 h-4 text-cyan-400" />
+            <span>在此处新建手绘草图板</span>
           </button>
 
           <button

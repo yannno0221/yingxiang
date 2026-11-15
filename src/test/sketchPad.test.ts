@@ -1,0 +1,185 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { useCanvasStore } from '../store/canvasStore';
+import { useSettingsStore } from '../store/settingsStore';
+import { CanvasSketchStroke } from '../types';
+
+describe('Sketchboard Node & Sketch-to-Image Pipeline', () => {
+  beforeEach(() => {
+    useCanvasStore.setState({
+      nodes: [],
+      edges: [],
+      selectedNodeId: null,
+      selectedNodeIds: [],
+    });
+    useSettingsStore.setState({
+      canvasEdgeType: 'smoothstep',
+      canvasEdgeAnimated: true,
+    });
+  });
+
+  describe('Sketchboard Node Creation & Updates', () => {
+    it('creates a sketch node with default dimensions and dark background', () => {
+      const sketchId = useCanvasStore.getState().addSketchNode({
+        x: 200,
+        y: 150,
+      });
+
+      expect(sketchId).toBeTruthy();
+      const node = useCanvasStore.getState().nodes.find((n) => n.id === sketchId);
+      expect(node).toBeDefined();
+      expect(node?.type).toBe('sketchNode');
+      expect(node?.data.title).toBe('手绘草图板');
+      expect(node?.data.width).toBe(380);
+      expect(node?.data.height).toBe(450);
+      expect(node?.data.backgroundColor).toBe('dark');
+      expect(node?.data.strokeWidth).toBe(4);
+      expect(node?.data.strokes).toEqual([]);
+    });
+
+    it('creates a sketch node with custom title and light background', () => {
+      const sketchId = useCanvasStore.getState().addSketchNode({
+        title: '场景透视线稿',
+        backgroundColor: 'light',
+        width: 420,
+        height: 480,
+      });
+
+      const node = useCanvasStore.getState().nodes.find((n) => n.id === sketchId);
+      expect(node?.data.title).toBe('场景透视线稿');
+      expect(node?.data.backgroundColor).toBe('light');
+      expect(node?.data.width).toBe(420);
+      expect(node?.data.height).toBe(480);
+    });
+
+    it('updates strokes and sketch dataUrl', () => {
+      const sketchId = useCanvasStore.getState().addSketchNode();
+
+      const sampleStrokes: CanvasSketchStroke[] = [
+        {
+          points: [
+            { x: 10, y: 10 },
+            { x: 50, y: 50 },
+            { x: 100, y: 80 },
+          ],
+          color: '#06b6d4',
+          width: 4,
+        },
+      ];
+
+      const sampleDataUrl = 'data:image/png;base64,sample_sketch_lineart';
+
+      useCanvasStore.getState().updateNodeData(sketchId, {
+        strokes: sampleStrokes,
+        sketchDataUrl: sampleDataUrl,
+      });
+
+      const updated = useCanvasStore.getState().nodes.find((n) => n.id === sketchId);
+      expect(updated?.data.strokes).toEqual(sampleStrokes);
+      expect(updated?.data.sketchDataUrl).toBe(sampleDataUrl);
+    });
+  });
+
+  describe('Evolve to Image from Sketchboard', () => {
+    it('evolves an image node from sketchboard inheriting lineart as reference', () => {
+      const sketchId = useCanvasStore.getState().addSketchNode({
+        x: 100,
+        y: 100,
+        title: '赛博街道构图',
+      });
+
+      const sampleDataUrl = 'data:image/png;base64,sketch_drawing_png';
+      useCanvasStore.getState().updateNodeData(sketchId, {
+        sketchDataUrl: sampleDataUrl,
+      });
+
+      const childId = useCanvasStore
+        .getState()
+        .evolveFromSketch(sketchId, 'Cyberpunk neon street perspective with flying cars');
+
+      expect(childId).toBeTruthy();
+
+      const state = useCanvasStore.getState();
+      const childNode = state.nodes.find((n) => n.id === childId);
+      expect(childNode).toBeDefined();
+      expect(childNode?.type).toBe('imageNode');
+      expect(childNode?.data.parentId).toBe(sketchId);
+      expect(childNode?.data.sourceImageUrl).toBe(sampleDataUrl);
+      expect(childNode?.data.params?.sourceImageUrl).toBe(sampleDataUrl);
+      expect(childNode?.data.params?.prompt).toContain('Cyberpunk neon street');
+
+      // Verify connection edge
+      const edge = state.edges.find((e) => e.source === sketchId && e.target === childId);
+      expect(edge).toBeDefined();
+      expect(edge?.label).toBe('✏️ 线稿草图参考');
+    });
+
+    it('sets role to composition when connecting sketch node to existing image node', () => {
+      const sketchId = useCanvasStore.getState().addSketchNode({
+        title: '山体轮廓',
+      });
+      useCanvasStore.getState().updateNodeData(sketchId, {
+        sketchDataUrl: 'data:image/png;base64,mountain_sketch',
+      });
+
+      const targetId = useCanvasStore.getState().addNode({
+        x: 600,
+        y: 100,
+        prompt: 'Snowy mountains at sunset',
+      });
+
+      useCanvasStore.getState().onConnect({
+        source: sketchId,
+        target: targetId,
+        sourceHandle: 'source',
+        targetHandle: 'target',
+      });
+
+      const state = useCanvasStore.getState();
+      const edge = state.edges.find((e) => e.source === sketchId && e.target === targetId);
+      expect(edge).toBeDefined();
+      expect(edge?.label).toBe('✏️ 线稿草图参考');
+
+      const targetNode = state.nodes.find((n) => n.id === targetId);
+      const refs = targetNode?.data.params?.referenceImages as any[];
+      expect(refs).toBeDefined();
+      const sketchRef = refs?.find((r: any) => r.sourceNodeId === sketchId);
+      expect(sketchRef).toBeDefined();
+      expect(sketchRef?.role).toBe('composition');
+      expect(sketchRef?.imageUrl).toBe('data:image/png;base64,mountain_sketch');
+    });
+  });
+
+  describe('Sketchboard Frame Grouping & Undo', () => {
+    it('groups sketchboard into a frame container and translates together', () => {
+      const sketchId = useCanvasStore.getState().addSketchNode({
+        x: 100,
+        y: 100,
+      });
+
+      useCanvasStore.setState({ selectedNodeIds: [sketchId] });
+      const frameId = useCanvasStore.getState().createFrameFromSelection('草图策划画框', 'cyan');
+
+      expect(frameId).toBeTruthy();
+      const state = useCanvasStore.getState();
+      const sketchNode = state.nodes.find((n) => n.id === sketchId);
+      expect(sketchNode?.data.frameId).toBe(frameId);
+
+      const frameNode = state.nodes.find((n) => n.id === frameId);
+      expect(frameNode?.data.childNodeIds).toContain(sketchId);
+    });
+
+    it('supports undo and redo for sketch creation and evolution', () => {
+      expect(useCanvasStore.getState().nodes).toHaveLength(0);
+
+      const sketchId = useCanvasStore.getState().addSketchNode();
+      expect(useCanvasStore.getState().nodes).toHaveLength(1);
+
+      useCanvasStore.getState().undo();
+      expect(useCanvasStore.getState().nodes).toHaveLength(0);
+
+      useCanvasStore.getState().redo();
+      expect(useCanvasStore.getState().nodes).toHaveLength(1);
+      expect(useCanvasStore.getState().nodes[0].id).toBe(sketchId);
+    });
+  });
+});
