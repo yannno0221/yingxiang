@@ -61,6 +61,8 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const switchNodeVariation = useCanvasStore((s) => s.switchNodeVariation);
   const toggleNodeFavorite = useCanvasStore((s) => s.toggleNodeFavorite);
   const branchFromVariation = useCanvasStore((s) => s.branchFromVariation);
+  const updateReferenceImage = useCanvasStore((s) => s.updateReferenceImage);
+  const removeReferenceImage = useCanvasStore((s) => s.removeReferenceImage);
 
   const activeVarIndex = nodeData.activeVariationIndex ?? (nodeData.variations ? nodeData.variations.length - 1 : 0);
 
@@ -228,8 +230,109 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
       {/* Main Content Area */}
       <div className="p-4 space-y-3">
-        {/* Source Image Thumb (If Evolved from Parent) */}
-        {nodeData.params.sourceImageUrl && (
+        {/* Multi-Reference Condition / Image Blender Shelf */}
+        {nodeData.params.referenceImages && nodeData.params.referenceImages.length > 0 ? (
+          <div className="p-3 rounded-2xl bg-indigo-950/40 border border-indigo-500/25 space-y-2.5 backdrop-blur-md">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-200">
+                <Sliders className="w-3.5 h-3.5 text-indigo-400" />
+                <span>多参考图融合 (Blender)</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono">
+                  {nodeData.params.referenceImages.length} 图已接入
+                </span>
+              </div>
+              {nodeData.params.referenceImages.length >= 2 ? (
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold flex items-center gap-1">
+                  <Sparkles className="w-2.5 h-2.5 text-emerald-400 animate-pulse" />
+                  融合模式激活
+                </span>
+              ) : (
+                <span className="text-[10px] text-slate-400">单参考源</span>
+              )}
+            </div>
+
+            {/* Reference Items List */}
+            <div className="space-y-2">
+              {nodeData.params.referenceImages.map((ref, idx) => (
+                <div
+                  key={ref.id || `ref_${idx}`}
+                  className="p-2 rounded-xl bg-slate-900/80 border border-white/10 flex flex-col gap-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <img
+                      src={ref.imageUrl}
+                      alt={ref.title || `Ref ${idx + 1}`}
+                      className="w-9 h-9 rounded-lg object-cover border border-white/20 shrink-0 bg-black/40"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between text-[11px] mb-1">
+                        <span className="font-medium text-slate-200 truncate max-w-[130px]">
+                          {ref.title || `参考源 #${idx + 1}`}
+                        </span>
+                        <span className="text-[10px] font-mono text-indigo-300">
+                          权重: {(ref.weight * 100).toFixed(0)}%
+                        </span>
+                      </div>
+                      {/* Weight Slider */}
+                      <input
+                        type="range"
+                        min="0.1"
+                        max="1.0"
+                        step="0.05"
+                        value={ref.weight}
+                        onChange={(e) =>
+                          updateReferenceImage(id, ref.id, { weight: parseFloat(e.target.value) })
+                        }
+                        className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                      />
+                    </div>
+                    {/* Unlink / Remove button */}
+                    <button
+                      type="button"
+                      onClick={() => removeReferenceImage(id, ref.id)}
+                      className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
+                      title="断开此参考条件"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Role Selector Pills */}
+                  <div className="flex items-center gap-1 text-[9px] pt-1 border-t border-white/5">
+                    <span className="text-slate-500 shrink-0">角色:</span>
+                    {[
+                      { role: 'style' as const, label: '🎨 画风' },
+                      { role: 'composition' as const, label: '📐 构图' },
+                      { role: 'character' as const, label: '👤 角色' },
+                      { role: 'content' as const, label: '🌿 内容' },
+                    ].map((r) => (
+                      <button
+                        key={r.role}
+                        type="button"
+                        onClick={() => updateReferenceImage(id, ref.id, { role: r.role })}
+                        className={`px-1.5 py-0.5 rounded-md transition-all font-medium ${
+                          ref.role === r.role
+                            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
+                            : 'bg-white/5 text-slate-400 hover:bg-white/10'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Guide hint when single reference */}
+            {nodeData.params.referenceImages.length === 1 && (
+              <div className="text-[10px] text-slate-400 bg-white/5 p-2 rounded-xl border border-white/5 flex items-start gap-1.5">
+                <Sparkles className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
+                <span>从其他图片右侧发光锚点拖拽连线至此，即可接入第 2、第 3 个参考源（如分别指定画风与构图）。</span>
+              </div>
+            )}
+          </div>
+        ) : nodeData.params.sourceImageUrl ? (
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-950/30 border border-indigo-500/20 text-xs text-indigo-300">
             <Layers className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
             <span className="truncate">继承上游参考源图</span>
@@ -239,7 +342,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               className="w-5 h-5 rounded object-cover ml-auto border border-white/20"
             />
           </div>
-        )}
+        ) : null}
 
         {/* Display Image, Video, or Placeholder */}
         {nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl) ? (

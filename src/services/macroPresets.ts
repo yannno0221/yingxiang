@@ -212,6 +212,100 @@ export const BUILTIN_WORKFLOW_MACROS: WorkflowMacro[] = [
       { id: 'edge-char-1-3', source: 'node-char-1', target: 'node-char-3' },
     ],
   },
+  {
+    id: 'macro-multi-reference-blender',
+    name: '🎛️ 多参考图风格与线稿融合管线 (Multi-Reference Blender)',
+    description: '工业级双源参考条件融合：输入 1（赛博画风参考）+ 输入 2（透视线稿参考）汇流至中心融合生图节点，实现条件特征交叉混合。',
+    category: 'preset',
+    tags: ['多图融合', '风格迁移', '线稿构图', 'IP-Adapter', '条件调配'],
+    nodes: [
+      {
+        id: 'node-blend-style',
+        position: { x: 0, y: 0 },
+        data: {
+          title: '输入源 1: 赛博流光画风参考',
+          status: 'idle',
+          width: 420,
+          height: 480,
+          params: {
+            prompt: 'Cyberpunk iridescent glass texture, glowing neon fluid reflections, octane render 8k, award winning color grading',
+            aspectRatio: '1:1',
+            quality: 'high',
+            outputFormat: 'png',
+            model: 'dall-e-3',
+          },
+        },
+      },
+      {
+        id: 'node-blend-comp',
+        position: { x: 0, y: 540 },
+        data: {
+          title: '输入源 2: 建筑几何构图参考',
+          status: 'idle',
+          width: 420,
+          height: 480,
+          params: {
+            prompt: 'Architectural blueprint line art, isometric perspective, sacred geometry wireframe layout, clean ink sketch',
+            aspectRatio: '1:1',
+            quality: 'high',
+            outputFormat: 'png',
+            model: 'dall-e-3',
+          },
+        },
+      },
+      {
+        id: 'node-blend-target',
+        position: { x: 560, y: 270 },
+        data: {
+          title: '融合输出: 风格与构图交织体',
+          status: 'idle',
+          width: 420,
+          height: 480,
+          params: {
+            prompt: 'Grand futuristic sanctuary blending isometric sacred geometry with cybernetic luminous crystal materials, 8k masterpiece',
+            aspectRatio: '1:1',
+            quality: 'high',
+            outputFormat: 'png',
+            model: 'dall-e-3',
+            referenceImages: [
+              {
+                id: 'ref_node-blend-style',
+                sourceNodeId: 'node-blend-style',
+                imageUrl: '',
+                role: 'style',
+                weight: 0.85,
+                title: '赛博流光画风 (Style)',
+              },
+              {
+                id: 'ref_node-blend-comp',
+                sourceNodeId: 'node-blend-comp',
+                imageUrl: '',
+                role: 'composition',
+                weight: 0.7,
+                title: '建筑几何构图 (Composition)',
+              },
+            ],
+          },
+        },
+      },
+    ],
+    edges: [
+      {
+        id: 'edge-blend-style',
+        source: 'node-blend-style',
+        target: 'node-blend-target',
+        type: 'smoothstep',
+        label: '🎨 风格参考 (Weight: 85%)',
+      },
+      {
+        id: 'edge-blend-comp',
+        source: 'node-blend-comp',
+        target: 'node-blend-target',
+        type: 'smoothstep',
+        label: '📐 构图参考 (Weight: 70%)',
+      },
+    ],
+  },
 ];
 
 /**
@@ -259,6 +353,14 @@ export function instantiateWorkflowMacro(
         width: node.data.width || 420,
         height: node.data.height || 480,
         parentId: node.data.parentId ? idMap.get(node.data.parentId) : undefined,
+        params: {
+          ...node.data.params,
+          referenceImages: node.data.params?.referenceImages?.map((r: any) => ({
+            ...r,
+            id: idMap.get(r.sourceNodeId) ? `ref_${idMap.get(r.sourceNodeId)}` : r.id,
+            sourceNodeId: idMap.get(r.sourceNodeId) || r.sourceNodeId,
+          })),
+        },
       },
     };
   });
@@ -274,6 +376,10 @@ export function instantiateWorkflowMacro(
       type: 'smoothstep',
       animated: true,
       style: { stroke: '#6366f1', strokeWidth: 3 },
+      label: (edge as any).label || undefined,
+      labelStyle: { fill: '#c7d2fe', fontSize: 10, fontWeight: 500 },
+      labelBgStyle: { fill: '#1e1b4b', fillOpacity: 0.9, rx: 6, ry: 6 },
+      labelBgPadding: [6, 4] as [number, number],
     };
   });
 

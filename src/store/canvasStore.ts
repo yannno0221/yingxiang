@@ -22,6 +22,8 @@ import {
   ImageVariation,
   FrameLayoutMode,
   MotionParams,
+  ReferenceImageItem,
+  ReferenceConditionType,
 } from '../types';
 import { db } from '../db';
 import { useProjectStore } from './projectStore';
@@ -69,6 +71,7 @@ export interface CanvasState {
     mediaType?: 'image' | 'video';
     resultVideoUrl?: string;
     motionParams?: MotionParams;
+    referenceImages?: ReferenceImageItem[];
   }) => string;
 
   addStickyNote: (params?: {
@@ -117,6 +120,12 @@ export interface CanvasState {
   switchNodeVariation: (nodeId: string, index: number) => void;
   toggleNodeFavorite: (nodeId: string) => void;
   branchFromVariation: (nodeId: string, variationIndex: number) => string | null;
+  updateReferenceImage: (
+    targetNodeId: string,
+    refId: string,
+    partial: Partial<ReferenceImageItem>
+  ) => void;
+  removeReferenceImage: (targetNodeId: string, refId: string) => void;
 
   deleteNode: (nodeId: string) => void;
   triggerAutoSave: () => void;
@@ -262,28 +271,109 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   onEdgesChange: (changes) => {
-    set((state) => ({
+    const state = get();
+    const removedEdgeIds = new Set(
+      changes.filter((c) => c.type === 'remove').map((c) => (c as any).id)
+    );
+
+    let updatedNodes = state.nodes;
+    if (removedEdgeIds.size > 0) {
+      const removedEdges = state.edges.filter((e) => removedEdgeIds.has(e.id));
+      for (const edge of removedEdges) {
+        updatedNodes = updatedNodes.map((node) => {
+          if (node.id === edge.target && node.data?.params?.referenceImages) {
+            const nextRefs = (node.data.params.referenceImages as ReferenceImageItem[]).filter(
+              (r) => r.sourceNodeId !== edge.source && r.id !== `ref_${edge.source}`
+            );
+            return {
+              ...node,
+              data: {
+                ...node.data,
+                parentId: nextRefs[0]?.sourceNodeId || undefined,
+                params: {
+                  ...node.data.params,
+                  sourceImageUrl: nextRefs[0]?.imageUrl || undefined,
+                  referenceImages: nextRefs,
+                },
+              },
+            };
+          }
+          return node;
+        });
+      }
+    }
+
+    set({
       edges: applyEdgeChanges(changes, state.edges),
-    }));
+      nodes: updatedNodes,
+    });
     get().triggerAutoSave();
   },
 
   onConnect: (connection) => {
     set((state) => {
+      const sourceNode = state.nodes.find((n) => n.id === connection.source);
+      const targetNode = state.nodes.find((n) => n.id === connection.target);
+
+      const refImgUrl =
+        sourceNode?.data?.resultImageUrl ||
+        (sourceNode?.data?.params?.sourceImageUrl as string) ||
+        '';
+
+      const existingRefs: ReferenceImageItem[] = targetNode?.data?.params?.referenceImages
+        ? [...targetNode.data.params.referenceImages]
+        : (targetNode?.data?.params?.sourceImageUrl ? [{
+            id: `ref_${targetNode.data.parentId || 'upstream'}`,
+            sourceNodeId: targetNode.data.parentId || '',
+            imageUrl: targetNode.data.params.sourceImageUrl,
+            role: 'style' as ReferenceConditionType,
+            weight: 0.8,
+            title: '主参考源',
+          }] : []);
+
+      let newRole: ReferenceConditionType = 'style';
+      let edgeLabel = '🎨 风格参考';
+      if (existingRefs.length === 1) {
+        newRole = 'composition';
+        edgeLabel = '📐 构图/线稿参考';
+      } else if (existingRefs.length === 2) {
+        newRole = 'character';
+        edgeLabel = '👤 角色一致性参考';
+      } else if (existingRefs.length >= 3) {
+        newRole = 'content';
+        edgeLabel = '🌿 多源融合参考';
+      }
+
+      const existingIndex = existingRefs.findIndex((r) => r.sourceNodeId === connection.source);
+      if (existingIndex >= 0) {
+        if (refImgUrl) existingRefs[existingIndex].imageUrl = refImgUrl;
+      } else if (refImgUrl) {
+        existingRefs.push({
+          id: `ref_${connection.source}`,
+          sourceNodeId: connection.source || '',
+          imageUrl: refImgUrl,
+          role: newRole,
+          weight: 0.75,
+          title: sourceNode?.data?.title || `参考源 #${existingRefs.length + 1}`,
+        });
+      }
+
       const newEdges = addEdge(
         {
           ...connection,
           type: 'smoothstep',
           animated: true,
           style: { stroke: '#6366f1', strokeWidth: 3 },
+          label: edgeLabel,
+          labelStyle: { fill: '#c7d2fe', fontSize: 10, fontWeight: 500 },
+          labelBgStyle: { fill: '#1e1b4b', fillOpacity: 0.9, rx: 6, ry: 6 },
+          labelBgPadding: [6, 4] as [number, number],
         },
         state.edges
       );
 
-      // If connecting, also set upstream parentId on target node data
       const updatedNodes = state.nodes.map((node) => {
         if (node.id === connection.target && connection.source) {
-          const sourceNode = state.nodes.find((n) => n.id === connection.source);
           return {
             ...node,
             data: {
@@ -291,7 +381,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
               parentId: connection.source,
               params: {
                 ...node.data.params,
-                sourceImageUrl: sourceNode?.data?.resultImageUrl || node.data.params.sourceImageUrl,
+                sourceImageUrl: refImgUrl || node.data.params.sourceImageUrl,
+                referenceImages: existingRefs,
               },
             },
           };
@@ -354,10 +445,26 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       mediaType = 'image',
       resultVideoUrl,
       motionParams,
+      referenceImages,
     } = options;
 
     const id = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const settings = useSettingsStore.getState();
+
+    const initialReferenceImages: ReferenceImageItem[] = referenceImages
+      ? [...referenceImages]
+      : (sourceImageUrl && parentId)
+      ? [
+          {
+            id: `ref_${parentId}`,
+            sourceNodeId: parentId,
+            imageUrl: sourceImageUrl,
+            role: 'style',
+            weight: 0.8,
+            title: '源图参考',
+          },
+        ]
+      : [];
 
     const newNode: Node<CanvasNodeData> = {
       id,
@@ -381,6 +488,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           outputFormat: settings.defaultFormat || 'png',
           model: settings.defaultModel || 'dall-e-3',
           sourceImageUrl,
+          referenceImages: initialReferenceImages,
           denoisingStrength: 0.7,
         },
       },
@@ -1389,6 +1497,73 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
 
     return childId;
+  },
+
+  updateReferenceImage: (targetNodeId, refId, partial) => {
+    const node = get().nodes.find((n) => n.id === targetNodeId);
+    if (!node || !node.data.params?.referenceImages) return;
+
+    let targetSourceNodeId = '';
+    const updatedRefs = (node.data.params.referenceImages as ReferenceImageItem[]).map((r) => {
+      if (r.id === refId || r.sourceNodeId === refId) {
+        targetSourceNodeId = r.sourceNodeId;
+        return { ...r, ...partial };
+      }
+      return r;
+    });
+
+    let updatedEdges = get().edges;
+    if (partial.role && targetSourceNodeId) {
+      const roleLabels: Record<ReferenceConditionType, string> = {
+        style: '🎨 风格参考',
+        composition: '📐 构图/线稿参考',
+        character: '👤 角色一致性参考',
+        content: '🌿 内容参考',
+      };
+      const newLabel = roleLabels[partial.role] || '🌿 参考条件';
+      updatedEdges = updatedEdges.map((e) => {
+        if (e.source === targetSourceNodeId && e.target === targetNodeId) {
+          return { ...e, label: newLabel };
+        }
+        return e;
+      });
+    }
+
+    get().updateNodeParams(targetNodeId, { referenceImages: updatedRefs });
+    set({ edges: updatedEdges });
+    get().triggerAutoSave();
+  },
+
+  removeReferenceImage: (targetNodeId, refId) => {
+    get().takeSnapshot();
+    const node = get().nodes.find((n) => n.id === targetNodeId);
+    if (!node || !node.data.params?.referenceImages) return;
+
+    let removedSourceNodeId = '';
+    const nextRefs = (node.data.params.referenceImages as ReferenceImageItem[]).filter((r) => {
+      if (r.id === refId || r.sourceNodeId === refId) {
+        removedSourceNodeId = r.sourceNodeId;
+        return false;
+      }
+      return true;
+    });
+
+    const nextEdges = get().edges.filter(
+      (e) => !(e.source === removedSourceNodeId && e.target === targetNodeId)
+    );
+
+    const firstRef = nextRefs[0];
+    get().updateNodeData(targetNodeId, {
+      parentId: firstRef?.sourceNodeId || undefined,
+      params: {
+        ...node.data.params,
+        sourceImageUrl: firstRef?.imageUrl || undefined,
+        referenceImages: nextRefs,
+      },
+    });
+
+    set({ edges: nextEdges });
+    get().triggerAutoSave();
   },
 
   triggerUpscale: async (sourceNodeId: string, scale: 2 | 4 = 2) => {

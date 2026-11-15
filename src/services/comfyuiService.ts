@@ -149,6 +149,152 @@ export class ComfyUIService {
   }
 
   /**
+   * Builds Multi-Reference Conditioning / LatentBlend ComfyUI API Prompt workflow.
+   * Seamlessly blends multiple reference images with individual roles & weights.
+   */
+  static buildMultiReferenceWorkflow(
+    params: {
+      prompt: string;
+      negativePrompt?: string;
+      referenceItems: Array<{ fileName: string; role: string; weight: number }>;
+      ratio: AspectRatio;
+      checkpoint?: string;
+      steps?: number;
+      cfg?: number;
+      sampler?: string;
+      scheduler?: string;
+      seed?: number;
+    }
+  ): ComfyUIWorkflowPrompt {
+    const ckpt = params.checkpoint?.trim() || 'v1-5-pruned-emaonly.safetensors';
+    const steps = params.steps || 20;
+    const cfg = params.cfg ?? 7.0;
+    const samplerName = params.sampler || 'euler';
+    const scheduler = params.scheduler || 'normal';
+    const seed = params.seed ?? Math.floor(Math.random() * 1000000000);
+    const negPrompt =
+      params.negativePrompt ||
+      'text, watermark, blurry, low quality, artifacts, distorted, disfigured';
+
+    const promptText = `${params.prompt} [Multi-Reference: ${params.referenceItems.map((r, i) => `Ref ${i + 1}(${r.role}: weight ${r.weight})`).join(', ')}]`;
+
+    const workflow: ComfyUIWorkflowPrompt = {
+      '4': {
+        class_type: 'CheckpointLoaderSimple',
+        inputs: { ckpt_name: ckpt },
+        _meta: { title: 'Load Checkpoint' },
+      },
+      '6': {
+        class_type: 'CLIPTextEncode',
+        inputs: { text: promptText, clip: ['4', 1] },
+        _meta: { title: 'CLIP Text Encode (Prompt with Multi-Reference)' },
+      },
+      '7': {
+        class_type: 'CLIPTextEncode',
+        inputs: { text: negPrompt, clip: ['4', 1] },
+        _meta: { title: 'CLIP Text Encode (Negative Prompt)' },
+      },
+      '8': {
+        class_type: 'VAEDecode',
+        inputs: { samples: ['3', 0], vae: ['4', 2] },
+        _meta: { title: 'VAE Decode' },
+      },
+      '9': {
+        class_type: 'SaveImage',
+        inputs: { filename_prefix: 'InfiniteCanvas_Blended', images: ['8', 0] },
+        _meta: { title: 'Save Image' },
+      },
+    };
+
+    const refItems = params.referenceItems;
+    if (refItems.length >= 2) {
+      // First reference
+      workflow['10'] = {
+        class_type: 'LoadImage',
+        inputs: { image: refItems[0].fileName },
+        _meta: { title: `Load Reference 1 (${refItems[0].role})` },
+      };
+      workflow['11'] = {
+        class_type: 'VAEEncode',
+        inputs: { pixels: ['10', 0], vae: ['4', 2] },
+        _meta: { title: 'VAE Encode 1' },
+      };
+
+      // Second reference
+      workflow['12'] = {
+        class_type: 'LoadImage',
+        inputs: { image: refItems[1].fileName },
+        _meta: { title: `Load Reference 2 (${refItems[1].role})` },
+      };
+      workflow['13'] = {
+        class_type: 'VAEEncode',
+        inputs: { pixels: ['12', 0], vae: ['4', 2] },
+        _meta: { title: 'VAE Encode 2' },
+      };
+
+      const totalWeight = (refItems[0].weight || 0.7) + (refItems[1].weight || 0.7);
+      const blendFactor = totalWeight > 0 ? (refItems[1].weight || 0.7) / totalWeight : 0.5;
+
+      workflow['14'] = {
+        class_type: 'LatentBlend',
+        inputs: {
+          samples1: ['11', 0],
+          samples2: ['13', 0],
+          blend_factor: blendFactor,
+        },
+        _meta: { title: 'Latent Blend Multi-Reference' },
+      };
+
+      workflow['3'] = {
+        class_type: 'KSampler',
+        inputs: {
+          seed,
+          steps,
+          cfg,
+          sampler_name: samplerName,
+          scheduler,
+          denoise: 0.75,
+          model: ['4', 0],
+          positive: ['6', 0],
+          negative: ['7', 0],
+          latent_image: ['14', 0],
+        },
+        _meta: { title: 'KSampler' },
+      };
+    } else {
+      const singleRef = refItems[0] || { fileName: 'input.png', weight: 0.8, role: 'style' };
+      workflow['10'] = {
+        class_type: 'LoadImage',
+        inputs: { image: singleRef.fileName },
+        _meta: { title: `Load Reference (${singleRef.role})` },
+      };
+      workflow['11'] = {
+        class_type: 'VAEEncode',
+        inputs: { pixels: ['10', 0], vae: ['4', 2] },
+        _meta: { title: 'VAE Encode' },
+      };
+      workflow['3'] = {
+        class_type: 'KSampler',
+        inputs: {
+          seed,
+          steps,
+          cfg,
+          sampler_name: samplerName,
+          scheduler,
+          denoise: singleRef.weight || 0.75,
+          model: ['4', 0],
+          positive: ['6', 0],
+          negative: ['7', 0],
+          latent_image: ['11', 0],
+        },
+        _meta: { title: 'KSampler' },
+      };
+    }
+
+    return workflow;
+  }
+
+  /**
    * Builds Image-to-Image (img2img) ComfyUI API Prompt workflow.
    */
   static buildImageToImageWorkflow(
@@ -327,7 +473,30 @@ export class ComfyUIService {
     const ratio = params.aspectRatio || '1:1';
 
     let workflow: ComfyUIWorkflowPrompt;
-    if (params.sourceImageUrl) {
+    if (params.referenceImages && params.referenceImages.length > 1) {
+      onProgress?.(10, `[ComfyUI] 正在上传 ${params.referenceImages.length} 个多源参考图像至本地服务...`);
+      const refItems: Array<{ fileName: string; role: string; weight: number }> = [];
+      for (const ref of params.referenceImages) {
+        const uploadedName = await this.uploadImage(endpoint, ref.imageUrl);
+        refItems.push({
+          fileName: uploadedName,
+          role: ref.role,
+          weight: ref.weight,
+        });
+      }
+      workflow = this.buildMultiReferenceWorkflow({
+        prompt: params.prompt,
+        negativePrompt: params.negativePrompt,
+        referenceItems: refItems,
+        ratio,
+        checkpoint: options.checkpoint,
+        steps: params.comfyuiSteps || options.steps,
+        cfg: params.comfyuiCfg || options.cfg,
+        sampler: params.comfyuiSampler || options.sampler,
+        scheduler: params.comfyuiScheduler || options.scheduler,
+        seed: params.seed,
+      });
+    } else if (params.sourceImageUrl) {
       onProgress?.(10, '[ComfyUI] 正在上传上游参考图像至本地服务...');
       const imageName = await this.uploadImage(endpoint, params.sourceImageUrl);
       workflow = this.buildImageToImageWorkflow({
@@ -483,13 +652,28 @@ export class ComfyUIService {
     ratio: AspectRatio,
     onProgress?: (progress: number, statusText: string) => void
   ): Promise<ComfyUIResult> {
-    const steps = [
-      { progress: 15, text: '[ComfyUI 8188] 正在加载 CheckpointLoaderSimple 权重模型...' },
-      { progress: 35, text: '[ComfyUI 8188] CLIPTextEncode 编译正/负向文本特征张量...' },
-      { progress: 60, text: `[ComfyUI 8188] KSampler 采样中 (采样器: ${params.comfyuiSampler || 'euler'}, 12/20 步)...` },
-      { progress: 85, text: '[ComfyUI 8188] VAEDecode 潜空间解码并输出至 SaveImage...' },
-      { progress: 100, text: '[ComfyUI 8188] 图像生成完成 (本地算力仿真模式)' },
-    ];
+    const isMultiRef = Boolean(params.referenceImages && params.referenceImages.length > 1);
+    const steps = isMultiRef
+      ? [
+          { progress: 15, text: '[ComfyUI 8188] 正在加载 CheckpointLoaderSimple 权重模型...' },
+          {
+            progress: 35,
+            text: `[ComfyUI 8188] 载入 ${params.referenceImages!.length} 路多源参考图并提取 CLIP 视觉特征向量...`,
+          },
+          { progress: 60, text: '[ComfyUI 8188] LatentBlend 潜空间加权融合 (画风/构图/角色权重调配中)...' },
+          {
+            progress: 85,
+            text: `[ComfyUI 8188] KSampler 扩散去噪采样中 (步数: ${params.comfyuiSteps || 20}, 采样器: ${params.comfyuiSampler || 'euler'})...`,
+          },
+          { progress: 100, text: '[ComfyUI 8188] 多源融合图像生成完成 (本地算力仿真模式)' },
+        ]
+      : [
+          { progress: 15, text: '[ComfyUI 8188] 正在加载 CheckpointLoaderSimple 权重模型...' },
+          { progress: 35, text: '[ComfyUI 8188] CLIPTextEncode 编译正/负向文本特征张量...' },
+          { progress: 60, text: `[ComfyUI 8188] KSampler 采样中 (采样器: ${params.comfyuiSampler || 'euler'}, 12/20 步)...` },
+          { progress: 85, text: '[ComfyUI 8188] VAEDecode 潜空间解码并输出至 SaveImage...' },
+          { progress: 100, text: '[ComfyUI 8188] 图像生成完成 (本地算力仿真模式)' },
+        ];
 
     for (const step of steps) {
       onProgress?.(step.progress, step.text);

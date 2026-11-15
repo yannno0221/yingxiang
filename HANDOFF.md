@@ -17,7 +17,7 @@
 
 ## 2. 窗口历史演进与 Git 提交里程碑
 
-截至目前，本项目已历经多轮迭代推进，累计完成 14 次原子 Git 提交，所有功能均已就绪且经过自动化测试：
+截至目前，本项目已历经多轮迭代推进，累计完成 15 次原子 Git 提交，所有功能均已就绪且经过自动化测试：
 
 | Commit ID | 类型 | 说明与完成特性 |
 | :--- | :---: | :--- |
@@ -46,6 +46,7 @@
 | `eeb5aef` | 显性化呈现与热升级 | **启动大厅显性化直达与示范工程热升级**：大厅顶部门户增设 v1.2 高级特性全景横幅与【⚡ 立即体验最新全特性演示画布】一键直达；官方示范工程内置变体轮播 `< V1/3 >`（预置3变体并点亮金色星标）、现成灵感便签、4 类连线血统徽章、紫色智能画框与 2x 超分辨率放大节点；支持老缓存自动热升级与一键重置；顶栏【导出海报】高亮常驻；Demo 浮条增设变体/便签一键评估。 |
 | `513920e` | 运镜动画与自动排版 | **实装图生视频运镜动画、智能画框 Auto-Layout 与 ComfyUI 本地算力桥接**：图片节点与悬浮工具栏支持一键唤起 `MotionModal`，提供 7 种专业电影级运镜风格选择、动感强度与时长设定，在右侧拉出打有「🎬 图生视频演化」徽章的视频节点，支持原生 `<video>` 循环播放与静音切换；智能画框新增【📐 自动排版】引擎，支持水平流式 (Row)、双列网格 (Grid)、垂直时间线 (Column) 自动规整内部节点并自适应扩缩外框；设置面板新增本地显卡算力支持（ComfyUI 8188 / SD-WebUI 7860）与一键连通性探测。 |
 | `bc30db5` | 本地算力与实时管道 | **实装 ComfyUI 本地工作流 WebSocket 实时执行管道、节点算力引擎双向切换与参数微调**：构建 `ComfyUIService`，支持文生图/图生图标准 API Prompt 图构建（CheckpointLoader, CLIPTextEncode, EmptyLatentImage, KSampler, VAEDecode, SaveImage），支持 WebSocket 实时进度流（0%~100% 采样步数与阶段文本）与高拟真离线仿真；生图节点与设置面板支持「☁️ 云端 API」与「⚡ 本地 ComfyUI」无缝切换并微调 Steps / CFG / Sampler；完成全量 98 项单测 100% 覆盖。 |
+| *(最新推进)* | 多源融合与条件调配 | **实装多参考图融合演化节点 (Image Blender)、动态拓扑汇流、权重调配与 LatentBlend 管道**：任意图片节点支持从 1..N 个上游参考源拉线接入，自动分配 `🎨 风格` / `📐 构图` / `👤 角色` / `🌿 内容` 角色与连线徽章，角色切换与连线标签实时双向同步；卡片内置融合工作托盘支持调节各参考源权重 (10%~100%) 与一键断开；ComfyUI 支持 `LatentBlend` 潜空间加权融合与 API Prompt 增强；宏中心新增双源融合开箱管线；全量 105 项单测 100% 绿灯。 |
 
 ---
 
@@ -134,6 +135,21 @@
   - 节点高级配置抽屉支持切换算力引擎，并在选中本地时展开采样步数 (15/20/28/35)、提示词引导 CFG (5.0/7.0/9.0) 与采样器 (Euler/DPM++ 2M/Ancestral) 专属微调；
   - 设置面板具备全局 ComfyUI 默认参数配置。
 
+### 3.8 多参考图融合演化节点与条件调配 (Multi-Reference Condition Blender)
+- **动态多源汇流连线拓扑 (`onConnect` / `onEdgesChange`)**：
+  - 画布上任意图片节点支持从 1..N 个上游参考源拉线接入；
+  - 智能根据接入顺序自动分配条件角色与演化连线徽章（第 1 路：`🎨 风格参考`、第 2 路：`📐 构图/线稿参考`、第 3 路：`👤 角色一致性参考`、第 4 路+：`🌿 多源融合参考`）；
+  - 删除任意连接线时，目标节点的参考条件列表自动剔除该项并重计算剩余参考源；
+- **节点卡片内置融合工作托盘 (Multi-Reference Blender Shelf)**：
+  - 当节点接入参考图时，自动呈现毛玻璃质感的多参考源调配架；
+  - 接入 2 路或以上参考时点亮 `✨ 融合模式激活` 徽章；
+  - 每个参考源支持缩略图预览、自由切换条件角色（画风/构图/角色/内容，并实时双向同步更新连线文字徽章）、滑动调节权重 (10%~100%) 以及一键解绑断开；
+- **模型调度与工作流加权合成**：
+  - **ComfyUI 管道**：实现 `buildMultiReferenceWorkflow`，构建双路/多路 `LoadImage` + `VAEEncode`，基于权重比率通过 `LatentBlend` 节点在潜空间实现真实特征混合；
+  - **云端 API 管道**：在提示词中自动注入多参考源的结构化角色与权重提示词增强约束；
+- **工业级工作流宏预设中心升级**：
+  - 新增内置工业级宏 `🎛️ 多参考图风格与线稿融合管线 (Multi-Reference Blender)`，开箱即用体验画风源 + 构图线稿源汇流至中心融合节点的完整演化链路。
+
 ---
 
 ## 4. 关键代码架构与职责映射
@@ -157,14 +173,14 @@ d:\image agent\
 │   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务 (工作流 API Prompt 生成、WebSocket 进度订阅与出图)
 │   │   ├── desktopAdapter.ts  # 桌面与系统适配层 (Tauri/Web/explorer.exe 兼容)
 │   │   ├── imageProcessor.ts  # 本地图像管道 (海报渲染、透明通道抠图、蒙版合成、外扩画布)
-│   │   ├── macroPresets.ts    # 工作流宏预设中心 (三大工业级管线与自定义宏)
+│   │   ├── macroPresets.ts    # 工作流宏预设中心 (四大工业级管线与自定义宏)
 │   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
 │   ├── components/
 │   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (19 个测试文件，98 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (20 个测试文件，105 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -174,7 +190,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**19 个测试文件、98 个测试用例 100% 绿灯全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，**20 个测试文件、105 个测试用例 100% 绿灯全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时 3.6s)
 
 ---

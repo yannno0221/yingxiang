@@ -242,6 +242,16 @@ export class AIService {
 
         const qualityParam = effectiveQuality === 'high' ? 'hd' : 'standard';
 
+        let promptForApi = prompt;
+        if (params.referenceImages && params.referenceImages.length > 1) {
+          const blendInfo = params.referenceImages
+            .map((r, i) => `Ref ${i + 1}(Role: ${r.role}, Weight: ${r.weight.toFixed(2)})`)
+            .join(', ');
+          promptForApi = `${prompt} [Multi-Reference Conditioning: blend features harmoniously from ${blendInfo}]`;
+        } else if (sourceImageUrl) {
+          promptForApi = `${prompt} (Referencing image style and visual elements)`;
+        }
+
         const response = await fetch(`${baseUrl}/images/generations`, {
           method: 'POST',
           headers: {
@@ -250,7 +260,7 @@ export class AIService {
           },
           body: JSON.stringify({
             model: model || 'dall-e-3',
-            prompt: sourceImageUrl ? `${prompt} (Referencing image style and visual elements)` : prompt,
+            prompt: promptForApi,
             n: 1,
             size: size,
             quality: qualityParam,
@@ -286,24 +296,32 @@ export class AIService {
     // High fidelity simulation mode (No key configured)
     return new Promise((resolve) => {
       let progress = 10;
-      onProgress?.(progress, `解析提示词 (构图比例: ${effectiveRatio}, 画质: ${effectiveQuality}, 格式: ${effectiveFormat.toUpperCase()})...`);
+      const isMultiRef = Boolean(params.referenceImages && params.referenceImages.length > 1);
+      const initialText = isMultiRef
+        ? `[多源条件融合] 解析 ${params.referenceImages!.length} 路输入条件 (构图: ${effectiveRatio}, 画质: ${effectiveQuality})...`
+        : `解析提示词 (构图比例: ${effectiveRatio}, 画质: ${effectiveQuality}, 格式: ${effectiveFormat.toUpperCase()})...`;
+
+      onProgress?.(progress, initialText);
 
       const interval = setInterval(() => {
         progress += Math.floor(Math.random() * 20) + 15;
         if (progress < 90) {
-          onProgress?.(progress, `扩散采样第 ${Math.round(progress / 3)} 步 (质量: ${effectiveQuality})...`);
+          const stepText = isMultiRef
+            ? `[多源条件融合] 潜空间特征交织融合中 (进度: ${progress}%)...`
+            : `扩散采样第 ${Math.round(progress / 3)} 步 (质量: ${effectiveQuality})...`;
+          onProgress?.(progress, stepText);
         } else {
           clearInterval(interval);
           onProgress?.(95, `生成 ${effectiveFormat.toUpperCase()} 图像流与元数据...`);
           setTimeout(() => {
-            onProgress?.(100, '渲染完成');
+            onProgress?.(100, isMultiRef ? '多源融合渲染完成' : '渲染完成');
             // Pick appropriate sample art matching effective ratio if possible
             const matched = SAMPLE_ARTWORKS.find((a) => a.ratio === effectiveRatio) ||
               SAMPLE_ARTWORKS[Math.floor(Math.random() * SAMPLE_ARTWORKS.length)];
 
             resolve({
               imageUrl: matched.url,
-              revisedPrompt: `Rendered with ${effectiveRatio} aspect ratio, ${effectiveQuality} quality, format: ${effectiveFormat.toUpperCase()}. Detailed: ${prompt}.`,
+              revisedPrompt: `Rendered with ${effectiveRatio} aspect ratio, ${effectiveQuality} quality, format: ${effectiveFormat.toUpperCase()}.${isMultiRef ? ` Blended from ${params.referenceImages!.length} references.` : ''} Detailed: ${prompt}.`,
               effectiveRatio,
               effectiveQuality,
               effectiveFormat,

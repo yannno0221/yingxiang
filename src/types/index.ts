@@ -3,6 +3,17 @@ export type Quality = 'low' | 'standard' | 'high';
 export type ImageFormat = 'png' | 'webp' | 'jpeg' | 'svg';
 export type NodeStatus = 'idle' | 'generating' | 'success' | 'error';
 
+export type ReferenceConditionType = 'style' | 'composition' | 'character' | 'content';
+
+export interface ReferenceImageItem {
+  id: string;
+  sourceNodeId: string;
+  imageUrl: string;
+  role: ReferenceConditionType;
+  weight: number; // 0.1 - 1.0
+  title?: string;
+}
+
 export interface ImageGenerationParams {
   prompt: string;
   negativePrompt?: string;
@@ -11,6 +22,7 @@ export interface ImageGenerationParams {
   outputFormat: ImageFormat;
   model: string;
   sourceImageUrl?: string; // For img2img evolution
+  referenceImages?: ReferenceImageItem[]; // Multi-reference condition array
   denoisingStrength?: number; // 0.1 to 1.0
   seed?: number;
   engineMode?: 'cloud' | 'local';
@@ -219,6 +231,7 @@ export interface WorkflowMacroEdge {
   source: string;
   target: string;
   type?: string;
+  label?: string;
 }
 
 export interface WorkflowMacro {
