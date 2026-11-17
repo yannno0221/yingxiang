@@ -513,11 +513,25 @@ export class AIService {
           });
 
           if (!response.ok) {
-            const errData = await response.json().catch(() => ({}));
-            throw new Error(errData?.error?.message || `Claude API 错误: ${response.status}`);
+            const errText = await response.text().catch(() => '');
+            let errMsg = `Claude API 错误: ${response.status}`;
+            try {
+              const errJson = JSON.parse(errText);
+              errMsg = errJson?.error?.message || errMsg;
+            } catch {
+              errMsg = errText ? `${errMsg} (${errText.slice(0, 100)})` : errMsg;
+            }
+            throw new Error(errMsg);
           }
 
-          const data = await response.json();
+          const rawText = await response.text();
+          let data: any;
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            throw new Error(`Claude 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+          }
+
           let content = '';
           if (Array.isArray(data.content)) {
             content = data.content.map((c: any) => c.text || '').join('');
@@ -575,11 +589,25 @@ export class AIService {
         });
 
         if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          throw new Error(errData?.error?.message || `Chat API 错误: ${response.status}`);
+          const errText = await response.text().catch(() => '');
+          let errMsg = `Chat API 错误: ${response.status}`;
+          try {
+            const errJson = JSON.parse(errText);
+            errMsg = errJson?.error?.message || errMsg;
+          } catch {
+            errMsg = errText ? `${errMsg} (${errText.slice(0, 100)})` : errMsg;
+          }
+          throw new Error(errMsg);
         }
 
-        const data = await response.json();
+        const rawText = await response.text();
+        let data: any;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          throw new Error(`Chat 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+        }
+
         const content = data.choices?.[0]?.message?.content || '';
         const suggestedPrompts = this.extractPrompts(content);
 
@@ -954,6 +982,117 @@ Masterpiece, ${userText || 'a cyberpunk floating cyber oasis at twilight'}, cine
         latencyMs,
         message: `无法连接至服务器: ${err?.message || '网络错误或端点不可达'}`,
       };
+    }
+  }
+
+  /**
+   * Fetches available model IDs from the remote provider using the supplied API Key and Base URL (CC Switch style).
+   */
+  static async fetchAvailableModels(config: {
+    apiKey?: string;
+    baseUrl?: string;
+    protocol?: 'openai-compatible' | 'anthropic-claude';
+  }): Promise<{ ok: boolean; models: string[]; message: string }> {
+    const apiKey = config.apiKey?.trim();
+    if (!apiKey) {
+      return { ok: false, models: [], message: '请先填写 API Key' };
+    }
+
+    const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const protocol =
+      config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
+
+    try {
+      if (protocol === 'anthropic-claude') {
+        const endpoint = baseUrl.endsWith('/models') ? baseUrl : `${baseUrl}/models`;
+        const res = await this.robustFetch(endpoint, {
+          method: 'GET',
+          headers: {
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+            'dangerously-allow-browser': 'true',
+          },
+        });
+
+        if (res.ok) {
+          const rawText = await res.text();
+          try {
+            const data = JSON.parse(rawText);
+            let list: string[] = [];
+            if (Array.isArray(data.data)) {
+              list = data.data.map((m: any) => m.id).filter(Boolean);
+            }
+            if (list.length > 0) {
+              return { ok: true, models: list, message: `成功拉取 ${list.length} 个 Claude 模型` };
+            }
+          } catch {
+            // ignore parse error and fallback
+          }
+        }
+
+        const defaultClaude = [
+          'claude-3-5-sonnet-20241022',
+          'claude-3-5-haiku-20241022',
+          'claude-3-opus-20240229',
+          'claude-3-sonnet-20240229',
+          'claude-3-haiku-20240307',
+        ];
+        return {
+          ok: true,
+          models: defaultClaude,
+          message: `已加载 ${defaultClaude.length} 个官方预置 Claude 模型`,
+        };
+      }
+
+      // OpenAI-compatible protocol: GET /models
+      const endpoint = baseUrl.endsWith('/models') ? baseUrl : `${baseUrl}/models`;
+      const res = await this.robustFetch(endpoint, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const parsed = JSON.parse(errText);
+          errMsg = parsed?.error?.message || errMsg;
+        } catch {
+          errMsg = errText.slice(0, 100) || errMsg;
+        }
+        return { ok: false, models: [], message: `拉取失败: ${errMsg}` };
+      }
+
+      const rawText = await res.text();
+      let data: any;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        return {
+          ok: false,
+          models: [],
+          message: `接口返回非标准 JSON 数据: ${rawText.slice(0, 80)}`,
+        };
+      }
+
+      let list: string[] = [];
+      if (Array.isArray(data.data)) {
+        list = data.data.map((m: any) => (typeof m === 'string' ? m : m.id)).filter(Boolean);
+      } else if (Array.isArray(data.models)) {
+        list = data.models.map((m: any) => (typeof m === 'string' ? m : m.id || m.name)).filter(Boolean);
+      }
+
+      // Deduplicate and sort
+      const unique = Array.from(new Set(list)).sort((a, b) => a.localeCompare(b));
+      if (unique.length === 0) {
+        return { ok: false, models: [], message: '接口返回的模型列表为空' };
+      }
+
+      return { ok: true, models: unique, message: `成功拉取 ${unique.length} 个可用模型` };
+    } catch (err: any) {
+      return { ok: false, models: [], message: `拉取失败: ${err?.message || err}` };
     }
   }
 }

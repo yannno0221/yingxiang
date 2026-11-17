@@ -60,7 +60,7 @@ interface AgentState {
 }
 
 export const useAgentStore = create<AgentState>((set, get) => ({
-  isSidecarOpen: true,
+  isSidecarOpen: false,
   sidecarWidth: 380,
   sidecarMode: 'docked',
   floatingPosition: {

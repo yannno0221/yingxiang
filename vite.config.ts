@@ -1,6 +1,7 @@
 import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import zlib from 'zlib';
 
 /**
  * Local API Proxy Middleware
@@ -47,7 +48,8 @@ function localApiProxyPlugin(): Plugin {
                 lower !== 'connection' &&
                 lower !== 'content-length' &&
                 lower !== 'origin' &&
-                lower !== 'referer'
+                lower !== 'referer' &&
+                lower !== 'accept-encoding'
               ) {
                 if (typeof value === 'string') forwardHeaders[key] = value;
               }
@@ -62,14 +64,38 @@ function localApiProxyPlugin(): Plugin {
               body: isBodyAllowed ? bodyBuffer : undefined,
             });
 
+            const rawBuffer = Buffer.from(await response.arrayBuffer());
+            let finalBuffer = rawBuffer;
+
+            // Auto-decompress if upstream responded with gzip/br/deflate
+            const contentEncoding = (response.headers.get('content-encoding') || '').toLowerCase();
+            if (contentEncoding.includes('gzip')) {
+              try {
+                finalBuffer = zlib.gunzipSync(rawBuffer);
+              } catch (e) {
+                console.warn('[Proxy Decompress Error - gzip]', e);
+              }
+            } else if (contentEncoding.includes('br')) {
+              try {
+                finalBuffer = zlib.brotliDecompressSync(rawBuffer);
+              } catch (e) {
+                console.warn('[Proxy Decompress Error - br]', e);
+              }
+            } else if (contentEncoding.includes('deflate')) {
+              try {
+                finalBuffer = zlib.inflateSync(rawBuffer);
+              } catch (e) {
+                console.warn('[Proxy Decompress Error - deflate]', e);
+              }
+            }
+
             const respHeaders: Record<string, string> = {
               'Access-Control-Allow-Origin': '*',
               'Content-Type': response.headers.get('content-type') || 'application/json',
             };
 
             res.writeHead(response.status, respHeaders);
-            const arrayBuffer = await response.arrayBuffer();
-            res.end(Buffer.from(arrayBuffer));
+            res.end(finalBuffer);
           } catch (err: any) {
             console.error('[API Proxy Error]', err);
             res.writeHead(502, {

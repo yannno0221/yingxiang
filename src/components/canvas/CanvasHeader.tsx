@@ -445,6 +445,16 @@ export const CanvasHeader: React.FC = () => {
             />
           </label>
 
+          {/* Settings Modal Toggle */}
+          <button
+            onClick={() => setSettingsOpen(true, 'api')}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] transition-colors focus-visible:outline-2 focus-visible:outline-white"
+            title="系统设置 (外观 / API Key / 生图参数)"
+          >
+            <Settings className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
+            <span className="hidden sm:inline font-medium">系统设置</span>
+          </button>
+
           {/* Sidecar Toggle */}
           <button
             onClick={toggleSidecar}

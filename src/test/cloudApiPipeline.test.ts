@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { AIService } from '../services/api';
 import { useSettingsStore } from '../store/settingsStore';
+import { useAgentStore } from '../store/agentStore';
 
 describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
   beforeEach(() => {
@@ -320,6 +321,66 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
         protocol: 'openai-compatible',
       });
       expect(resAgent.ok).toBe(true);
+    });
+  });
+
+  describe('CC Switch Style Dynamic Model Fetching & Sidebar Default', () => {
+    it('should return error when apiKey is empty in fetchAvailableModels', async () => {
+      const res = await AIService.fetchAvailableModels({ apiKey: '' });
+      expect(res.ok).toBe(false);
+      expect(res.models).toEqual([]);
+      expect(res.message).toContain('请先填写 API Key');
+    });
+
+    it('should fetch and deduplicate model list from OpenAI-compatible endpoint', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            data: [
+              { id: 'gpt-4o' },
+              { id: 'dall-e-3' },
+              { id: 'gpt-4o-mini' },
+              { id: 'gpt-4o' }, // duplicate
+            ],
+          }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.fetchAvailableModels({
+        apiKey: 'sk-test-key',
+        baseUrl: 'https://api.openai.com/v1',
+      });
+
+      expect(res.ok).toBe(true);
+      expect(res.models).toEqual(['dall-e-3', 'gpt-4o', 'gpt-4o-mini']);
+      expect(res.message).toContain('成功拉取 3 个可用模型');
+    });
+
+    it('should handle fetchImageModels and fetchAgentModels in settingsStore', async () => {
+      const spy = vi.spyOn(AIService, 'fetchAvailableModels').mockResolvedValueOnce({
+        ok: true,
+        models: ['dall-e-3', 'flux-schnell', 'flux-dev'],
+        message: '成功拉取 3 个可用模型',
+      });
+
+      const store = useSettingsStore.getState();
+      await store.updateSettings({ imageApiKey: 'sk-test' });
+
+      const res = await store.fetchImageModels();
+      expect(res.ok).toBe(true);
+      expect(useSettingsStore.getState().availableImageModels).toEqual([
+        'dall-e-3',
+        'flux-schnell',
+        'flux-dev',
+      ]);
+      expect(useSettingsStore.getState().imageModel).toBe('dall-e-3');
+    });
+
+    it('should default isSidecarOpen to false to prevent auto-popping on page load', () => {
+      const agentState = useAgentStore.getState();
+      expect(agentState.isSidecarOpen).toBe(false);
     });
   });
 });

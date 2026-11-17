@@ -224,6 +224,7 @@ export interface AppSettings {
   imageApiKey: string;
   imageBaseUrl: string;
   imageModel: string; // 'gpt-image-2' | 'dall-e-3' | 'flux-schnell' | 'flux-dev'
+  availableImageModels?: string[];
   engineMode?: 'cloud' | 'local'; // 'cloud' API vs 'local' ComfyUI/WebUI
   localEngineType?: 'comfyui' | 'sd-webui';
   localEndpoint?: string; // e.g. 'http://127.0.0.1:8188' or 'http://127.0.0.1:7860'
@@ -238,6 +239,7 @@ export interface AppSettings {
   agentApiKey: string;
   agentBaseUrl: string;
   agentModel: string; // e.g. 'gpt-4o', 'claude-3-5-sonnet-20241022', 'deepseek-chat', etc.
+  availableAgentModels?: string[];
   agentProvider?: AgentProvider;
   
   // Legacy compatibility fields

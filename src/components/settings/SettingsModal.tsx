@@ -8,6 +8,7 @@ import {
   Upload,
   Check,
   RotateCcw,
+  RefreshCw,
   SlidersHorizontal,
   Video,
   Volume2,
@@ -59,6 +60,10 @@ export const SettingsModal: React.FC = () => {
   const [imageTestResult, setImageTestResult] = useState<ConnectionTestResult | null>(null);
   const [isTestingAgent, setIsTestingAgent] = useState(false);
   const [agentTestResult, setAgentTestResult] = useState<ConnectionTestResult | null>(null);
+  const [isFetchingImageModels, setIsFetchingImageModels] = useState(false);
+  const [imageModelFetchMsg, setImageModelFetchMsg] = useState<string | null>(null);
+  const [isFetchingAgentModels, setIsFetchingAgentModels] = useState(false);
+  const [agentModelFetchMsg, setAgentModelFetchMsg] = useState<string | null>(null);
 
   // Generation defaults
   const defaultModel = useSettingsStore((s) => s.defaultModel);
@@ -88,6 +93,10 @@ export const SettingsModal: React.FC = () => {
 
   const testImageApiConnection = useSettingsStore((s) => s.testImageApiConnection);
   const testAgentApiConnection = useSettingsStore((s) => s.testAgentApiConnection);
+  const availableImageModels = useSettingsStore((s) => s.availableImageModels || []);
+  const availableAgentModels = useSettingsStore((s) => s.availableAgentModels || []);
+  const fetchImageModels = useSettingsStore((s) => s.fetchImageModels);
+  const fetchAgentModels = useSettingsStore((s) => s.fetchAgentModels);
 
   // System & Path
   const saveDirectory = useSettingsStore((s) => s.saveDirectory);
@@ -196,6 +205,38 @@ export const SettingsModal: React.FC = () => {
       toast(errRes.message, 'error');
     } finally {
       setIsTestingAgent(false);
+    }
+  };
+
+  const handleFetchImageModels = async () => {
+    setIsFetchingImageModels(true);
+    setImageModelFetchMsg(null);
+    try {
+      const res = await fetchImageModels();
+      setImageModelFetchMsg(res.message);
+      toast(res.message, res.ok ? 'success' : 'error');
+    } catch (err: any) {
+      const msg = `拉取异常: ${err?.message || err}`;
+      setImageModelFetchMsg(msg);
+      toast(msg, 'error');
+    } finally {
+      setIsFetchingImageModels(false);
+    }
+  };
+
+  const handleFetchAgentModels = async () => {
+    setIsFetchingAgentModels(true);
+    setAgentModelFetchMsg(null);
+    try {
+      const res = await fetchAgentModels();
+      setAgentModelFetchMsg(res.message);
+      toast(res.message, res.ok ? 'success' : 'error');
+    } catch (err: any) {
+      const msg = `拉取异常: ${err?.message || err}`;
+      setAgentModelFetchMsg(msg);
+      toast(msg, 'error');
+    } finally {
+      setIsFetchingAgentModels(false);
     }
   };
 
@@ -663,23 +704,78 @@ export const SettingsModal: React.FC = () => {
                         />
                       </div>
 
-                      {/* Explicitly Labeled Image Model Selector */}
-                      <div className="space-y-1">
-                        <label className="text-slate-300 font-medium text-xs block">
-                          默认视觉生成模型 (Image Generation Model)
-                        </label>
-                        <select
-                          value={imageModel || defaultModel}
-                          onChange={(e) =>
-                            updateSettings({ imageModel: e.target.value, defaultModel: e.target.value })
-                          }
-                          className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
-                        >
-                          <option value="gpt-image-2">GPT-Image-2 (Tauri/本地架构推荐，高性能)</option>
-                          <option value="dall-e-3">OpenAI DALL-E 3 (原生高清大模型)</option>
-                          <option value="flux-schnell">FLUX.1 Schnell (4-step 极速生成)</option>
-                          <option value="flux-dev">FLUX.1 Dev (艺术质感高清模型)</option>
-                        </select>
+                      {/* CC Switch-style Dynamic Image Model Selector */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-slate-300 font-medium text-xs block">
+                            默认视觉生成模型 (Image Generation Model)
+                          </label>
+                          <button
+                            type="button"
+                            onClick={handleFetchImageModels}
+                            disabled={isFetchingImageModels || !imageApiKey}
+                            className="px-2 py-0.5 rounded text-[11px] bg-white/10 hover:bg-white/20 text-white flex items-center gap-1 transition-colors disabled:opacity-40"
+                            title="根据上方 Key 与 Base URL 动态拉取服务商提供的模型列表 (CC Switch 模式)"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${isFetchingImageModels ? 'animate-spin' : ''}`} />
+                            <span>{isFetchingImageModels ? '拉取中...' : '拉取在线模型'}</span>
+                          </button>
+                        </div>
+
+                        {imageModelFetchMsg && (
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            {imageModelFetchMsg}
+                          </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                          <select
+                            value={availableImageModels.includes(imageModel) ? imageModel : 'custom'}
+                            onChange={(e) => {
+                              if (e.target.value !== 'custom') {
+                                updateSettings({ imageModel: e.target.value, defaultModel: e.target.value });
+                              }
+                            }}
+                            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
+                          >
+                            {availableImageModels.length > 0 ? (
+                              <>
+                                <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
+                                  {availableImageModels.map((m) => (
+                                    <option key={m} value={m}>{m}</option>
+                                  ))}
+                                </optgroup>
+                                <optgroup label="自定义">
+                                  <option value="custom">✏️ 手动输入其他模型代号...</option>
+                                </optgroup>
+                              </>
+                            ) : (
+                              <>
+                                <optgroup label="常用预置模型">
+                                  <option value="gpt-image-2">GPT-Image-2 (Tauri/本地架构推荐，高性能)</option>
+                                  <option value="dall-e-3">OpenAI DALL-E 3 (原生高清大模型)</option>
+                                  <option value="flux-schnell">FLUX.1 Schnell (4-step 极速生成)</option>
+                                  <option value="flux-dev">FLUX.1 Dev (艺术质感高清模型)</option>
+                                </optgroup>
+                                <optgroup label="自定义">
+                                  <option value="custom">✏️ 手动输入其他模型代号...</option>
+                                </optgroup>
+                              </>
+                            )}
+                          </select>
+
+                          {(!availableImageModels.includes(imageModel) || imageModel === 'custom') && (
+                            <input
+                              type="text"
+                              value={imageModel}
+                              onChange={(e) =>
+                                updateSettings({ imageModel: e.target.value, defaultModel: e.target.value })
+                              }
+                              placeholder="输入自定义模型代号 (如 dall-e-3 或 black-forest-labs/FLUX.1-schnell)"
+                              className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-[11px] focus:border-white focus:outline-none transition-colors"
+                            />
+                          )}
+                        </div>
                       </div>
 
                       {/* Cloud API Connectivity Probe */}
@@ -966,22 +1062,87 @@ export const SettingsModal: React.FC = () => {
                       </p>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-slate-300 font-medium text-xs block">模型代号 (Model ID)</label>
-                      <input
-                        type="text"
-                        value={agentModel}
-                        onChange={(e) => updateSettings({ agentModel: e.target.value })}
-                        placeholder={
-                          agentProtocol === 'anthropic-claude'
-                            ? 'claude-3-5-sonnet-20241022'
-                            : 'gpt-4o'
-                        }
-                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
-                      />
-                      <p className="text-[10px] text-slate-500 truncate">
-                        支持任意供应商模型或自建微调权重
-                      </p>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-slate-300 font-medium text-xs block">模型代号 (Model ID)</label>
+                        <button
+                          type="button"
+                          onClick={handleFetchAgentModels}
+                          disabled={isFetchingAgentModels || !agentApiKey}
+                          className="px-2 py-0.5 rounded text-[11px] bg-white/10 hover:bg-white/20 text-white flex items-center gap-1 transition-colors disabled:opacity-40"
+                          title="从当前 Key 与 URL 动态拉取服务商提供的全部模型 (CC Switch 模式)"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${isFetchingAgentModels ? 'animate-spin' : ''}`} />
+                          <span>{isFetchingAgentModels ? '拉取中...' : '拉取在线模型'}</span>
+                        </button>
+                      </div>
+
+                      {agentModelFetchMsg && (
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          {agentModelFetchMsg}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <select
+                          value={availableAgentModels.includes(agentModel) ? agentModel : 'custom'}
+                          onChange={(e) => {
+                            if (e.target.value !== 'custom') {
+                              updateSettings({ agentModel: e.target.value });
+                            }
+                          }}
+                          className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
+                        >
+                          {availableAgentModels.length > 0 ? (
+                            <>
+                              <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
+                                {availableAgentModels.map((m) => (
+                                  <option key={m} value={m}>{m}</option>
+                                ))}
+                              </optgroup>
+                              <optgroup label="自定义">
+                                <option value="custom">✏️ 手动输入其他模型代号...</option>
+                              </optgroup>
+                            </>
+                          ) : (
+                            <>
+                              <optgroup label="常用预置模型">
+                                {agentProtocol === 'anthropic-claude' ? (
+                                  <>
+                                    <option value="claude-3-5-sonnet-20241022">claude-3-5-sonnet-20241022</option>
+                                    <option value="claude-3-5-haiku-20241022">claude-3-5-haiku-20241022</option>
+                                    <option value="claude-3-opus-20240229">claude-3-opus-20240229</option>
+                                  </>
+                                ) : (
+                                  <>
+                                    <option value="gpt-4o">gpt-4o</option>
+                                    <option value="gpt-4o-mini">gpt-4o-mini</option>
+                                    <option value="deepseek-chat">deepseek-chat</option>
+                                    <option value="deepseek-reasoner">deepseek-reasoner</option>
+                                  </>
+                                )}
+                              </optgroup>
+                              <optgroup label="自定义">
+                                <option value="custom">✏️ 手动输入其他模型代号...</option>
+                              </optgroup>
+                            </>
+                          )}
+                        </select>
+
+                        {(!availableAgentModels.includes(agentModel) || agentModel === 'custom') && (
+                          <input
+                            type="text"
+                            value={agentModel}
+                            onChange={(e) => updateSettings({ agentModel: e.target.value })}
+                            placeholder={
+                              agentProtocol === 'anthropic-claude'
+                                ? 'claude-3-5-sonnet-20241022'
+                                : 'gpt-4o'
+                            }
+                            className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-[11px] focus:border-white focus:outline-none transition-colors"
+                          />
+                        )}
+                      </div>
                     </div>
                   </div>
 

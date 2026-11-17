@@ -15,6 +15,8 @@ interface SettingsState extends AppSettings {
   testLocalConnection: () => Promise<{ ok: boolean; message: string }>;
   testImageApiConnection: () => Promise<ConnectionTestResult>;
   testAgentApiConnection: () => Promise<ConnectionTestResult>;
+  fetchImageModels: () => Promise<{ ok: boolean; models: string[]; message: string }>;
+  fetchAgentModels: () => Promise<{ ok: boolean; models: string[]; message: string }>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -35,6 +37,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   imageApiKey: '',
   imageBaseUrl: 'https://api.openai.com/v1',
   imageModel: 'gpt-image-2',
+  availableImageModels: [],
   engineMode: 'cloud',
   localEngineType: 'comfyui',
   localEndpoint: 'http://127.0.0.1:8188',
@@ -49,6 +52,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   agentApiKey: '',
   agentBaseUrl: 'https://api.openai.com/v1',
   agentModel: 'gpt-4o',
+  availableAgentModels: [],
   agentProvider: 'custom',
 
   // Legacy fallback compatibility
@@ -175,5 +179,48 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       model: s.agentModel,
       protocol: s.agentProtocol,
     });
+  },
+
+  fetchImageModels: async () => {
+    const s = get();
+    const apiKey = s.imageApiKey || s.openaiApiKey || s.customApiKey;
+    const baseUrl = s.imageBaseUrl || s.openaiBaseUrl || s.customBaseUrl;
+    const res = await AIService.fetchAvailableModels({
+      apiKey,
+      baseUrl,
+      protocol: 'openai-compatible',
+    });
+    if (res.ok && res.models.length > 0) {
+      await get().updateSettings({ availableImageModels: res.models });
+      // If current imageModel is not in the list and dall-e-3 exists or first model
+      if (!res.models.includes(s.imageModel) && res.models.length > 0) {
+        const preferred = res.models.find((m) => /dall-e|flux|sd|image/i.test(m)) || res.models[0];
+        if (preferred) {
+          await get().updateSettings({ imageModel: preferred });
+        }
+      }
+    }
+    return res;
+  },
+
+  fetchAgentModels: async () => {
+    const s = get();
+    const apiKey = s.agentApiKey || s.deepseekApiKey || s.openaiApiKey || s.customApiKey;
+    const baseUrl = s.agentBaseUrl || s.deepseekBaseUrl || s.openaiBaseUrl || s.customBaseUrl;
+    const res = await AIService.fetchAvailableModels({
+      apiKey,
+      baseUrl,
+      protocol: s.agentProtocol,
+    });
+    if (res.ok && res.models.length > 0) {
+      await get().updateSettings({ availableAgentModels: res.models });
+      if (!res.models.includes(s.agentModel) && res.models.length > 0) {
+        const preferred = res.models.find((m) => /gpt-4o|deepseek|claude/i.test(m)) || res.models[0];
+        if (preferred) {
+          await get().updateSettings({ agentModel: preferred });
+        }
+      }
+    }
+    return res;
   },
 }));
