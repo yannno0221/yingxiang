@@ -83,7 +83,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
           </div>
           <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-white/10 text-slate-400 flex items-center gap-2">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-            <span>架构师正在构思视觉光影与提炼词条...</span>
+            <span>智能体正在深入思考并组织回答...</span>
           </div>
         </div>
       )}

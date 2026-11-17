@@ -102,21 +102,15 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       if (sessions.length === 0) {
         const initialSession: ChatSession = {
           id: `sess-${Date.now()}`,
-          title: '视觉创作助手 (Architect)',
+          title: '智能体 (Agent)',
           messages: [
             {
               id: `msg-welcome`,
               role: 'assistant',
-              content: `你好！我是你的 **AI 视觉创作架构师**。
-我可以帮助你：
-1. 🎨 **提示词雕琢**：将模糊想法扩展为光影、构图严谨的顶级生图词；
-2. 👁️ **多模态看图**：点击画布图片上的【💬 发送给 Agent】，我将逆向解析画风并推导演化分支；
-3. 🚀 **画布联动**：点击我生成的【提示词卡片】，可直接注入画布生成新节点或分支！
+              content: `你好！我是纯粹智能体（Agent）。
+已就绪，随时为你提供严谨的逻辑推理、常识解答、代码编程、多模态图文分析以及视觉创意辅助。
 
-你可以随时通过 \`Ctrl + J\` 展开或折叠我。试着输入你脑海中的画面吧！`,
-              suggestedPrompts: [
-                'A solarpunk floating island with lush cascading waterfalls, warm sunset ray-tracing, photorealistic 8k, Unreal Engine 5 render',
-              ],
+你可以直接向我提问任何问题，或将画布中的图片发送给我进行深度分析。`,
               timestamp: Date.now(),
             },
           ],
@@ -212,7 +206,6 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     await db.chatSessions.put(updatedSession);
 
     const settings = useSettingsStore.getState();
-    const persona = state.activePersonaId !== 'all' ? AgentPersonaService.getPersona(state.activePersonaId) : undefined;
 
     try {
       const response = await AIService.chatWithAgent(
@@ -226,7 +219,6 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           baseUrl: settings.agentBaseUrl || settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
           model: settings.agentModel || 'gpt-4o',
           protocol: settings.agentProtocol || 'openai-compatible',
-          systemPrompt: persona?.systemPrompt,
           executionMode: settings.agentExecutionMode || 'direct-api',
           desktopAgentType: settings.desktopAgentType || 'workbuddy',
           desktopAgentBridgeType: settings.desktopAgentBridgeType || 'http-proxy',
@@ -258,10 +250,14 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       await db.chatSessions.put(finalSession);
     } catch (e: any) {
       console.error('Agent chat error:', e);
+      const isDesktop = settings.agentExecutionMode === 'desktop-agent';
+      const hint = isDesktop
+        ? '请检查电脑上的宿主程序（如 WorkBuddy）是否已在后台启动并在对应端口提供服务，或检查后台网关服务是否运行。'
+        : '请点击顶部栏【系统设置】->【模型与 API Key】，使用【测试 Agent 连通性】功能检查服务配置与密钥有效性。';
       const errorMsg: ChatMessage = {
         id: `msg-err-${Date.now()}`,
         role: 'assistant',
-        content: `⚠️ API 调用异常: ${e?.message || '网络连接失败'}\n\n请点击顶部栏【系统设置】->【模型与 API Key】，使用【测试 Agent 连通性】功能检查服务配置与密钥有效性。`,
+        content: `⚠️ 智能体调用异常: ${e?.message || '网络连接失败'}\n\n${hint}`,
         timestamp: Date.now(),
       };
 

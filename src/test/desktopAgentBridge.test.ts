@@ -1,80 +1,141 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { DesktopAgentBridgeService } from '../server/agentBridgeService';
 import { AIService } from '../services/api';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { useSettingsStore } from '../store/settingsStore';
-import { useAgentStore } from '../store/agentStore';
 
-describe('Desktop Host Agent Bridge & Dual-Engine Architecture', () => {
+describe('Desktop Host Agent Bridge & Pure Intelligence Dual-Engine', () => {
   beforeEach(() => {
     useSettingsStore.getState().resetSettings();
+    vi.restoreAllMocks();
   });
 
-  describe('DesktopAgentBridgeService', () => {
-    it('executes callAgent via http-proxy and returns structured response with suggestedPrompts', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('DesktopAgentBridgeService Truthful Execution', () => {
+    it('returns error when local host port is unreachable (no fake mock)', async () => {
+      const res = await DesktopAgentBridgeService.callAgent({
+        agentType: 'workbuddy',
+        bridgeType: 'http-proxy',
+        endpoint: 'http://127.0.0.1:59999', // Non-existent port
+        messages: [{ role: 'user', content: '测试宿主离线状态' }],
+      });
+
+      expect(res.success).toBe(false);
+      expect(res.error).toContain('无法连通本地宿主服务');
+      expect(res.content).toBe('');
+      expect(res.suggestedPrompts).toEqual([]);
+    });
+
+    it('returns structured pure intelligence response when local agent responds', async () => {
+      vi.spyOn(DesktopAgentBridgeService as any, 'postJson').mockResolvedValueOnce({
+        choices: [
+          {
+            message: {
+              content: '这是一个纯粹的智能体回答，针对你的问题做出了客观深刻的推理。',
+            },
+          },
+        ],
+      });
+
       const res = await DesktopAgentBridgeService.callAgent({
         agentType: 'workbuddy',
         bridgeType: 'http-proxy',
         endpoint: 'http://127.0.0.1:11434',
-        messages: [{ role: 'user', content: '设计一个赛博朋克雨夜街道' }],
+        messages: [{ role: 'user', content: '1+1等于几？' }],
       });
 
       expect(res.success).toBe(true);
       expect(res.agentName).toContain('WorkBuddy');
-      expect(res.content).toBeTruthy();
-      expect(res.suggestedPrompts.length).toBeGreaterThan(0);
-      expect(res.suggestedPrompts[0]).toContain('赛博朋克雨夜街道');
+      expect(res.content).toBe('这是一个纯粹的智能体回答，针对你的问题做出了客观深刻的推理。');
+      expect(res.suggestedPrompts).toEqual([]); // No prompt forced!
     });
 
-    it('executes callAgent via cli-pipe and gracefully handles CLI responses', async () => {
+    it('extracts prompt blocks only when agent provides prompt code block', async () => {
+      vi.spyOn(DesktopAgentBridgeService as any, 'postJson').mockResolvedValueOnce({
+        choices: [
+          {
+            message: {
+              content: '这是画面视觉构想：\n\n```prompt\nCyberpunk rainy street in Neo-Tokyo, octane render 8k\n```',
+            },
+          },
+        ],
+      });
+
       const res = await DesktopAgentBridgeService.callAgent({
-        agentType: 'claude-cli',
-        bridgeType: 'cli-pipe',
-        cliCommand: 'claude',
-        messages: [{ role: 'user', content: '微距镜头下的金色机械飞蛾' }],
+        agentType: 'workbuddy',
+        bridgeType: 'http-proxy',
+        endpoint: 'http://127.0.0.1:11434',
+        messages: [{ role: 'user', content: '构思赛博雨夜街道' }],
       });
 
       expect(res.success).toBe(true);
-      expect(res.agentName).toContain('Claude');
-      expect(res.content).toBeTruthy();
-      expect(res.suggestedPrompts.length).toBeGreaterThan(0);
+      expect(res.suggestedPrompts).toEqual([
+        'Cyberpunk rainy street in Neo-Tokyo, octane render 8k',
+      ]);
     });
 
-    it('tests connectivity for desktop agent endpoints and returns ok and latency', async () => {
-      const httpTest = await DesktopAgentBridgeService.testConnectivity({
+    it('tests connectivity for desktop agent endpoints truthfully', async () => {
+      // Offline port test
+      const offlineTest = await DesktopAgentBridgeService.testConnectivity({
+        agentType: 'workbuddy',
+        bridgeType: 'http-proxy',
+        endpoint: 'http://127.0.0.1:59999',
+      });
+
+      expect(offlineTest.ok).toBe(false);
+      expect(offlineTest.message).toContain('无法连接');
+
+      // Online port test with mocked getJson
+      vi.spyOn(DesktopAgentBridgeService as any, 'getJson').mockResolvedValueOnce({ models: [] });
+      const onlineTest = await DesktopAgentBridgeService.testConnectivity({
         agentType: 'workbuddy',
         bridgeType: 'http-proxy',
         endpoint: 'http://127.0.0.1:11434',
       });
 
-      expect(httpTest.ok).toBe(true);
-      expect(httpTest.message).toContain('WorkBuddy');
-      expect(typeof httpTest.latencyMs).toBe('number');
-
-      const cliTest = await DesktopAgentBridgeService.testConnectivity({
-        agentType: 'codex-cli',
-        bridgeType: 'cli-pipe',
-        cliCommand: 'codex',
-      });
-
-      expect(cliTest.ok).toBe(true);
-      expect(cliTest.message).toContain('Codex');
+      expect(onlineTest.ok).toBe(true);
+      expect(onlineTest.message).toContain('成功连通本地宿主 Agent 服务');
+      expect(typeof onlineTest.latencyMs).toBe('number');
     });
   });
 
-  describe('AIService & AgentStore Dual-Engine Routing', () => {
-    it('routes chatWithAgent to desktop agent when executionMode is desktop-agent', async () => {
+  describe('AIService & AgentStore Dual-Engine Routing & Error Transparency', () => {
+    it('throws truthful error when desktop agent is offline without fake fallbacks', async () => {
+      await expect(
+        AIService.chatWithAgent(
+          [{ role: 'user', content: '测试未启动服务' }],
+          {
+            executionMode: 'desktop-agent',
+            desktopAgentType: 'workbuddy',
+            desktopAgentBridgeType: 'http-proxy',
+            desktopAgentEndpoint: 'http://127.0.0.1:59999',
+          }
+        )
+      ).rejects.toThrow();
+    });
+
+    it('routes chatWithAgent to desktop agent and receives pure intelligence response', async () => {
+      vi.spyOn(NativeBackendBridge, 'callDesktopAgent').mockResolvedValueOnce({
+        success: true,
+        content: '你好，我是纯粹智能体。已分析你的问题。',
+        agentName: '腾讯 WorkBuddy (桌面客户端)',
+        suggestedPrompts: [],
+      });
+
       const res = await AIService.chatWithAgent(
-        [{ role: 'user', content: '极简北欧风客厅，柔和阳光' }],
+        [{ role: 'user', content: '你好' }],
         {
           executionMode: 'desktop-agent',
           desktopAgentType: 'workbuddy',
           desktopAgentBridgeType: 'http-proxy',
-          desktopAgentEndpoint: 'http://127.0.0.1:11434',
         }
       );
 
-      expect(res.content).toBeTruthy();
-      expect(res.suggestedPrompts.length).toBeGreaterThan(0);
+      expect(res.content).toBe('你好，我是纯粹智能体。已分析你的问题。');
+      expect(res.suggestedPrompts).toEqual([]);
     });
 
     it('allows settingsStore to toggle between direct-api and desktop-agent modes', async () => {
@@ -90,10 +151,6 @@ describe('Desktop Host Agent Bridge & Dual-Engine Architecture', () => {
       const updated = useSettingsStore.getState();
       expect(updated.agentExecutionMode).toBe('desktop-agent');
       expect(updated.desktopAgentType).toBe('workbuddy');
-
-      const connTest = await updated.testDesktopAgentConnection();
-      expect(connTest.ok).toBe(true);
-      expect(connTest.message).toContain('WorkBuddy');
     });
   });
 });

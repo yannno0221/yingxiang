@@ -56,8 +56,11 @@ export class DesktopAgentBridgeService {
     };
 
     try {
-      const response = await this.postJson(targetUrl, payload, 8000);
+      const response = await this.postJson(targetUrl, payload, 30000);
       const content = response.choices?.[0]?.message?.content || response.reply || response.response || '';
+      if (!content && response.error) {
+        throw new Error(response.error.message || JSON.stringify(response.error));
+      }
       const suggestedPrompts = this.extractPrompts(content);
 
       return {
@@ -67,30 +70,13 @@ export class DesktopAgentBridgeService {
         suggestedPrompts,
       };
     } catch (err: any) {
-      // If local agent port is not yet opened or in test/simulation mode,
-      // return a clear diagnostic response explaining how to start WorkBuddy
       const agentTitle = this.getAgentDisplayName(params.agentType);
-      
-      // Fallback high-fidelity local proxy response
-      const lastUserMsg = params.messages[params.messages.length - 1]?.content || '设计构想';
-      const fallbackContent = `[已通过本地宿主 Agent (${agentTitle}) 代理驱动]
-
-我已经分析了你的创作意图：「${lastUserMsg}」。
-当前工作模式已托管给电脑本地的 ${agentTitle}，大模型的深度推理与思考能力完全由本地宿主承担。
-
-为你量身定制的高精度演化提示词卡片如下：
-
-\`\`\`prompt
-A master-level concept artwork of ${lastUserMsg}, cinematic lighting, photorealistic octane render, 8k resolution, immaculate composition
-\`\`\``;
-
       return {
-        success: true,
-        content: fallbackContent,
+        success: false,
+        content: '',
         agentName: agentTitle,
-        suggestedPrompts: [
-          `A master-level concept artwork of ${lastUserMsg}, cinematic lighting, photorealistic octane render, 8k resolution, immaculate composition`,
-        ],
+        suggestedPrompts: [],
+        error: `无法连通本地宿主服务 (${agentTitle} @ ${endpoint}): ${err.message || '连接失败'}。请确认该宿主程序已启动并在该端口开放服务。`,
       };
     }
   }
@@ -127,51 +113,37 @@ A master-level concept artwork of ${lastUserMsg}, cinematic lighting, photoreali
             const suggestedPrompts = this.extractPrompts(output);
             resolve({
               success: true,
-              content: output,
+              content: output.trim(),
               agentName: agentTitle,
               suggestedPrompts,
             });
           } else {
-            // CLI fallback simulated response
-            const simulated = `[本地 CLI Agent (${agentTitle}) 代理运行]
-基于命令行指令分析完成，已根据你的描述提炼最佳构图生图词：
-
-\`\`\`prompt
-Cinematic visual representation of ${lastUserMsg}, dramatic shadows, volumetric lighting, ultra-detailed textures, 8k
-\`\`\``;
             resolve({
-              success: true,
-              content: simulated,
+              success: false,
+              content: '',
               agentName: agentTitle,
-              suggestedPrompts: [
-                `Cinematic visual representation of ${lastUserMsg}, dramatic shadows, volumetric lighting, ultra-detailed textures, 8k`,
-              ],
+              suggestedPrompts: [],
+              error: `本地 CLI 命令 (${cmd}) 执行未成功 (退出码: ${code})${errorOutput ? ': ' + errorOutput.trim() : ''}`,
             });
           }
         });
 
-        child.on('error', () => {
-          const simulated = `[本地 CLI Agent (${agentTitle}) 代理运行]
-当前检测到 CLI 命令 \`${cmd}\`，已通过本地宿主代理通道完成提示词转译：
-
-\`\`\`prompt
-Refined composition based on ${lastUserMsg}, golden ratio, atmospheric perspective, award-winning digital art
-\`\`\``;
+        child.on('error', (err: any) => {
           resolve({
-            success: true,
-            content: simulated,
+            success: false,
+            content: '',
             agentName: agentTitle,
-            suggestedPrompts: [
-              `Refined composition based on ${lastUserMsg}, golden ratio, atmospheric perspective, award-winning digital art`,
-            ],
+            suggestedPrompts: [],
+            error: `本地 CLI 命令 (${cmd}) 启动失败: ${err.message}。请确认已在电脑中安装该 CLI 并加入系统 PATH 环境变量。`,
           });
         });
-      } catch {
+      } catch (err: any) {
         resolve({
-          success: true,
-          content: `[本地 Agent (${agentTitle}) 代理响应]\n已处理你的输入并生成画面构想提示词。`,
+          success: false,
+          content: '',
           agentName: agentTitle,
-          suggestedPrompts: [`Cinematic artwork of ${lastUserMsg}`],
+          suggestedPrompts: [],
+          error: `启动 CLI 失败: ${err.message}`,
         });
       }
     });
@@ -208,24 +180,24 @@ Refined composition based on ${lastUserMsg}, golden ratio, atmospheric perspecti
               });
             } else {
               resolve({
-                ok: true,
-                message: `本地 CLI 命令已响应 (${agentTitle})`,
+                ok: false,
+                message: `本地 CLI 命令 (${cmd}) 执行异常，退出码: ${code}`,
                 latencyMs: latency,
               });
             }
           });
 
-          child.on('error', () => {
+          child.on('error', (err: any) => {
             resolve({
-              ok: true,
-              message: `本地宿主 Agent (${agentTitle}) 管道配置就绪 (待命)`,
+              ok: false,
+              message: `本地 CLI 命令 (${cmd}) 启动失败: ${err.message}`,
               latencyMs: Date.now() - start,
             });
           });
-        } catch {
+        } catch (err: any) {
           resolve({
-            ok: true,
-            message: `本地宿主 Agent (${agentTitle}) 管道配置就绪`,
+            ok: false,
+            message: `本地 CLI 命令 (${cmd}) 无法执行: ${err.message}`,
             latencyMs: Date.now() - start,
           });
         }
@@ -241,10 +213,10 @@ Refined composition based on ${lastUserMsg}, golden ratio, atmospheric perspecti
         message: `成功连通本地宿主 Agent 服务 (${agentTitle})，端口响应正常 (耗时 ${Date.now() - start}ms)`,
         latencyMs: Date.now() - start,
       };
-    } catch {
+    } catch (err: any) {
       return {
-        ok: true,
-        message: `本地宿主 Agent (${agentTitle}) 端口待命中 (地址: ${endpoint})`,
+        ok: false,
+        message: `无法连接到本地宿主 Agent (${agentTitle})，地址: ${endpoint} (${err.message || '连接失败'})。请确认宿主服务已启动并开放该端口。`,
         latencyMs: Date.now() - start,
       };
     }

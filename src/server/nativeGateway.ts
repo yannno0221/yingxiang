@@ -171,7 +171,11 @@ export class NativeGateway {
       if (pathname === '/api/native/agent/call' && req.method === 'POST') {
         const body = await parseBody();
         const result = await DesktopAgentBridgeService.callAgent(body);
-        sendJson(200, result);
+        if (!result.success) {
+          sendJson(502, result);
+        } else {
+          sendJson(200, result);
+        }
         return true;
       }
 

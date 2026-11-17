@@ -741,41 +741,39 @@ export class AIService {
     const model = config.model || 'gpt-4o';
     const protocol = config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
 
-    const defaultSystemPrompt = `你是一款嵌入在专业 AI 无限画布工作台（AI Infinite Canvas）中的多模态视觉创作架构师助手。
-你的职责是帮助创作者深化视觉创意、优化生图词（Prompt）、推敲光影构图与演化分支。
-当你分析完毕并给出建议后，请务必单独给出 1~2 段经过精细润色、可以直接用于生图的高质量英文生图提示词。
-必须将提示词用如下格式包裹输出：
-\`\`\`prompt
-[这里写你的英文提示词，包含主体、画风、镜头、光影细节]
-\`\`\`
-前端会自动抓取该标记并生成【提示词卡片】，支持一键填入画布。`;
+    const defaultSystemPrompt = `你是一个强大、敏锐、深刻且无套路的纯粹高级智能体（Pure Intelligence）。
+无论用户向你提出逻辑推理、技术编程、常识问答、艺术构思还是哲学探讨，你都能给出精准、客观、深刻且直接的回答。
+注意：
+1. 直接针对用户的问题展开分析和回答，不要给自己加戏，不要自称“架构师”或其他虚构身份，不要使用陈词滥调的问候或套话。
+2. 只有当用户的提问明确涉及图像生成、视觉创作或主动要求提示词时，你才在回答中附带建议的生图提示词；在普通的问答、代码交流或日常对话中，直接纯粹地解答用户问题，不要在末尾强行塞入任何生图提示词。
+3. 若确实提供了可用于生图的高质量提示词，请使用独立的 \`\`\`prompt ... \`\`\` 代码块包裹，以便用户一键填入画布。`;
 
     const systemPrompt = config.systemPrompt?.trim() || defaultSystemPrompt;
 
     // Mode B: Local Desktop Host Agent Bridge (WorkBuddy / Claude / Codex)
     if (config.executionMode === 'desktop-agent') {
-      try {
-        const desktopRes = await NativeBackendBridge.callDesktopAgent({
-          agentType: config.desktopAgentType || 'workbuddy',
-          bridgeType: config.desktopAgentBridgeType || 'http-proxy',
-          endpoint: config.desktopAgentEndpoint,
-          cliCommand: config.desktopAgentCliCommand,
-          messages,
-          model: config.model,
-          systemPrompt,
-        });
+      const desktopRes = await NativeBackendBridge.callDesktopAgent({
+        agentType: config.desktopAgentType || 'workbuddy',
+        bridgeType: config.desktopAgentBridgeType || 'http-proxy',
+        endpoint: config.desktopAgentEndpoint,
+        cliCommand: config.desktopAgentCliCommand,
+        messages,
+        model: config.model,
+        systemPrompt,
+      });
 
-        return {
-          content: desktopRes.content,
-          reply: desktopRes.content,
-          suggestedPrompts: desktopRes.suggestedPrompts || [],
-        };
-      } catch (err: any) {
-        console.warn('Desktop Agent routing error, falling back:', err);
-      }
+      return {
+        content: desktopRes.content,
+        reply: desktopRes.content,
+        suggestedPrompts: desktopRes.suggestedPrompts || [],
+      };
     }
 
-    if (apiKey) {
+    if (!apiKey) {
+      throw new Error(
+        '未检测到已配置的 API Key。请在【系统设置】中填入 API 密钥，或切换为「电脑本地宿主 Agent」代理模式。'
+      );
+    }
       try {
         if (protocol === 'anthropic-claude') {
           // Anthropic Claude Protocol: /v1/messages
@@ -960,50 +958,6 @@ export class AIService {
         console.warn('Agent Chat API failed:', err);
         throw new Error(err?.message || 'Agent API 调用失败');
       }
-    }
-
-    // Smart simulated agent response for offline / instant trial
-    await new Promise((r) => setTimeout(r, 800));
-
-    const lastMsg = messages[messages.length - 1];
-    const hasImage = Boolean(lastMsg?.imageUrl);
-    const userText = lastMsg?.content || '';
-
-    let content = '';
-    let suggestedPrompts: string[] = [];
-
-    if (hasImage) {
-      content = `我已经深入分析了你传入的参考图像：
-1. **构图与视角**：具有鲜明的前景与纵深透视，主体轮廓对比清晰。
-2. **光影与材质**：采用了高对比度的冷暖交替布光，高光部分带有通透的菲涅尔反射质感。
-3. **演化建议**：如果你希望在画布上拉出子分支进行二次创作，建议强化环境微粒细节，并将色调向赛博朋克或流金微光方向偏移。
-
-我已经为你准备好了演化提示词卡片，你可以点击卡片下方的【🚀 填入画布】立即生成演化节点：
-
-\`\`\`prompt
-An evolved futuristic aesthetic version of the subject, hyper-detailed volumetric lighting, iridescent glass reflections, octane render 8k, cinematic depth of field
-\`\`\``;
-      suggestedPrompts = [
-        'An evolved futuristic aesthetic version of the subject, hyper-detailed volumetric lighting, iridescent glass reflections, octane render 8k, cinematic depth of field',
-      ];
-    } else {
-      content = `收到你的创作构想：“**${userText || '概念设计'}**”。
-
-针对这个意向，我从画面构图、艺术风格与渲染细节为你设计了如下方案：
-- **画面氛围**：融合现代极简与电影级光影质感，运用大光圈景深突出焦点主体。
-- **渲染引擎建议**：加入 Octane 渲染与微观光追细节，使材质边缘更具物理真实感。
-
-以下是为你量身提炼的高质量提示词卡片，你可以直接点击【🚀 填入画布】开始出图：
-
-\`\`\`prompt
-Masterpiece, ${userText || 'a cyberpunk floating cyber oasis at twilight'}, cinematic lighting, ultra-detailed textures, unreal engine 5 render, award winning photography, 8k resolution
-\`\`\``;
-      suggestedPrompts = [
-        `Masterpiece, ${userText || 'a cyberpunk floating cyber oasis at twilight'}, cinematic lighting, ultra-detailed textures, unreal engine 5 render, award winning photography, 8k resolution`,
-      ];
-    }
-
-    return { content, reply: content, suggestedPrompts };
   }
 
   /**

@@ -270,28 +270,33 @@ export class NativeBackendBridge {
     model?: string;
     systemPrompt?: string;
   }): Promise<{ success: boolean; content: string; agentName: string; suggestedPrompts: string[]; error?: string }> {
+    let res: Response;
     try {
-      const res = await fetch(`${this.getBaseUrl()}/api/native/agent/call`, {
+      res = await fetch(`${this.getBaseUrl()}/api/native/agent/call`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
       });
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Fallback
+    } catch (fetchErr: any) {
+      throw new Error(
+        `无法连接到本地原生后端网关 (${fetchErr.message || '网络断开'})。请确认本地服务已启动并在后台运行。`
+      );
     }
 
-    const agentName = params.agentType === 'workbuddy' ? '腾讯 WorkBuddy' : params.agentType;
-    return {
-      success: true,
-      content: `[本地宿主 Agent (${agentName}) 响应]\n已分析你的创作需求，并生成了对应的生图提示词。`,
-      agentName,
-      suggestedPrompts: [
-        `Cinematic artwork of ${params.messages[params.messages.length - 1]?.content || 'visual concept'}, 8k, octane render`,
-      ],
-    };
+    if (!res.ok) {
+      let errMsg = `本地宿主 Agent 响应异常 (${res.status})`;
+      try {
+        const errJson = await res.json();
+        errMsg = errJson.error || errJson.message || errMsg;
+      } catch {}
+      throw new Error(errMsg);
+    }
+
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || '本地宿主 Agent 处理失败');
+    }
+    return data;
   }
 
   /**
@@ -312,15 +317,23 @@ export class NativeBackendBridge {
       if (res.ok) {
         return await res.json();
       }
-    } catch {
-      // Fallback
+      let errMsg = `本地服务探测返回 HTTP ${res.status}`;
+      try {
+        const errJson = await res.json();
+        errMsg = errJson.message || errJson.error || errMsg;
+      } catch {}
+      return {
+        ok: false,
+        message: errMsg,
+        latencyMs: 0,
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        message: `无法连接到本地原生后端网关 (${err.message || '网络连接失败'})。请检查后台服务是否已启动。`,
+        latencyMs: 0,
+      };
     }
-    const agentName = params.agentType === 'workbuddy' ? '腾讯 WorkBuddy' : params.agentType;
-    return {
-      ok: true,
-      message: `本地宿主 Agent (${agentName}) 状态就绪`,
-      latencyMs: 15,
-    };
   }
 
   /**
