@@ -73,7 +73,7 @@ describe('Sticky Note Node & Edge Evolution Labels', () => {
       expect(edge.source).toBe(parentId);
       expect(edge.target).toBe(childId);
       expect(edge.label).toBe('🌿 图生图衍生');
-      expect(edge.style?.stroke).toBe('#6366f1');
+      expect(edge.style?.stroke).toBe('rgba(255, 255, 255, 0.55)');
     });
 
     it('should stamp correct edge labels on evolveFromNode', () => {
@@ -91,6 +91,32 @@ describe('Sticky Note Node & Edge Evolution Labels', () => {
       const edge = useCanvasStore.getState().edges.find((e) => e.source === parentId && e.target === childId);
       expect(edge).toBeDefined();
       expect(edge?.label).toBe('🌿 图生图衍生');
+    });
+
+    it('should create outpaint child node and stamp ↔️ 画幅外扩演化 lineage edge', () => {
+      const parentId = useCanvasStore.getState().addNode({
+        x: 100,
+        y: 100,
+        prompt: 'Original cyberpunk city',
+        resultImageUrl: 'https://example.com/city.png',
+        title: 'Cyberpunk City',
+      });
+
+      const childId = useCanvasStore.getState().outpaintFromNode(parentId);
+      expect(childId).toBeTruthy();
+
+      const childNode = useCanvasStore.getState().nodes.find((n) => n.id === childId);
+      expect(childNode).toBeDefined();
+      expect(childNode?.data.params.isOutpaint).toBe(true);
+      expect(childNode?.data.params.outpaintDirection).toBe('all');
+      expect(childNode?.data.params.outpaintScale).toBe('1.5x');
+      expect(childNode?.data.params.sourceImageUrl).toBe('https://example.com/city.png');
+      expect(childNode?.data.isOutpaintNode).toBe(true);
+
+      const edge = useCanvasStore.getState().edges.find((e) => e.source === parentId && e.target === childId);
+      expect(edge).toBeDefined();
+      expect(edge?.label).toBe('↔️ 画幅外扩演化');
+      expect(edge?.style?.stroke).toBe('rgba(255, 255, 255, 0.55)');
     });
   });
 });

@@ -344,58 +344,6 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <button
                 onClick={async () => {
                   onClose();
-                  toast('正在计算抠图...', 'info');
-                  const res = await performCutout(targetNode.id);
-                  toast(res.message, res.success ? 'success' : 'error');
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-              >
-                <Sparkles className="w-4 h-4 text-neutral-300" />
-                <span>一键抠图 / 透明化</span>
-              </button>
-
-              <button
-                onClick={async () => {
-                  onClose();
-                  toast('正在扩展画幅...', 'info');
-                  await triggerOutpaint(targetNode.id, 'right');
-                  toast('画幅外扩分支已生成', 'success');
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-              >
-                <Maximize2 className="w-4 h-4 text-neutral-300" />
-                <span>画幅向右外扩 (Outpaint)</span>
-              </button>
-
-              <button
-                onClick={async () => {
-                  toast('正在进行 2x 超分辨率高清放大...', 'info');
-                  onClose();
-                  const childId = await triggerUpscale(targetNode.id, 2);
-                  if (childId) toast('2x 超清放大已完成', 'success');
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-              >
-                <ZoomIn className="w-4 h-4 text-neutral-300" />
-                <span>超清放大 (2x)</span>
-              </button>
-
-              <button
-                onClick={async () => {
-                  toast('正在进行 4x 极致超清放大...', 'info');
-                  onClose();
-                  const childId = await triggerUpscale(targetNode.id, 4);
-                  if (childId) toast('4x 极致超清已完成', 'success');
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-              >
-                <ZoomIn className="w-4 h-4 text-neutral-300" />
-                <span>极致超清 (4x)</span>
-              </button>
-
-              <button
-                onClick={async () => {
-                  onClose();
                   const res = await revealInExplorer(targetNode.id);
                   toast(res.message, res.success ? 'success' : 'error');
                 }}

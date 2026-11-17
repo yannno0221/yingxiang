@@ -412,13 +412,19 @@ export class AIService {
     quality?: Quality;
     outputFormat?: ImageFormat;
     model?: string;
+    isOutpaint?: boolean;
+    outpaintDirection?: string;
+    outpaintScale?: string;
   }): EffectiveParameters {
     const prompt = params.prompt || '';
     const promptRatio = this.detectPromptRatio(prompt);
     const promptQuality = this.detectPromptQuality(prompt);
     const promptFormat = this.detectPromptFormat(prompt);
 
-    const fallbackRatio = params.aspectRatio || 'auto';
+    const fallbackRatio =
+      params.isOutpaint && (params.outpaintScale === '16:9' || params.outpaintScale === '9:16')
+        ? (params.outpaintScale as AspectRatio)
+        : (params.aspectRatio || 'auto');
     const effectiveRatio = promptRatio || (fallbackRatio === 'auto' ? '1:1' : fallbackRatio);
     const effectiveQuality = promptQuality || params.quality || 'high';
 
@@ -535,7 +541,20 @@ export class AIService {
         const qualityParam = effectiveQuality === 'high' ? 'hd' : 'standard';
 
         let promptForApi = prompt;
-        if (params.referenceImages && params.referenceImages.length > 1) {
+        if (params.isOutpaint) {
+          const dirDesc =
+            params.outpaintDirection === 'left'
+              ? 'expand leftwards'
+              : params.outpaintDirection === 'right'
+              ? 'expand rightwards'
+              : params.outpaintDirection === 'up'
+              ? 'expand upwards'
+              : params.outpaintDirection === 'down'
+              ? 'expand downwards'
+              : 'expand all directions seamlessly';
+          const scaleDesc = params.outpaintScale || '1.5x';
+          promptForApi = `${prompt} [Outpaint Constraint: ${dirDesc}, canvas scale ${scaleDesc}, extend outer borders seamlessly while preserving original composition, details, and lighting consistency]`;
+        } else if (params.referenceImages && params.referenceImages.length > 1) {
           const blendInfo = params.referenceImages
             .map((r, i) => `Ref ${i + 1}(Role: ${r.role}, Weight: ${r.weight.toFixed(2)})`)
             .join(', ');

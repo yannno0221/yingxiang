@@ -408,5 +408,69 @@ describe('Format and Selection Defense System', () => {
       expect(textarea?.className).toContain('nopan');
       expect(textarea?.className).toContain('select-text');
     });
+
+    it('ImageNode hides multi-reference shelf when isOutpaint is true and shows outpaint controls', () => {
+      const mockOutpaintData = {
+        title: '扩图节点',
+        status: 'idle',
+        params: {
+          prompt: '全画幅延展',
+          aspectRatio: '1:1',
+          quality: 'high',
+          isOutpaint: true,
+          outpaintDirection: 'all',
+          outpaintScale: '1.5x',
+          sourceImageUrl: 'https://example.com/source.png',
+          referenceImages: [
+            { id: 'ref-1', imageUrl: 'https://example.com/ref.png', weight: 0.8, role: 'style' },
+          ],
+        },
+      };
+
+      const { container, queryByText } = render(
+        <ReactFlowProvider>
+          <ToastProvider>
+            <ImageNode id="img-node-outpaint" data={mockOutpaintData} selected={true} />
+          </ToastProvider>
+        </ReactFlowProvider>
+      );
+
+      // Multi-reference shelf should be hidden in outpaint mode
+      expect(queryByText('多参考源融合')).toBeNull();
+
+      // Outpainting control panel should be present
+      expect(queryByText('画幅外扩设置 (Outpainting)')).not.toBeNull();
+      expect(queryByText('全向 ↔️↕️')).not.toBeNull();
+      expect(queryByText('1.5x (标准)')).not.toBeNull();
+    });
+
+    it('ImageNode model selector dropdown has nowheel nodrag nopan to prevent canvas zooming', () => {
+      const mockData = {
+        title: '生图节点',
+        status: 'idle',
+        params: {
+          prompt: '测试模型选择',
+          aspectRatio: '1:1',
+          quality: 'high',
+        },
+      };
+
+      const { container } = render(
+        <ReactFlowProvider>
+          <ToastProvider>
+            <ImageNode id="img-node-model" data={mockData} selected={true} />
+          </ToastProvider>
+        </ReactFlowProvider>
+      );
+
+      // Click model button to open dropdown
+      const modelButton = container.querySelector('button[title*="当前节点生图模型"]');
+      expect(modelButton).not.toBeNull();
+      modelButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+      // Dropdown menu should have nowheel class to prevent scroll bubbling
+      const dropdown = container.querySelector('.nowheel');
+      expect(dropdown).not.toBeNull();
+    });
   });
 });

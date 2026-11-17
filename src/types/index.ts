@@ -31,6 +31,9 @@ export interface ImageGenerationParams {
   comfyuiSampler?: string;
   comfyuiScheduler?: string;
   comfyuiCheckpoint?: string;
+  isOutpaint?: boolean;
+  outpaintDirection?: 'all' | 'left' | 'right' | 'up' | 'down';
+  outpaintScale?: '1.25x' | '1.5x' | '2x' | '16:9' | '9:16';
 }
 
 export type FrameThemeColor = 'indigo' | 'purple' | 'emerald' | 'amber' | 'rose' | 'slate' | 'cyan';

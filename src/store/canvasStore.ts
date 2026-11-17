@@ -118,6 +118,7 @@ export interface CanvasState {
   updateNodeParams: (id: string, partial: Partial<ImageGenerationParams>) => void;
   
   evolveFromNode: (sourceNodeId: string, prompt?: string, targetPos?: { x: number; y: number }) => string | null;
+  outpaintFromNode: (sourceNodeId: string) => string | null;
   evolveFromSketch: (sketchNodeId: string, prompt?: string) => string | null;
   generateMotionVideo: (sourceNodeId: string, params: MotionParams) => string | null;
   copyNode: (id: string) => boolean;
@@ -465,10 +466,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           ...connection,
           type: settings.canvasEdgeType || 'smoothstep',
           animated: settings.canvasEdgeAnimated ?? true,
-          style: { stroke: sourceNode?.type === 'textNode' ? '#10b981' : '#6366f1', strokeWidth: 3 },
+          style: { stroke: sourceNode?.type === 'textNode' ? '#34d399' : 'rgba(255, 255, 255, 0.55)', strokeWidth: 2.5 },
           label: edgeLabel,
-          labelStyle: { fill: '#c7d2fe', fontSize: 10, fontWeight: 500 },
-          labelBgStyle: { fill: '#1e1b4b', fillOpacity: 0.9, rx: 6, ry: 6 },
+          labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 500 },
+          labelBgStyle: { fill: '#0c0f17', fillOpacity: 0.95, rx: 6, ry: 6 },
           labelBgPadding: [6, 4] as [number, number],
         },
         state.edges
@@ -635,10 +636,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             target: id,
             type: settings.canvasEdgeType || 'smoothstep',
             animated: settings.canvasEdgeAnimated ?? true,
-            style: { stroke: '#6366f1', strokeWidth: 3 },
+            style: { stroke: 'rgba(255, 255, 255, 0.55)', strokeWidth: 2.5 },
             label: options.edgeLabel || undefined,
-            labelStyle: { fill: '#c7d2fe', fontSize: 10, fontWeight: 500 },
-            labelBgStyle: { fill: '#1e1b4b', fillOpacity: 0.9, rx: 6, ry: 6 },
+            labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 500 },
+            labelBgStyle: { fill: '#0c0f17', fillOpacity: 0.95, rx: 6, ry: 6 },
             labelBgPadding: [6, 4] as [number, number],
           },
         ];
@@ -837,6 +838,43 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       title: `衍生节点 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 16)})`,
       edgeLabel: '🌿 图生图衍生',
     });
+
+    return childId;
+  },
+
+  outpaintFromNode: (sourceNodeId) => {
+    const state = get();
+    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
+    if (!sourceNode) return null;
+
+    const sourceImage = sourceNode.data.resultImageUrl || (sourceNode.data.params.sourceImageUrl as string) || undefined;
+    if (!sourceImage) return null;
+
+    const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 100;
+    const newY = sourceNode.position.y;
+
+    const childId = get().addNode({
+      x: newX,
+      y: newY,
+      prompt: sourceNode.data.params.prompt ? `${sourceNode.data.params.prompt} [画幅延展扩图]` : '全画幅画面无缝外扩延伸',
+      parentId: sourceNodeId,
+      sourceImageUrl: sourceImage,
+      title: `${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 14)} - 扩图延伸`,
+      edgeLabel: '↔️ 画幅外扩演化',
+    });
+
+    if (childId) {
+      get().updateNodeParams(childId, {
+        isOutpaint: true,
+        outpaintDirection: 'all',
+        outpaintScale: '1.5x',
+        referenceImages: [],
+      });
+      get().updateNodeData(childId, {
+        isOutpaintNode: true,
+      });
+      get().setSelectedNodeId(childId);
+    }
 
     return childId;
   },

@@ -2,17 +2,13 @@ import React, { useState } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
   FolderOpen,
-  Sparkles,
   GitBranch,
   MessageSquare,
   Copy,
-  Download,
-  Loader2,
   Check,
   Paintbrush,
   SlidersHorizontal,
-  ZoomIn,
-  Film,
+  Maximize2,
   Palette,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -21,7 +17,6 @@ import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
 import { InpaintModal } from './InpaintModal';
 import { CompareModal } from './CompareModal';
-import { MotionModal } from './MotionModal';
 import { ColorPaletteModal } from './ColorPaletteModal';
 
 export const ContextToolbar: React.FC = () => {
@@ -29,19 +24,15 @@ export const ContextToolbar: React.FC = () => {
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const nodes = useCanvasStore((s) => s.nodes);
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
-  const performCutout = useCanvasStore((s) => s.performCutout);
-  const triggerUpscale = useCanvasStore((s) => s.triggerUpscale);
+  const outpaintFromNode = useCanvasStore((s) => s.outpaintFromNode);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
   const flow = useReactFlow();
   const { toast } = useToast();
 
-  const [isProcessingCutout, setIsProcessingCutout] = useState(false);
-  const [isUpscaling, setIsUpscaling] = useState(false);
   const [hasCopied, setHasCopied] = useState(false);
   const [showInpaint, setShowInpaint] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
-  const [showMotion, setShowMotion] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
 
   // If multiple nodes are selected, let BatchActionBar handle the UI instead
@@ -69,28 +60,17 @@ export const ContextToolbar: React.FC = () => {
     toast(res.message, res.success ? 'success' : 'error');
   };
 
-  const handleCutout = async () => {
-    setIsProcessingCutout(true);
-    toast('正在智能计算边缘并剔除背景色...', 'info');
-    const res = await performCutout(selectedNode.id);
-    setIsProcessingCutout(false);
-    toast(res.message, res.success ? 'success' : 'error');
+  const handleOutpaint = () => {
+    const childId = outpaintFromNode(selectedNode.id);
+    if (childId) {
+      toast('↔️ 已延伸扩图节点，可配置扩图方向与比例', 'success');
+    }
   };
 
   const handleEvolve = () => {
     const childId = evolveFromNode(selectedNode.id);
     if (childId) {
       toast('🌿 已从当前图拉出演化子分支！', 'success');
-    }
-  };
-
-  const handleUpscale = async (scale: 2 | 4) => {
-    setIsUpscaling(true);
-    toast(`🔍 正在进行 ${scale}x 超分辨率高清放大...`, 'info');
-    const childId = await triggerUpscale(selectedNode.id, scale);
-    setIsUpscaling(false);
-    if (childId) {
-      toast(`🎉 ${scale}x 超清放大已完成并生成演化节点！`, 'success');
     }
   };
 
@@ -125,157 +105,95 @@ export const ContextToolbar: React.FC = () => {
           top: `${screenPos.y}px`,
           transform: 'translate(-50%, -100%)',
         }}
-        className="z-50 pointer-events-auto flex items-center gap-1 p-1.5 rounded-2xl bg-slate-900/90 backdrop-blur-2xl border border-white/20 shadow-2xl shadow-black/80 animate-fade-in text-xs"
+        className="z-50 pointer-events-auto flex items-center gap-1 p-1.5 rounded-xl bg-neutral-950/95 backdrop-blur-xl border border-white/20 shadow-2xl shadow-black/90 animate-in fade-in zoom-in-95 duration-150 text-xs font-sans text-neutral-200 select-none"
       >
+        {/* ↔️ 画幅外扩 (Outpaint) - 首要高能操作 */}
+        <button
+          onClick={handleOutpaint}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-black hover:bg-neutral-200 active:scale-[0.97] font-semibold transition-all shadow-sm group"
+          title="向右延伸生成扩图节点，可自定延展方向与画幅尺寸"
+        >
+          <Maximize2 className="w-3.5 h-3.5 text-black group-hover:scale-110 transition-transform" />
+          <span>扩图</span>
+        </button>
+
+        <div className="w-[1px] h-4 bg-white/15 mx-0.5" />
+
         {/* 🖌️ 局部重绘 */}
         <button
           onClick={() => setShowInpaint(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
           title="涂抹蒙版并针对局部进行重绘"
         >
-          <Paintbrush className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
-          <span className="font-medium">局部重绘</span>
+          <Paintbrush className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
+          <span>局部重绘</span>
         </button>
-
-        <div className="w-[1px] h-4 bg-white/10 my-auto" />
 
         {/* 🌿 拉出演化节点 */}
         <button
           onClick={handleEvolve}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
           title="以此图为基础拉出图生图分支"
         >
-          <GitBranch className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
-          <span className="font-medium">拉出演化节点</span>
+          <GitBranch className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
+          <span>衍生</span>
         </button>
-
-        <div className="w-[1px] h-4 bg-white/10 my-auto" />
-
-        {/* 🔍 超清放大 (2x / 4x) */}
-        <div className="relative group/upscale">
-          <button
-            onClick={() => handleUpscale(2)}
-            disabled={isUpscaling}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group disabled:opacity-50"
-            title="2x/4x 超分辨率细节增强放大"
-          >
-            {isUpscaling ? (
-              <Loader2 className="w-4 h-4 text-neutral-300 animate-spin" />
-            ) : (
-              <ZoomIn className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
-            )}
-            <span className="font-medium">超清放大</span>
-          </button>
-
-          <div className="hidden group-hover/upscale:flex absolute bottom-full left-0 mb-1.5 bg-slate-900 border border-white/15 rounded-xl p-1 shadow-2xl flex-col gap-0.5 min-w-[100px] z-50">
-            <button
-              onClick={() => handleUpscale(2)}
-              className="px-2.5 py-1 text-left rounded-lg hover:bg-white/10 text-xs text-slate-300 hover:text-white"
-            >
-              2x 细节放大
-            </button>
-            <button
-              onClick={() => handleUpscale(4)}
-              className="px-2.5 py-1 text-left rounded-lg hover:bg-white/10 text-xs text-slate-300 hover:text-white"
-            >
-              4x 极致超清
-            </button>
-          </div>
-        </div>
-
-        <div className="w-[1px] h-4 bg-white/10 my-auto" />
-
-        {/* ✨ 一键抠图/透明 */}
-        <button
-          onClick={handleCutout}
-          disabled={isProcessingCutout}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors disabled:opacity-50 group"
-          title="智能消除背景并保留透明通道"
-        >
-          {isProcessingCutout ? (
-            <Loader2 className="w-4 h-4 text-neutral-300 animate-spin" />
-          ) : (
-            <Sparkles className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
-          )}
-          <span className="font-medium">一键抠图</span>
-        </button>
-
-        <div className="w-[1px] h-4 bg-white/10 my-auto" />
 
         {/* 🎨 提取色板 (Color Palette) */}
         <button
           onClick={() => setShowPalette(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
           title="提取画面主导色板与色彩和弦"
         >
-          <Palette className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
-          <span className="font-medium">色板</span>
-        </button>
-
-        <div className="w-[1px] h-4 bg-white/10 my-auto" />
-
-        {/* 🎬 运镜视频 (Image-to-Video) */}
-        <button
-          onClick={() => setShowMotion(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
-          title="生成动态运镜视频 (Image-to-Video)"
-        >
-          <Film className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
-          <span className="font-medium">运镜视频</span>
+          <Palette className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
+          <span>色板</span>
         </button>
 
         {compareSourceUrl && (
-          <>
-            <div className="w-[1px] h-4 bg-white/10 my-auto" />
-            <button
-              onClick={() => setShowCompare(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
-              title="演化前后效果对比滑块"
-            >
-              <SlidersHorizontal className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
-              <span className="font-medium">对比</span>
-            </button>
-          </>
+          <button
+            onClick={() => setShowCompare(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
+            title="演化前后效果对比滑块"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
+            <span>对比</span>
+          </button>
         )}
 
-        <div className="w-[1px] h-4 bg-white/10 my-auto" />
+        <div className="w-[1px] h-4 bg-white/15 mx-0.5" />
 
-        {/* 📂 在文件夹中显示 */}
+        {/* 📂 在文件夹中定位 */}
         <button
           onClick={handleRevealExplorer}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
-          title="在资源管理器中定位"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
+          title="在物理磁盘资源管理器中定位高亮选中"
         >
-          <FolderOpen className="w-4 h-4 text-slate-300 group-hover:scale-110 transition-transform" />
-          <span className="font-medium">定位</span>
+          <FolderOpen className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
+          <span>定位</span>
         </button>
-
-        <div className="w-[1px] h-4 bg-white/10 my-auto" />
 
         {/* 💬 发送给 Agent */}
         <button
           onClick={handleSendToAgent}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
           title="发送至右侧 Agent 进行画风分析与提示词反推"
         >
-          <MessageSquare className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
-          <span className="font-medium">Agent</span>
+          <MessageSquare className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
+          <span>Agent</span>
         </button>
 
-        <div className="w-[1px] h-4 bg-white/10 my-auto" />
-
-        {/* 📋 复制/下载 */}
+        {/* 📋 复制/保存 */}
         <button
           onClick={handleCopyOrDownload}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
           title="复制到剪贴板或另存为"
         >
           {hasCopied ? (
-            <Check className="w-4 h-4 text-emerald-400" />
+            <Check className="w-3.5 h-3.5 text-white" />
           ) : (
-            <Copy className="w-4 h-4 text-slate-300 group-hover:scale-110 transition-transform" />
+            <Copy className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
           )}
-          <span className="font-medium">{hasCopied ? '已复制' : '保存'}</span>
+          <span>{hasCopied ? '已复制' : '保存'}</span>
         </button>
       </div>
 
@@ -301,15 +219,6 @@ export const ContextToolbar: React.FC = () => {
           titleAfter={selectedNode.data.originalImageUrl ? '透明通道处理后' : selectedNode.data.title}
         />
       )}
-
-      {/* Motion Video Generation Modal */}
-      <MotionModal
-        isOpen={showMotion}
-        onClose={() => setShowMotion(false)}
-        nodeId={selectedNode.id}
-        sourceImageUrl={selectedNode.data.resultImageUrl}
-        currentPrompt={selectedNode.data.params?.prompt}
-      />
 
       {/* Color Palette & Harmony Modal */}
       <ColorPaletteModal

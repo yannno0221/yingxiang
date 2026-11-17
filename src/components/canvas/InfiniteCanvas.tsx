@@ -552,7 +552,7 @@ const CanvasInner: React.FC = () => {
         defaultEdgeOptions={{
           type: canvasEdgeType,
           animated: canvasEdgeAnimated,
-          style: { stroke: '#6366f1', strokeWidth: 2.5 },
+          style: { stroke: 'rgba(255, 255, 255, 0.5)', strokeWidth: 2.2 },
         }}
         className="touch-none"
       >
@@ -572,8 +572,8 @@ const CanvasInner: React.FC = () => {
 
           <div className="hidden lg:block w-36 h-24 rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-slate-950/80 backdrop-blur-xl">
             <MiniMap
-              nodeColor="#6366f1"
-              maskColor="rgba(15, 23, 42, 0.7)"
+              nodeColor="#ffffff"
+              maskColor="rgba(10, 12, 18, 0.8)"
               className="!m-0 !w-full !h-full"
             />
           </div>

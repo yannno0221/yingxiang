@@ -70,10 +70,29 @@ body {
   cursor: grabbing !important;
 }
 
-/* Animated flow edge effect - strictly applied only when edge is animated */
+/* =========================================================================
+   React Flow Edge & Flowing Light Pulse Effects (Hallmark Monochrome Studio)
+   ========================================================================= */
+
+.react-flow__edge-path {
+  stroke: rgba(255, 255, 255, 0.5) !important;
+  stroke-width: 2.2px !important;
+  transition: stroke 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
+}
+
+.react-flow__edge:hover .react-flow__edge-path,
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: #ffffff !important;
+  stroke-width: 2.8px !important;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.85)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.4));
+}
+
+/* Animated flow edge effect - flowing light beam & pulse animation */
 .react-flow__edge.animated .react-flow__edge-path {
-  stroke-dasharray: 6;
-  animation: flowEdge 1s linear infinite;
+  stroke: rgba(255, 255, 255, 0.9) !important;
+  stroke-dasharray: 8 6 !important;
+  animation: flowEdgePulse 1.2s linear infinite !important;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.7)) drop-shadow(0 0 10px rgba(255, 255, 255, 0.3));
 }
 
 .react-flow__edge:not(.animated) .react-flow__edge-path {
@@ -81,13 +100,37 @@ body {
   animation: none !important;
 }
 
-@keyframes flowEdge {
-  from {
-    stroke-dashoffset: 24;
+@keyframes flowEdgePulse {
+  0% {
+    stroke-dashoffset: 28;
+    filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.55)) drop-shadow(0 0 6px rgba(255, 255, 255, 0.2));
   }
-  to {
+  50% {
+    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 14px rgba(255, 255, 255, 0.45));
+  }
+  100% {
     stroke-dashoffset: 0;
+    filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.55)) drop-shadow(0 0 6px rgba(255, 255, 255, 0.2));
   }
+}
+
+/* Edge text & badge styling */
+.react-flow__edge-text {
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  fill: #ffffff !important;
+  letter-spacing: 0.02em;
+}
+
+.react-flow__edge-textbg {
+  fill: #0c0f17 !important;
+  fill-opacity: 0.95 !important;
+  stroke: rgba(255, 255, 255, 0.25) !important;
+  stroke-width: 1px !important;
+  rx: 6px !important;
+  ry: 6px !important;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.8));
 }
 
 /* Checkerboard pattern for transparent images */
