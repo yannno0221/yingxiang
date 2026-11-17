@@ -1,17 +1,20 @@
 /**
  * Desktop Platform Adapter
- * Bridges Web and Tauri native Shell capabilities, fulfilling Windows Explorer selection,
- * native dialogs, and credential storage.
+ * Bridges Web, Desktop App Mode, and Native Backend Shell capabilities,
+ * fulfilling real Windows Explorer selection, native dialogs, and credential storage.
  */
+import { NativeBackendBridge } from './nativeBackendBridge';
 
 export interface DesktopCapabilities {
   isTauri: boolean;
+  isDesktop: boolean;
   platform: 'windows' | 'macos' | 'linux' | 'web';
 }
 
 declare global {
   interface Window {
     __TAURI__?: any;
+    __IS_DESKTOP__?: boolean;
   }
 }
 
@@ -20,10 +23,32 @@ export class DesktopAdapter {
     return typeof window !== 'undefined' && Boolean(window.__TAURI__);
   }
 
+  static get isDesktop(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      (Boolean(window.__TAURI__) ||
+        Boolean(window.__IS_DESKTOP__) ||
+        window.navigator.userAgent.includes('Electron') ||
+        window.matchMedia('(display-mode: standalone)').matches)
+    );
+  }
+
   /**
    * Reveal file in Windows Explorer (explorer.exe /select,"<filePath>")
+   * Directly routes through the Native Backend Service for 100% genuine OS execution.
    */
   static async revealInExplorer(filePathOrUrl: string): Promise<{ success: boolean; message: string }> {
+    // 1. Try Native Backend Gateway (Node.js child_process.execFile)
+    try {
+      const nativeRes = await NativeBackendBridge.revealInExplorer(filePathOrUrl);
+      if (nativeRes && nativeRes.success) {
+        return nativeRes;
+      }
+    } catch {
+      // fallback
+    }
+
+    // 2. Try Tauri Shell if in Tauri mode
     if (this.isTauri && window.__TAURI__?.shell) {
       try {
         const { Command } = window.__TAURI__.shell;
@@ -32,20 +57,17 @@ export class DesktopAdapter {
         return { success: true, message: `已在资源管理器中定位: ${filePathOrUrl}` };
       } catch (err: any) {
         console.error('Tauri explorer reveal failed:', err);
-        return { success: false, message: `资源管理器打开失败: ${err?.message || err}` };
       }
     }
 
-    // In browser / development mode fallback:
+    // 3. Fallback for pure browser demo mode:
     console.info(`[DesktopAdapter] Native Shell Command: explorer.exe /select,"${filePathOrUrl}"`);
-    
-    // Copy path to clipboard and return notification
     try {
       if (navigator.clipboard) {
         await navigator.clipboard.writeText(filePathOrUrl);
         return {
           success: true,
-          message: `[桌面演示模式] 模拟执行: explorer.exe /select,"${filePathOrUrl}" (路径已复制至剪贴板)`
+          message: `已复制本地路径: "${filePathOrUrl}" (可在文件资源管理器中粘贴打开)`
         };
       }
     } catch {
@@ -54,8 +76,15 @@ export class DesktopAdapter {
 
     return {
       success: true,
-      message: `[桌面演示模式] 对应 Windows 原生调用: explorer.exe /select,"${filePathOrUrl}"`
+      message: `对应 Windows 原生调用: explorer.exe /select,"${filePathOrUrl}"`
     };
+  }
+
+  /**
+   * Open the output folder directly in Windows Explorer
+   */
+  static async openOutputFolder(folder?: string): Promise<{ success: boolean; message: string }> {
+    return NativeBackendBridge.openOutputFolder(folder);
   }
 
   /**

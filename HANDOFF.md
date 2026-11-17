@@ -60,7 +60,9 @@
 | `cac05e9` | 助手修复与动态模型 | **彻底解决代理 GZIP 压缩解析异常、默认折叠侧边栏、CC Switch 式动态模型探测与画布顶栏设置入口**：Vite 代理中间件集成 zlib 自动解压与剔除 accept-encoding，杜绝 `Unexpected token` 报错；助手侧边栏初始状态默认设为闭合 (`false`)，不再自动弹扰；实现 CC Switch 模式动态拉取模型能力 (`fetchAvailableModels` / `fetchImageModels` / `fetchAgentModels`)，从用户 Key & URL 自动探测在线模型并同步至生图与助手下拉列表；画布顶栏 (`CanvasHeader`) 新增【系统设置】快捷操作入口；全量测试与构建 100% 通过。 |
 | `b5ceddd` | 节点模型搬迁与格式动态适配 | **模型选择器下沉至图片节点与灵感助手、输出格式根据所选模型动态适配**：① `AIService.getSupportedFormatsForModel` 实现模型格式动态探测（DALL-E 约束 PNG/WEBP/JPG、FLUX 偏向 WEBP、Recraft/矢量模型支持 SVG 与矢量标记）；② `ImageNode` 提示词上方增加生图模型条与下拉面板，支持从已探测模型库、预设模型与自定义输入切换，输出格式选项联动过滤与自适应；③ `AgentSidecar` 头部与会话栏集成助手模型选择模块，支持一键在线拉取模型与即时切换；全量 29 个测试套件 198 项测试 100% 通过，构建 0 报错。 |
 | `93b38ef` | 文本反推与历史图库 | **移除生图画质级别、修复 GPT-Image 2.6 动图/SVG 识别、上线历史图库模态框、稳健双击创建节点、新增视觉反推文本节点与系统设置文本模型配置**：① 移除图片节点「画质级别」选择器，精简参数负担；② `getSupportedFormatsForModel` 与 `detectPromptFormat` 扩充 GIF 动图与 SVG 矢量探测，`gpt-image-2.6` 完整支持 5 种格式；③ 全新开发 `HistoryGalleryModal`，聚合去重全画布节点、变体与源图资产，支持全局搜索、星标收藏、一键新建节点置入画布；④ 设置 `zoomOnDoubleClick=false` 并建立时间戳防抖机制，彻底修复空白画布双击创建节点；⑤ 全新开发 `TextNode`（视觉反推文本节点），支持图片拉线接入或本地上传，调用多模态大模型反推精准生图提示词，支持向下游生图框注入提示词；⑥ 系统设置面板新增 Section 3「视觉反推与文本节点模型」，对齐 CC Switch 动态模型拉取与连通性测试；全量 30 个测试套件 210 项测试 100% 绿灯，构建 0 报错。 |
-| 当前迭代 | 极简精简与预设清除 | **移除输出格式选项、拔除全部常用模型硬编码预设与宏模板官方预设**：① 移除生图节点与系统设置中的输出格式选择器，简化创作参数维度；② 彻底拔除生图节点 (`ImageNode`)、文本节点 (`TextNode`)、助手侧边栏 (`AgentSidecar`) 与系统设置 (`SettingsModal`) 中的写死常用模型预设，纯净依靠用户 Key 在线动态探测或自定义输入模型；③ 移除工作流宏弹窗 (`WorkflowModal`) 中的官方写死预设管线，界面全面专注沉淀和应用用户私有自定义宏；全量 30 个测试套件 210 项测试 100% 绿灯，构建 0 报错。 |
+| `1ad9684` | 极简精简与预设清除 | **移除输出格式选项、拔除全部常用模型硬编码预设与宏模板官方预设**：① 移除生图节点与系统设置中的输出格式选择器，简化创作参数维度；② 彻底拔除生图节点 (`ImageNode`)、文本节点 (`TextNode`)、助手侧边栏 (`AgentSidecar`) 与系统设置 (`SettingsModal`) 中的写死常用模型预设，纯净依靠用户 Key 在线动态探测或自定义输入模型；③ 移除工作流宏弹窗 (`WorkflowModal`) 中的官方写死预设管线，界面全面专注沉淀和应用用户私有自定义宏；全量 30 个测试套件 210 项测试 100% 绿灯，构建 0 报错。 |
+| `55a351e` | 连线光效修复 | **修复连线光效开关未生效Bug，限定动画至animated类并规范initCanvas同步**：限定 `.react-flow__edge-path` 流动动画至 `.animated` 父容器，消除全局强制流动；在 `canvasStore.initCanvas` 中自动对齐用户偏好的连线光效开关；全量 30 个测试套件 210 项测试 100% 绿灯。 |
+| 最新迭代 | 全量后端落地与双端同构 | **全量落地原生后端技术与双端同构体系 (Web + Desktop)**：① 真实物理磁盘直存与 Windows Explorer 原生唤起 (`FileService` + `DesktopAdapter.revealInExplorer`)；② Node 22 原生单文件 SQLite 物理持久化与快照备份 (`SqliteService`)；③ 真实标准 MCP stdio 子进程协议管道 (`McpProcessManager`)；④ 原生 WebSocket 实时协同在线信令服务端 (`CollabService` + `CollabClient`)；⑤ 统一原生网关 (`NativeGateway`) 挂载至 Vite 中间件；⑥ 独立桌面客户端启动器 (`desktop/launch.js`) 与一键双击启动脚本 (`start-desktop.bat` / `start-web.bat`)；⑦ 设置面板上线【原生后端与桌面服务控制台】；全量 31 个测试套件 217 项测试 100% 绿灯，构建 0 报错。 |
 
 ---
 
@@ -448,6 +450,33 @@
   - 移除 `WorkflowModal` 中的「精选官方管线」Tab 与官方内置模板卡片；
   - 宏中心全面升级并聚焦为「自定义工作流宏中心」，用于用户通过框选画布多节点保存并复用属于自己的私有工业级拓扑管线。
 
+### 3.17 全量后端技术落地与双端同构架构 (Full-Stack Backend Suite & Dual-Mode Web/Desktop)
+- **连线光效限定与规范同步**：
+  - 彻底拔除全局 CSS `.react-flow__edge-path` 硬编码流动，严格限定至 `.react-flow__edge.animated .react-flow__edge-path`；
+  - 非 animated 连线即时清除虚线与动画，变为沉静实线；
+  - `canvasStore.initCanvas` 与 `setEdgeAnimated` 严格对齐用户偏好，开关即时响应。
+- **真实物理磁盘直存与 Windows Explorer 原生呼起 (`src/server/fileService.ts`)**：
+  - 出图、局部重绘、放大成功后，自动在后台将图片落地至 `outputs/YYYY-MM-DD/` 本地物理磁盘路径；
+  - 点击【在文件夹中显示】（`revealInExplorer`）或顶栏【物理目录】按钮，直接通过 Node 原生子进程执行 `explorer.exe /select, "<绝对路径>"`，真正唤起 Windows 文件资源管理器并高亮选中；
+  - 支持在设置中自定义物理保存绝对路径。
+- **Node 22 原生单文件 SQLite 物理持久化 (`src/server/sqliteService.ts`)**：
+  - 基于 Node 22 原生内置 `node:sqlite`（`DatabaseSync`），零外部 C++ 依赖；
+  - 建立 `projects`, `nodes`, `edges`, `settings`, `chat_sessions`, `project_snapshots` 物理表结构；
+  - 画布操作与自动保存时与 Dexie 并行镜像热备写入 `data/workspace.sqlite`；
+  - 支持一键导出时间戳物理快照备份（`createBackup`）。
+- **标准 MCP stdio 子进程协议管道 (`src/server/mcpService.ts`)**：
+  - 通过 `child_process.spawn` 真正启动本地可执行程序（如腾讯 WorkBuddy 本地服务或本地 CLI 工具）；
+  - 实现标准 JSON-RPC 2.0 握手（`initialize`）、工具发现（`tools/list`）与工具调用（`tools/call`）。
+- **原生 WebSocket 实时多人协同服务端 (`src/server/collabService.ts` & `collabClient.ts`)**：
+  - 原生实现 RFC 6455 WebSocket 协议握手与分帧；
+  - 支持多客户端、多窗口加入同一工程房间；
+  - 实时同屏广播协作者光标（`cursor:move`）、节点变动与连线拓扑。
+- **双端同构运行机制与独立桌面客户端**：
+  - **网页端**：执行 `npm run dev` 或双击 `start-web.bat`，在 Chrome/Edge 浏览器中运行；
+  - **桌面客户端**：执行 `npm run desktop` 或双击 `start-desktop.bat`，以无浏览器地址栏的独立原生窗口运行（1440x920 居中，独立 App 模式）；
+- **系统设置新增【原生后端与桌面服务控制台】**：
+  - 直观展示物理落盘路径、在资源管理器中打开、SQLite 物理文件位置、数据库体积、快照备份生成、MCP 进程与实时协同网关状态。
+
 ---
 
 ## 4. 关键代码架构与职责映射
@@ -458,53 +487,57 @@ d:\image agent\
 ├── PRD.md                     # 产品需求规格说明书
 ├── PRODUCT_DESIGN.md          # 详细架构与模块规划文档
 ├── HANDOFF.md                 # 跨窗口交接与全功能演进全景文档
+├── start-desktop.bat          # 独立桌面客户端一键启动脚本
+├── start-web.bat              # Web 浏览器端一键启动脚本
+├── desktop/
+│   └── launch.js              # 桌面客户端原生启动器 (App Mode 独立窗口)
 ├── src/
-│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, CanvasTextNodeData等）
-│   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB: projects, settings, chatSessions)
+│   ├── server/                # 本地原生后端核心套件
+│   │   ├── fileService.ts     # 物理磁盘存储与 Windows Explorer 原生呼起
+│   │   ├── sqliteService.ts   # Node 22 原生单文件 SQLite 物理持久化与备份
+│   │   ├── mcpService.ts      # 真实本地 stdio MCP 进程与 JSON-RPC 管道
+│   │   ├── collabService.ts   # 原生 RFC 6455 WebSocket 实时协同服务端
+│   │   ├── nativeGateway.ts   # 统一原生后端 HTTP/API 路由网关
+│   │   └── index.ts           # 独立后端服务入口
+│   ├── types/index.ts         # 全局核心类型定义（扩展 localPath 等）
+│   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB)
 │   ├── store/
-│   │   ├── canvasStore.ts     # 画布核心状态机（节点、文本反推节点、草图板、调色板便签/衍生、Winner打标、批量流水线、ZIP导出、连线形态/光效、导线、变体、编组、矩阵等）
-│   │   ├── projectStore.ts    # 项目工程管理（全特性示例工程模板、热升级迁移机制、工程克隆等）
-│   │   ├── settingsStore.ts   # 用户偏好与系统设置（三管线凭据、文本节点模型、动态视频壁纸、连线形态、吸附开关与阈值、背景换肤等）
-│   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态、4大专家头脑风暴
+│   │   ├── canvasStore.ts     # 画布核心状态机（出图自动物理落盘、SQLite镜像同步、连线光效）
+│   │   ├── projectStore.ts    # 项目工程管理
+│   │   ├── settingsStore.ts   # 用户偏好与系统设置
+│   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
 │   ├── services/
-│   │   ├── api.ts             # AIService (提示词优先级解析、双/三管道通信、视觉反推多模态引擎、CC Switch动态模型拉取、连通性探测)
-│   │   ├── assetExporter.ts   # 多资产 ZIP 打包导出引擎、manifest.json 与离线 Contact Sheet HTML 查看器
-│   │   ├── promptDiff.ts      # 提示词语义子句分词、差异比对与相似度计算引擎 (PromptDiffService)
-│   │   ├── colorPalette.ts    # 智能色彩量化抽取、色彩和弦生成与 Prompt 调色控制词引擎 (ColorPaletteService)
-│   │   ├── agentPersonas.ts   # 4 大视觉专家分身定义、头脑风暴会议调度与多模态反推引擎 (AgentPersonaService)
-│   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务 (工作流 API Prompt 生成、WebSocket 进度订阅与出图)
-│   │   ├── promptMatrix.ts    # 提示词矩阵语法解析与笛卡尔积网格排布引擎 (PromptMatrixService)
-│   │   ├── smartGuides.ts     # 智能吸附与辅助导线计算引擎 (SmartGuidesEngine)
-│   │   ├── desktopAdapter.ts  # 桌面与系统适配层 (Tauri/Web/explorer.exe 兼容)
-│   │   ├── imageProcessor.ts  # 本地图像管道 (海报渲染、透明通道抠图、超清超分辨率、蒙版合成、外扩画布)
-│   │   ├── macroPresets.ts    # 工作流宏预设中心 (四大工业级管线与自定义宏)
-│   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
+│   │   ├── nativeBackendBridge.ts # 前端与本地原生后端的单例通信网关
+│   │   ├── collabClient.ts    # 前端多人在线协同客户端
+│   │   ├── desktopAdapter.ts  # 双端环境探测与 Explorer 原生呼起适配
+│   │   ├── api.ts             # AIService (提示词优先级、多协议、连通性探测)
+│   │   ├── mcpHost.ts         # MCP 宿主前端交互与 stdio 桥接
+│   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务
+│   │   ├── imageProcessor.ts  # 本地图像管道
+│   │   └── ...
 │   ├── components/
-│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, TextNode, HistoryGalleryModal, SketchNode, MatrixModal, ColorPaletteModal, CompareModal, BatchActionBar, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
-│   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
-│   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, BrainstormPanel, PromptCard等)
-│   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (30 个测试文件，210 个单元测试 100% 全量覆盖)
+│   │   ├── canvas/            # 无限画布核心组件 (CanvasHeader 增设物理目录入口等)
+│   │   ├── dashboard/         # 启动大厅
+│   │   ├── sidecar/           # AI 灵感助手相关组件
+│   │   └── settings/          # 设置弹窗 (增设原生后端与桌面服务控制台)
+│   └── test/                  # 自动化测试套件 (31 个测试文件，217 个单元测试 100% 全量覆盖)
 ```
 
 ---
 
 ## 5. 验证基准与环境指引
 
-- **环境**：Windows 11 / PowerShell
-- **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
-- **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**30 个测试文件、210 个测试用例 100% 绿灯全部通过**)
+- **环境**：Windows 11 / PowerShell / Node.js v22.22.2
+- **桌面客户端启动**：`npm.cmd run desktop` 或双击 `start-desktop.bat`（秒级弹开独立原生桌面窗口）
+- **Web 端服务启动**：`npm.cmd run dev` 或双击 `start-web.bat`（后台运行于 `http://localhost:5173/`）
+- **测试运行**：`npm.cmd test` (`vitest run`，**31 个测试文件、217 个测试用例 100% 绿灯全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---
 
 ## 6. 后续推进规划与待办清单 (Roadmap / Next Steps)
 
-1. **Tauri 2.0 原生桌面打包与本地文件系统集成**：
-   - 接入 Tauri 2.0 原生层，支持双击启动独立原生桌面客户端；
-   - 调用系统原生文件对话框与系统级 `explorer.exe /select` 资源管理器高亮；
-2. **多模态生图与视频模型管道深度对接**：
+1. **多模态生图与视频模型管道深度对接**：
    - 接入 ComfyUI 本地 WebSocket 管道、FLUX、SDXL 与 Runway/Sora 等视频模型生图/生视频扩展；
-3. **团队协同与私有化部署支持**：
-   - 引入 WebRTC/Yjs 实现多人实时在线协同无限画布，多光标同屏标注与提示词协作。
+2. **离线 AI 图像高性能本地加速**：
+   - 接入 ONNX Runtime Web / 本地 Python 辅助进行发丝级智能抠图与超分辨率加速。

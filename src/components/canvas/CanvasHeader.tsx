@@ -30,6 +30,7 @@ import {
   Layers,
   Images,
   FileText,
+  Folder,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -40,6 +41,7 @@ import { WorkflowModal } from './WorkflowModal';
 import { CanvasSearchModal } from './CanvasSearchModal';
 import { ExportPosterModal } from './ExportPosterModal';
 import { HistoryGalleryModal } from './HistoryGalleryModal';
+import { DesktopAdapter } from '../../services/desktopAdapter';
 import { useToast } from '../common/Toast';
 import { CanvasEdgeType } from '../../types';
 
@@ -470,6 +472,19 @@ export const CanvasHeader: React.FC = () => {
           >
             <Images className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
             <span className="hidden sm:inline font-medium">历史图库</span>
+          </button>
+
+          {/* Local Physical Outputs Folder Direct Open */}
+          <button
+            onClick={async () => {
+              const res = await DesktopAdapter.openOutputFolder();
+              toast(res.message, res.success ? 'success' : 'info');
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] transition-colors focus-visible:outline-2 focus-visible:outline-white"
+            title="打开本地生成图片磁盘落盘目录 (Windows 资源管理器)"
+          >
+            <Folder className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
+            <span className="hidden sm:inline font-medium">物理目录</span>
           </button>
 
           {/* Settings Modal Toggle */}

@@ -2,6 +2,10 @@ import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import zlib from 'zlib';
+import fs from 'fs';
+import { NativeGateway } from './src/server/nativeGateway';
+import { CollabService } from './src/server/collabService';
+import { FileService } from './src/server/fileService';
 
 /**
  * Local API Proxy Middleware
@@ -128,9 +132,60 @@ function localApiProxyPlugin(): Plugin {
   };
 }
 
+function nativeBackendPlugin(): Plugin {
+  return {
+    name: 'native-backend-plugin',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const url = req.url || '';
+
+        // 1. Native API Routing
+        if (url.startsWith('/api/native/')) {
+          const handled = await NativeGateway.handleRequest(req, res);
+          if (handled) return;
+        }
+
+        // 2. Static Outputs Serving
+        if (url.startsWith('/outputs/')) {
+          const relative = url.replace(/^\/outputs\//, '').split('?')[0];
+          const filePath = path.join(FileService.getOutputDir(), relative);
+          if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+            const ext = path.extname(filePath).toLowerCase();
+            const mimeTypes: Record<string, string> = {
+              '.png': 'image/png',
+              '.jpg': 'image/jpeg',
+              '.jpeg': 'image/jpeg',
+              '.webp': 'image/webp',
+              '.svg': 'image/svg+xml',
+              '.gif': 'image/gif',
+            };
+            res.writeHead(200, {
+              'Content-Type': mimeTypes[ext] || 'application/octet-stream',
+              'Access-Control-Allow-Origin': '*',
+            });
+            fs.createReadStream(filePath).pipe(res);
+            return;
+          }
+        }
+
+        next();
+      });
+
+      // 3. WebSocket Upgrade for Real-time Collaboration
+      if (server.httpServer) {
+        server.httpServer.on('upgrade', (req, socket, head) => {
+          if (req.url?.startsWith('/api/collab/ws')) {
+            CollabService.handleUpgrade(req, socket, head);
+          }
+        });
+      }
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), localApiProxyPlugin()],
+  plugins: [react(), localApiProxyPlugin(), nativeBackendPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

@@ -148,6 +148,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   mediaType?: 'image' | 'video';
   resultVideoUrl?: string;
   motionParams?: MotionParams;
+  localPath?: string; // Physical absolute path on local disk
   [key: string]: unknown;
 }
 

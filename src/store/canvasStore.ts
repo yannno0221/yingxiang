@@ -35,6 +35,7 @@ import { useSettingsStore } from './settingsStore';
 import { AIService } from '../services/api';
 import { ImageProcessor } from '../services/imageProcessor';
 import { DesktopAdapter } from '../services/desktopAdapter';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { instantiateWorkflowMacro } from '../services/macroPresets';
 import { PromptMatrixService, MatrixPermutation } from '../services/promptMatrix';
 import { ColorPaletteService } from '../services/colorPalette';
@@ -1976,6 +1977,17 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         activeVariationIndex: existingVariations.length - 1,
       });
 
+      // Automatically save to local physical disk in background
+      NativeBackendBridge.saveImageToDisk({
+        dataUrlOrBase64: result.imageUrl,
+        nodeId,
+        format: (result.format as any) || 'png',
+      }).then((saved) => {
+        if (saved?.absolutePath) {
+          get().updateNodeData(nodeId, { localPath: saved.absolutePath });
+        }
+      }).catch(() => {});
+
       // Update project thumbnail if not set
       const activeProject = useProjectStore.getState().activeProject;
       if (activeProject && (!activeProject.thumbnailUrl || activeProject.thumbnailUrl.length < 5)) {
@@ -2382,6 +2394,27 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const node = get().nodes.find((n) => n.id === nodeId);
     if (!node) return { success: false, message: '找不到节点' };
 
+    // 1. If node already has a local physical path on disk, reveal it directly
+    if (node.data.localPath) {
+      return await DesktopAdapter.revealInExplorer(node.data.localPath);
+    }
+
+    // 2. If node has resultImageUrl, save to disk first then reveal
+    if (node.data.resultImageUrl) {
+      try {
+        const saved = await NativeBackendBridge.saveImageToDisk({
+          dataUrlOrBase64: node.data.resultImageUrl,
+          nodeId,
+        });
+        if (saved?.absolutePath) {
+          get().updateNodeData(nodeId, { localPath: saved.absolutePath });
+          return await DesktopAdapter.revealInExplorer(saved.absolutePath);
+        }
+      } catch {
+        // fallback
+      }
+    }
+
     const settings = useSettingsStore.getState();
     const virtualPath = `${settings.saveDirectory}\\gen_${node.id}.png`;
     return await DesktopAdapter.revealInExplorer(virtualPath);
@@ -2415,6 +2448,21 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           nodeCount: state.nodes.length,
           updatedAt: Date.now(),
         });
+
+        // Mirror sync to native SQLite physical database in background
+        NativeBackendBridge.syncToSqlite({
+          project: {
+            id: activeProject.id,
+            title: activeProject.name,
+            description: activeProject.description,
+            viewport: state.viewport,
+            createdAt: activeProject.createdAt,
+            updatedAt: Date.now(),
+          },
+          nodes: state.nodes,
+          edges: state.edges,
+        }).catch(() => {});
+
         set({ isSaving: false, saveStatusText: '已自愈保存至本地' });
       } catch (e) {
         console.error('Auto save error:', e);

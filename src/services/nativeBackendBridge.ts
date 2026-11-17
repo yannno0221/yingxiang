@@ -1,0 +1,276 @@
+/**
+ * Native Backend Bridge
+ * Communicates with the local native backend gateway for physical file system storage,
+ * Windows Explorer integration, SQLite database persistence, and local MCP stdio processes.
+ */
+
+export interface NativeHealthInfo {
+  status: string;
+  platform: string;
+  nodeVersion: string;
+  outputDir: string;
+  database: {
+    engine: string;
+    filePath: string;
+    fileSizeBytes: number;
+    projectsCount: number;
+    nodesCount: number;
+    edgesCount: number;
+  };
+  mcpProcesses: Array<{ id: string; pid?: number; toolsCount: number; tools: string[] }>;
+  collabRooms: number;
+}
+
+export interface SaveImageResponse {
+  success: boolean;
+  absolutePath: string;
+  relativePath: string;
+  filename: string;
+  fileSize: number;
+  url: string;
+}
+
+export class NativeBackendBridge {
+  private static cachedHealth: NativeHealthInfo | null = null;
+  private static isBackendAvailable: boolean | null = null;
+
+  static getBaseUrl(): string {
+    if (typeof window !== 'undefined' && window.location?.origin && !window.location.origin.includes('null')) {
+      return window.location.origin;
+    }
+    return 'http://127.0.0.1:5173';
+  }
+
+  /**
+   * Check if native backend is available
+   */
+  static async checkHealth(): Promise<{ available: boolean; info?: NativeHealthInfo }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/health`, { method: 'GET' });
+      if (res.ok) {
+        const info = (await res.json()) as NativeHealthInfo;
+        this.cachedHealth = info;
+        this.isBackendAvailable = true;
+        return { available: true, info };
+      }
+    } catch {
+      // Backend not running
+    }
+    this.isBackendAvailable = false;
+    return { available: false };
+  }
+
+  static isAvailable(): boolean {
+    return this.isBackendAvailable === true;
+  }
+
+  /**
+   * Save image data directly to local disk
+   */
+  static async saveImageToDisk(payload: {
+    dataUrlOrBase64: string;
+    projectId?: string;
+    nodeId?: string;
+    filename?: string;
+    format?: 'png' | 'webp' | 'jpeg' | 'svg';
+  }): Promise<SaveImageResponse | null> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/fs/save-image`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        return (await res.json()) as SaveImageResponse;
+      }
+    } catch {
+      // Offline fallback
+    }
+    return null;
+  }
+
+  /**
+   * Reveal file in Windows Explorer (explorer.exe /select, "<path>")
+   */
+  static async revealInExplorer(filePath: string): Promise<{ success: boolean; message: string }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/shell/reveal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filePath }),
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // ignore
+    }
+    return { success: false, message: '无法连接到本地后端服务执行资源管理器定位' };
+  }
+
+  /**
+   * Open the output folder in Explorer
+   */
+  static async openOutputFolder(folder?: string): Promise<{ success: boolean; message: string }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/shell/open-folder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folder }),
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // ignore
+    }
+    return { success: false, message: '无法打开本地文件夹' };
+  }
+
+  /**
+   * Get current output directory
+   */
+  static async getOutputDir(): Promise<string> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/fs/output-dir`);
+      if (res.ok) {
+        const data = await res.json();
+        return data.outputDir;
+      }
+    } catch {
+      // ignore
+    }
+    return 'D:\\image agent\\outputs';
+  }
+
+  /**
+   * Set custom output directory
+   */
+  static async setOutputDir(outputDir: string): Promise<{ success: boolean; outputDir: string }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/fs/output-dir`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outputDir }),
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e: any) {
+      return { success: false, outputDir };
+    }
+    return { success: false, outputDir };
+  }
+
+  /**
+   * Sync complete canvas project to local SQLite database
+   */
+  static async syncToSqlite(payload: {
+    project: any;
+    nodes: any[];
+    edges: any[];
+  }): Promise<{ success: boolean; message: string }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/sqlite/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e: any) {
+      return { success: false, message: e.message || 'SQLite 同步失败' };
+    }
+    return { success: false, message: 'SQLite 同步失败' };
+  }
+
+  /**
+   * Get SQLite database stats
+   */
+  static async getSqliteStats(): Promise<any> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/sqlite/stats`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  /**
+   * Create an instant snapshot backup in SQLite data directory
+   */
+  static async createSqliteBackup(): Promise<{ success: boolean; backupPath: string; size: number }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/sqlite/backup`, { method: 'POST' });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // ignore
+    }
+    return { success: false, backupPath: '', size: 0 };
+  }
+
+  /**
+   * Connect to real local stdio MCP process
+   */
+  static async connectMcpStdio(config: {
+    id: string;
+    name: string;
+    endpoint: string;
+    args?: string[];
+  }): Promise<{ success: boolean; message: string; tools: any[] }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/mcp/connect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...config, type: 'stdio' }),
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e: any) {
+      return { success: false, message: e.message, tools: [] };
+    }
+    return { success: false, message: '连接 MCP 进程失败', tools: [] };
+  }
+
+  /**
+   * Call a tool on an active MCP server
+   */
+  static async callMcpTool(serverId: string, toolName: string, args: Record<string, any>): Promise<any> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/mcp/call`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serverId, toolName, arguments: args }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data.result;
+      }
+    } catch (e: any) {
+      throw new Error(`MCP Tool Call Error: ${e.message}`);
+    }
+  }
+
+  /**
+   * List generated physical history images
+   */
+  static async getHistoryImages(limit = 60): Promise<Array<{ filename: string; absolutePath: string; mtime: number; size: number }>> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/fs/history-images?limit=${limit}`);
+      if (res.ok) {
+        const data = await res.json();
+        return data.images || [];
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  }
+}
