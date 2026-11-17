@@ -175,7 +175,7 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
         <div className="mb-2 p-1.5 rounded-xl bg-black/30 border border-white/10 space-y-1.5">
           <div className="flex items-center justify-between text-[10px] text-white/70">
             <span className="font-semibold flex items-center gap-1">
-              <Palette className="w-3 h-3 text-indigo-400" />
+              <Palette className="w-3 h-3 text-neutral-300" />
               <span>色彩标尺萃取 ({noteData.palette.length}阶)</span>
             </span>
             <span className="text-[9px] text-white/40">点击色块复制 HEX</span>
@@ -212,9 +212,9 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
           <button
             type="button"
             onClick={handleEvolve}
-            className="flex items-center gap-1 text-[10px] text-indigo-300 hover:text-white font-medium py-0.5 px-2 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 transition-colors"
+            className="flex items-center gap-1 text-[10px] text-black hover:bg-neutral-200 font-semibold py-0.5 px-2 rounded-md bg-white transition-colors"
           >
-            <ArrowUpRight className="w-3 h-3" />
+            <ArrowUpRight className="w-3 h-3 text-black" />
             <span>衍生色彩子节点</span>
           </button>
         ) : (

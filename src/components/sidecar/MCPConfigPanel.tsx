@@ -116,14 +116,14 @@ export const MCPConfigPanel: React.FC = () => {
   return (
     <div className="space-y-4 text-xs">
       {/* Intro Banner */}
-      <div className="p-3 rounded-2xl bg-indigo-950/40 border border-indigo-500/20 text-indigo-300">
-        <div className="flex items-center gap-2 font-medium mb-1">
-          <Server className="w-4 h-4 text-indigo-400" />
+      <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-neutral-200">
+        <div className="flex items-center gap-2 font-medium mb-1 text-white">
+          <Server className="w-4 h-4 text-white" />
           <span>MCP 宿主协议桥接 (Model Context Protocol)</span>
         </div>
         <p className="text-[11px] text-slate-400 leading-relaxed">
           工作台可作为标准 MCP Client，通过 stdio/SSE 无缝连通外部生态工具（包括本地已运行的
-          <strong className="text-indigo-200"> 腾讯 WorkBuddy</strong>、Claude Desktop 与 Rust
+          <strong className="text-white"> 腾讯 WorkBuddy</strong>、Claude Desktop 与 Rust
           图像处理管道）。
         </p>
       </div>
@@ -132,7 +132,7 @@ export const MCPConfigPanel: React.FC = () => {
       <div className="flex items-center justify-between gap-2">
         <button
           onClick={() => setShowAddForm(true)}
-          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-colors"
+          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-white hover:bg-neutral-200 text-black font-semibold transition-all shadow-sm active:scale-95"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>添加 MCP 服务</span>
@@ -156,9 +156,9 @@ export const MCPConfigPanel: React.FC = () => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 {srv.type === 'stdio' ? (
-                  <Terminal className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <Terminal className="w-4 h-4 text-neutral-300 shrink-0" />
                 ) : (
-                  <Globe className="w-4 h-4 text-sky-400 shrink-0" />
+                  <Globe className="w-4 h-4 text-neutral-300 shrink-0" />
                 )}
                 <span className="font-semibold text-slate-200 truncate max-w-[170px]">
                   {srv.name}
@@ -172,11 +172,11 @@ export const MCPConfigPanel: React.FC = () => {
                 <button
                   onClick={() => handleTestConnection(srv)}
                   disabled={testingId === srv.id}
-                  className="p-1 rounded-md text-slate-400 hover:text-indigo-400 hover:bg-white/5 transition-colors"
+                  className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
                   title="握手测试"
                 >
                   <RefreshCw
-                    className={`w-3.5 h-3.5 ${testingId === srv.id ? 'animate-spin text-indigo-400' : ''}`}
+                    className={`w-3.5 h-3.5 ${testingId === srv.id ? 'animate-spin text-white' : ''}`}
                   />
                 </button>
                 <button
@@ -210,7 +210,7 @@ export const MCPConfigPanel: React.FC = () => {
                   type="checkbox"
                   checked={srv.enabled}
                   onChange={() => handleToggle(srv)}
-                  className="rounded text-indigo-600 focus:ring-0 bg-slate-800"
+                  className="rounded accent-white bg-slate-800"
                 />
                 <span className="text-slate-400">启用</span>
               </label>
@@ -235,7 +235,7 @@ export const MCPConfigPanel: React.FC = () => {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="例如: WorkBuddy-Agent"
-                className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-200 focus:border-indigo-500 outline-none"
+                className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-200 focus:border-white outline-none"
               />
             </div>
 
@@ -247,7 +247,7 @@ export const MCPConfigPanel: React.FC = () => {
                   onClick={() => setType('stdio')}
                   className={`py-1.5 rounded-xl border text-center transition-all ${
                     type === 'stdio'
-                      ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200'
+                      ? 'bg-white text-black font-semibold shadow-sm'
                       : 'border-white/10 text-slate-400'
                   }`}
                 >
@@ -258,7 +258,7 @@ export const MCPConfigPanel: React.FC = () => {
                   onClick={() => setType('sse')}
                   className={`py-1.5 rounded-xl border text-center transition-all ${
                     type === 'sse'
-                      ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200'
+                      ? 'bg-white text-black font-semibold shadow-sm'
                       : 'border-white/10 text-slate-400'
                   }`}
                 >
@@ -276,7 +276,7 @@ export const MCPConfigPanel: React.FC = () => {
                 value={endpoint}
                 onChange={(e) => setEndpoint(e.target.value)}
                 placeholder={type === 'stdio' ? 'D:\\app\\mcp.exe' : 'http://localhost:3000/sse'}
-                className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-200 font-mono text-xs focus:border-indigo-500 outline-none"
+                className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-200 font-mono text-xs focus:border-white/50 outline-none"
               />
             </div>
 
@@ -288,7 +288,7 @@ export const MCPConfigPanel: React.FC = () => {
                   value={argsStr}
                   onChange={(e) => setArgsStr(e.target.value)}
                   placeholder="--port 8000 --verbose"
-                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-200 font-mono text-xs focus:border-indigo-500 outline-none"
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-slate-200 font-mono text-xs focus:border-white/50 outline-none"
                 />
               </div>
             )}
@@ -303,7 +303,7 @@ export const MCPConfigPanel: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium"
+                className="flex-1 py-2 rounded-xl bg-white hover:bg-neutral-200 text-black font-semibold shadow-sm transition-all active:scale-95"
               >
                 保存服务
               </button>
@@ -322,7 +322,7 @@ export const MCPConfigPanel: React.FC = () => {
               onChange={(e) => setJsonText(e.target.value)}
               placeholder={`{\n  "mcpServers": {\n    "workbuddy": {\n      "command": "D:\\\\workbuddy\\\\mcp.exe",\n      "args": ["--port", "9000"]\n    }\n  }\n}`}
               rows={8}
-              className="w-full bg-slate-950 border border-white/10 rounded-xl p-3 text-slate-200 font-mono text-xs focus:border-indigo-500 outline-none resize-none"
+              className="w-full bg-slate-950 border border-white/10 rounded-xl p-3 text-slate-200 font-mono text-xs focus:border-white/50 outline-none resize-none"
             />
             <div className="flex gap-2">
               <button
@@ -333,7 +333,7 @@ export const MCPConfigPanel: React.FC = () => {
               </button>
               <button
                 onClick={handleJsonImportSubmit}
-                className="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium"
+                className="flex-1 py-2 rounded-xl bg-white hover:bg-neutral-200 text-black font-semibold shadow-sm transition-all active:scale-95"
               >
                 立即导入解析
               </button>

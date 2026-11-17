@@ -162,7 +162,7 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-pink-500/20 text-pink-400 border border-pink-500/30">
+            <div className="p-2 rounded-xl bg-white/10 text-white border border-white/20 shadow-sm">
               <Paintbrush className="w-4 h-4" />
             </div>
             <div>
@@ -209,8 +209,8 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
             </div>
 
             {!hasPainted && (
-              <div className="absolute bottom-8 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-slate-900/90 backdrop-blur-md border border-white/10 text-[11px] text-pink-300 pointer-events-none animate-pulse">
-                🖌️ 请按住鼠标在画面上涂抹需要重绘的区域
+              <div className="absolute bottom-8 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-[11px] text-slate-200 pointer-events-none">
+                按住鼠标在画面上涂抹需要重绘的区域
               </div>
             )}
           </div>
@@ -226,7 +226,7 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
                   onClick={() => setBrushMode('brush')}
                   className={`flex items-center justify-center gap-2 py-2 rounded-xl border transition-all ${
                     brushMode === 'brush'
-                      ? 'bg-pink-600/30 border-pink-500 text-pink-200'
+                      ? 'bg-white text-black font-semibold shadow-sm'
                       : 'border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
@@ -238,7 +238,7 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
                   onClick={() => setBrushMode('eraser')}
                   className={`flex items-center justify-center gap-2 py-2 rounded-xl border transition-all ${
                     brushMode === 'eraser'
-                      ? 'bg-pink-600/30 border-pink-500 text-pink-200'
+                      ? 'bg-white text-black font-semibold shadow-sm'
                       : 'border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
@@ -252,7 +252,7 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-slate-400">画笔粗细 (Size)</span>
-                <span className="font-mono text-pink-400">{brushSize} px</span>
+                <span className="font-mono text-white font-medium">{brushSize} px</span>
               </div>
               <input
                 type="range"
@@ -260,7 +260,7 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
                 max={90}
                 value={brushSize}
                 onChange={(e) => setBrushSize(Number(e.target.value))}
-                className="w-full accent-pink-500 bg-slate-800 rounded-lg cursor-pointer"
+                className="w-full accent-white bg-slate-800 rounded-lg cursor-pointer h-1.5"
               />
             </div>
 
@@ -282,7 +282,7 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
                 onChange={(e) => setInpaintPrompt(e.target.value)}
                 placeholder="例如: 佩戴发光的金色机械护目镜、将背景替换为赛博雨夜霓虹..."
                 rows={3}
-                className="w-full bg-slate-950 border border-white/10 rounded-xl p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:border-pink-500 outline-none resize-none font-sans"
+                className="w-full bg-slate-950 border border-white/10 rounded-xl p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:border-white/50 outline-none resize-none font-sans"
               />
             </div>
 
@@ -290,7 +290,7 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-slate-400">重绘偏离强度 (Denoise)</span>
-                <span className="font-mono text-pink-400">{Math.round(strength * 100)}%</span>
+                <span className="font-mono text-white font-medium">{Math.round(strength * 100)}%</span>
               </div>
               <input
                 type="range"
@@ -299,7 +299,7 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
                 step={0.05}
                 value={strength}
                 onChange={(e) => setStrength(Number(e.target.value))}
-                className="w-full accent-pink-500 bg-slate-800 rounded-lg cursor-pointer"
+                className="w-full accent-white bg-slate-800 rounded-lg cursor-pointer h-1.5"
               />
             </div>
           </div>
@@ -319,7 +319,7 @@ export const InpaintModal: React.FC<InpaintModalProps> = ({
             </button>
             <button
               onClick={handleStartInpaint}
-              className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-500 hover:to-indigo-500 text-white font-semibold shadow-lg shadow-pink-600/30 transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-white hover:bg-neutral-200 text-black font-semibold shadow-sm transition-all active:scale-95"
             >
               <Sparkles className="w-4 h-4" />
               <span>生成重绘子节点</span>

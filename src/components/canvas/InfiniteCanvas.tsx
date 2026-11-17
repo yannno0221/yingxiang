@@ -21,7 +21,6 @@ import { ContextToolbar } from './ContextToolbar';
 import { BatchActionBar } from './BatchActionBar';
 import { CanvasHeader } from './CanvasHeader';
 import { CanvasContextMenu, ContextMenuProps } from './CanvasContextMenu';
-import { DemoGuidePill } from './DemoGuidePill';
 import { SmartGuideOverlay } from './SmartGuideOverlay';
 import { SmartGuidesEngine } from '../../services/smartGuides';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -506,7 +505,6 @@ const CanvasInner: React.FC = () => {
       <CanvasHeader />
       <ContextToolbar />
       <BatchActionBar />
-      <DemoGuidePill />
 
       {contextMenu && (
         <CanvasContextMenu

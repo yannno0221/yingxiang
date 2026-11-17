@@ -34,68 +34,68 @@ const COLOR_MAP: Record<
     accent: string;
   }
 > = {
+  slate: {
+    border: 'border-white/15 hover:border-white/30',
+    borderSelected: 'border-white ring-2 ring-white/20',
+    bg: 'bg-white/[0.02]',
+    headerBg: 'bg-[#12151d]/90 border-white/10',
+    badgeBg: 'bg-white/10',
+    badgeText: 'text-white',
+    accent: '#ffffff',
+  },
   indigo: {
-    border: 'border-indigo-500/35 hover:border-indigo-500/60',
-    borderSelected: 'border-indigo-400 ring-2 ring-indigo-500/30',
-    bg: 'bg-indigo-950/15',
-    headerBg: 'bg-indigo-950/70 border-indigo-500/30',
-    badgeBg: 'bg-indigo-500/20',
-    badgeText: 'text-indigo-300',
-    accent: '#6366f1',
+    border: 'border-white/15 hover:border-white/30',
+    borderSelected: 'border-white ring-2 ring-white/20',
+    bg: 'bg-white/[0.02]',
+    headerBg: 'bg-[#12151d]/90 border-white/10',
+    badgeBg: 'bg-white/10',
+    badgeText: 'text-white',
+    accent: '#ffffff',
   },
   purple: {
-    border: 'border-purple-500/35 hover:border-purple-500/60',
-    borderSelected: 'border-purple-400 ring-2 ring-purple-500/30',
-    bg: 'bg-purple-950/15',
-    headerBg: 'bg-purple-950/70 border-purple-500/30',
+    border: 'border-purple-500/25 hover:border-purple-500/50',
+    borderSelected: 'border-white ring-2 ring-purple-500/30',
+    bg: 'bg-purple-950/10',
+    headerBg: 'bg-purple-950/60 border-purple-500/20',
     badgeBg: 'bg-purple-500/20',
-    badgeText: 'text-purple-300',
+    badgeText: 'text-purple-200',
     accent: '#a855f7',
   },
   emerald: {
-    border: 'border-emerald-500/35 hover:border-emerald-500/60',
-    borderSelected: 'border-emerald-400 ring-2 ring-emerald-500/30',
-    bg: 'bg-emerald-950/15',
-    headerBg: 'bg-emerald-950/70 border-emerald-500/30',
+    border: 'border-emerald-500/25 hover:border-emerald-500/50',
+    borderSelected: 'border-white ring-2 ring-emerald-500/30',
+    bg: 'bg-emerald-950/10',
+    headerBg: 'bg-emerald-950/60 border-emerald-500/20',
     badgeBg: 'bg-emerald-500/20',
-    badgeText: 'text-emerald-300',
+    badgeText: 'text-emerald-200',
     accent: '#10b981',
   },
   amber: {
-    border: 'border-amber-500/35 hover:border-amber-500/60',
-    borderSelected: 'border-amber-400 ring-2 ring-amber-500/30',
-    bg: 'bg-amber-950/15',
-    headerBg: 'bg-amber-950/70 border-amber-500/30',
+    border: 'border-amber-500/25 hover:border-amber-500/50',
+    borderSelected: 'border-white ring-2 ring-amber-500/30',
+    bg: 'bg-amber-950/10',
+    headerBg: 'bg-amber-950/60 border-amber-500/20',
     badgeBg: 'bg-amber-500/20',
-    badgeText: 'text-amber-300',
+    badgeText: 'text-amber-200',
     accent: '#f59e0b',
   },
   rose: {
-    border: 'border-rose-500/35 hover:border-rose-500/60',
-    borderSelected: 'border-rose-400 ring-2 ring-rose-500/30',
-    bg: 'bg-rose-950/15',
-    headerBg: 'bg-rose-950/70 border-rose-500/30',
+    border: 'border-rose-500/25 hover:border-rose-500/50',
+    borderSelected: 'border-white ring-2 ring-rose-500/30',
+    bg: 'bg-rose-950/10',
+    headerBg: 'bg-rose-950/60 border-rose-500/20',
     badgeBg: 'bg-rose-500/20',
-    badgeText: 'text-rose-300',
+    badgeText: 'text-rose-200',
     accent: '#f43f5e',
   },
   cyan: {
-    border: 'border-cyan-500/35 hover:border-cyan-500/60',
-    borderSelected: 'border-cyan-400 ring-2 ring-cyan-500/30',
-    bg: 'bg-cyan-950/15',
-    headerBg: 'bg-cyan-950/70 border-cyan-500/30',
+    border: 'border-cyan-500/25 hover:border-cyan-500/50',
+    borderSelected: 'border-white ring-2 ring-cyan-500/30',
+    bg: 'bg-cyan-950/10',
+    headerBg: 'bg-cyan-950/60 border-cyan-500/20',
     badgeBg: 'bg-cyan-500/20',
-    badgeText: 'text-cyan-300',
+    badgeText: 'text-cyan-200',
     accent: '#06b6d4',
-  },
-  slate: {
-    border: 'border-slate-500/35 hover:border-slate-400/60',
-    borderSelected: 'border-slate-300 ring-2 ring-slate-400/30',
-    bg: 'bg-slate-900/30',
-    headerBg: 'bg-slate-900/80 border-slate-600/30',
-    badgeBg: 'bg-slate-700/40',
-    badgeText: 'text-slate-300',
-    accent: '#64748b',
   },
 };
 
@@ -118,7 +118,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
-  const theme = COLOR_MAP[frameData?.color as FrameThemeColor] || COLOR_MAP.indigo;
+  const theme = COLOR_MAP[frameData?.color as FrameThemeColor] || COLOR_MAP.slate;
   const childIds = new Set(frameData?.childNodeIds || []);
   const childNodes = nodes.filter((n) => childIds.has(n.id));
   const childCount = childNodes.length;
@@ -186,8 +186,8 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
           minWidth={280}
           minHeight={160}
           isVisible={selected}
-          lineClassName="!border-indigo-400 !border-dashed"
-          handleClassName="!h-3 !w-3 !bg-indigo-500 !rounded-full !border-2 !border-white !shadow-lg"
+          lineClassName="!border-white/40 !border-dashed"
+          handleClassName="!h-3 !w-3 !bg-white !rounded-full !border-2 !border-black !shadow-lg"
           onResize={(_, { width, height }) => {
             updateFrameData(id, { width, height });
           }}
@@ -212,9 +212,9 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
             title={isCollapsed ? '展开画框' : '折叠画框'}
           >
             {isCollapsed ? (
-              <ChevronRight className="w-4 h-4 text-indigo-400" />
+              <ChevronRight className="w-4 h-4 text-neutral-300" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-indigo-400" />
+              <ChevronDown className="w-4 h-4 text-neutral-300" />
             )}
           </button>
 
@@ -228,12 +228,12 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               onChange={(e) => setTitleInput(e.target.value)}
               onBlur={handleSaveTitle}
               onKeyDown={handleKeyDown}
-              className="bg-slate-900 border border-white/20 rounded-lg px-2 py-0.5 text-xs text-white font-medium outline-none focus:border-indigo-500 w-44"
+              className="bg-slate-900 border border-white/20 rounded-lg px-2 py-0.5 text-xs text-white font-medium outline-none focus:border-white w-44"
             />
           ) : (
             <span
               onDoubleClick={() => setIsEditingTitle(true)}
-              className="font-semibold text-slate-100 text-xs truncate cursor-pointer hover:text-indigo-300 transition-colors flex items-center gap-1.5"
+              className="font-semibold text-slate-100 text-xs truncate cursor-pointer hover:text-white transition-colors flex items-center gap-1.5"
               title="双击重命名画框"
             >
               {frameData.title || '画框容器'}
@@ -260,7 +260,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                 setShowLayoutMenu(!showLayoutMenu);
               }}
               disabled={childCount === 0}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-indigo-300 disabled:opacity-40 transition-colors flex items-center gap-1"
+              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white disabled:opacity-40 transition-colors flex items-center gap-1"
               title="Auto-Layout: 自动排列对齐画框内节点"
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -272,18 +272,18 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="px-2 py-1 text-[10px] text-slate-400 font-semibold border-b border-white/10">
-                  📐 自动排版模式
+                  自动排版模式
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     autoLayoutFrame(id, 'row');
                     setShowLayoutMenu(false);
-                    toast('➡️ 已将画框内节点按水平流式对齐！', 'success');
+                    toast('已将画框内节点按水平流式对齐', 'success');
                   }}
                   className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-slate-200 hover:text-white transition-colors text-left"
                 >
-                  <Rows className="w-3.5 h-3.5 text-indigo-400" />
+                  <Rows className="w-3.5 h-3.5 text-neutral-300" />
                   <span>水平流式 (Row)</span>
                 </button>
                 <button
@@ -291,11 +291,11 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                   onClick={() => {
                     autoLayoutFrame(id, 'grid');
                     setShowLayoutMenu(false);
-                    toast('⊞ 已将画框内节点按双列网格对齐！', 'success');
+                    toast('已将画框内节点按双列网格对齐', 'success');
                   }}
                   className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-slate-200 hover:text-white transition-colors text-left"
                 >
-                  <Grid className="w-3.5 h-3.5 text-pink-400" />
+                  <Grid className="w-3.5 h-3.5 text-neutral-300" />
                   <span>双列网格 (Grid)</span>
                 </button>
                 <button
@@ -303,11 +303,11 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                   onClick={() => {
                     autoLayoutFrame(id, 'column');
                     setShowLayoutMenu(false);
-                    toast('⬇️ 已将画框内节点按纵向时间线堆叠！', 'success');
+                    toast('已将画框内节点按纵向堆叠对齐', 'success');
                   }}
                   className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-slate-200 hover:text-white transition-colors text-left"
                 >
-                  <Columns className="w-3.5 h-3.5 text-emerald-400" />
+                  <Columns className="w-3.5 h-3.5 text-neutral-300" />
                   <span>垂直列排 (Column)</span>
                 </button>
               </div>
@@ -362,7 +362,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               handleBatchGenerate();
             }}
             disabled={isGenerating || childCount === 0}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-indigo-300 disabled:opacity-40 transition-colors"
+            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white disabled:opacity-40 transition-colors"
             title="一键出图：触发画框内所有待出图节点"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
@@ -376,7 +376,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               handleBatchDownload();
             }}
             disabled={readyCount === 0}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-emerald-300 disabled:opacity-40 transition-colors"
+            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white disabled:opacity-40 transition-colors"
             title="一键打包下载画框内全部已生成图像"
           >
             <Download className="w-3.5 h-3.5" />
@@ -388,7 +388,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
             onClick={(e) => {
               e.stopPropagation();
               ungroupFrame(id);
-              toast('📦 已解散画框编组（保留内部所有节点）', 'info');
+              toast('已解散画框编组（保留内部所有节点）', 'info');
             }}
             className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
             title="解散编组 (Ungroup - 保留节点)"
@@ -402,7 +402,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
             onClick={(e) => {
               e.stopPropagation();
               deleteFrame(id, true);
-              toast('🗑️ 已删除画框及其内部全部子节点', 'info');
+              toast('已删除画框及其内部全部子节点', 'info');
             }}
             className="p-1.5 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
             title="彻底删除画框与内部节点"
@@ -416,7 +416,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
       {isCollapsed && (
         <div className="px-4 py-2 text-[11px] text-slate-400 italic flex items-center justify-between">
           <span>画框已折叠，内部节点已暂隐以释放画布空间</span>
-          <span className="text-indigo-400 cursor-pointer hover:underline" onClick={() => toggleFrameCollapse(id)}>
+          <span className="text-white font-medium cursor-pointer hover:underline" onClick={() => toggleFrameCollapse(id)}>
             点击展开
           </span>
         </div>

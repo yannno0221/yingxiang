@@ -77,7 +77,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-slate-950/50">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400">
+            <div className="p-2.5 rounded-2xl bg-white/10 border border-white/15 text-white">
               <Workflow className="w-5 h-5" />
             </div>
             <div>
@@ -98,7 +98,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-medium transition-all ${
                   activeTab === 'builtin'
-                    ? 'bg-indigo-600 text-white shadow'
+                    ? 'bg-white text-black font-semibold shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -113,7 +113,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-medium transition-all ${
                   activeTab === 'custom'
-                    ? 'bg-indigo-600 text-white shadow'
+                    ? 'bg-white text-black font-semibold shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -152,7 +152,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
                     onClick={() => setSelectedMacroId(macro.id)}
                     className={`relative p-3.5 rounded-2xl border cursor-pointer transition-all ${
                       isSelected
-                        ? 'bg-indigo-600/15 border-indigo-500/50 shadow-lg shadow-indigo-950/40'
+                        ? 'bg-white/[0.08] border-white/60 shadow-lg'
                         : 'bg-slate-800/40 border-white/5 hover:border-white/15 hover:bg-slate-800/70'
                     }`}
                   >
@@ -174,7 +174,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
                       {macro.description}
                     </p>
                     <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 font-mono">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-white/10 text-white font-mono border border-white/10">
                         {macro.nodes.length} 节点
                       </span>
                       {macro.tags?.slice(0, 2).map((t) => (
@@ -201,9 +201,9 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
                     <h3 className="text-lg font-bold text-white">{currentMacro.name}</h3>
                     <button
                       onClick={() => handleApply(currentMacro)}
-                      className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs shadow-lg shadow-indigo-600/30 transition-all hover:scale-105 active:scale-95"
+                      className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white hover:bg-neutral-200 text-black font-semibold text-xs shadow-sm transition-all active:scale-95"
                     >
-                      <Play className="w-4 h-4 fill-white" />
+                      <Play className="w-4 h-4 fill-black text-black" />
                       <span>应用至当前画布</span>
                     </button>
                   </div>
@@ -223,7 +223,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
                         key={node.id}
                         className="p-3.5 rounded-2xl bg-slate-800/50 border border-white/10 flex items-start gap-3.5"
                       >
-                        <div className="w-6 h-6 rounded-xl bg-indigo-600/30 border border-indigo-400/30 text-indigo-300 flex items-center justify-center text-xs font-mono font-bold shrink-0 mt-0.5">
+                        <div className="w-6 h-6 rounded-xl bg-white/10 border border-white/20 text-white flex items-center justify-center text-xs font-mono font-bold shrink-0 mt-0.5">
                           {idx + 1}
                         </div>
                         <div className="flex-1 min-w-0">
@@ -263,7 +263,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
                   <div className="w-[1px] h-4 bg-white/10" />
                   <div>
                     <span>落点位置：</span>
-                    <span className="text-indigo-400 ml-1">当前相机视口中心</span>
+                    <span className="text-white ml-1 font-medium">当前相机视口中心</span>
                   </div>
                 </div>
               </div>

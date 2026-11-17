@@ -198,7 +198,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-white/10 bg-white/[0.02]">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-600 text-white shadow-md shadow-indigo-600/30">
+            <div className="p-2 rounded-xl bg-white/10 text-white border border-white/20 shadow-sm">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
@@ -206,7 +206,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 <h3 className="font-semibold text-sm text-slate-100">
                   深度双图对比与评测镜 (A/B Diff Inspector)
                 </h3>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white border border-white/15 font-mono">
                   相似度: {diffResult.similarityPercentage}%
                 </span>
               </div>
@@ -245,7 +245,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               onClick={() => setMode('curtain')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all ${
                 mode === 'curtain'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                  ? 'bg-white text-black font-semibold shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -258,7 +258,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               onClick={() => setMode('side-by-side')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all ${
                 mode === 'side-by-side'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                  ? 'bg-white text-black font-semibold shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -271,7 +271,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               onClick={() => setMode('difference')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all ${
                 mode === 'difference'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                  ? 'bg-white text-black font-semibold shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -284,7 +284,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               onClick={() => setMode('flicker')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all ${
                 mode === 'flicker'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                  ? 'bg-white text-black font-semibold shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -333,7 +333,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 onClick={() => setDiffAmplified(!diffAmplified)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
                   diffAmplified
-                    ? 'bg-pink-600 text-white'
+                    ? 'bg-white text-black font-semibold shadow-sm'
                     : 'bg-white/5 text-slate-300 hover:text-white'
                 }`}
               >
@@ -349,7 +349,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 onClick={() => setFlickerActive(!flickerActive)}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
                   flickerActive
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-white text-black font-semibold shadow-sm'
                     : 'bg-white/5 text-slate-300 hover:text-white'
                 }`}
               >
@@ -365,7 +365,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   max={100}
                   value={onionSkinOpacity}
                   onChange={(e) => setOnionSkinOpacity(Number(e.target.value))}
-                  className="w-20 accent-indigo-500 cursor-pointer h-1.5"
+                  className="w-20 accent-white cursor-pointer h-1.5"
                 />
                 <span className="font-mono text-slate-200">{onionSkinOpacity}%</span>
               </div>
@@ -411,7 +411,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md text-white text-[10px] font-medium border border-white/15 pointer-events-none">
                 {activeTitleA}
               </div>
-              <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-indigo-600/80 backdrop-blur-md text-white text-[10px] font-medium border border-indigo-400/30 pointer-events-none">
+              <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-[10px] font-medium border border-white/20 pointer-events-none">
                 {activeTitleB}
               </div>
 
@@ -445,8 +445,8 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 </div>
                 <div
                   style={{
-                    transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                    transition: isDragging ? 'none' : 'transform 0.08s ease-out',
+                     transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                     transition: isDragging ? 'none' : 'transform 0.08s ease-out',
                   }}
                   className="w-full h-full flex items-center justify-center"
                 >
@@ -460,7 +460,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
 
               {/* Right Viewport (B) */}
               <div className="relative rounded-2xl overflow-hidden border border-white/10 bg-black/40 flex items-center justify-center shadow-inner">
-                <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded bg-indigo-600/70 backdrop-blur-md text-[10px] text-white">
+                <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded bg-white/20 backdrop-blur-md text-[10px] text-white border border-white/10">
                   {activeTitleB}
                 </div>
                 <div
@@ -501,7 +501,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 className="absolute inset-0 max-h-[400px] w-full h-full object-contain block pointer-events-none"
               />
 
-              <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md text-[10px] text-pink-300 border border-pink-500/20">
+              <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md text-[10px] text-slate-300 border border-white/20">
                 纯黑处代表完全一致，彩色高亮处代表差异像素
               </div>
             </div>
@@ -550,7 +550,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
         <div className="flex-1 overflow-y-auto px-6 py-4 border-t border-white/10 bg-slate-900/60 space-y-3 min-h-0">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-200 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+              <Sparkles className="w-3.5 h-3.5 text-neutral-300" />
               <span>提示词差异语义比对 (Prompt Diffing)</span>
             </span>
             <div className="flex items-center gap-3 text-[10px] font-mono">
@@ -597,7 +597,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleEvolve(rawA)}
-                      className="p-1 rounded text-slate-400 hover:text-indigo-300 hover:bg-white/10 transition-colors"
+                      className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
                       title="从此图拉出演化子节点"
                     >
                       <ArrowUpRight className="w-3.5 h-3.5" />
@@ -630,7 +630,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
             {/* Right Prompt B */}
             <div className="p-3 rounded-2xl bg-black/30 border border-white/10 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-[11px] text-indigo-300 truncate">
+                <span className="font-semibold text-[11px] text-white truncate">
                   {activeTitleB}
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -662,7 +662,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleEvolve(rawB)}
-                      className="p-1 rounded text-slate-400 hover:text-indigo-300 hover:bg-white/10 transition-colors"
+                      className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
                       title="从此图拉出演化子节点"
                     >
                       <ArrowUpRight className="w-3.5 h-3.5" />

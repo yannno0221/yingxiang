@@ -90,7 +90,7 @@ export const ExportPosterModal: React.FC<ExportPosterModalProps> = ({ isOpen, on
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-white/10">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30">
+            <div className="p-2 rounded-xl bg-white/10 text-white border border-white/20">
               <FileImage className="w-4 h-4" />
             </div>
             <div>
@@ -121,7 +121,7 @@ export const ExportPosterModal: React.FC<ExportPosterModalProps> = ({ isOpen, on
                 onClick={() => setExportScope('all')}
                 className={`p-3 rounded-2xl border text-left flex flex-col gap-1 transition-all ${
                   exportScope === 'all'
-                    ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                    ? 'bg-white/[0.08] border-white text-white'
                     : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'
                 }`}
               >
@@ -135,7 +135,7 @@ export const ExportPosterModal: React.FC<ExportPosterModalProps> = ({ isOpen, on
                 disabled={selectedNodeIds.length === 0}
                 className={`p-3 rounded-2xl border text-left flex flex-col gap-1 transition-all disabled:opacity-30 ${
                   exportScope === 'selected'
-                    ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                    ? 'bg-white/[0.08] border-white text-white'
                     : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'
                 }`}
               >
@@ -156,7 +156,7 @@ export const ExportPosterModal: React.FC<ExportPosterModalProps> = ({ isOpen, on
                 onClick={() => setResolutionScale(1)}
                 className={`p-2.5 rounded-2xl border text-center transition-all ${
                   resolutionScale === 1
-                    ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                    ? 'bg-white/[0.08] border-white text-white font-semibold'
                     : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'
                 }`}
               >
@@ -167,7 +167,7 @@ export const ExportPosterModal: React.FC<ExportPosterModalProps> = ({ isOpen, on
                 onClick={() => setResolutionScale(2)}
                 className={`p-2.5 rounded-2xl border text-center transition-all ${
                   resolutionScale === 2
-                    ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                    ? 'bg-white/[0.08] border-white text-white font-semibold'
                     : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'
                 }`}
               >
@@ -191,7 +191,7 @@ export const ExportPosterModal: React.FC<ExportPosterModalProps> = ({ isOpen, on
                   onClick={() => setBackgroundMode(bg.id as any)}
                   className={`p-2 rounded-xl border text-center transition-all ${
                     backgroundMode === bg.id
-                      ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                      ? 'bg-white/[0.08] border-white text-white font-semibold'
                       : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'
                   }`}
                 >
@@ -215,11 +215,11 @@ export const ExportPosterModal: React.FC<ExportPosterModalProps> = ({ isOpen, on
             type="button"
             onClick={handleExport}
             disabled={isExporting || targetNodes.length === 0}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-lg shadow-indigo-600/30 transition-all active:scale-95 disabled:opacity-50"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-neutral-200 text-black font-semibold shadow-sm transition-all active:scale-95 disabled:opacity-50"
           >
             {isExporting ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin text-black" />
                 <span>正在合成高精渲染海报...</span>
               </>
             ) : (

@@ -132,17 +132,17 @@ export const MotionModal: React.FC<MotionModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in select-none">
-      <div className="relative w-full max-w-4xl bg-slate-900/95 border border-indigo-500/40 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-4xl bg-slate-900/95 border border-white/15 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-slate-950/60">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-gradient-to-tr from-pink-600 to-indigo-600 text-white shadow-lg shadow-pink-600/30">
+            <div className="p-2 rounded-xl bg-white/10 text-white border border-white/20 shadow-sm">
               <Film className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <span>图生视频运镜动画 (Image-to-Video)</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-slate-200 border border-white/20">
                   Kling / Runway 管道兼容
                 </span>
               </h2>
@@ -165,7 +165,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
           {/* Left Column: Source Image Preview */}
           <div className="md:col-span-5 flex flex-col gap-3">
             <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-indigo-400" />
+              <Layers className="w-3.5 h-3.5 text-neutral-300" />
               <span>当前参考静止画面</span>
             </label>
 
@@ -177,20 +177,20 @@ export const MotionModal: React.FC<MotionModalProps> = ({
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
               <div className="absolute bottom-3 left-3 right-3 text-left">
-                <span className="text-[10px] text-indigo-300 font-mono block">上游画面提示词:</span>
+                <span className="text-[10px] text-neutral-300 font-mono block">上游画面提示词:</span>
                 <p className="text-xs text-slate-200 line-clamp-2 leading-relaxed">
                   {currentPrompt || '概念视觉画面'}
                 </p>
               </div>
             </div>
 
-            <div className="p-3 rounded-2xl bg-indigo-950/30 border border-indigo-500/20 text-[11px] text-indigo-200 space-y-1">
-              <div className="flex items-center gap-1.5 font-medium text-indigo-300">
+            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 text-[11px] text-slate-300 space-y-1">
+              <div className="flex items-center gap-1.5 font-medium text-white">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>演化连线感知</span>
               </div>
               <p className="text-slate-400 leading-normal">
-                生成后将在原节点右侧自动拉出发光贝塞尔曲线，并打上「🎬 图生视频演化」徽章。
+                生成后将在原节点右侧自动拉出发光贝塞尔曲线，并打上「图生视频演化」徽章。
               </p>
             </div>
           </div>
@@ -200,7 +200,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
             {/* Camera Movement Selector */}
             <div>
               <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5 mb-2.5">
-                <Video className="w-3.5 h-3.5 text-pink-400" />
+                <Video className="w-3.5 h-3.5 text-neutral-300" />
                 <span>运镜风格设定 (Camera Movement)</span>
               </label>
 
@@ -214,14 +214,14 @@ export const MotionModal: React.FC<MotionModalProps> = ({
                       onClick={() => setCameraType(cam.type)}
                       className={`p-2.5 rounded-2xl border cursor-pointer transition-all flex flex-col gap-1.5 ${
                         isSelected
-                          ? 'bg-gradient-to-br from-pink-950/60 to-indigo-950/60 border-pink-500/80 shadow-lg shadow-pink-500/20 ring-1 ring-pink-500/50'
+                          ? 'bg-white/10 border-white text-white shadow-sm ring-1 ring-white/30'
                           : 'bg-slate-950/60 border-white/10 hover:border-white/20 hover:bg-slate-900/60'
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <span
                           className={`p-1.5 rounded-xl ${
-                            isSelected ? 'bg-pink-600 text-white' : 'bg-white/5 text-slate-400'
+                            isSelected ? 'bg-white text-black' : 'bg-white/5 text-slate-400'
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5" />
@@ -242,10 +242,10 @@ export const MotionModal: React.FC<MotionModalProps> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5 text-amber-400" />
+                  <Sliders className="w-3.5 h-3.5 text-neutral-300" />
                   <span>运镜动感强度 (Motion Strength: {strength})</span>
                 </label>
-                <span className="text-[11px] font-mono text-amber-400">
+                <span className="text-[11px] font-mono text-neutral-300">
                   {strength <= 3 ? '轻柔平缓' : strength <= 7 ? '标准电影运镜' : '剧烈动感'}
                 </span>
               </div>
@@ -256,7 +256,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
                 max={10}
                 value={strength}
                 onChange={(e) => setStrength(Number(e.target.value))}
-                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-pink-500"
+                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-white"
               />
               <div className="flex justify-between text-[10px] text-slate-500 font-mono">
                 <span>1 (微妙微动)</span>
@@ -268,7 +268,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
             {/* Video Duration Options */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-sky-400" />
+                <Clock className="w-3.5 h-3.5 text-neutral-300" />
                 <span>生成视频时长 (Duration)</span>
               </label>
 
@@ -278,12 +278,14 @@ export const MotionModal: React.FC<MotionModalProps> = ({
                   onClick={() => setDuration(3)}
                   className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
                     duration === 3
-                      ? 'bg-sky-600/30 border-sky-500 text-sky-200 shadow-md'
+                      ? 'bg-white text-black border-white shadow-sm'
                       : 'bg-slate-950/60 border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
                   <span>3 秒标准片段</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-slate-300 font-mono">
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                    duration === 3 ? 'bg-black/10 text-black' : 'bg-white/10 text-slate-300'
+                  }`}>
                     快速出片
                   </span>
                 </button>
@@ -293,12 +295,14 @@ export const MotionModal: React.FC<MotionModalProps> = ({
                   onClick={() => setDuration(5)}
                   className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
                     duration === 5
-                      ? 'bg-sky-600/30 border-sky-500 text-sky-200 shadow-md'
+                      ? 'bg-white text-black border-white shadow-sm'
                       : 'bg-slate-950/60 border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
                   <span>5 秒长镜头</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono">
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                    duration === 5 ? 'bg-black/10 text-black' : 'bg-white/10 text-slate-300'
+                  }`}>
                     推荐大片
                   </span>
                 </button>
@@ -308,7 +312,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
             {/* Optional Motion Prompt */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                <Sparkles className="w-3.5 h-3.5 text-neutral-300" />
                 <span>动作补充描述 (选填 Motion Prompt)</span>
               </label>
               <textarea
@@ -316,7 +320,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
                 onChange={(e) => setMotionPrompt(e.target.value)}
                 placeholder="例如：雨丝划过车窗、霓虹灯闪烁、发丝在风中飘拂、车灯形成光轨..."
                 rows={2}
-                className="w-full bg-slate-950 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-pink-500 transition-colors resize-none"
+                className="w-full bg-slate-950 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-white transition-colors resize-none"
               />
             </div>
           </div>
@@ -340,10 +344,10 @@ export const MotionModal: React.FC<MotionModalProps> = ({
             <button
               onClick={handleGenerate}
               disabled={isProcessing}
-              className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-indigo-600 hover:from-pink-500 hover:via-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-xl shadow-pink-600/30 flex items-center gap-2 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50"
+              className="px-6 py-2.5 rounded-xl bg-white hover:bg-neutral-200 active:scale-[0.98] text-black font-semibold text-xs shadow-sm flex items-center gap-2 transition-all disabled:opacity-50"
             >
-              <Film className="w-4 h-4 text-pink-200" />
-              <span>{isProcessing ? '正在生成运镜演化...' : '🚀 立即生成动态运镜视频'}</span>
+              <Film className="w-4 h-4 text-black" />
+              <span>{isProcessing ? '正在生成运镜演化...' : '立即生成动态运镜视频'}</span>
             </button>
           </div>
         </div>

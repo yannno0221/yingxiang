@@ -168,9 +168,9 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
             >
               {targetNode.data?.isCollapsed ? (
-                <ChevronRight className="w-4 h-4 text-indigo-400" />
+                <ChevronRight className="w-4 h-4 text-neutral-300" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-indigo-400" />
+                <ChevronDown className="w-4 h-4 text-neutral-300" />
               )}
               <span>{targetNode.data?.isCollapsed ? '展开画框' : '折叠画框'}</span>
             </button>
@@ -178,24 +178,24 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
             <button
               onClick={() => {
                 generateFrameNodes(targetNode.id);
-                toast('⚡ 已触发画框内所有待出图节点的生成任务！', 'success');
+                toast('已触发画框内所有待出图节点的生成任务', 'success');
                 onClose();
               }}
               className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
             >
-              <Play className="w-4 h-4 text-emerald-400 fill-current" />
+              <Play className="w-4 h-4 text-neutral-300 fill-current" />
               <span>一键生成画框内节点</span>
             </button>
 
             <button
               onClick={async () => {
                 const res = await downloadFrameImages(targetNode.id);
-                toast(`📥 已批量触发 ${res.count} 张图像下载`, 'success');
+                toast(`已批量触发 ${res.count} 张图像下载`, 'success');
                 onClose();
               }}
               className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
             >
-              <Download className="w-4 h-4 text-sky-400" />
+              <Download className="w-4 h-4 text-neutral-300" />
               <span>一键下载画框内图片</span>
             </button>
 
@@ -243,10 +243,10 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               onClick={() => {
                 setShowCompareModal(true);
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 text-left transition-colors font-semibold"
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-left transition-colors font-semibold"
             >
-              <SlidersHorizontal className="w-4 h-4 text-sky-400" />
-              <span>🔍 A/B 深度对比评测</span>
+              <SlidersHorizontal className="w-4 h-4 text-white" />
+              <span>A/B 深度对比评测</span>
             </button>
           )}
 
@@ -255,28 +255,28 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <button
                 onClick={async () => {
                   onClose();
-                  toast(`📦 正在为选中的 ${selectedNodeIds.length} 个节点打包 ZIP 资产包...`, 'info');
+                  toast(`正在为选中的 ${selectedNodeIds.length} 个节点打包 ZIP 资产包...`, 'info');
                   const res = await useCanvasStore.getState().batchExportZip();
                   if (res) {
-                    toast(`🎉 成功导出 ZIP 资产包：${res.filename} (共 ${res.totalAssets} 张)`, 'success');
+                    toast(`成功导出 ZIP 资产包：${res.filename} (共 ${res.totalAssets} 张)`, 'success');
                   }
                 }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-left transition-colors font-semibold"
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-left transition-colors font-semibold"
               >
-                <Archive className="w-4 h-4 text-emerald-400" />
-                <span>📦 打包导出为 ZIP 资产包</span>
+                <Archive className="w-4 h-4 text-neutral-300" />
+                <span>打包导出为 ZIP 资产包</span>
               </button>
               <button
                 onClick={async () => {
                   onClose();
-                  toast(`🔍 正在批量 2x 超清放大选中的节点...`, 'info');
+                  toast(`正在批量 2x 超清放大选中的节点...`, 'info');
                   const childIds = await useCanvasStore.getState().batchUpscale(2);
-                  toast(`✨ 已生成 ${childIds.length} 个 2x 超清放大子节点！`, 'success');
+                  toast(`已生成 ${childIds.length} 个 2x 超清放大子节点`, 'success');
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
               >
-                <Zap className="w-4 h-4 text-slate-300" />
-                <span>⚡ 批量 2x 超清放大</span>
+                <Zap className="w-4 h-4 text-neutral-300" />
+                <span>批量 2x 超清放大</span>
               </button>
             </>
           )}
@@ -284,12 +284,12 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
           <button
             onClick={() => {
               evolveFromNode(targetNode.id);
-              toast('🌿 已拉出演化子分支！', 'success');
+              toast('已拉出演化子分支', 'success');
               onClose();
             }}
             className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
           >
-            <GitBranch className="w-4 h-4 text-indigo-400" />
+            <GitBranch className="w-4 h-4 text-neutral-300" />
             <span>拉出演化分支</span>
           </button>
 
@@ -350,46 +350,46 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
               >
-                <Sparkles className="w-4 h-4 text-emerald-400" />
+                <Sparkles className="w-4 h-4 text-neutral-300" />
                 <span>一键抠图 / 透明化</span>
               </button>
 
               <button
                 onClick={async () => {
                   onClose();
-                  toast('🖼️ 正在画幅向右外扩扩展...', 'info');
+                  toast('正在扩展画幅...', 'info');
                   await triggerOutpaint(targetNode.id, 'right');
-                  toast('✨ 画幅外扩演化分支已生成！', 'success');
+                  toast('画幅外扩分支已生成', 'success');
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
               >
-                <Maximize2 className="w-4 h-4 text-sky-400" />
+                <Maximize2 className="w-4 h-4 text-neutral-300" />
                 <span>画幅向右外扩 (Outpaint)</span>
               </button>
 
               <button
                 onClick={async () => {
-                  toast('🔍 正在进行 2x 超分辨率高清放大...', 'info');
+                  toast('正在进行 2x 超分辨率高清放大...', 'info');
                   onClose();
                   const childId = await triggerUpscale(targetNode.id, 2);
-                  if (childId) toast('🎉 2x 超清放大已完成！', 'success');
+                  if (childId) toast('2x 超清放大已完成', 'success');
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
               >
-                <ZoomIn className="w-4 h-4 text-purple-400" />
+                <ZoomIn className="w-4 h-4 text-neutral-300" />
                 <span>超清放大 (2x)</span>
               </button>
 
               <button
                 onClick={async () => {
-                  toast('🔍 正在进行 4x 极致超清放大...', 'info');
+                  toast('正在进行 4x 极致超清放大...', 'info');
                   onClose();
                   const childId = await triggerUpscale(targetNode.id, 4);
-                  if (childId) toast('🎉 4x 极致超清已完成！', 'success');
+                  if (childId) toast('4x 极致超清已完成', 'success');
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
               >
-                <ZoomIn className="w-4 h-4 text-purple-400" />
+                <ZoomIn className="w-4 h-4 text-neutral-300" />
                 <span>极致超清 (4x)</span>
               </button>
 
@@ -411,19 +411,19 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
               >
-                <Palette className="w-4 h-4 text-pink-400" />
-                <span>🎨 提取色板与色彩和弦</span>
+                <Palette className="w-4 h-4 text-neutral-300" />
+                <span>提取色板与色彩和弦</span>
               </button>
 
               <button
                 onClick={() => {
                   setPendingImage(targetNode.data.resultImageUrl!);
-                  toast('💬 已将图片送至 Agent 侧边栏', 'info');
+                  toast('已将图片送至 Agent 侧边栏', 'info');
                   onClose();
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
               >
-                <MessageSquare className="w-4 h-4 text-sky-400" />
+                <MessageSquare className="w-4 h-4 text-neutral-300" />
                 <span>发送给 Agent 助手</span>
               </button>
             </>
@@ -457,31 +457,31 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
             }}
             className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
           >
-            <Plus className="w-4 h-4 text-indigo-400" />
+            <Plus className="w-4 h-4 text-white" />
             <span>在此处新建生图框</span>
           </button>
 
           <button
             onClick={() => {
               addSketchNode({ x: canvasX - 190, y: canvasY - 160 });
-              toast('✏️ 已在此处创建手绘草图板！', 'success');
+              toast('已在此处创建手绘草图板', 'success');
               onClose();
             }}
             className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
           >
-            <Paintbrush className="w-4 h-4 text-cyan-400" />
+            <Paintbrush className="w-4 h-4 text-neutral-300" />
             <span>在此处新建手绘草图板</span>
           </button>
 
           <button
             onClick={() => {
               addStickyNote({ x: canvasX - 140, y: canvasY - 110 });
-              toast('📝 已在此处创建灵感便签！', 'success');
+              toast('已在此处创建灵感便签', 'success');
               onClose();
             }}
             className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
           >
-            <StickyNote className="w-4 h-4 text-slate-300" />
+            <StickyNote className="w-4 h-4 text-neutral-300" />
             <span>在此处新建灵感便签</span>
           </button>
 
@@ -490,14 +490,14 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               onClick={() => {
                 const fId = createFrameFromSelection();
                 if (fId) {
-                  toast('📦 已将选中节点编组成智能画框容器！', 'success');
+                  toast('已将选中节点编组成智能画框容器 (Ctrl+G)', 'success');
                 }
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors text-indigo-300"
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors text-white"
             >
               <div className="flex items-center gap-2.5">
-                <FolderPlus className="w-4 h-4 text-indigo-400" />
+                <FolderPlus className="w-4 h-4 text-neutral-300" />
                 <span>编组选中节点为画框</span>
               </div>
               <span className="text-[10px] text-slate-500 font-mono">Ctrl+G</span>
@@ -507,13 +507,13 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               onClick={() => {
                 const fId = createFrameFromSelection();
                 if (fId) {
-                  toast('📦 已创建空白画框容器！', 'success');
+                  toast('已创建空白画框容器', 'success');
                 }
                 onClose();
               }}
               className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
             >
-              <FolderPlus className="w-4 h-4 text-purple-400" />
+              <FolderPlus className="w-4 h-4 text-neutral-300" />
               <span>新建画框容器 (Frame)</span>
             </button>
           )}
@@ -522,7 +522,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
             onClick={() => {
               if (copiedNodeData) {
                 pasteNode({ x: canvasX, y: canvasY });
-                toast('📋 已粘贴节点', 'success');
+                toast('已粘贴节点', 'success');
               } else {
                 toast('剪贴板中无可用节点数据', 'info');
               }
@@ -541,7 +541,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
           <button
             onClick={() => {
               undo();
-              toast('⏪ 已撤销操作', 'info');
+              toast('已撤销操作', 'info');
               onClose();
             }}
             disabled={!canUndo}
@@ -557,7 +557,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
           <button
             onClick={() => {
               redo();
-              toast('⏩ 已重做操作', 'info');
+              toast('已重做操作', 'info');
               onClose();
             }}
             disabled={!canRedo}
@@ -575,12 +575,12 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
           <button
             onClick={() => {
               tidyUpLayout();
-              toast('🪄 已自动梳理演化拓扑布局！', 'success');
+              toast('已自动整理演化拓扑布局', 'success');
               onClose();
             }}
             className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
           >
-            <LayoutGrid className="w-4 h-4 text-sky-400" />
+            <LayoutGrid className="w-4 h-4 text-neutral-300" />
             <span>一键对齐演化拓扑</span>
           </button>
 

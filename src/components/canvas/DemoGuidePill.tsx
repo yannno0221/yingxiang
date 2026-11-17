@@ -20,7 +20,7 @@ import { useAgentStore } from '../../store/agentStore';
 import { useToast } from '../common/Toast';
 
 export const DemoGuidePill: React.FC = () => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [dismissed, setDismissed] = useState(false);
 
   const nodes = useCanvasStore((s) => s.nodes);
@@ -112,18 +112,18 @@ export const DemoGuidePill: React.FC = () => {
 
   return (
     <div className="absolute bottom-6 right-6 z-40 flex flex-col items-end pointer-events-none select-none">
-      <div className="pointer-events-auto rounded-3xl bg-slate-900/95 backdrop-blur-2xl border border-indigo-500/30 p-3.5 shadow-2xl shadow-black/80 max-w-sm animate-fade-in transition-all">
+      <div className="pointer-events-auto rounded-3xl bg-slate-900/95 backdrop-blur-2xl border border-white/15 p-3.5 shadow-2xl shadow-black/80 max-w-sm animate-fade-in transition-all">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/10">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-xl bg-gradient-to-tr from-indigo-600 to-pink-600 text-white shadow-md">
+            <div className="p-1.5 rounded-xl bg-white/10 border border-white/20 text-white shadow-sm">
               <Compass className="w-3.5 h-3.5" />
             </div>
             <div>
               <span className="text-xs font-bold text-slate-100 block">
                 新特性交互导览与体验
               </span>
-              <span className="text-[10px] text-indigo-300">
+              <span className="text-[10px] text-slate-400">
                 点击快捷按钮直观验证本轮核心特性
               </span>
             </div>
@@ -139,7 +139,7 @@ export const DemoGuidePill: React.FC = () => {
             </button>
             <button
               onClick={() => setDismissed(true)}
-              className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
               title="关闭导览"
             >
               <X className="w-3.5 h-3.5" />
@@ -153,13 +153,13 @@ export const DemoGuidePill: React.FC = () => {
             {/* 1. Variations */}
             <button
               onClick={handleTestVariation}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-indigo-600/20 hover:border-indigo-500/30 border border-white/5 text-xs text-slate-200 transition-all text-left group"
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/10 hover:border-white/20 border border-white/5 text-xs text-slate-200 transition-all text-left group"
             >
               <div className="flex items-center gap-2">
-                <Film className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform" />
+                <Film className="w-3.5 h-3.5 text-neutral-300 group-hover:scale-110 transition-transform" />
                 <span>1. 体验历史变体轮播 (V1/3)</span>
               </div>
-              <Play className="w-3 h-3 text-slate-500 group-hover:text-indigo-400 transition-colors" />
+              <Play className="w-3 h-3 text-slate-500 group-hover:text-white transition-colors" />
             </button>
 
             {/* 2. Sticky Note */}
@@ -177,53 +177,53 @@ export const DemoGuidePill: React.FC = () => {
             {/* 3. Group Frame */}
             <button
               onClick={handleTestGroupFrame}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-purple-600/20 hover:border-purple-500/30 border border-white/5 text-xs text-slate-200 transition-all text-left group"
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/10 hover:border-white/20 border border-white/5 text-xs text-slate-200 transition-all text-left group"
             >
               <div className="flex items-center gap-2">
-                <FolderPlus className="w-3.5 h-3.5 text-purple-400 group-hover:scale-110 transition-transform" />
+                <FolderPlus className="w-3.5 h-3.5 text-neutral-300 group-hover:scale-110 transition-transform" />
                 <span>3. 体验智能画框一键编组</span>
               </div>
-              <Play className="w-3 h-3 text-slate-500 group-hover:text-purple-400 transition-colors" />
+              <Play className="w-3 h-3 text-slate-500 group-hover:text-white transition-colors" />
             </button>
 
             {/* 4. Evolve */}
             <button
               onClick={handleTestEvolve}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-emerald-600/20 hover:border-emerald-500/30 border border-white/5 text-xs text-slate-200 transition-all text-left group"
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/10 hover:border-white/20 border border-white/5 text-xs text-slate-200 transition-all text-left group"
             >
               <div className="flex items-center gap-2">
-                <GitBranch className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform" />
+                <GitBranch className="w-3.5 h-3.5 text-neutral-300 group-hover:scale-110 transition-transform" />
                 <span>4. 测试拉线图生图与演化徽章</span>
               </div>
-              <Play className="w-3 h-3 text-slate-500 group-hover:text-emerald-400 transition-colors" />
+              <Play className="w-3 h-3 text-slate-500 group-hover:text-white transition-colors" />
             </button>
 
             {/* 5. Agent Card */}
             <button
               onClick={handleTestAgentCard}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-pink-600/20 hover:border-pink-500/30 border border-white/5 text-xs text-slate-200 transition-all text-left group"
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/10 hover:border-white/20 border border-white/5 text-xs text-slate-200 transition-all text-left group"
             >
               <div className="flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-pink-400 group-hover:scale-110 transition-transform" />
+                <Sparkles className="w-3.5 h-3.5 text-neutral-300 group-hover:scale-110 transition-transform" />
                 <span>5. 测试 Agent 提示词卡片联动</span>
               </div>
-              <Play className="w-3 h-3 text-slate-500 group-hover:text-pink-400 transition-colors" />
+              <Play className="w-3 h-3 text-slate-500 group-hover:text-white transition-colors" />
             </button>
 
             {/* 6. Tidy Up */}
             <button
               onClick={handleTestTidyUp}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-sky-600/20 hover:border-sky-500/30 border border-white/5 text-xs text-slate-200 transition-all text-left group"
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/10 hover:border-white/20 border border-white/5 text-xs text-slate-200 transition-all text-left group"
             >
               <div className="flex items-center gap-2">
-                <LayoutGrid className="w-3.5 h-3.5 text-sky-400 group-hover:scale-110 transition-transform" />
+                <LayoutGrid className="w-3.5 h-3.5 text-neutral-300 group-hover:scale-110 transition-transform" />
                 <span>6. 拓扑谱系一键对齐</span>
               </div>
-              <Play className="w-3 h-3 text-slate-500 group-hover:text-sky-400 transition-colors" />
+              <Play className="w-3 h-3 text-slate-500 group-hover:text-white transition-colors" />
             </button>
 
-            <p className="text-[10px] text-slate-400 text-center pt-1.5 border-t border-white/5">
-              💡 提示：顶栏【导出海报】可 2x 高清导出 · 按 Ctrl+F 可按星标过滤搜索
+            <p className="text-[10px] text-slate-400 text-center pt-1.5 border-t border-white/5 font-mono">
+              提示：顶栏【导出海报】可 2x 高清导出 · 按 Ctrl+F 可按星标过滤搜索
             </p>
           </div>
         )}

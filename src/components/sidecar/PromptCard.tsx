@@ -33,14 +33,14 @@ export const PromptCard: React.FC<PromptCardProps> = ({ prompt }) => {
   };
 
   return (
-    <div className="my-2.5 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 overflow-hidden shadow-lg shadow-indigo-950/40 transition-all hover:border-indigo-500/50">
+    <div className="my-2.5 rounded-2xl bg-white/[0.04] border border-white/15 overflow-hidden shadow-lg transition-all hover:border-white/30">
       {/* Card Header */}
-      <div className="flex items-center justify-between px-3.5 py-2 bg-indigo-900/30 border-b border-indigo-500/20 text-xs">
-        <div className="flex items-center gap-1.5 font-medium text-indigo-300">
-          <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+      <div className="flex items-center justify-between px-3.5 py-2 bg-white/[0.04] border-b border-white/10 text-xs">
+        <div className="flex items-center gap-1.5 font-medium text-neutral-200">
+          <Sparkles className="w-3.5 h-3.5 text-white" />
           <span>建议生图提示词卡片</span>
         </div>
-        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200">
+        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-white border border-white/10">
           Ready
         </span>
       </div>
@@ -63,7 +63,7 @@ export const PromptCard: React.FC<PromptCardProps> = ({ prompt }) => {
 
           <button
             onClick={handleFillCanvas}
-            className="flex-[1.5] flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-semibold shadow-md shadow-indigo-600/30 transition-all active:scale-95"
+            className="flex-[1.5] flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-white hover:bg-neutral-200 text-black text-xs font-semibold shadow-sm transition-all active:scale-95"
           >
             <ArrowUpRight className="w-4 h-4" />
             <span>填入画布出图</span>

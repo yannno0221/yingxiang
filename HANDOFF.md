@@ -216,6 +216,24 @@
   - **高亮与激活态冷白极简化**：节点选中高亮轮廓、连线连接手柄 Handle、变体指示器、优胜方案与收藏标星、Space 漫游指示胶囊全部升级为冷白高对比微光与黑白反转标牌（`border-white` / `text-white` / `ring-white/40`）；
   - 彻底移除了保存时分散注意力的常驻弹窗提示。
 
+### 里程碑 3.15：全系统弹窗与组件深度去 AI 味、全景纯黑白冷调重塑 (Complete Monochrome Studio Overhaul)
+- **常驻浮窗与导览清理 (`InfiniteCanvas.tsx`, `DemoGuidePill.tsx`)**：
+  - 从无限画布中彻底移除常驻在右下角、包含彩虹高饱和色与黄色灯泡的 `DemoGuidePill`（新特性导览悬浮胶囊），彻底消灭屏幕视觉噪点；
+- **弹窗与模态中心全面黑白化 (Universal Monochrome Modals)**：
+  - **工作流宏预设中心 (`WorkflowModal.tsx`)**：主按钮【应用至当前画布】改为纯白底黑字（`bg-white text-black`），Tab 选中态改为纯白胶囊，左侧卡片选中改为纯白冷光描边，步骤序列圆标升级为黑白线框冷调；
+  - **图生视频运镜中心 (`MotionModal.tsx`)**：移除所有粉紫高饱和渐变与黄色滑块，6 大运镜卡片选中态统一为冷白微光与反相纯白黑字图标，动感强度滑块改为 `accent-white`，时长切换改为黑白高对比，主按钮【立即生成动态运镜视频】改为纯白底黑字；
+  - **局部重绘与涂抹 (`InpaintModal.tsx`)**：移除粉色标题图标与粉色悬浮提示，全面换用冷白质感与单色沉浸式引导；
+  - **提示词矩阵拓展 (`MatrixModal.tsx`)**：将原先青绿/紫色按键与标签全部重塑为黑白反差，矩阵展开主操作按钮改为纯白底黑字；
+  - **A/B 深度对比评测 (`CompareModal.tsx`)**：移除粉色高亮边框与蓝紫色高亮标签，语义比对与胜出选择全量纯白化；
+  - **全局搜索面板 (`CanvasSearchModal.tsx`)**：移除各类彩虹分类图标，筛选 Tab 激活态统一为黑白冷调；
+  - **海报长图导出 (`ExportPosterModal.tsx`)** 与 **快捷键总览 (`ShortcutsModal.tsx`)**：主操作按键全部升级为纯白底黑字；
+- **空间画布节点与交互条全面去 AI 味**：
+  - **上下文浮动工具栏 (`ContextToolbar.tsx`)** 与 **右键菜单 (`CanvasContextMenu.tsx`)**：移除粉红/靛蓝/天空蓝等杂色图标，统一升级为工作室冷灰微光与纯白悬停高亮；
+  - **智能画框容器 (`GroupFrameNode.tsx`)**：默认主题切换为极简石墨冷灰 (`slate`)，选中手柄升级为白底黑边圆形 Handle，彻底消除刺眼蓝紫色；
+  - **手绘草图板 (`SketchNode.tsx`)**：工具栏选中态统一为纯白底黑字胶囊，输入/输出锚点 Handle 换用纯白黑边高对比，衍生出图按钮升级为纯白底黑字；
+  - **灵感便签 (`StickyNoteNode.tsx`)**：色彩提取标尺与子节点衍生按钮全面纯白化；
+  - **侧边栏专家风暴 (`BrainstormPanel.tsx`)** 与 **MCP 配置 (`MCPConfigPanel.tsx`)**：彻底拔除渐变与高饱和按钮，推演与分发一律使用纯白底黑字主操作。
+
 ---
 
 ### 里程碑 3.6：方向 F — 灵感助手多专家分身头脑风暴与分支发散 (Multi-Agent Personas & Brainstorming)

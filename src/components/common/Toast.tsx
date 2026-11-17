@@ -44,7 +44,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           >
             {t.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />}
             {t.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />}
-            {t.type === 'info' && <Info className="w-5 h-5 text-indigo-400 shrink-0" />}
+            {t.type === 'info' && <Info className="w-5 h-5 text-slate-200 shrink-0" />}
             <span className="flex-1 break-words">{t.message}</span>
             <button
               onClick={() => removeToast(t.id)}

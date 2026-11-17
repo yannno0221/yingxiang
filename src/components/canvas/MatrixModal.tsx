@@ -109,13 +109,13 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-cyan-600/20 text-cyan-300 border border-cyan-500/30">
-              <Sparkles className="w-5 h-5 animate-pulse" />
+            <div className="p-2.5 rounded-2xl bg-white/10 text-white border border-white/20 shadow-sm">
+              <Sparkles className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <span>提示词矩阵拓展与排列演化</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/10 text-slate-200 border border-white/20">
                   Prompt Matrix
                 </span>
               </h2>
@@ -138,11 +138,11 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
           <div className="p-4 rounded-2xl bg-slate-950/70 border border-white/10 space-y-2">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span className="font-semibold text-slate-200">原始模版提示词</span>
-              <span className="text-[11px] text-cyan-400 font-mono">
+              <span className="text-[11px] text-slate-300 font-mono">
                 检测到 {parseResult.slots.length} 个矩阵槽位 · 理论组合数: {parseResult.totalCombinations}
               </span>
             </div>
-            <div className="p-3 rounded-xl bg-slate-900/80 border border-cyan-500/20 text-xs font-mono text-cyan-100 leading-relaxed break-all select-all">
+            <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10 text-xs font-mono text-slate-200 leading-relaxed break-all select-all">
               {promptText}
             </div>
 
@@ -152,9 +152,9 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
                 {parseResult.slots.map((s, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-[11px]"
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/15 text-slate-200 text-[11px]"
                   >
-                    <span className="font-semibold text-cyan-400">槽位 #{idx + 1}:</span>
+                    <span className="font-semibold text-white">槽位 #{idx + 1}:</span>
                     <span className="truncate max-w-[200px]">
                       {s.options.join(' / ')}
                     </span>
@@ -172,7 +172,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
             {/* 1. Layout Columns */}
             <div className="space-y-1.5">
               <span className="text-slate-300 font-medium flex items-center gap-1.5">
-                <LayoutGrid className="w-3.5 h-3.5 text-cyan-400" />
+                <LayoutGrid className="w-3.5 h-3.5 text-neutral-300" />
                 <span>画布排布列数</span>
               </span>
               <div className="grid grid-cols-3 gap-1.5">
@@ -183,7 +183,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
                     onClick={() => setColumns(col)}
                     className={`py-1.5 rounded-lg border text-center transition-all ${
                       columns === col
-                        ? 'bg-cyan-600/30 border-cyan-500 text-cyan-200 font-bold'
+                        ? 'bg-white text-black border-white font-semibold shadow-sm'
                         : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
                     }`}
                   >
@@ -196,7 +196,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
             {/* 2. Auto-Group into Frame */}
             <div className="space-y-1.5">
               <span className="text-slate-300 font-medium flex items-center gap-1.5">
-                <FolderPlus className="w-3.5 h-3.5 text-purple-400" />
+                <FolderPlus className="w-3.5 h-3.5 text-neutral-300" />
                 <span>自动编组为画框</span>
               </span>
               <div className="flex items-center gap-2">
@@ -205,7 +205,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
                   onClick={() => setAutoGroup(!autoGroup)}
                   className={`flex-1 py-1.5 px-2 rounded-lg border text-center transition-all ${
                     autoGroup
-                      ? 'bg-purple-600/30 border-purple-500 text-purple-200 font-bold'
+                      ? 'bg-white text-black border-white font-semibold shadow-sm'
                       : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
@@ -234,7 +234,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
             {/* 3. Auto Generate */}
             <div className="space-y-1.5">
               <span className="text-slate-300 font-medium flex items-center gap-1.5">
-                <Play className="w-3.5 h-3.5 text-emerald-400" />
+                <Play className="w-3.5 h-3.5 text-neutral-300" />
                 <span>生成调度</span>
               </span>
               <button
@@ -242,11 +242,11 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
                 onClick={() => setAutoGenerate(!autoGenerate)}
                 className={`w-full py-1.5 px-2 rounded-lg border text-center transition-all ${
                   autoGenerate
-                    ? 'bg-emerald-600/30 border-emerald-500 text-emerald-200 font-bold'
+                    ? 'bg-white text-black border-white font-semibold shadow-sm'
                     : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
                 }`}
               >
-                {autoGenerate ? '⚡ 铺开后立即并发生成' : '仅实例化待命 (稍后出图)'}
+                {autoGenerate ? '铺开后立即并发生成' : '仅实例化待命 (稍后出图)'}
               </button>
             </div>
           </div>
@@ -259,7 +259,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
                   矩阵组合预览清单 ({selectedIndices.length} / {parseResult.permutations.length})
                 </span>
                 {parseResult.isTruncated && (
-                  <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                  <span className="text-[10px] text-slate-300 bg-white/10 px-2 py-0.5 rounded-full border border-white/20">
                     为保证流畅，已截取前 48 项变体
                   </span>
                 )}
@@ -267,7 +267,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
               <button
                 type="button"
                 onClick={handleToggleSelectAll}
-                className="text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 transition-colors"
+                className="text-[11px] text-slate-300 hover:text-white flex items-center gap-1 transition-colors"
               >
                 {selectedIndices.length === parseResult.permutations.length ? (
                   <>
@@ -328,7 +328,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
         {/* Footer */}
         <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-slate-400">
-            <Info className="w-3.5 h-3.5 text-cyan-400" />
+            <Info className="w-3.5 h-3.5 text-neutral-300" />
             <span>
               已就绪 {selectedIndices.length} 个子分支，将自动建立连线与血统徽章
             </span>
@@ -345,9 +345,9 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
               type="button"
               onClick={handleExpand}
               disabled={selectedIndices.length === 0}
-              className="flex items-center gap-2 px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 disabled:hover:bg-cyan-600 text-white text-xs font-semibold shadow-lg shadow-cyan-600/30 transition-all active:scale-95"
+              className="flex items-center gap-2 px-5 py-2 rounded-xl bg-white hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-40 text-black text-xs font-semibold shadow-sm transition-all"
             >
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-4 h-4 text-black" />
               <span>在画布中展开 {selectedIndices.length} 个矩阵分支</span>
             </button>
           </div>

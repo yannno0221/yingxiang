@@ -112,7 +112,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
       >
         {/* Search Input Bar */}
         <div className="relative flex items-center px-4 py-3.5 border-b border-white/10 bg-slate-950/60">
-          <Search className="w-4 h-4 text-indigo-400 shrink-0 mr-3" />
+          <Search className="w-4 h-4 text-neutral-300 shrink-0 mr-3" />
           <input
             ref={inputRef}
             type="text"
@@ -143,9 +143,9 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
           {[
             { id: 'all', label: '全部', icon: Sparkles },
             { id: 'favorites', label: '星标收藏', icon: Star, color: 'text-white' },
-            { id: 'images', label: '生图节点', icon: ImageIcon, color: 'text-indigo-400' },
-            { id: 'frames', label: '智能画框', icon: Box, color: 'text-purple-400' },
-            { id: 'notes', label: '灵感便签', icon: StickyNote, color: 'text-emerald-400' },
+            { id: 'images', label: '生图节点', icon: ImageIcon, color: 'text-neutral-300' },
+            { id: 'frames', label: '智能画框', icon: Box, color: 'text-neutral-300' },
+            { id: 'notes', label: '灵感便签', icon: StickyNote, color: 'text-neutral-300' },
           ].map((item) => {
             const Icon = item.icon;
             const active = filterType === item.id;
@@ -159,7 +159,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                 }}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-medium transition-all ${
                   active
-                    ? 'bg-indigo-600 text-white shadow-md'
+                    ? 'bg-white text-black font-semibold shadow-sm'
                     : 'bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white'
                 }`}
               >
@@ -195,7 +195,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                   onMouseEnter={() => setSelectedIndex(idx)}
                   className={`flex items-center gap-3 p-2.5 rounded-2xl cursor-pointer transition-all ${
                     isSelected
-                      ? 'bg-indigo-600/20 border border-indigo-500/40 text-white shadow-lg'
+                      ? 'bg-white/[0.08] border border-white/60 text-white shadow-lg'
                       : 'hover:bg-white/5 border border-transparent text-slate-300'
                   }`}
                 >
@@ -204,11 +204,11 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                     {imgUrl ? (
                       <img src={imgUrl} alt={title} className="w-full h-full object-cover" />
                     ) : isFrame ? (
-                      <Box className="w-5 h-5 text-purple-400" />
+                      <Box className="w-5 h-5 text-neutral-300" />
                     ) : isSticky ? (
                       <StickyNote className="w-5 h-5 text-neutral-300" />
                     ) : status === 'generating' ? (
-                      <Loader2 className="w-5 h-5 text-indigo-400 animate-spin" />
+                      <Loader2 className="w-5 h-5 text-neutral-300 animate-spin" />
                     ) : status === 'error' ? (
                       <AlertTriangle className="w-5 h-5 text-rose-400" />
                     ) : (
@@ -221,7 +221,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-xs truncate">{title}</span>
                       {isFrame ? (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] bg-white/10 text-neutral-200 border border-white/20">
                           容器画框
                         </span>
                       ) : isSticky ? (
@@ -250,7 +250,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                   {/* Jump Action */}
                   <div className="flex items-center gap-1.5 shrink-0 pl-2">
                     {isSelected && (
-                      <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-500/30 text-indigo-200 text-[10px]">
+                      <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white text-black text-[10px] font-semibold">
                         <span>跳转</span>
                         <CornerDownLeft className="w-3 h-3" />
                       </span>

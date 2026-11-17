@@ -29,8 +29,8 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
             <div
               className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-md ${
                 isUser
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-800 text-indigo-400 border border-white/10'
+                  ? 'bg-white text-black font-semibold'
+                  : 'bg-white/10 text-white border border-white/15'
               }`}
             >
               {isUser ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
@@ -56,7 +56,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
               <div
                 className={`p-3.5 rounded-2xl leading-relaxed whitespace-pre-wrap ${
                   isUser
-                    ? 'bg-indigo-600/90 text-white shadow-lg shadow-indigo-600/20'
+                    ? 'bg-white text-black font-medium shadow-md'
                     : 'bg-slate-900/90 backdrop-blur-xl border border-white/10 text-slate-200 shadow-xl'
                 }`}
               >
@@ -78,11 +78,11 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
       {/* Streaming indicator */}
       {isStreaming && (
         <div className="flex gap-3">
-          <div className="w-7 h-7 rounded-xl bg-slate-800 text-indigo-400 border border-white/10 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-xl bg-white/10 text-white border border-white/15 flex items-center justify-center shrink-0">
             <Bot className="w-4 h-4" />
           </div>
           <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-white/10 text-slate-400 flex items-center gap-2">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
             <span>架构师正在构思视觉光影与提炼词条...</span>
           </div>
         </div>

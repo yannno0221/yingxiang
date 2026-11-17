@@ -133,7 +133,7 @@ export const ContextToolbar: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
           title="涂抹蒙版并针对局部进行重绘"
         >
-          <Paintbrush className="w-4 h-4 text-pink-400 group-hover:scale-110 transition-transform" />
+          <Paintbrush className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
           <span className="font-medium">局部重绘</span>
         </button>
 
@@ -145,7 +145,7 @@ export const ContextToolbar: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
           title="以此图为基础拉出图生图分支"
         >
-          <GitBranch className="w-4 h-4 text-indigo-400 group-hover:scale-110 transition-transform" />
+          <GitBranch className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
           <span className="font-medium">拉出演化节点</span>
         </button>
 
@@ -160,9 +160,9 @@ export const ContextToolbar: React.FC = () => {
             title="2x/4x 超分辨率细节增强放大"
           >
             {isUpscaling ? (
-              <Loader2 className="w-4 h-4 text-purple-400 animate-spin" />
+              <Loader2 className="w-4 h-4 text-neutral-300 animate-spin" />
             ) : (
-              <ZoomIn className="w-4 h-4 text-purple-400 group-hover:scale-110 transition-transform" />
+              <ZoomIn className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
             )}
             <span className="font-medium">超清放大</span>
           </button>
@@ -193,9 +193,9 @@ export const ContextToolbar: React.FC = () => {
           title="智能消除背景并保留透明通道"
         >
           {isProcessingCutout ? (
-            <Loader2 className="w-4 h-4 text-emerald-400 animate-spin" />
+            <Loader2 className="w-4 h-4 text-neutral-300 animate-spin" />
           ) : (
-            <Sparkles className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
+            <Sparkles className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
           )}
           <span className="font-medium">一键抠图</span>
         </button>
@@ -208,7 +208,7 @@ export const ContextToolbar: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
           title="提取画面主导色板与色彩和弦"
         >
-          <Palette className="w-4 h-4 text-pink-400 group-hover:scale-110 transition-transform" />
+          <Palette className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
           <span className="font-medium">色板</span>
         </button>
 
@@ -220,7 +220,7 @@ export const ContextToolbar: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
           title="生成动态运镜视频 (Image-to-Video)"
         >
-          <Film className="w-4 h-4 text-slate-300 group-hover:scale-110 transition-transform" />
+          <Film className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
           <span className="font-medium">运镜视频</span>
         </button>
 
@@ -232,7 +232,7 @@ export const ContextToolbar: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
               title="演化前后效果对比滑块"
             >
-              <SlidersHorizontal className="w-4 h-4 text-sky-400 group-hover:scale-110 transition-transform" />
+              <SlidersHorizontal className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
               <span className="font-medium">对比</span>
             </button>
           </>
@@ -258,7 +258,7 @@ export const ContextToolbar: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
           title="发送至右侧 Agent 进行画风分析与提示词反推"
         >
-          <MessageSquare className="w-4 h-4 text-sky-400 group-hover:scale-110 transition-transform" />
+          <MessageSquare className="w-4 h-4 text-neutral-300 group-hover:text-white group-hover:scale-110 transition-transform" />
           <span className="font-medium">Agent</span>
         </button>
 

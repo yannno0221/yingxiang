@@ -139,13 +139,13 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-gradient-to-br from-indigo-600 to-pink-600 text-white shadow-md shadow-indigo-600/30">
+            <div className="p-2 rounded-xl bg-white/10 text-white border border-white/20 shadow-sm">
               <Palette className="w-4 h-4" />
             </div>
             <div>
               <h3 className="font-semibold text-sm text-slate-100 flex items-center gap-2">
                 <span>视觉调色板与色彩和弦生成器</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white border border-white/10 font-mono">
                   Color Harmony Studio
                 </span>
               </h3>
@@ -206,10 +206,10 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
             <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-slate-300 font-medium text-[11px] flex items-center gap-1.5">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-400" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-300" />
                   <span>采样色彩深度</span>
                 </span>
-                <span className="font-mono text-indigo-300 text-xs font-semibold">
+                <span className="font-mono text-white text-xs font-semibold">
                   {colorCount} 色
                 </span>
               </div>
@@ -220,7 +220,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
                 step={1}
                 value={colorCount}
                 onChange={(e) => setColorCount(Number(e.target.value))}
-                className="w-full accent-indigo-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+                className="w-full accent-white cursor-pointer h-1.5 bg-slate-800 rounded-lg"
               />
 
               <div className="pt-1 flex items-center justify-between text-[11px] text-slate-400">
@@ -248,7 +248,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
                   onClick={() => setActiveTab(g.type)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all ${
                     activeTab === g.type
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                      ? 'bg-white text-black font-semibold shadow-sm'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -259,8 +259,8 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
 
             {/* Harmony Description Banner */}
             {currentGroup && (
-              <div className="p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/20 text-[11px] text-slate-300 leading-relaxed">
-                <span className="font-semibold text-indigo-300 mr-1.5">[{currentGroup.title}]</span>
+              <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-slate-300 leading-relaxed">
+                <span className="font-semibold text-white mr-1.5">[{currentGroup.title}]</span>
                 {currentGroup.description}
               </div>
             )}
@@ -299,7 +299,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-mono text-indigo-300">
+                    <div className="flex items-center justify-between text-[11px] font-mono text-white">
                       <span>{color.hex}</span>
                       <Copy className="w-3 h-3 text-slate-500 group-hover:text-white" />
                     </div>
@@ -315,7 +315,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
             <div className="space-y-1.5">
               <div className="text-[11px] text-slate-400 font-medium flex items-center justify-between">
                 <span>建议生图调色控制词 (Prompt Spec)：</span>
-                <span className="text-[10px] text-indigo-400">自动注入色系与 Hex 码</span>
+                <span className="text-[10px] text-slate-400 font-mono">自动注入色系与 Hex 码</span>
               </div>
               <p className="text-[11px] text-slate-200 font-mono leading-relaxed bg-black/40 p-2.5 rounded-xl border border-white/10 break-words select-text select-all">
                 {generatedPrompt}
@@ -339,19 +339,19 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
             <button
               type="button"
               onClick={handleCreateStickyNote}
-              className="flex items-center gap-1.5 py-2 px-3.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 text-sky-200 font-semibold text-xs border border-sky-500/30 transition-all active:scale-95 shadow-md shadow-sky-950/40"
+              className="flex items-center gap-1.5 py-2 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/15 transition-all active:scale-95 shadow-sm"
             >
-              <StickyNote className="w-3.5 h-3.5 text-sky-400" />
+              <StickyNote className="w-3.5 h-3.5 text-neutral-300" />
               <span>生成色彩标尺便签</span>
             </button>
 
             <button
               type="button"
               onClick={handleEvolve}
-              className="flex items-center gap-1.5 py-2 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-semibold text-xs shadow-lg shadow-indigo-600/30 transition-all active:scale-95"
+              className="flex items-center gap-1.5 py-2 px-4 rounded-xl bg-white hover:bg-neutral-200 text-black font-semibold text-xs shadow-sm transition-all active:scale-95"
             >
               <ArrowUpRight className="w-4 h-4" />
-              <span>🚀 用此色板衍生生图</span>
+              <span>用此色板衍生生图</span>
             </button>
           </div>
         </div>
