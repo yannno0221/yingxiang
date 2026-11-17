@@ -187,6 +187,64 @@ describe('Format and Selection Defense System', () => {
       expect(res.effectiveFormat).toBe('svg');
       expect(res.imageUrl).toMatch(/^data:image\/svg\+xml;/);
     });
+
+    it('identifies gpt-image-2.6 as supporting GIF, SVG, WEBP, and PNG natively', () => {
+      const meta = AIService.getSupportedFormatsForModel('gpt-image-2.6');
+      expect(meta.formats).toContain('gif');
+      expect(meta.formats).toContain('svg');
+      expect(meta.formats).toContain('png');
+      expect(meta.formats).toContain('webp');
+      expect(meta.formats).toContain('jpeg');
+    });
+
+    it('correctly detects raw GIF Base64 magic bytes (R0lGOD) and injects output_format to API request', async () => {
+      // Mock fetch to simulate real API returning raw GIF base64
+      let capturedBody: any = null;
+      const fakeGifBase64 = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; // Valid 1x1 transparent GIF89a
+
+      const mockFetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+        if (init?.body) {
+          capturedBody = JSON.parse(init.body as string);
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: [
+              {
+                b64_json: fakeGifBase64,
+                revised_prompt: 'A generated animated GIF',
+              },
+            ],
+          }),
+        };
+      });
+      vi.stubGlobal('fetch', mockFetch);
+
+      const res = await AIService.generateImage(
+        {
+          prompt: '生成一个可爱的小猫GIF动图',
+          aspectRatio: '1:1',
+          quality: 'high',
+          outputFormat: 'gif',
+          model: 'gpt-image-2.6',
+        },
+        {
+          apiKey: 'sk-test-mock-key',
+          baseUrl: 'https://api.openai.com/v1',
+        }
+      );
+
+      // Verify request payload contains format and output_format
+      expect(capturedBody).not.toBeNull();
+      expect(capturedBody.model).toBe('gpt-image-2.6');
+      expect(capturedBody.output_format).toBe('gif');
+      expect(capturedBody.format).toBe('gif');
+
+      // Verify output contains correct data URI and detected format
+      expect(res.effectiveFormat).toBe('gif');
+      expect(res.imageUrl).toBe(`data:image/gif;base64,${fakeGifBase64}`);
+    });
   });
 
   describe('Node Input and Textarea Selection Dragging Defense', () => {

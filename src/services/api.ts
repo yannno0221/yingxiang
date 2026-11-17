@@ -394,13 +394,19 @@ export class AIService {
         }
 
         const requestBody: Record<string, any> = {
-          model: model || 'dall-e-3',
+          model: model || 'gpt-image-2.6',
           prompt: promptForApi,
           n: 1,
           size: size,
           quality: qualityParam,
           response_format: 'url',
         };
+
+        // Pass format to API model if format is specified
+        if (effectiveFormat) {
+          requestBody.output_format = effectiveFormat;
+          requestBody.format = effectiveFormat;
+        }
 
         // Support gateways like SiliconFlow / SD WebUI / FLUX that require `image_size`
         if (
@@ -431,22 +437,28 @@ export class AIService {
         onProgress?.(85, `正在转换与封装输出格式 (${effectiveFormat.toUpperCase()})...`);
         const data = await response.json();
         
-        // Multi-vendor payload extraction (OpenAI, SiliconFlow, SD WebUI, OneAPI)
+        // Multi-vendor payload extraction (OpenAI, SiliconFlow, SD WebUI, OneAPI, NewAPI, etc.)
         let rawImageUrl = '';
         let revisedPrompt: string | undefined = undefined;
 
         if (data.data && Array.isArray(data.data) && data.data.length > 0) {
           const item = data.data[0];
-          rawImageUrl = item.url || item.b64_json || item.image || '';
+          rawImageUrl = item.url || item.b64_json || item.image || item.base64 || '';
           revisedPrompt = item.revised_prompt;
         } else if (data.images && Array.isArray(data.images) && data.images.length > 0) {
           const item = data.images[0];
-          rawImageUrl = typeof item === 'string' ? item : (item.url || item.b64_json || '');
+          rawImageUrl = typeof item === 'string' ? item : (item.url || item.b64_json || item.image || item.base64 || '');
           revisedPrompt = item?.revised_prompt;
         } else if (data.output && Array.isArray(data.output) && data.output.length > 0) {
-          rawImageUrl = typeof data.output[0] === 'string' ? data.output[0] : (data.output[0]?.url || '');
+          rawImageUrl = typeof data.output[0] === 'string' ? data.output[0] : (data.output[0]?.url || data.output[0]?.image || data.output[0]?.b64_json || '');
         } else if (typeof data.url === 'string') {
           rawImageUrl = data.url;
+        } else if (typeof data.b64_json === 'string') {
+          rawImageUrl = data.b64_json;
+        } else if (typeof data.image === 'string') {
+          rawImageUrl = data.image;
+        } else if (typeof data.base64 === 'string') {
+          rawImageUrl = data.base64;
         }
 
         if (!rawImageUrl) {
@@ -455,22 +467,55 @@ export class AIService {
           );
         }
 
-        let finalImageUrl = rawImageUrl;
-        if (
-          !finalImageUrl.startsWith('http://') &&
-          !finalImageUrl.startsWith('https://') &&
-          !finalImageUrl.startsWith('data:')
-        ) {
-          const mimeMap: Record<string, string> = {
-            png: 'image/png',
-            webp: 'image/webp',
-            jpeg: 'image/jpeg',
-            jpg: 'image/jpeg',
-            gif: 'image/gif',
-            svg: 'image/svg+xml',
-          };
-          const mimeType = mimeMap[effectiveFormat] || 'image/png';
-          finalImageUrl = `data:${mimeType};base64,${finalImageUrl.trim()}`;
+        let finalImageUrl = rawImageUrl.trim();
+        let detectedFormat: ImageFormat = effectiveFormat;
+
+        if (finalImageUrl.startsWith('http://') || finalImageUrl.startsWith('https://')) {
+          if (/\.gif(\?.*)?$/i.test(finalImageUrl)) detectedFormat = 'gif';
+          else if (/\.svg(\?.*)?$/i.test(finalImageUrl)) detectedFormat = 'svg';
+          else if (/\.webp(\?.*)?$/i.test(finalImageUrl)) detectedFormat = 'webp';
+          else if (/\.(jpg|jpeg)(\?.*)?$/i.test(finalImageUrl)) detectedFormat = 'jpeg';
+        } else if (finalImageUrl.startsWith('data:')) {
+          if (finalImageUrl.startsWith('data:image/gif')) detectedFormat = 'gif';
+          else if (finalImageUrl.startsWith('data:image/svg')) detectedFormat = 'svg';
+          else if (finalImageUrl.startsWith('data:image/webp')) detectedFormat = 'webp';
+          else if (finalImageUrl.startsWith('data:image/jpeg') || finalImageUrl.startsWith('data:image/jpg')) detectedFormat = 'jpeg';
+        } else {
+          // Inspect raw Base64 magic bytes
+          let mimeType = 'image/png';
+          if (finalImageUrl.startsWith('R0lGOD')) {
+            mimeType = 'image/gif';
+            detectedFormat = 'gif';
+          } else if (finalImageUrl.startsWith('iVBORw')) {
+            mimeType = 'image/png';
+            detectedFormat = 'png';
+          } else if (finalImageUrl.startsWith('/9j/')) {
+            mimeType = 'image/jpeg';
+            detectedFormat = 'jpeg';
+          } else if (finalImageUrl.startsWith('UklGR')) {
+            mimeType = 'image/webp';
+            detectedFormat = 'webp';
+          } else if (finalImageUrl.startsWith('PHN2Zw') || finalImageUrl.startsWith('PD94b')) {
+            mimeType = 'image/svg+xml';
+            detectedFormat = 'svg';
+          } else if (finalImageUrl.startsWith('<svg')) {
+            finalImageUrl = `data:image/svg+xml;utf8,${encodeURIComponent(finalImageUrl)}`;
+            detectedFormat = 'svg';
+          } else {
+            const mimeMap: Record<string, string> = {
+              png: 'image/png',
+              webp: 'image/webp',
+              jpeg: 'image/jpeg',
+              jpg: 'image/jpeg',
+              gif: 'image/gif',
+              svg: 'image/svg+xml',
+            };
+            mimeType = mimeMap[effectiveFormat] || 'image/png';
+          }
+
+          if (!finalImageUrl.startsWith('data:')) {
+            finalImageUrl = `data:${mimeType};base64,${finalImageUrl}`;
+          }
         }
 
         onProgress?.(100, '生成完成');
@@ -479,8 +524,8 @@ export class AIService {
           revisedPrompt,
           effectiveRatio,
           effectiveQuality,
-          effectiveFormat,
-          format: effectiveFormat,
+          effectiveFormat: detectedFormat,
+          format: detectedFormat,
           promptOverrides,
         };
       } catch (err: any) {
