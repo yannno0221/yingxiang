@@ -205,6 +205,10 @@ export interface MCPServerConfig {
   lastPing?: number;
 }
 
+export type AgentExecutionMode = 'direct-api' | 'desktop-agent';
+export type DesktopAgentType = 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
+export type DesktopAgentBridgeType = 'http-proxy' | 'cli-pipe';
+
 export type AgentProtocol = 'openai-compatible' | 'anthropic-claude';
 export type AgentProvider = 'openai' | 'deepseek' | 'claude' | 'custom';
 
@@ -238,7 +242,12 @@ export interface AppSettings {
   comfyuiSampler?: string;
   comfyuiScheduler?: string;
   
-  // 2. Sidecar Agent & Prompt Architect Credentials (Custom Multi-Protocol)
+  // 2. Sidecar Agent & Prompt Architect Credentials (Custom Multi-Protocol & Local Host Agent)
+  agentExecutionMode?: AgentExecutionMode; // 'direct-api' (默认手动API) | 'desktop-agent' (本地宿主Agent代理)
+  desktopAgentType?: DesktopAgentType; // 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local'
+  desktopAgentBridgeType?: DesktopAgentBridgeType; // 'http-proxy' | 'cli-pipe'
+  desktopAgentEndpoint?: string; // e.g. http://127.0.0.1:11434
+  desktopAgentCliCommand?: string; // e.g. claude, codex, workbuddy
   agentProtocol: AgentProtocol; // 'openai-compatible' | 'anthropic-claude'
   agentApiKey: string;
   agentBaseUrl: string;

@@ -227,6 +227,11 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           model: settings.agentModel || 'gpt-4o',
           protocol: settings.agentProtocol || 'openai-compatible',
           systemPrompt: persona?.systemPrompt,
+          executionMode: settings.agentExecutionMode || 'direct-api',
+          desktopAgentType: settings.desktopAgentType || 'workbuddy',
+          desktopAgentBridgeType: settings.desktopAgentBridgeType || 'http-proxy',
+          desktopAgentEndpoint: settings.desktopAgentEndpoint || 'http://127.0.0.1:11434',
+          desktopAgentCliCommand: settings.desktopAgentCliCommand || 'workbuddy',
         }
       );
 

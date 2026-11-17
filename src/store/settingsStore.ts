@@ -3,6 +3,7 @@ import { AppSettings, AspectRatio, Quality } from '../types';
 import { WALLPAPER_PRESETS } from '../assets/presets';
 import { db } from '../db';
 import { AIService, ConnectionTestResult } from '../services/api';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
 
 interface SettingsState extends AppSettings {
   isSettingsOpen: boolean;
@@ -16,6 +17,7 @@ interface SettingsState extends AppSettings {
   testImageApiConnection: () => Promise<ConnectionTestResult>;
   testAgentApiConnection: () => Promise<ConnectionTestResult>;
   testTextApiConnection: () => Promise<ConnectionTestResult>;
+  testDesktopAgentConnection: () => Promise<{ ok: boolean; message: string; latencyMs: number }>;
   fetchImageModels: () => Promise<{ ok: boolean; models: string[]; message: string }>;
   fetchAgentModels: () => Promise<{ ok: boolean; models: string[]; message: string }>;
   fetchTextModels: () => Promise<{ ok: boolean; models: string[]; message: string }>;
@@ -49,7 +51,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   comfyuiSampler: 'euler',
   comfyuiScheduler: 'normal',
 
-  // 2. Sidecar Agent & Prompt Architect (/v1/chat/completions or /v1/messages)
+  // 2. Sidecar Agent & Prompt Architect (/v1/chat/completions, /v1/messages, or Local Host Agent)
+  agentExecutionMode: 'direct-api',
+  desktopAgentType: 'workbuddy',
+  desktopAgentBridgeType: 'http-proxy',
+  desktopAgentEndpoint: 'http://127.0.0.1:11434',
+  desktopAgentCliCommand: 'workbuddy',
   agentProtocol: 'openai-compatible',
   agentApiKey: '',
   agentBaseUrl: 'https://api.openai.com/v1',
@@ -197,6 +204,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       baseUrl: s.textModelBaseUrl || s.agentBaseUrl || s.openaiBaseUrl || s.customBaseUrl,
       model: s.textModel || 'gpt-4o',
       protocol: s.textModelProtocol || 'openai-compatible',
+    });
+  },
+
+  testDesktopAgentConnection: async () => {
+    const s = get();
+    return NativeBackendBridge.testDesktopAgent({
+      agentType: s.desktopAgentType || 'workbuddy',
+      bridgeType: s.desktopAgentBridgeType || 'http-proxy',
+      endpoint: s.desktopAgentEndpoint || 'http://127.0.0.1:11434',
+      cliCommand: s.desktopAgentCliCommand || 'workbuddy',
     });
   },
 

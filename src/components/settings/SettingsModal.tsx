@@ -27,6 +27,9 @@ import {
   FileText,
   Database,
   ExternalLink,
+  Laptop,
+  Cloud,
+  Terminal,
 } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -107,11 +110,37 @@ export const SettingsModal: React.FC = () => {
   const comfyuiSampler = useSettingsStore((s) => s.comfyuiSampler || 'euler');
   const comfyuiScheduler = useSettingsStore((s) => s.comfyuiScheduler || 'normal');
 
-  // 2. Sidecar Agent credentials
+  // 2. Sidecar Agent credentials & Local Desktop Host Agent
+  const agentExecutionMode = useSettingsStore((s) => s.agentExecutionMode || 'direct-api');
+  const desktopAgentType = useSettingsStore((s) => s.desktopAgentType || 'workbuddy');
+  const desktopAgentBridgeType = useSettingsStore((s) => s.desktopAgentBridgeType || 'http-proxy');
+  const desktopAgentEndpoint = useSettingsStore((s) => s.desktopAgentEndpoint || 'http://127.0.0.1:11434');
+  const desktopAgentCliCommand = useSettingsStore((s) => s.desktopAgentCliCommand || 'workbuddy');
+  const testDesktopAgentConnection = useSettingsStore((s) => s.testDesktopAgentConnection);
   const agentProtocol = useSettingsStore((s) => s.agentProtocol);
   const agentApiKey = useSettingsStore((s) => s.agentApiKey);
   const agentBaseUrl = useSettingsStore((s) => s.agentBaseUrl);
   const agentModel = useSettingsStore((s) => s.agentModel);
+
+  const [isTestingDesktopAgent, setIsTestingDesktopAgent] = useState(false);
+  const [desktopAgentTestResult, setDesktopAgentTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    latencyMs?: number;
+  } | null>(null);
+
+  const handleTestDesktopAgent = async () => {
+    setIsTestingDesktopAgent(true);
+    try {
+      const res = await testDesktopAgentConnection();
+      setDesktopAgentTestResult(res);
+      toast(res.message, res.ok ? 'success' : 'error');
+    } catch (e: any) {
+      setDesktopAgentTestResult({ ok: false, message: e.message || '测试失败' });
+    } finally {
+      setIsTestingDesktopAgent(false);
+    }
+  };
 
   // 3. Vision Prompt Reversal / Text Node credentials
   const textModelProtocol = useSettingsStore((s) => s.textModelProtocol || 'openai-compatible');
@@ -988,212 +1017,392 @@ export const SettingsModal: React.FC = () => {
                     </button>
                   </div>
 
-                  {/* 1. Protocol Switcher */}
+                  {/* Execution Mode Selector: 模式 A vs 模式 B */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <label className="text-slate-300 font-medium">接口通信协议 (Protocol)</label>
-                      <span className="font-mono text-[10px] text-slate-400">
-                        {agentProtocol === 'anthropic-claude' ? 'POST /v1/messages' : 'POST /v1/chat/completions'}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSettings({
-                            agentProtocol: 'openai-compatible',
-                            agentBaseUrl:
-                              agentBaseUrl.includes('anthropic.com')
-                                ? 'https://api.openai.com/v1'
-                                : agentBaseUrl,
-                            agentModel: agentModel.includes('claude') ? 'gpt-4o' : agentModel,
-                          })
-                        }
-                        className={`p-2.5 rounded-lg border text-left transition-all ${
-                          agentProtocol === 'openai-compatible'
-                            ? 'bg-white/10 border-white text-white shadow-sm'
-                            : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-medium text-xs text-white">OpenAI 兼容协议</span>
-                          {agentProtocol === 'openai-compatible' && (
-                            <Check className="w-3.5 h-3.5 text-white" />
-                          )}
-                        </div>
-                        <p className="text-[10px] text-slate-400 mt-1 leading-snug">
-                          标准 /chat/completions，兼容各大主流 API 供应商与本地推理端点
-                        </p>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSettings({
-                            agentProtocol: 'anthropic-claude',
-                            agentBaseUrl:
-                              agentBaseUrl.includes('openai.com') || agentBaseUrl.includes('deepseek')
-                                ? 'https://api.anthropic.com/v1'
-                                : agentBaseUrl,
-                            agentModel:
-                              agentModel === 'gpt-4o' || agentModel === 'deepseek-chat'
-                                ? 'claude-3-5-sonnet-20241022'
-                                : agentModel,
-                          })
-                        }
-                        className={`p-2.5 rounded-lg border text-left transition-all ${
-                          agentProtocol === 'anthropic-claude'
-                            ? 'bg-white/10 border-white text-white shadow-sm'
-                            : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-medium text-xs text-white">Anthropic Claude 原生</span>
-                          {agentProtocol === 'anthropic-claude' && (
-                            <Check className="w-3.5 h-3.5 text-white" />
-                          )}
-                        </div>
-                        <p className="text-[10px] text-slate-400 mt-1 leading-snug">
-                          原生 /v1/messages 规范，携带 x-api-key 与版本头，原生支持 Claude 3.5
-                        </p>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 2. Agent API Key */}
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <label className="text-slate-300 font-medium">Agent API Key / 鉴权令牌</label>
+                      <label className="text-slate-300 font-medium">运行驱动模式 (Execution Mode)</label>
                       <span className="text-[10px] font-mono text-slate-500">
-                        {agentProtocol === 'anthropic-claude' ? 'x-api-key' : 'Authorization: Bearer'}
+                        {agentExecutionMode === 'desktop-agent' ? '本地宿主托管' : 'API Key 直连'}
                       </span>
                     </div>
-                    <div className="relative flex items-center">
-                      <input
-                        type={showAgentKey ? 'text' : 'password'}
-                        value={agentApiKey}
-                        onChange={(e) => updateSettings({ agentApiKey: e.target.value })}
-                        placeholder={
-                          agentProtocol === 'anthropic-claude'
-                            ? 'sk-ant-api03-... (Anthropic 原生 Key)'
-                            : 'sk-... (支持各类兼容 Key)'
-                        }
-                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 pr-9 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
-                      />
+
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-black/40 rounded-xl border border-white/10">
                       <button
                         type="button"
-                        onClick={() => setShowAgentKey(!showAgentKey)}
-                        aria-label={showAgentKey ? '隐藏密钥' : '显示密钥'}
-                        className="absolute right-2.5 text-slate-400 hover:text-white transition-colors"
+                        onClick={() => updateSettings({ agentExecutionMode: 'direct-api' })}
+                        className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                          agentExecutionMode === 'direct-api'
+                            ? 'bg-white text-black shadow-sm'
+                            : 'text-neutral-400 hover:text-white'
+                        }`}
                       >
-                        {showAgentKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        <Cloud className="w-3.5 h-3.5" />
+                        <span>模式 A：自填 API Key 直连</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ agentExecutionMode: 'desktop-agent' })}
+                        className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                          agentExecutionMode === 'desktop-agent'
+                            ? 'bg-white text-black shadow-sm'
+                            : 'text-neutral-400 hover:text-white'
+                        }`}
+                      >
+                        <Laptop className="w-3.5 h-3.5" />
+                        <span>模式 B：本地宿主 Agent 代理 (WorkBuddy/Claude/Codex)</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* 3. Base URL + Model ID Grid */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-slate-300 font-medium text-xs block">服务 Base URL</label>
-                      <input
-                        type="text"
-                        value={agentBaseUrl}
-                        onChange={(e) => updateSettings({ agentBaseUrl: e.target.value })}
-                        placeholder={
-                          agentProtocol === 'anthropic-claude'
-                            ? 'https://api.anthropic.com/v1'
-                            : 'https://api.openai.com/v1'
-                        }
-                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
-                      />
-                      <p className="text-[10px] font-mono text-slate-500 truncate">
-                        端点:{' '}
-                        <code className="text-slate-400">
-                          {agentProtocol === 'anthropic-claude' ? '/messages' : '/chat/completions'}
-                        </code>
-                      </p>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-slate-300 font-medium text-xs block">模型代号 (Model ID)</label>
-                        <button
-                          type="button"
-                          onClick={handleFetchAgentModels}
-                          disabled={isFetchingAgentModels || !agentApiKey}
-                          className="px-2 py-0.5 rounded text-[11px] bg-white/10 hover:bg-white/20 text-white flex items-center gap-1 transition-colors disabled:opacity-40"
-                          title="从当前 Key 与 URL 动态拉取服务商提供的全部模型 (CC Switch 模式)"
-                        >
-                          <RefreshCw className={`w-3 h-3 ${isFetchingAgentModels ? 'animate-spin' : ''}`} />
-                          <span>{isFetchingAgentModels ? '拉取中...' : '拉取在线模型'}</span>
-                        </button>
+                  {agentExecutionMode === 'desktop-agent' ? (
+                    /* ======================================================== */
+                    /* MODE B: LOCAL DESKTOP HOST AGENT DELEGATION PANEL        */
+                    /* ======================================================== */
+                    <div className="space-y-4 pt-1 animate-in fade-in-0 duration-150">
+                      {/* Host Agent Preset Selection */}
+                      <div className="space-y-1.5">
+                        <label className="text-slate-300 font-medium text-xs block">选择电脑上的本地 Agent 宿主</label>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {[
+                            { id: 'workbuddy', name: '腾讯 WorkBuddy', desc: '桌面客户端代理' },
+                            { id: 'claude-cli', name: 'Claude Desktop', desc: 'CLI / 桌面进程' },
+                            { id: 'codex-cli', name: 'Codex CLI', desc: '命令行自主 Agent' },
+                            { id: 'custom-local', name: '自定义本地服务', desc: 'Ollama / 本地端口' },
+                          ].map((item) => {
+                            const isSelected = desktopAgentType === item.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  updateSettings({
+                                    desktopAgentType: item.id as any,
+                                    desktopAgentBridgeType: item.id.includes('cli') ? 'cli-pipe' : 'http-proxy',
+                                    desktopAgentCliCommand: item.id === 'claude-cli' ? 'claude' : item.id === 'codex-cli' ? 'codex' : 'workbuddy',
+                                  });
+                                }}
+                                className={`p-2.5 rounded-lg border text-left transition-all ${
+                                  isSelected
+                                    ? 'bg-white/10 border-white text-white shadow-sm'
+                                    : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="font-semibold text-xs text-white truncate">{item.name}</span>
+                                  {isSelected && <Check className="w-3 h-3 text-white shrink-0 ml-1" />}
+                                </div>
+                                <p className="text-[10px] text-slate-400 mt-0.5 truncate">{item.desc}</p>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
 
-                      {agentModelFetchMsg && (
-                        <div className="text-[10px] text-slate-400 font-mono">
-                          {agentModelFetchMsg}
+                      {/* Communication Channel (Bridge Type) */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-slate-300 font-medium text-xs block">本地通信管道方式</label>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => updateSettings({ desktopAgentBridgeType: 'http-proxy' })}
+                              className={`py-1.5 px-2 rounded-lg text-xs font-medium border text-center transition-all ${
+                                desktopAgentBridgeType === 'http-proxy'
+                                  ? 'bg-white text-black font-semibold border-white'
+                                  : 'bg-black/30 text-slate-400 border-white/10 hover:text-white'
+                              }`}
+                            >
+                              本地端口代理 (HTTP)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateSettings({ desktopAgentBridgeType: 'cli-pipe' })}
+                              className={`py-1.5 px-2 rounded-lg text-xs font-medium border text-center transition-all ${
+                                desktopAgentBridgeType === 'cli-pipe'
+                                  ? 'bg-white text-black font-semibold border-white'
+                                  : 'bg-black/30 text-slate-400 border-white/10 hover:text-white'
+                              }`}
+                            >
+                              本地 CLI 进程管道
+                            </button>
+                          </div>
                         </div>
-                      )}
 
-                      <div className="space-y-1.5">
-                        {availableAgentModels.length > 0 ? (
-                          <select
-                            value={availableAgentModels.includes(agentModel) ? agentModel : 'custom'}
-                            onChange={(e) => {
-                              if (e.target.value !== 'custom') {
-                                updateSettings({ agentModel: e.target.value });
-                              }
-                            }}
-                            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
-                          >
-                            <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
-                              {availableAgentModels.map((m) => (
-                                <option key={m} value={m}>{m}</option>
-                              ))}
-                            </optgroup>
-                            <optgroup label="自定义">
-                              <option value="custom">✏️ 手动输入其他模型代号...</option>
-                            </optgroup>
-                          </select>
-                        ) : null}
+                        {desktopAgentBridgeType === 'http-proxy' ? (
+                          <div className="space-y-1">
+                            <label className="text-slate-300 font-medium text-xs block">本地 Agent 服务监听地址</label>
+                            <input
+                              type="text"
+                              value={desktopAgentEndpoint}
+                              onChange={(e) => updateSettings({ desktopAgentEndpoint: e.target.value })}
+                              placeholder="http://127.0.0.1:11434"
+                              className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
+                            />
+                          </div>
+                        ) : (
+                          <div className="space-y-1">
+                            <label className="text-slate-300 font-medium text-xs block">本地 CLI 命令或程序绝对路径</label>
+                            <input
+                              type="text"
+                              value={desktopAgentCliCommand}
+                              onChange={(e) => updateSettings({ desktopAgentCliCommand: e.target.value })}
+                              placeholder="workbuddy / claude / codex"
+                              className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
+                            />
+                          </div>
+                        )}
+                      </div>
 
-                        {(availableAgentModels.length === 0 || !availableAgentModels.includes(agentModel) || agentModel === 'custom') && (
-                          <input
-                            type="text"
-                            value={agentModel}
-                            onChange={(e) => updateSettings({ agentModel: e.target.value })}
-                            placeholder="输入助手模型代号 (如 gpt-4o 或 claude-3-5-sonnet-20241022)"
-                            className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-[11px] focus:border-white focus:outline-none transition-colors"
-                          />
+                      {/* Explanation Banner */}
+                      <div className="p-3 rounded-lg bg-white/5 border border-white/10 text-xs text-slate-300 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-white font-semibold">
+                          <Sparkles className="w-3.5 h-3.5 text-white" />
+                          <span>本地宿主算力接管与参数实时同步机制</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-relaxed">
+                          在此模式下，大模型推理运算与 Token 消耗完全由电脑上已安装并登录的宿主 Agent 承担。
+                          你在宿主客户端（如 WorkBuddy）中切换模型版本、修改思考强度（Reasoning Effort）或调整上下文长度，画布智能体将实时全自动同步生效，无需在画布内重复配置！
+                        </p>
+                      </div>
+
+                      {/* Connectivity Probe */}
+                      <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-white/10">
+                        <button
+                          type="button"
+                          onClick={handleTestDesktopAgent}
+                          disabled={isTestingDesktopAgent}
+                          className="px-3 py-1.5 rounded-lg bg-white text-black font-semibold text-xs hover:bg-neutral-200 transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Activity className={`w-3.5 h-3.5 ${isTestingDesktopAgent ? 'animate-spin' : ''}`} />
+                          <span>{isTestingDesktopAgent ? '探测中...' : '探测本地宿主 Agent 状态'}</span>
+                        </button>
+
+                        {desktopAgentTestResult && (
+                          <div className="flex items-center gap-2 text-xs">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                desktopAgentTestResult.ok ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'
+                              }`}
+                            />
+                            <span className="text-slate-300 text-[11px] font-mono">{desktopAgentTestResult.message}</span>
+                          </div>
                         )}
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    /* ======================================================== */
+                    /* MODE A: DIRECT CUSTOM API KEY CREDENTIALS PANEL          */
+                    /* ======================================================== */
+                    <div className="space-y-4 pt-1 animate-in fade-in-0 duration-150">
+                      {/* 1. Protocol Switcher */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <label className="text-slate-300 font-medium">接口通信协议 (Protocol)</label>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            {agentProtocol === 'anthropic-claude' ? 'POST /v1/messages' : 'POST /v1/chat/completions'}
+                          </span>
+                        </div>
 
-                  {/* Agent API Connectivity Probe */}
-                  <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-white/10">
-                    <button
-                      type="button"
-                      onClick={handleTestAgentConnection}
-                      disabled={isTestingAgent}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
-                    >
-                      <Activity className={`w-3.5 h-3.5 ${isTestingAgent ? 'animate-spin text-white' : 'text-slate-400'}`} />
-                      <span>{isTestingAgent ? '正在探测 Agent 服务...' : '测试 Agent 助手连通性'}</span>
-                    </button>
-                    {agentTestResult && (
-                      <div
-                        className={`text-[11px] px-2.5 py-1 rounded-md border font-mono truncate max-w-full ${
-                          agentTestResult.ok
-                            ? 'bg-white/10 border-white/20 text-white'
-                            : 'bg-red-950/40 border-red-500/40 text-red-300'
-                        }`}
-                      >
-                        <span>{agentTestResult.message}</span>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSettings({
+                                agentProtocol: 'openai-compatible',
+                                agentBaseUrl:
+                                  agentBaseUrl.includes('anthropic.com')
+                                    ? 'https://api.openai.com/v1'
+                                    : agentBaseUrl,
+                                agentModel: agentModel.includes('claude') ? 'gpt-4o' : agentModel,
+                              })
+                            }
+                            className={`p-2.5 rounded-lg border text-left transition-all ${
+                              agentProtocol === 'openai-compatible'
+                                ? 'bg-white/10 border-white text-white shadow-sm'
+                                : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-medium text-xs text-white">OpenAI 兼容协议</span>
+                              {agentProtocol === 'openai-compatible' && (
+                                <Check className="w-3.5 h-3.5 text-white" />
+                              )}
+                            </div>
+                            <p className="text-[10px] text-slate-400 mt-1 leading-snug">
+                              标准 /chat/completions，兼容各大主流 API 供应商与本地推理端点
+                            </p>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSettings({
+                                agentProtocol: 'anthropic-claude',
+                                agentBaseUrl:
+                                  agentBaseUrl.includes('openai.com') || agentBaseUrl.includes('deepseek')
+                                    ? 'https://api.anthropic.com/v1'
+                                    : agentBaseUrl,
+                                agentModel:
+                                  agentModel === 'gpt-4o' || agentModel === 'deepseek-chat'
+                                    ? 'claude-3-5-sonnet-20241022'
+                                    : agentModel,
+                              })
+                            }
+                            className={`p-2.5 rounded-lg border text-left transition-all ${
+                              agentProtocol === 'anthropic-claude'
+                                ? 'bg-white/10 border-white text-white shadow-sm'
+                                : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-medium text-xs text-white">Anthropic Claude 原生</span>
+                              {agentProtocol === 'anthropic-claude' && (
+                                <Check className="w-3.5 h-3.5 text-white" />
+                              )}
+                            </div>
+                            <p className="text-[10px] text-slate-400 mt-1 leading-snug">
+                              原生 /v1/messages 规范，携带 x-api-key 与版本头，原生支持 Claude 3.5
+                            </p>
+                          </button>
+                        </div>
                       </div>
-                    )}
-                  </div>
+
+                      {/* 2. Agent API Key */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <label className="text-slate-300 font-medium">Agent API Key / 鉴权令牌</label>
+                          <span className="text-[10px] font-mono text-slate-500">
+                            {agentProtocol === 'anthropic-claude' ? 'x-api-key' : 'Authorization: Bearer'}
+                          </span>
+                        </div>
+                        <div className="relative flex items-center">
+                          <input
+                            type={showAgentKey ? 'text' : 'password'}
+                            value={agentApiKey}
+                            onChange={(e) => updateSettings({ agentApiKey: e.target.value })}
+                            placeholder={
+                              agentProtocol === 'anthropic-claude'
+                                ? 'sk-ant-api03-... (Anthropic 原生 Key)'
+                                : 'sk-... (支持各类兼容 Key)'
+                            }
+                            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 pr-9 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAgentKey(!showAgentKey)}
+                            aria-label={showAgentKey ? '隐藏密钥' : '显示密钥'}
+                            className="absolute right-2.5 text-slate-400 hover:text-white transition-colors"
+                          >
+                            {showAgentKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 3. Base URL + Model ID Grid */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-slate-300 font-medium text-xs block">服务 Base URL</label>
+                          <input
+                            type="text"
+                            value={agentBaseUrl}
+                            onChange={(e) => updateSettings({ agentBaseUrl: e.target.value })}
+                            placeholder={
+                              agentProtocol === 'anthropic-claude'
+                                ? 'https://api.anthropic.com/v1'
+                                : 'https://api.openai.com/v1'
+                            }
+                            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
+                          />
+                          <p className="text-[10px] font-mono text-slate-500 truncate">
+                            端点:{' '}
+                            <code className="text-slate-400">
+                              {agentProtocol === 'anthropic-claude' ? '/messages' : '/chat/completions'}
+                            </code>
+                          </p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <label className="text-slate-300 font-medium text-xs block">模型代号 (Model ID)</label>
+                            <button
+                              type="button"
+                              onClick={handleFetchAgentModels}
+                              disabled={isFetchingAgentModels || !agentApiKey}
+                              className="px-2 py-0.5 rounded text-[11px] bg-white/10 hover:bg-white/20 text-white flex items-center gap-1 transition-colors disabled:opacity-40"
+                              title="从当前 Key 与 URL 动态拉取服务商提供的全部模型 (CC Switch 模式)"
+                            >
+                              <RefreshCw className={`w-3 h-3 ${isFetchingAgentModels ? 'animate-spin' : ''}`} />
+                              <span>{isFetchingAgentModels ? '拉取中...' : '拉取在线模型'}</span>
+                            </button>
+                          </div>
+
+                          {agentModelFetchMsg && (
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              {agentModelFetchMsg}
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5">
+                            {availableAgentModels.length > 0 ? (
+                              <select
+                                value={availableAgentModels.includes(agentModel) ? agentModel : 'custom'}
+                                onChange={(e) => {
+                                  if (e.target.value !== 'custom') {
+                                    updateSettings({ agentModel: e.target.value });
+                                  }
+                                }}
+                                className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
+                              >
+                                <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
+                                  {availableAgentModels.map((m) => (
+                                    <option key={m} value={m}>{m}</option>
+                                  ))}
+                                </optgroup>
+                                <optgroup label="自定义">
+                                  <option value="custom">✏️ 手动输入其他模型代号...</option>
+                                </optgroup>
+                              </select>
+                            ) : null}
+
+                            {(availableAgentModels.length === 0 || !availableAgentModels.includes(agentModel) || agentModel === 'custom') && (
+                              <input
+                                type="text"
+                                value={agentModel}
+                                onChange={(e) => updateSettings({ agentModel: e.target.value })}
+                                placeholder="输入助手模型代号 (如 gpt-4o 或 claude-3-5-sonnet-20241022)"
+                                className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-[11px] focus:border-white focus:outline-none transition-colors"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Agent API Connectivity Probe */}
+                      <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-white/10">
+                        <button
+                          type="button"
+                          onClick={handleTestAgentConnection}
+                          disabled={isTestingAgent}
+                          className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Activity className={`w-3.5 h-3.5 ${isTestingAgent ? 'animate-spin text-white' : 'text-slate-400'}`} />
+                          <span>{isTestingAgent ? '正在探测 Agent 服务...' : '测试 Agent 助手连通性'}</span>
+                        </button>
+                        {agentTestResult && (
+                          <div
+                            className={`text-[11px] px-2.5 py-1 rounded-md border font-mono truncate max-w-full ${
+                              agentTestResult.ok
+                                ? 'bg-white/10 border-white/20 text-white'
+                                : 'bg-red-950/40 border-red-500/40 text-red-300'
+                            }`}
+                          >
+                            <span>{agentTestResult.message}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </section>
 
                 {/* ===================================================== */}

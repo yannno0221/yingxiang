@@ -1,7 +1,17 @@
-import { ImageGenerationParams, ChatMessage, AspectRatio, ImageFormat, Quality } from '../types';
+import {
+  ImageGenerationParams,
+  ChatMessage,
+  AspectRatio,
+  ImageFormat,
+  Quality,
+  AgentExecutionMode,
+  DesktopAgentType,
+  DesktopAgentBridgeType,
+} from '../types';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
 import { PlaceholderGenerator } from './placeholderGenerator';
+import { NativeBackendBridge } from './nativeBackendBridge';
 
 export interface GenerateImageResponse {
   imageUrl: string;
@@ -719,6 +729,11 @@ export class AIService {
       model?: string;
       protocol?: 'openai-compatible' | 'anthropic-claude';
       systemPrompt?: string;
+      executionMode?: AgentExecutionMode;
+      desktopAgentType?: DesktopAgentType;
+      desktopAgentBridgeType?: DesktopAgentBridgeType;
+      desktopAgentEndpoint?: string;
+      desktopAgentCliCommand?: string;
     }
   ): Promise<{ content: string; reply?: string; suggestedPrompts: string[] }> {
     const apiKey = config.apiKey?.trim();
@@ -736,6 +751,29 @@ export class AIService {
 前端会自动抓取该标记并生成【提示词卡片】，支持一键填入画布。`;
 
     const systemPrompt = config.systemPrompt?.trim() || defaultSystemPrompt;
+
+    // Mode B: Local Desktop Host Agent Bridge (WorkBuddy / Claude / Codex)
+    if (config.executionMode === 'desktop-agent') {
+      try {
+        const desktopRes = await NativeBackendBridge.callDesktopAgent({
+          agentType: config.desktopAgentType || 'workbuddy',
+          bridgeType: config.desktopAgentBridgeType || 'http-proxy',
+          endpoint: config.desktopAgentEndpoint,
+          cliCommand: config.desktopAgentCliCommand,
+          messages,
+          model: config.model,
+          systemPrompt,
+        });
+
+        return {
+          content: desktopRes.content,
+          reply: desktopRes.content,
+          suggestedPrompts: desktopRes.suggestedPrompts || [],
+        };
+      } catch (err: any) {
+        console.warn('Desktop Agent routing error, falling back:', err);
+      }
+    }
 
     if (apiKey) {
       try {

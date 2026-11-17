@@ -3,6 +3,7 @@ import { FileService } from './fileService';
 import { SqliteService } from './sqliteService';
 import { McpProcessManager } from './mcpService';
 import { CollabService } from './collabService';
+import { DesktopAgentBridgeService } from './agentBridgeService';
 
 export class NativeGateway {
   /**
@@ -163,6 +164,21 @@ export class NativeGateway {
       // 5. Collab rooms overview
       if (pathname === '/api/native/collab/rooms' && req.method === 'GET') {
         sendJson(200, { success: true, activeRooms: CollabService.getActiveRoomsCount() });
+        return true;
+      }
+
+      // 6. Desktop Agent Bridge (WorkBuddy / Claude / Codex proxying)
+      if (pathname === '/api/native/agent/call' && req.method === 'POST') {
+        const body = await parseBody();
+        const result = await DesktopAgentBridgeService.callAgent(body);
+        sendJson(200, result);
+        return true;
+      }
+
+      if (pathname === '/api/native/agent/test' && req.method === 'POST') {
+        const body = await parseBody();
+        const result = await DesktopAgentBridgeService.testConnectivity(body);
+        sendJson(200, result);
         return true;
       }
 
