@@ -57,7 +57,7 @@
 | `efaf4c4` | 极简去AI味 | **全界面黑白冷调重塑**：剔除冗余预设与浮动药丸，黄紫高饱和按键全面重塑为黑白灰高对比冷调 |
 | `0f5f6fd` | 纯黑白重塑 | **全弹窗与节点纯黑白冷调统一**：彻底拔除全部弹窗与节点高饱和杂色，建立 Studio Monochrome 规范 |
 | `c2e595c` | 真实云端管线 | **真实云端 API 生成流水线健全与端到端连通验证 (方案 B)**：内置 Vite CORS 本地代理中间件 (`/api/proxy`)；健全 OpenAI / 硅基流动 (SiliconFlow) / DeepSeek / OneAPI 等多厂商 payload 与响应解析兼容；提供毫秒级实时连通性探测 (`testImageApiConnection` / `testAgentApiConnection`)；设置弹窗增加探测按钮与状态徽章；错误透明化诊断展示；新增 14 个测试全量通过，28 个测试文件 185 个测试 100% 绿灯，构建 0 报错 |
-| `[PENDING]` | 助手修复与动态模型 | **彻底解决代理 GZIP 压缩解析异常、默认折叠侧边栏、CC Switch 式动态模型探测与画布顶栏设置入口**：Vite 代理中间件集成 zlib 自动解压与剔除 accept-encoding，杜绝 `Unexpected token` 报错；助手侧边栏初始状态默认设为闭合 (`false`)，不再自动弹扰；实现 CC Switch 模式动态拉取模型能力 (`fetchAvailableModels` / `fetchImageModels` / `fetchAgentModels`)，从用户 Key & URL 自动探测在线模型并同步至生图与助手下拉列表；画布顶栏 (`CanvasHeader`) 新增【系统设置】快捷操作入口；全量测试与构建 100% 通过。 |
+| `cac05e9` | 助手修复与动态模型 | **彻底解决代理 GZIP 压缩解析异常、默认折叠侧边栏、CC Switch 式动态模型探测与画布顶栏设置入口**：Vite 代理中间件集成 zlib 自动解压与剔除 accept-encoding，杜绝 `Unexpected token` 报错；助手侧边栏初始状态默认设为闭合 (`false`)，不再自动弹扰；实现 CC Switch 模式动态拉取模型能力 (`fetchAvailableModels` / `fetchImageModels` / `fetchAgentModels`)，从用户 Key & URL 自动探测在线模型并同步至生图与助手下拉列表；画布顶栏 (`CanvasHeader`) 新增【系统设置】快捷操作入口；全量测试与构建 100% 通过。 |
 
 ---
 
