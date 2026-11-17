@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "start": "node server/prodServer.js",
     "desktop": "node desktop/launch.js",
     "build": "tsc && vite build",
     "preview": "vite preview",

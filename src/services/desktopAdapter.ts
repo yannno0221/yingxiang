@@ -60,7 +60,26 @@ export class DesktopAdapter {
       }
     }
 
-    // 3. Fallback for pure browser demo mode:
+    // 3. Fallback for public web / remote browser mode:
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      if (filePathOrUrl.startsWith('data:image/') || filePathOrUrl.startsWith('blob:')) {
+        try {
+          const link = document.createElement('a');
+          link.href = filePathOrUrl;
+          link.download = `canvas_image_${Date.now()}.png`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          return {
+            success: true,
+            message: '网页端模式：已自动将图片下载保存至您的设备下载文件夹',
+          };
+        } catch {
+          // ignore
+        }
+      }
+    }
+
     console.info(`[DesktopAdapter] Native Shell Command: explorer.exe /select,"${filePathOrUrl}"`);
     try {
       if (navigator.clipboard) {
