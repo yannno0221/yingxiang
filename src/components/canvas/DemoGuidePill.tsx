@@ -165,13 +165,13 @@ export const DemoGuidePill: React.FC = () => {
             {/* 2. Sticky Note */}
             <button
               onClick={handleTestStickyNote}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-amber-600/20 hover:border-amber-500/30 border border-white/5 text-xs text-slate-200 transition-all text-left group"
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/10 hover:border-white/20 border border-white/5 text-xs text-slate-200 transition-all text-left group"
             >
               <div className="flex items-center gap-2">
-                <StickyNote className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform" />
+                <StickyNote className="w-3.5 h-3.5 text-neutral-300 group-hover:scale-110 transition-transform" />
                 <span>2. 体验新建灵感便签</span>
               </div>
-              <Play className="w-3 h-3 text-slate-500 group-hover:text-amber-400 transition-colors" />
+              <Play className="w-3 h-3 text-slate-500 group-hover:text-white transition-colors" />
             </button>
 
             {/* 3. Group Frame */}

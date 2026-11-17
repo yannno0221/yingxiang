@@ -115,7 +115,7 @@ export const ProjectDashboard: React.FC = () => {
       {/* Top Console Shell Header */}
       <header className="flex items-center justify-between pb-6 border-b border-[var(--color-rule,rgba(255,255,255,0.1))]">
         <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-[var(--color-paper-2,#1e2330)] border border-[var(--color-rule,rgba(255,255,255,0.12))] flex items-center justify-center text-[var(--color-accent,#f59e0b)] shadow-sm">
+          <div className="w-10 h-10 rounded-xl bg-[var(--color-paper-2,#1e2330)] border border-[var(--color-rule,rgba(255,255,255,0.12))] flex items-center justify-center text-white shadow-sm">
             <Sparkles className="w-5 h-5" />
           </div>
           <div>
@@ -136,91 +136,17 @@ export const ProjectDashboard: React.FC = () => {
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setSettingsOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-paper-2,#1e2330)] hover:bg-[var(--color-paper-3,#131620)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-xs font-medium text-[var(--color-ink-2,#e2e8f0)] hover:text-white transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-paper-2,#1e2330)] hover:bg-[var(--color-paper-3,#131620)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-xs font-medium text-[var(--color-ink-2,#e2e8f0)] hover:text-white transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-white"
             title="换肤与模型服务配置"
           >
             <Settings className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
             <span>系统设置</span>
-          </button>
-
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] hover:opacity-95 text-xs font-semibold text-[var(--color-accent-ink,#1a1306)] transition-opacity duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>新建画布</span>
           </button>
         </div>
       </header>
 
       {/* Main Content Area */}
       <div className="mt-8 space-y-7">
-        {/* Showcase Banner: Modern-Minimal Graphite Surface */}
-        <div className="relative rounded-2xl p-6 bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.1))] overflow-hidden">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-3.5">
-              <div className="flex items-center gap-2.5">
-                <span className="px-2 py-0.5 rounded-md bg-[var(--color-accent-soft,#2c2010)] border border-[var(--color-accent,#f59e0b)]/40 text-[var(--color-accent,#f59e0b)] text-[11px] font-semibold tracking-wide">
-                  全景特性就绪
-                </span>
-                <h2 className="text-base font-semibold text-[var(--color-ink,#f1f5f9)] tracking-tight">
-                  多维空间视觉探索套件
-                </h2>
-              </div>
-              <p className="text-xs text-[var(--color-muted,#94a3b8)] max-w-2xl leading-relaxed">
-                搭载历史变体时光机、线稿草图生成、语义提示词差异比对镜、主导色和弦提取、多资产 ZIP 离线画册导出与智能画框容器。
-              </p>
-
-              {/* 6 大特性线性标签 (No emojis, strictly Lucide linear icons) */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 pt-0.5">
-                <div className="px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-[11px] text-[var(--color-ink-2,#cbd5e1)] flex items-center gap-2">
-                  <Film className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)] shrink-0" />
-                  <span>历史变体机</span>
-                </div>
-                <div className="px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-[11px] text-[var(--color-ink-2,#cbd5e1)] flex items-center gap-2">
-                  <StickyNote className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)] shrink-0" />
-                  <span>灵感便签色板</span>
-                </div>
-                <div className="px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-[11px] text-[var(--color-ink-2,#cbd5e1)] flex items-center gap-2">
-                  <GitBranch className="w-3.5 h-3.5 text-[var(--color-ok,#10b981)] shrink-0" />
-                  <span>父子血缘拓扑</span>
-                </div>
-                <div className="px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-[11px] text-[var(--color-ink-2,#cbd5e1)] flex items-center gap-2">
-                  <FileImage className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)] shrink-0" />
-                  <span>超清海报导出</span>
-                </div>
-                <div className="px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-[11px] text-[var(--color-ink-2,#cbd5e1)] flex items-center gap-2">
-                  <Layers className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)] shrink-0" />
-                  <span>智能画框编组</span>
-                </div>
-                <div className="px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-[11px] text-[var(--color-ink-2,#cbd5e1)] flex items-center gap-2">
-                  <Maximize2 className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)] shrink-0" />
-                  <span>ZIP 资产画册</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Actions: Demo Entry & Reset */}
-            <div className="flex flex-col sm:flex-row lg:flex-col gap-2 shrink-0">
-              <button
-                onClick={() => handleOpenDemo()}
-                className="px-4 py-2.5 rounded-lg bg-[var(--color-ink,#f1f5f9)] hover:bg-white text-[var(--color-paper,#0b0d13)] font-semibold text-xs flex items-center justify-center gap-2 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)] shadow-sm"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[var(--color-paper,#0b0d13)]" />
-                <span>载入官方全特性演示画布</span>
-              </button>
-
-              <button
-                onClick={handleResetDemo}
-                className="px-4 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] hover:bg-[var(--color-paper,#0b0d13)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-muted,#94a3b8)] hover:text-white text-xs font-medium flex items-center justify-center gap-1.5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>重置演示工程数据</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
         {/* Filter bar & Metrics */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="relative w-full sm:w-80">
@@ -230,15 +156,15 @@ export const ProjectDashboard: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="搜索工程标题或描述..."
-              className="w-full bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg pl-9 pr-3.5 py-1.5 text-xs text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-[var(--color-rule-2,#64748b)] transition-colors duration-150"
+              className="w-full bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg pl-9 pr-3.5 py-1.5 text-xs text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-white/40 transition-colors duration-150"
             />
           </div>
 
           <div className="flex items-center gap-3 text-xs text-[var(--color-muted,#94a3b8)] font-mono">
             <span>总计 {projects.length} 项工程</span>
             <span>·</span>
-            <span className="flex items-center gap-1.5 text-[var(--color-ok,#10b981)]">
-              <CheckCircle2 className="w-3.5 h-3.5" />
+            <span className="flex items-center gap-1.5 text-slate-400">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
               <span>本地数据库已就绪 (IndexedDB)</span>
             </span>
           </div>
@@ -249,12 +175,12 @@ export const ProjectDashboard: React.FC = () => {
           {/* New Project Quick Trigger Card */}
           <div
             onClick={() => setShowCreateModal(true)}
-            className="group min-h-[240px] rounded-xl border border-dashed border-[var(--color-rule,rgba(255,255,255,0.15))] hover:border-[var(--color-accent,#f59e0b)] bg-[var(--color-paper-2,#161a24)]/50 hover:bg-[var(--color-paper-2,#161a24)] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-colors duration-150"
+            className="group min-h-[240px] rounded-xl border border-dashed border-[var(--color-rule,rgba(255,255,255,0.15))] hover:border-white/50 bg-[var(--color-paper-2,#161a24)]/50 hover:bg-[var(--color-paper-2,#161a24)] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-colors duration-150"
           >
-            <div className="w-12 h-12 rounded-xl bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] flex items-center justify-center text-[var(--color-muted,#94a3b8)] group-hover:text-[var(--color-accent,#f59e0b)] group-hover:border-[var(--color-accent,#f59e0b)]/40 transition-colors duration-150 mb-3.5">
-              <FolderPlus className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-xl bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] flex items-center justify-center text-[var(--color-muted,#94a3b8)] group-hover:text-white group-hover:border-white/30 transition-colors duration-150 mb-3.5">
+              <Plus className="w-6 h-6" />
             </div>
-            <h3 className="font-semibold text-[var(--color-ink,#f1f5f9)] text-xs mb-1 group-hover:text-[var(--color-accent,#f59e0b)] transition-colors">
+            <h3 className="font-semibold text-[var(--color-ink,#f1f5f9)] text-xs mb-1 group-hover:text-white transition-colors">
               新建无限画布工程
             </h3>
             <p className="text-[11px] text-[var(--color-muted,#64748b)] max-w-[200px] leading-relaxed">
@@ -271,8 +197,8 @@ export const ProjectDashboard: React.FC = () => {
                 onClick={() => (isDemo ? handleOpenDemo() : openProject(project.id))}
                 className={`group relative rounded-xl bg-[var(--color-paper-2,#161a24)] border ${
                   isDemo
-                    ? 'border-[var(--color-accent,#f59e0b)]/50 hover:border-[var(--color-accent,#f59e0b)]'
-                    : 'border-[var(--color-rule,rgba(255,255,255,0.1))] hover:border-[var(--color-rule-2,rgba(255,255,255,0.25))]'
+                    ? 'border-white/20 hover:border-white/50'
+                    : 'border-[var(--color-rule,rgba(255,255,255,0.1))] hover:border-white/30'
                 } overflow-hidden flex flex-col cursor-pointer transition-colors duration-150`}
               >
                 {/* Thumbnail Container */}
@@ -297,7 +223,7 @@ export const ProjectDashboard: React.FC = () => {
                       <span>{project.nodeCount || 0} 节点</span>
                     </div>
                     {isDemo && (
-                      <span className="px-1.5 py-0.5 rounded bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] text-[9px] font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-white text-black text-[9px] font-bold shadow-sm">
                         官方示范
                       </span>
                     )}
@@ -334,7 +260,7 @@ export const ProjectDashboard: React.FC = () => {
                 {/* Card Footer Info */}
                 <div className="p-4 flex-1 flex flex-col justify-between">
                   <div>
-                    <h3 className="font-medium text-[var(--color-ink,#f1f5f9)] text-xs group-hover:text-[var(--color-accent,#f59e0b)] transition-colors truncate">
+                    <h3 className="font-medium text-[var(--color-ink,#f1f5f9)] text-xs group-hover:text-white transition-colors truncate">
                       {project.name}
                     </h3>
                     <p className="text-[11px] text-[var(--color-muted,#94a3b8)] line-clamp-2 mt-1 leading-relaxed">
@@ -347,7 +273,7 @@ export const ProjectDashboard: React.FC = () => {
                         <span className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-cool,#38bdf8)] border border-[var(--color-rule,rgba(255,255,255,0.08))] font-mono">
                           变体时空机
                         </span>
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-rule,rgba(255,255,255,0.08))] font-mono">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-neutral-300 border border-[var(--color-rule,rgba(255,255,255,0.08))] font-mono">
                           调色板和弦
                         </span>
                         <span className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-ok,#10b981)] border border-[var(--color-rule,rgba(255,255,255,0.08))] font-mono">
@@ -365,7 +291,7 @@ export const ProjectDashboard: React.FC = () => {
                       </span>
                     </div>
 
-                    <span className="text-[var(--color-ink-2,#cbd5e1)] group-hover:text-[var(--color-accent,#f59e0b)] flex items-center gap-0.5 transition-colors">
+                    <span className="text-[var(--color-ink-2,#cbd5e1)] group-hover:text-white flex items-center gap-0.5 transition-colors">
                       <span>进入</span>
                       <ExternalLink className="w-2.5 h-2.5" />
                     </span>
@@ -420,7 +346,7 @@ export const ProjectDashboard: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] text-xs font-semibold hover:opacity-95 transition-opacity active:scale-[0.98]"
+                  className="px-4 py-1.5 rounded-lg bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors active:scale-[0.98]"
                 >
                   创建并进入画布
                 </button>
@@ -447,7 +373,7 @@ export const ProjectDashboard: React.FC = () => {
                   autoFocus
                   value={editProjectData.name}
                   onChange={(e) => setEditProjectData({ ...editProjectData, name: e.target.value })}
-                  className="mt-1.5 w-full bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg px-3 py-2 text-xs text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)] transition-colors"
+                  className="mt-1.5 w-full bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg px-3 py-2 text-xs text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-white/40 transition-colors"
                 />
               </div>
 
@@ -457,7 +383,7 @@ export const ProjectDashboard: React.FC = () => {
                   value={editProjectData.desc}
                   onChange={(e) => setEditProjectData({ ...editProjectData, desc: e.target.value })}
                   rows={3}
-                  className="mt-1.5 w-full bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg px-3 py-2 text-xs text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)] transition-colors resize-none"
+                  className="mt-1.5 w-full bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg px-3 py-2 text-xs text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-white/40 transition-colors resize-none"
                 />
               </div>
 
@@ -471,7 +397,7 @@ export const ProjectDashboard: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] text-xs font-semibold hover:opacity-95 transition-opacity active:scale-[0.98]"
+                  className="px-4 py-1.5 rounded-lg bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors active:scale-[0.98]"
                 >
                   保存修改
                 </button>

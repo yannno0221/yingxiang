@@ -586,11 +586,11 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     onClick={() => handlePickWinner(rawA, activeTitleA)}
                     className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition-all ${
                       rawA?.isWinner
-                        ? 'bg-amber-500/20 border-amber-400/40 text-amber-300'
-                        : 'bg-white/5 border-white/10 text-slate-300 hover:text-amber-300'
+                        ? 'bg-white text-black border-white shadow-sm font-bold'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:text-white hover:border-white/30'
                     }`}
                   >
-                    <Trophy className="w-3 h-3 text-amber-400" />
+                    <Trophy className={`w-3 h-3 ${rawA?.isWinner ? 'text-black' : 'text-slate-400'}`} />
                     <span>{rawA?.isWinner ? '已为优胜' : '设为优胜'}</span>
                   </button>
                   {rawA && (
@@ -651,11 +651,11 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     onClick={() => handlePickWinner(rawB, activeTitleB)}
                     className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition-all ${
                       rawB?.isWinner
-                        ? 'bg-amber-500/20 border-amber-400/40 text-amber-300'
-                        : 'bg-white/5 border-white/10 text-slate-300 hover:text-amber-300'
+                        ? 'bg-white text-black border-white shadow-sm font-bold'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:text-white hover:border-white/30'
                     }`}
                   >
-                    <Trophy className="w-3 h-3 text-amber-400" />
+                    <Trophy className={`w-3 h-3 ${rawB?.isWinner ? 'text-black' : 'text-slate-400'}`} />
                     <span>{rawB?.isWinner ? '已为优胜' : '设为优胜'}</span>
                   </button>
                   {rawB && (

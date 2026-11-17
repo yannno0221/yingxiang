@@ -390,7 +390,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               ungroupFrame(id);
               toast('📦 已解散画框编组（保留内部所有节点）', 'info');
             }}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-amber-300 transition-colors"
+            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
             title="解散编组 (Ungroup - 保留节点)"
           >
             <Ungroup className="w-3.5 h-3.5" />

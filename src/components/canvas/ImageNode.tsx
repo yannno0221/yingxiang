@@ -130,7 +130,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
     <div
       className={`group relative rounded-xl bg-[var(--color-paper-2,#161a24)] border w-[420px] select-none font-sans overflow-visible transition-colors duration-150 shadow-2xl ${
         selected
-          ? 'border-[var(--color-accent,#f59e0b)] ring-1 ring-[var(--color-accent,#f59e0b)]'
+          ? 'border-white ring-1 ring-white/40'
           : 'border-[var(--color-rule,rgba(255,255,255,0.12))] hover:border-[var(--color-rule-2,rgba(255,255,255,0.25))]'
       }`}
     >
@@ -139,7 +139,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         type="target"
         position={Position.Left}
         id="target"
-        className="!w-3.5 !h-3.5 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-[var(--color-accent,#f59e0b)] -ml-2 transition-transform hover:scale-125"
+        className="!w-3.5 !h-3.5 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-white/80 -ml-2 transition-transform hover:scale-125"
       />
 
       {/* Node Header Strip */}
@@ -169,7 +169,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         <div className="flex items-center gap-1.5 shrink-0">
           {promptOverrides.ratio ? (
             <span
-              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-soft,#2c2010)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-accent,#f59e0b)]/30 font-medium"
+              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-white border border-white/20 font-medium"
               title="提示词中指定了画幅比例"
             >
               词控:{effectiveRatio}
@@ -182,7 +182,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
           {promptOverrides.format ? (
             <span
-              className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-soft,#2c2010)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-accent,#f59e0b)]/30 font-medium"
+              className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-white/10 text-white border border-white/20 font-medium"
               title="提示词指定了输出格式"
             >
               词控:{effectiveFormat}
@@ -228,7 +228,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
           <div className="p-2.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] space-y-2">
             <div className="flex items-center justify-between text-xs font-medium text-[var(--color-ink-2,#cbd5e1)]">
               <div className="flex items-center gap-1.5">
-                <Sliders className="w-3 h-3 text-[var(--color-accent,#f59e0b)]" />
+                <Sliders className="w-3 h-3 text-white/90" />
                 <span>多参考源融合</span>
                 <span className="text-[10px] px-1 py-0.2 rounded bg-[var(--color-paper-2,#161a24)] text-[var(--color-muted,#94a3b8)] font-mono">
                   {nodeData.params.referenceImages.length}
@@ -258,7 +258,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                         <span className="font-medium text-[var(--color-ink,#f1f5f9)] truncate max-w-[120px]">
                           {ref.title || `参考源 #${idx + 1}`}
                         </span>
-                        <span className="text-[10px] font-mono text-[var(--color-accent,#f59e0b)]">
+                        <span className="text-[10px] font-mono text-white font-medium">
                           {(ref.weight * 100).toFixed(0)}%
                         </span>
                       </div>
@@ -271,7 +271,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                         onChange={(e) =>
                           updateReferenceImage(id, ref.id, { weight: parseFloat(e.target.value) })
                         }
-                        className="w-full h-1 bg-[var(--color-paper-3,#11141c)] rounded appearance-none cursor-pointer accent-[var(--color-accent,#f59e0b)]"
+                        className="w-full h-1 bg-[var(--color-paper-3,#11141c)] rounded appearance-none cursor-pointer accent-white"
                       />
                     </div>
                     <button
@@ -298,7 +298,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                         onClick={() => updateReferenceImage(id, ref.id, { role: r.role })}
                         className={`px-1.5 py-0.5 rounded transition-colors font-medium ${
                           ref.role === r.role
-                            ? 'bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)]'
+                            ? 'bg-white text-black font-semibold'
                             : 'bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white'
                         }`}
                       >
@@ -312,7 +312,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
           </div>
         ) : nodeData.params.sourceImageUrl ? (
           <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-xs text-[var(--color-muted,#94a3b8)]">
-            <Layers className="w-3 h-3 shrink-0 text-[var(--color-accent,#f59e0b)]" />
+            <Layers className="w-3 h-3 shrink-0 text-white/90" />
             <span className="truncate">继承上游参考源</span>
             <img
               src={nodeData.params.sourceImageUrl}
@@ -363,7 +363,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               onClick={() => toggleNodeFavorite(id)}
               className={`absolute top-2 left-2 p-1.5 rounded-lg border transition-colors ${
                 nodeData.isFavorite
-                  ? 'bg-[var(--color-accent,#f59e0b)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] shadow-sm'
+                  ? 'bg-white border-white text-black shadow-sm'
                   : 'bg-[var(--color-paper,#0b0d13)]/80 border-[var(--color-rule,rgba(255,255,255,0.15))] text-[var(--color-muted,#94a3b8)] hover:text-white opacity-0 group-hover/img:opacity-100'
               }`}
               title={nodeData.isFavorite ? '已收藏' : '标星收藏'}
@@ -374,10 +374,10 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             {/* Winner Trophy Badge */}
             {nodeData.isWinner && (
               <div
-                className="absolute top-2 left-9 px-2 py-0.5 rounded-md bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] text-[10px] font-bold shadow-sm flex items-center gap-1 border border-yellow-200 z-10"
+                className="absolute top-2 left-9 px-2 py-0.5 rounded-md bg-white text-black text-[10px] font-bold shadow-sm flex items-center gap-1 border border-neutral-300 z-10"
                 title="本次演化优胜方案"
               >
-                <Trophy className="w-3 h-3 fill-current" />
+                <Trophy className="w-3 h-3 fill-current text-black" />
                 <span>优胜方案</span>
               </div>
             )}
@@ -393,7 +393,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                 >
                   <ChevronLeft className="w-3 h-3" />
                 </button>
-                <span className="font-mono text-[var(--color-accent,#f59e0b)] font-semibold">
+                <span className="font-mono text-white font-bold">
                   V{activeVarIndex + 1}/{nodeData.variations.length}
                 </span>
                 <button
@@ -429,14 +429,14 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
           <div
             className={`w-full rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] flex flex-col items-center justify-center p-6 gap-3 ${aspectStyle}`}
           >
-            <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule,rgba(255,255,255,0.2))] border-t-[var(--color-accent,#f59e0b)] animate-spin" />
+            <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule,rgba(255,255,255,0.2))] border-t-white animate-spin" />
             <div className="text-center space-y-1 px-4">
               <p className="text-xs text-[var(--color-ink-2,#cbd5e1)] font-medium">
                 {nodeData.statusText || `深度扩散渲染中... ${nodeData.progress || 30}%`}
               </p>
               <div className="w-40 h-1 bg-[var(--color-paper-2,#161a24)] rounded-full overflow-hidden mx-auto">
                 <div
-                  className="h-full bg-[var(--color-accent,#f59e0b)] transition-all duration-300"
+                  className="h-full bg-white transition-all duration-300"
                   style={{ width: `${nodeData.progress || 30}%` }}
                 />
               </div>
@@ -456,7 +456,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             <span className="font-medium text-[var(--color-ink-2,#cbd5e1)]">生图提示词 (Prompt)</span>
             <button
               onClick={() => setShowAdvanced(!showAdvanced)}
-              className="text-[11px] text-[var(--color-accent,#f59e0b)] hover:underline flex items-center gap-1 transition-colors"
+              className="text-[11px] text-white/80 hover:text-white hover:underline flex items-center gap-1 transition-colors"
             >
               <Sliders className="w-3 h-3" />
               <span>{showAdvanced ? '收起配置' : '展开参数'}</span>
@@ -468,7 +468,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             onChange={handlePromptChange}
             placeholder="输入画面构想... (提示词中若包含构图比例、画质，将优先以提示词为准)"
             rows={3}
-            className="w-full text-xs bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg p-2.5 text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)] transition-colors resize-none font-sans"
+            className="w-full text-xs bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg p-2.5 text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-white/50 transition-colors resize-none font-sans"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                 handleGenerate(e as any);
@@ -498,8 +498,8 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
           {/* Prompt Priority Active Notice */}
           {(promptOverrides.ratio || promptOverrides.quality || promptOverrides.format) && (
-            <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--color-paper-3,#11141c)] border border-[var(--color-accent,#f59e0b)]/30 text-[var(--color-accent,#f59e0b)] text-[10px] font-mono">
-              <Sparkles className="w-3 h-3 shrink-0" />
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--color-paper-3,#11141c)] border border-white/20 text-white text-[10px] font-mono">
+              <Sparkles className="w-3 h-3 shrink-0 text-white/80" />
               <div className="truncate">
                 <span>词控优先: </span>
                 {promptOverrides.ratio && `画幅(${promptOverrides.ratio}) `}
@@ -518,7 +518,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
                 <span>画幅比例</span>
                 {promptOverrides.ratio && (
-                  <span className="text-[10px] text-[var(--color-accent,#f59e0b)] font-mono">优先: {effectiveRatio}</span>
+                  <span className="text-[10px] text-white font-mono font-medium">优先: {effectiveRatio}</span>
                 )}
               </div>
               <div className="grid grid-cols-3 gap-1">
@@ -528,7 +528,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                     onClick={() => handleRatioChange(opt.value)}
                     className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center ${
                       nodeData.params.aspectRatio === opt.value
-                        ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-medium'
+                        ? 'bg-[var(--color-paper-3,#11141c)] border-white text-white font-semibold shadow-sm'
                         : 'bg-[var(--color-paper-3,#11141c)]/50 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
                     }`}
                   >
@@ -550,7 +550,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                     onClick={() => handleQualityChange(q.value)}
                     className={`py-1 text-[10px] rounded border transition-colors text-center ${
                       nodeData.params.quality === q.value
-                        ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-medium'
+                        ? 'bg-[var(--color-paper-3,#11141c)] border-white text-white font-semibold shadow-sm'
                         : 'bg-[var(--color-paper-3,#11141c)]/50 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
                     }`}
                   >
@@ -572,7 +572,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                     onClick={() => handleFormatChange(fmt.value)}
                     className={`py-1 text-[10px] rounded border transition-colors text-center font-mono ${
                       (nodeData.params.outputFormat || 'png') === fmt.value
-                        ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-medium'
+                        ? 'bg-[var(--color-paper-3,#11141c)] border-white text-white font-semibold shadow-sm'
                         : 'bg-[var(--color-paper-3,#11141c)]/50 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
                     }`}
                   >
@@ -599,7 +599,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                   onClick={() => handleEngineChange('cloud')}
                   className={`py-1.5 px-2 text-[10px] rounded border transition-colors flex items-center justify-center gap-1.5 ${
                     effectiveEngine === 'cloud'
-                      ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-medium'
+                      ? 'bg-[var(--color-paper-3,#11141c)] border-white text-white font-semibold shadow-sm'
                       : 'bg-[var(--color-paper-3,#11141c)]/40 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)]'
                   }`}
                 >
@@ -627,7 +627,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         <button
           onClick={handleGenerate}
           disabled={nodeData.status === 'generating'}
-          className="w-full py-2.5 px-4 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] disabled:opacity-50 text-xs font-semibold flex items-center justify-center gap-1.5 transition-opacity hover:opacity-95 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
+          className="w-full py-2.5 px-4 rounded-lg bg-white text-black hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-50 disabled:hover:bg-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm focus-visible:outline-2 focus-visible:outline-white"
         >
           {nodeData.status === 'generating' ? (
             <>
@@ -654,9 +654,9 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         position={Position.Right}
         id="source"
         title="拖拽拉线：派生演化下一代生图节点"
-        className="!w-4 !h-4 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-[var(--color-accent,#f59e0b)] -mr-2 transition-transform hover:scale-125 cursor-crosshair flex items-center justify-center"
+        className="!w-4 !h-4 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-white/80 -mr-2 transition-transform hover:scale-125 cursor-crosshair flex items-center justify-center"
       >
-        <span className="w-1 h-1 rounded-full bg-[var(--color-accent,#f59e0b)]" />
+        <span className="w-1 h-1 rounded-full bg-white" />
       </Handle>
 
       {/* Motion Modal */}

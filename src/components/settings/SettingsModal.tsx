@@ -23,13 +23,12 @@ import {
   EyeOff,
   Sparkles,
   Bot,
-  Zap,
 } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useCanvasStore } from '../../store/canvasStore';
 import { WALLPAPER_PRESETS } from '../../assets/presets';
 import { useToast } from '../common/Toast';
-import { AspectRatio, Quality, ImageFormat, AgentProtocol } from '../../types';
+import { AspectRatio, Quality, ImageFormat } from '../../types';
 
 export const SettingsModal: React.FC = () => {
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen);
@@ -153,14 +152,14 @@ export const SettingsModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 select-none animate-fade-in">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 select-none animate-fade-in font-sans">
       {/* Modal Dialog Window */}
       <div className="w-full max-w-3xl h-[620px] max-h-[88vh] rounded-2xl bg-[#0f1219] border border-white/10 shadow-2xl flex flex-col overflow-hidden text-xs text-slate-200">
         
         {/* Window Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-white/[0.02] shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-amber-400/10 text-amber-400 border border-amber-400/20">
+            <div className="p-1.5 rounded-lg bg-white/10 text-white border border-white/15">
               <SlidersHorizontal className="w-4 h-4" />
             </div>
             <div>
@@ -174,7 +173,7 @@ export const SettingsModal: React.FC = () => {
           <button
             onClick={() => setSettingsOpen(false)}
             aria-label="关闭弹窗"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white"
           >
             <X className="w-4 h-4" />
           </button>
@@ -183,13 +182,13 @@ export const SettingsModal: React.FC = () => {
         {/* Window Body: Sidebar Navigation + Main Panel */}
         <div className="flex-1 flex overflow-hidden">
           
-          {/* Left Sidebar Navigation (Fixed width, no overflow wrapping) */}
+          {/* Left Sidebar Navigation */}
           <nav className="w-48 border-r border-white/10 p-2.5 space-y-1 bg-[#0a0d13]/70 shrink-0">
             <button
               onClick={() => setActiveTab('appearance')}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
                 activeTab === 'appearance'
-                  ? 'bg-white/10 text-white border-l-2 border-amber-400 shadow-sm'
+                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
               }`}
             >
@@ -201,7 +200,7 @@ export const SettingsModal: React.FC = () => {
               onClick={() => setActiveTab('api')}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
                 activeTab === 'api'
-                  ? 'bg-white/10 text-white border-l-2 border-amber-400 shadow-sm'
+                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
               }`}
             >
@@ -218,7 +217,7 @@ export const SettingsModal: React.FC = () => {
               onClick={() => setActiveTab('defaults')}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
                 activeTab === 'defaults'
-                  ? 'bg-white/10 text-white border-l-2 border-amber-400 shadow-sm'
+                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
               }`}
             >
@@ -230,7 +229,7 @@ export const SettingsModal: React.FC = () => {
               onClick={() => setActiveTab('system')}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
                 activeTab === 'system'
-                  ? 'bg-white/10 text-white border-l-2 border-amber-400 shadow-sm'
+                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
               }`}
             >
@@ -250,11 +249,9 @@ export const SettingsModal: React.FC = () => {
                 
                 {/* Wallpaper Section */}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-xs font-semibold text-white">画布环境背景壁纸</h3>
-                      <p className="text-[11px] text-slate-400">选择高质感静态壁纸或上传本地动态视频背景</p>
-                    </div>
+                  <div>
+                    <h3 className="text-xs font-semibold text-white">画布环境背景壁纸</h3>
+                    <p className="text-[11px] text-slate-400">选择高质感静态壁纸或上传本地动态视频背景</p>
                   </div>
 
                   <div className="grid grid-cols-4 gap-2.5">
@@ -270,7 +267,7 @@ export const SettingsModal: React.FC = () => {
                         }
                         className={`group relative h-20 rounded-lg overflow-hidden cursor-pointer border transition-all ${
                           wallpaperPreset === preset.id
-                            ? 'border-amber-400 ring-1 ring-amber-400/50 shadow-md'
+                            ? 'border-white ring-1 ring-white/50 shadow-md'
                             : 'border-white/10 hover:border-white/25 bg-black/40'
                         }`}
                       >
@@ -297,7 +294,7 @@ export const SettingsModal: React.FC = () => {
                           </span>
                         </div>
                         {wallpaperPreset === preset.id && (
-                          <div className="absolute top-1 right-1 p-0.5 rounded-full bg-amber-400 text-black shadow">
+                          <div className="absolute top-1 right-1 p-0.5 rounded-full bg-white text-black shadow">
                             <Check className="w-2.5 h-2.5 stroke-[3]" />
                           </div>
                         )}
@@ -308,9 +305,9 @@ export const SettingsModal: React.FC = () => {
                   {/* Upload & Link Row */}
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
-                      <label className="flex-1 flex items-center justify-center gap-2 p-2 rounded-lg border border-dashed border-white/20 hover:border-amber-400/60 bg-white/[0.02] hover:bg-white/[0.04] cursor-pointer text-slate-300 transition-all text-xs">
+                      <label className="flex-1 flex items-center justify-center gap-2 p-2 rounded-lg border border-dashed border-white/20 hover:border-white/50 bg-white/[0.02] hover:bg-white/[0.04] cursor-pointer text-slate-300 transition-all text-xs">
                         {wallpaperType === 'video' ? (
-                          <Video className="w-3.5 h-3.5 text-amber-400" />
+                          <Video className="w-3.5 h-3.5 text-white" />
                         ) : (
                           <Upload className="w-3.5 h-3.5 text-slate-400" />
                         )}
@@ -346,7 +343,7 @@ export const SettingsModal: React.FC = () => {
                         />
                         <button
                           type="submit"
-                          className="px-3 py-1 rounded bg-amber-400 text-black text-xs font-semibold hover:bg-amber-300 transition-colors"
+                          className="px-3 py-1 rounded bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors"
                         >
                           应用
                         </button>
@@ -401,7 +398,7 @@ export const SettingsModal: React.FC = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-300">背景模糊度 (Background Blur)</span>
-                      <span className="font-mono text-amber-400">{backgroundBlur} px</span>
+                      <span className="font-mono text-white">{backgroundBlur} px</span>
                     </div>
                     <input
                       type="range"
@@ -409,14 +406,14 @@ export const SettingsModal: React.FC = () => {
                       max={40}
                       value={backgroundBlur}
                       onChange={(e) => updateSettings({ backgroundBlur: Number(e.target.value) })}
-                      className="w-full accent-amber-400 bg-slate-800 rounded cursor-pointer h-1.5"
+                      className="w-full accent-white bg-slate-800 rounded cursor-pointer h-1.5"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-300">暗色蒙版遮罩浓度 (Overlay Opacity)</span>
-                      <span className="font-mono text-amber-400">{overlayOpacity} %</span>
+                      <span className="font-mono text-white">{overlayOpacity} %</span>
                     </div>
                     <input
                       type="range"
@@ -424,7 +421,7 @@ export const SettingsModal: React.FC = () => {
                       max={95}
                       value={overlayOpacity}
                       onChange={(e) => updateSettings({ overlayOpacity: Number(e.target.value) })}
-                      className="w-full accent-amber-400 bg-slate-800 rounded cursor-pointer h-1.5"
+                      className="w-full accent-white bg-slate-800 rounded cursor-pointer h-1.5"
                     />
                   </div>
                 </div>
@@ -450,7 +447,7 @@ export const SettingsModal: React.FC = () => {
                         onClick={() => setEdgeType(item.id)}
                         className={`p-2.5 rounded-lg border text-left transition-all text-xs ${
                           canvasEdgeType === item.id
-                            ? 'bg-white/10 border-amber-400 text-white ring-1 ring-amber-400/40'
+                            ? 'bg-white/10 border-white text-white ring-1 ring-white/30'
                             : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
                         }`}
                       >
@@ -472,7 +469,7 @@ export const SettingsModal: React.FC = () => {
                       type="button"
                       onClick={() => setEdgeAnimated(!canvasEdgeAnimated)}
                       className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        canvasEdgeAnimated ? 'bg-amber-400' : 'bg-slate-700'
+                        canvasEdgeAnimated ? 'bg-white' : 'bg-slate-700'
                       }`}
                     >
                       <span
@@ -495,7 +492,7 @@ export const SettingsModal: React.FC = () => {
                       type="button"
                       onClick={() => updateSettings({ smartGuidesEnabled: !smartGuidesEnabled })}
                       className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        smartGuidesEnabled ? 'bg-amber-400' : 'bg-slate-700'
+                        smartGuidesEnabled ? 'bg-white' : 'bg-slate-700'
                       }`}
                     >
                       <span
@@ -510,7 +507,7 @@ export const SettingsModal: React.FC = () => {
             )}
 
             {/* ========================================================= */}
-            {/* TAB 2: MODELS & API KEYS (Core Refactored Section)        */}
+            {/* TAB 2: MODELS & API KEYS                                  */}
             {/* ========================================================= */}
             {activeTab === 'api' && (
               <div className="space-y-6">
@@ -518,7 +515,7 @@ export const SettingsModal: React.FC = () => {
                 {/* Architecture Architecture Banner */}
                 <div className="px-3.5 py-2.5 rounded-lg bg-white/[0.02] border border-white/10 text-slate-300 text-xs leading-relaxed flex items-center justify-between gap-3 font-mono">
                   <div className="flex items-center gap-2 text-[11px]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                     <span>DUAL PIPELINE ARCHITECTURE</span>
                     <span className="text-slate-500">|</span>
                     <span className="text-slate-400">视觉生成 (/v1/images) + 架构师 Agent (/chat 或 /messages)</span>
@@ -535,7 +532,7 @@ export const SettingsModal: React.FC = () => {
                   <div className="flex items-center justify-between pb-3 border-b border-white/10">
                     <div>
                       <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-amber-400" />
+                        <Sparkles className="w-4 h-4 text-white" />
                         <h3 className="text-xs font-semibold text-white tracking-tight">视觉生成算力管线</h3>
                         <span className="text-[10px] font-mono text-slate-500">IMAGE GENERATION ENGINE</span>
                       </div>
@@ -551,11 +548,11 @@ export const SettingsModal: React.FC = () => {
                         onClick={() => updateSettings({ engineMode: 'cloud' })}
                         className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 ${
                           engineMode === 'cloud'
-                            ? 'bg-white/15 text-white font-medium shadow-sm'
+                            ? 'bg-white text-black font-medium shadow-sm'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        <Server className="w-3 h-3 text-slate-300" />
+                        <Server className="w-3 h-3" />
                         <span>云端 API 兼容</span>
                       </button>
                       <button
@@ -563,11 +560,11 @@ export const SettingsModal: React.FC = () => {
                         onClick={() => updateSettings({ engineMode: 'local' })}
                         className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 ${
                           engineMode === 'local'
-                            ? 'bg-amber-400/20 text-amber-300 font-medium border border-amber-400/30'
+                            ? 'bg-white text-black font-medium shadow-sm'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        <HardDrive className="w-3 h-3 text-slate-300" />
+                        <HardDrive className="w-3 h-3" />
                         <span>本地 ComfyUI</span>
                       </button>
                     </div>
@@ -591,7 +588,7 @@ export const SettingsModal: React.FC = () => {
                               updateSettings({ imageApiKey: e.target.value, openaiApiKey: e.target.value })
                             }
                             placeholder="sk-... (留空则默认启用本地高保真离线仿真模式)"
-                            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 pr-9 text-slate-100 font-mono text-xs focus:border-amber-400 focus:outline-none transition-colors"
+                            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 pr-9 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
                           />
                           <button
                             type="button"
@@ -604,39 +601,9 @@ export const SettingsModal: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Image Base URL + Quick Fill */}
+                      {/* Image Base URL */}
                       <div className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <label className="text-slate-300 font-medium">生图服务 Base URL</label>
-                          <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                            <span>常用:</span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateSettings({
-                                  imageBaseUrl: 'https://api.openai.com/v1',
-                                  openaiBaseUrl: 'https://api.openai.com/v1',
-                                })
-                              }
-                              className="text-amber-400 hover:underline"
-                            >
-                              OpenAI 官方
-                            </button>
-                            <span>·</span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateSettings({
-                                  imageBaseUrl: 'https://api.siliconflow.cn/v1',
-                                  openaiBaseUrl: 'https://api.siliconflow.cn/v1',
-                                })
-                              }
-                              className="text-amber-400 hover:underline"
-                            >
-                              硅基流动
-                            </button>
-                          </div>
-                        </div>
+                        <label className="text-slate-300 font-medium text-xs block">生图服务 Base URL</label>
                         <input
                           type="text"
                           value={imageBaseUrl}
@@ -644,11 +611,11 @@ export const SettingsModal: React.FC = () => {
                             updateSettings({ imageBaseUrl: e.target.value, openaiBaseUrl: e.target.value })
                           }
                           placeholder="https://api.openai.com/v1"
-                          className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-amber-400 focus:outline-none transition-colors"
+                          className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
                         />
                       </div>
 
-                      {/* Explicitly Labeled Image Model Selector (Never floating!) */}
+                      {/* Explicitly Labeled Image Model Selector */}
                       <div className="space-y-1">
                         <label className="text-slate-300 font-medium text-xs block">
                           默认视觉生成模型 (Image Generation Model)
@@ -658,7 +625,7 @@ export const SettingsModal: React.FC = () => {
                           onChange={(e) =>
                             updateSettings({ imageModel: e.target.value, defaultModel: e.target.value })
                           }
-                          className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-amber-400 focus:outline-none transition-colors cursor-pointer"
+                          className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
                         >
                           <option value="gpt-image-2">GPT-Image-2 (Tauri/本地架构推荐，高性能)</option>
                           <option value="dall-e-3">OpenAI DALL-E 3 (原生高清大模型)</option>
@@ -676,7 +643,7 @@ export const SettingsModal: React.FC = () => {
                           onClick={() => updateSettings({ localEngineType: 'comfyui', localEndpoint: 'http://127.0.0.1:8188' })}
                           className={`p-2.5 rounded-lg border text-left transition-all ${
                             localEngineType === 'comfyui'
-                              ? 'bg-amber-400/10 border-amber-400 text-amber-300'
+                              ? 'bg-white/10 border-white text-white'
                               : 'bg-black/40 border-white/10 text-slate-400 hover:text-white'
                           }`}
                         >
@@ -688,7 +655,7 @@ export const SettingsModal: React.FC = () => {
                           onClick={() => updateSettings({ localEngineType: 'sd-webui', localEndpoint: 'http://127.0.0.1:7860' })}
                           className={`p-2.5 rounded-lg border text-left transition-all ${
                             localEngineType === 'sd-webui'
-                              ? 'bg-amber-400/10 border-amber-400 text-amber-300'
+                              ? 'bg-white/10 border-white text-white'
                               : 'bg-black/40 border-white/10 text-slate-400 hover:text-white'
                           }`}
                         >
@@ -705,7 +672,7 @@ export const SettingsModal: React.FC = () => {
                             value={localEndpoint}
                             onChange={(e) => updateSettings({ localEndpoint: e.target.value })}
                             placeholder="http://127.0.0.1:8188"
-                            className="flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-xs focus:border-amber-400 focus:outline-none"
+                            className="flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-xs focus:border-white focus:outline-none"
                           />
                           <button
                             type="button"
@@ -713,7 +680,7 @@ export const SettingsModal: React.FC = () => {
                             disabled={isTestingLocal}
                             className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5"
                           >
-                            <Activity className={`w-3.5 h-3.5 ${isTestingLocal ? 'animate-spin text-amber-400' : 'text-slate-400'}`} />
+                            <Activity className={`w-3.5 h-3.5 ${isTestingLocal ? 'animate-spin text-white' : 'text-slate-400'}`} />
                             <span>{isTestingLocal ? '探测中...' : '测试连通性'}</span>
                           </button>
                         </div>
@@ -728,7 +695,7 @@ export const SettingsModal: React.FC = () => {
                               value={comfyuiCheckpoint}
                               onChange={(e) => updateSettings({ comfyuiCheckpoint: e.target.value })}
                               placeholder="v1-5-pruned-emaonly.safetensors"
-                              className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1 text-slate-100 font-mono text-xs focus:border-amber-400 focus:outline-none"
+                              className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1 text-slate-100 font-mono text-xs focus:border-white focus:outline-none"
                             />
                           </div>
 
@@ -741,7 +708,7 @@ export const SettingsModal: React.FC = () => {
                                 max={100}
                                 value={comfyuiSteps}
                                 onChange={(e) => updateSettings({ comfyuiSteps: Number(e.target.value) || 20 })}
-                                className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1 text-slate-100 font-mono focus:border-amber-400 focus:outline-none"
+                                className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1 text-slate-100 font-mono focus:border-white focus:outline-none"
                               />
                             </div>
                             <div>
@@ -753,7 +720,7 @@ export const SettingsModal: React.FC = () => {
                                 max={30}
                                 value={comfyuiCfg}
                                 onChange={(e) => updateSettings({ comfyuiCfg: Number(e.target.value) || 7.0 })}
-                                className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1 text-slate-100 font-mono focus:border-amber-400 focus:outline-none"
+                                className="w-full bg-black/40 border border-white/10 rounded-lg px-2.5 py-1 text-slate-100 font-mono focus:border-white focus:outline-none"
                               />
                             </div>
                           </div>
@@ -772,7 +739,7 @@ export const SettingsModal: React.FC = () => {
                   <div className="flex items-center justify-between pb-3 border-b border-white/10">
                     <div>
                       <div className="flex items-center gap-2">
-                        <Bot className="w-4 h-4 text-cyan-400" />
+                        <Bot className="w-4 h-4 text-white" />
                         <h3 className="text-xs font-semibold text-white tracking-tight">灵感助手与提示词架构师</h3>
                         <span className="text-[10px] font-mono text-slate-500">SIDECAR AGENT</span>
                       </div>
@@ -800,7 +767,7 @@ export const SettingsModal: React.FC = () => {
                     </button>
                   </div>
 
-                  {/* 1. Protocol Switcher (Clean Hallmark Segmented Bar) */}
+                  {/* 1. Protocol Switcher */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <label className="text-slate-300 font-medium">接口通信协议 (Protocol)</label>
@@ -824,18 +791,18 @@ export const SettingsModal: React.FC = () => {
                         }
                         className={`p-2.5 rounded-lg border text-left transition-all ${
                           agentProtocol === 'openai-compatible'
-                            ? 'bg-white/10 border-cyan-400/80 text-white shadow-sm'
+                            ? 'bg-white/10 border-white text-white shadow-sm'
                             : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-xs text-white">OpenAI 兼容协议</span>
                           {agentProtocol === 'openai-compatible' && (
-                            <Check className="w-3.5 h-3.5 text-cyan-400" />
+                            <Check className="w-3.5 h-3.5 text-white" />
                           )}
                         </div>
                         <p className="text-[10px] text-slate-400 mt-1 leading-snug">
-                          标准 /chat/completions，兼容 OpenAI, DeepSeek, 硅基流动, Ollama, OneAPI
+                          标准 /chat/completions，兼容各大主流 API 供应商与本地推理端点
                         </p>
                       </button>
 
@@ -856,14 +823,14 @@ export const SettingsModal: React.FC = () => {
                         }
                         className={`p-2.5 rounded-lg border text-left transition-all ${
                           agentProtocol === 'anthropic-claude'
-                            ? 'bg-white/10 border-cyan-400/80 text-white shadow-sm'
+                            ? 'bg-white/10 border-white text-white shadow-sm'
                             : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-xs text-white">Anthropic Claude 原生</span>
                           {agentProtocol === 'anthropic-claude' && (
-                            <Check className="w-3.5 h-3.5 text-cyan-400" />
+                            <Check className="w-3.5 h-3.5 text-white" />
                           )}
                         </div>
                         <p className="text-[10px] text-slate-400 mt-1 leading-snug">
@@ -873,62 +840,7 @@ export const SettingsModal: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* 2. Quick Presets Chips (Clean Console style, no emoji noise) */}
-                  <div className="space-y-1.5">
-                    <span className="text-slate-400 text-[11px] block">常用模型预设快捷填入</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[
-                        {
-                          name: 'OpenAI 官方 (GPT-4o)',
-                          protocol: 'openai-compatible' as AgentProtocol,
-                          baseUrl: 'https://api.openai.com/v1',
-                          model: 'gpt-4o',
-                        },
-                        {
-                          name: 'Anthropic (Claude 3.5)',
-                          protocol: 'anthropic-claude' as AgentProtocol,
-                          baseUrl: 'https://api.anthropic.com/v1',
-                          model: 'claude-3-5-sonnet-20241022',
-                        },
-                        {
-                          name: 'DeepSeek (深度思考)',
-                          protocol: 'openai-compatible' as AgentProtocol,
-                          baseUrl: 'https://api.deepseek.com',
-                          model: 'deepseek-chat',
-                        },
-                        {
-                          name: '硅基流动 (SiliconFlow)',
-                          protocol: 'openai-compatible' as AgentProtocol,
-                          baseUrl: 'https://api.siliconflow.cn/v1',
-                          model: 'Qwen/Qwen2.5-72B-Instruct',
-                        },
-                        {
-                          name: 'Ollama 本地 (llama3.2)',
-                          protocol: 'openai-compatible' as AgentProtocol,
-                          baseUrl: 'http://localhost:11434/v1',
-                          model: 'llama3.2',
-                        },
-                      ].map((preset) => (
-                        <button
-                          key={preset.name}
-                          type="button"
-                          onClick={() => {
-                            updateSettings({
-                              agentProtocol: preset.protocol,
-                              agentBaseUrl: preset.baseUrl,
-                              agentModel: preset.model,
-                            });
-                            toast(`已应用「${preset.name}」配置模板`, 'info');
-                          }}
-                          className="px-2.5 py-1 rounded bg-black/40 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 text-[11px] font-mono transition-all"
-                        >
-                          {preset.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* 3. Agent API Key */}
+                  {/* 2. Agent API Key */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <label className="text-slate-300 font-medium">Agent API Key / 鉴权令牌</label>
@@ -944,9 +856,9 @@ export const SettingsModal: React.FC = () => {
                         placeholder={
                           agentProtocol === 'anthropic-claude'
                             ? 'sk-ant-api03-... (Anthropic 原生 Key)'
-                            : 'sk-... (支持 OpenAI / DeepSeek / 硅基 / OneAPI Key)'
+                            : 'sk-... (支持各类兼容 Key)'
                         }
-                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 pr-9 text-slate-100 font-mono text-xs focus:border-cyan-400 focus:outline-none transition-colors"
+                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 pr-9 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
                       />
                       <button
                         type="button"
@@ -959,7 +871,7 @@ export const SettingsModal: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* 4. Base URL + Model ID Grid */}
+                  {/* 3. Base URL + Model ID Grid */}
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-slate-300 font-medium text-xs block">服务 Base URL</label>
@@ -972,7 +884,7 @@ export const SettingsModal: React.FC = () => {
                             ? 'https://api.anthropic.com/v1'
                             : 'https://api.openai.com/v1'
                         }
-                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-cyan-400 focus:outline-none transition-colors"
+                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
                       />
                       <p className="text-[10px] font-mono text-slate-500 truncate">
                         端点:{' '}
@@ -993,7 +905,7 @@ export const SettingsModal: React.FC = () => {
                             ? 'claude-3-5-sonnet-20241022'
                             : 'gpt-4o'
                         }
-                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-cyan-400 focus:outline-none transition-colors"
+                        className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
                       />
                       <p className="text-[10px] text-slate-500 truncate">
                         支持任意供应商模型或自建微调权重
@@ -1023,7 +935,7 @@ export const SettingsModal: React.FC = () => {
                         onClick={() => updateSettings({ defaultRatio: r })}
                         className={`py-2 rounded-lg border text-center transition-all text-xs font-mono ${
                           defaultRatio === r
-                            ? 'bg-amber-400/10 border-amber-400 text-amber-300 font-medium'
+                            ? 'bg-white/15 border-white text-white font-medium'
                             : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
                         }`}
                       >
@@ -1043,7 +955,7 @@ export const SettingsModal: React.FC = () => {
                         onClick={() => updateSettings({ defaultQuality: q })}
                         className={`py-2 rounded-lg border text-center transition-all text-xs ${
                           defaultQuality === q
-                            ? 'bg-amber-400/10 border-amber-400 text-amber-300 font-medium'
+                            ? 'bg-white/15 border-white text-white font-medium'
                             : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
                         }`}
                       >
@@ -1065,7 +977,7 @@ export const SettingsModal: React.FC = () => {
                         onClick={() => updateSettings({ defaultFormat: f })}
                         className={`py-2 rounded-lg border text-center transition-all uppercase text-xs font-mono ${
                           defaultFormat === f
-                            ? 'bg-amber-400/10 border-amber-400 text-amber-300 font-medium'
+                            ? 'bg-white/15 border-white text-white font-medium'
                             : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
                         }`}
                       >
@@ -1081,7 +993,7 @@ export const SettingsModal: React.FC = () => {
                   <select
                     value={defaultModel}
                     onChange={(e) => updateSettings({ defaultModel: e.target.value })}
-                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-amber-400 focus:outline-none cursor-pointer"
+                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none cursor-pointer"
                   >
                     <option value="dall-e-3">OpenAI DALL-E 3 (原生高清)</option>
                     <option value="gpt-image-2">GPT-Image-2 (Tauri 管道推荐)</option>
@@ -1106,7 +1018,7 @@ export const SettingsModal: React.FC = () => {
                     value={saveDirectory}
                     onChange={(e) => updateSettings({ saveDirectory: e.target.value })}
                     placeholder="D:\image agent\output"
-                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-amber-400 focus:outline-none"
+                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none"
                   />
                   <p className="text-[11px] text-slate-500">
                     单击图片右键选择【在文件夹中显示】时，系统将调用 explorer.exe /select 定位至此目录。
@@ -1116,7 +1028,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="space-y-1.5 pt-3 border-t border-white/10">
                   <label className="text-white font-medium text-xs block">Agent 灵感助手快捷唤起组合键</label>
                   <div className="flex items-center gap-2">
-                    <span className="px-3 py-1.5 rounded-lg bg-black/60 font-mono text-amber-300 border border-white/10 text-xs">
+                    <span className="px-3 py-1.5 rounded-lg bg-black/60 font-mono text-white border border-white/10 text-xs">
                       {sidecarShortcut || 'Control+j'}
                     </span>
                     <span className="text-[11px] text-slate-400">
@@ -1137,7 +1049,7 @@ export const SettingsModal: React.FC = () => {
                       resetSettings();
                       toast('已成功恢复系统出厂配置', 'info');
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 text-xs transition-colors"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 text-xs transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>恢复默认</span>
@@ -1160,7 +1072,7 @@ export const SettingsModal: React.FC = () => {
               setSettingsOpen(false);
               toast('系统偏好设置已保存', 'success');
             }}
-            className="px-5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition-all active:scale-95 shadow-sm"
+            className="px-5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-black font-semibold text-xs transition-all active:scale-95 shadow-sm"
           >
             完成
           </button>

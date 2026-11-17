@@ -142,7 +142,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
         <div className="flex items-center gap-1.5 px-3 py-2 bg-slate-950/40 border-b border-white/5 overflow-x-auto">
           {[
             { id: 'all', label: '全部', icon: Sparkles },
-            { id: 'favorites', label: '星标收藏', icon: Star, color: 'text-amber-400' },
+            { id: 'favorites', label: '星标收藏', icon: Star, color: 'text-white' },
             { id: 'images', label: '生图节点', icon: ImageIcon, color: 'text-indigo-400' },
             { id: 'frames', label: '智能画框', icon: Box, color: 'text-purple-400' },
             { id: 'notes', label: '灵感便签', icon: StickyNote, color: 'text-emerald-400' },
@@ -206,7 +206,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                     ) : isFrame ? (
                       <Box className="w-5 h-5 text-purple-400" />
                     ) : isSticky ? (
-                      <StickyNote className="w-5 h-5 text-amber-400" />
+                      <StickyNote className="w-5 h-5 text-neutral-300" />
                     ) : status === 'generating' ? (
                       <Loader2 className="w-5 h-5 text-indigo-400 animate-spin" />
                     ) : status === 'error' ? (
@@ -225,7 +225,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                           容器画框
                         </span>
                       ) : isSticky ? (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] bg-white/10 text-neutral-200 border border-white/20">
                           灵感便签
                         </span>
                       ) : (
@@ -237,7 +237,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                         <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
                       )}
                       {Boolean(n.data?.isFavorite) && (
-                        <Star className="w-3 h-3 text-amber-400 fill-current shrink-0" />
+                        <Star className="w-3 h-3 text-white fill-current shrink-0" />
                       )}
                     </div>
                     {prompt && (

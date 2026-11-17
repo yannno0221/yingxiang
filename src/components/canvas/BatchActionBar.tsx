@@ -216,7 +216,7 @@ export const BatchActionBar: React.FC = () => {
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 p-1 rounded-xl bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.15))] shadow-2xl text-xs font-sans text-[var(--color-ink,#f1f5f9)] animate-in fade-in slide-in-from-bottom-3 duration-150">
         {/* Selection Badge */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] text-[var(--color-ink-2,#cbd5e1)] font-mono text-[11px] border border-[var(--color-rule,rgba(255,255,255,0.1))]">
-          <Layers className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+          <Layers className="w-3.5 h-3.5 text-white/90" />
           <span>已选 {selectedNodeIds.length} 项</span>
         </div>
 
@@ -247,7 +247,7 @@ export const BatchActionBar: React.FC = () => {
         <button
           onClick={handleBatchGenerate}
           disabled={isProcessing}
-          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] hover:bg-[var(--color-paper,#0b0d13)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-rule,rgba(255,255,255,0.1))] font-medium transition-colors duration-150 disabled:opacity-40"
+          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-black hover:bg-neutral-200 font-semibold transition-all duration-150 active:scale-[0.98] disabled:opacity-40 disabled:hover:bg-white"
           title="并发触发未出图节点的生成"
         >
           {isProcessing ? (
@@ -265,12 +265,12 @@ export const BatchActionBar: React.FC = () => {
             disabled={readyCount === 0 || isProcessing}
             className={`flex items-center gap-1 px-2 py-1 rounded-lg border transition-colors duration-150 ${
               showPipelineMenu
-                ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)]'
+                ? 'bg-white text-black border-white shadow-sm'
                 : 'hover:bg-[var(--color-paper-3,#11141c)] border-transparent text-[var(--color-ink-2,#cbd5e1)] hover:text-white'
             } disabled:opacity-40`}
             title="展开批量任务流水线"
           >
-            <Zap className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+            <Zap className={`w-3.5 h-3.5 ${showPipelineMenu ? 'text-black' : 'text-neutral-300'}`} />
             <span>流水线</span>
           </button>
 
@@ -290,7 +290,7 @@ export const BatchActionBar: React.FC = () => {
                 onClick={() => handleBatchUpscale(4)}
                 className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors text-left"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+                <Sparkles className="w-3.5 h-3.5 text-white/90" />
                 <span>批量 4x 极限超分</span>
               </button>
               <button
@@ -331,7 +331,7 @@ export const BatchActionBar: React.FC = () => {
           className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors duration-150"
           title="将选区发给灵感助手探讨"
         >
-          <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+          <Sparkles className="w-3.5 h-3.5 text-neutral-300" />
           <span>送至助手</span>
         </button>
 
@@ -341,7 +341,7 @@ export const BatchActionBar: React.FC = () => {
           className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors duration-150"
           title="存为工作流宏模板"
         >
-          <BookmarkPlus className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+          <BookmarkPlus className="w-3.5 h-3.5 text-neutral-300" />
           <span>存为宏</span>
         </button>
 
@@ -451,7 +451,7 @@ export const BatchActionBar: React.FC = () => {
                     checked={includeContactSheet}
                     onChange={(e) => setIncludeContactSheet(e.target.checked)}
                     disabled={Boolean(zipProgress)}
-                    className="rounded bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.2))] text-[var(--color-accent,#f59e0b)] focus:ring-0"
+                    className="rounded bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.2))] text-white focus:ring-0"
                   />
                   <Globe className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)]" />
                   <div>
@@ -466,9 +466,9 @@ export const BatchActionBar: React.FC = () => {
                     checked={includeManifest}
                     onChange={(e) => setIncludeManifest(e.target.checked)}
                     disabled={Boolean(zipProgress)}
-                    className="rounded bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.2))] text-[var(--color-accent,#f59e0b)] focus:ring-0"
+                    className="rounded bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.2))] text-white focus:ring-0"
                   />
-                  <FileCheck className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+                  <FileCheck className="w-3.5 h-3.5 text-white/90" />
                   <div>
                     <span className="font-medium text-[var(--color-ink,#f1f5f9)]">manifest.json (机器可读元数据清单)</span>
                     <p className="text-[11px] text-[var(--color-muted,#94a3b8)]">包含完整提示词、模型、种子、尺寸与优胜标记</p>
@@ -481,7 +481,7 @@ export const BatchActionBar: React.FC = () => {
                     checked={includeProjectJson}
                     onChange={(e) => setIncludeProjectJson(e.target.checked)}
                     disabled={Boolean(zipProgress)}
-                    className="rounded bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.2))] text-[var(--color-accent,#f59e0b)] focus:ring-0"
+                    className="rounded bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.2))] text-white focus:ring-0"
                   />
                   <Settings2 className="w-3.5 h-3.5 text-[var(--color-ok,#10b981)]" />
                   <div>
@@ -496,14 +496,14 @@ export const BatchActionBar: React.FC = () => {
                 <div className="p-3 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-[var(--color-ink-2,#cbd5e1)] font-medium flex items-center gap-1.5">
-                      <Loader2 className="w-3 h-3 animate-spin text-[var(--color-accent,#f59e0b)]" />
+                      <Loader2 className="w-3 h-3 animate-spin text-white" />
                       {zipProgress.text}
                     </span>
-                    <span className="font-mono text-[var(--color-accent,#f59e0b)] font-bold">{zipProgress.percent}%</span>
+                    <span className="font-mono text-white font-bold">{zipProgress.percent}%</span>
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-[var(--color-paper-2,#161a24)] overflow-hidden">
                     <div
-                      className="h-full bg-[var(--color-accent,#f59e0b)] transition-all duration-200"
+                      className="h-full bg-white transition-all duration-200"
                       style={{ width: `${zipProgress.percent}%` }}
                     />
                   </div>
@@ -524,7 +524,7 @@ export const BatchActionBar: React.FC = () => {
                 type="button"
                 onClick={handleConfirmZipExport}
                 disabled={Boolean(zipProgress)}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] font-semibold text-xs transition-opacity hover:opacity-95 active:scale-[0.98] disabled:opacity-50"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white text-black font-semibold text-xs transition-all hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-50"
               >
                 {zipProgress ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -577,13 +577,13 @@ export const BatchActionBar: React.FC = () => {
                         onClick={() => setSelectedPresetName(preset.name)}
                         className={`p-2 rounded-lg border text-left text-xs transition-colors ${
                           isSelected
-                            ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-semibold'
+                            ? 'bg-[var(--color-paper-3,#11141c)] border-white text-white font-semibold'
                             : 'bg-[var(--color-paper-3,#11141c)]/40 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span>{preset.name}</span>
-                          {isSelected && <Check className="w-3 h-3 text-[var(--color-accent,#f59e0b)]" />}
+                          {isSelected && <Check className="w-3 h-3 text-white" />}
                         </div>
                       </button>
                     );
@@ -600,7 +600,7 @@ export const BatchActionBar: React.FC = () => {
                   onChange={(e) => setCustomStylePrompt(e.target.value)}
                   placeholder="例如：gothic oil painting, dramatic chiaroscuro, heavy brushstrokes, dark mood"
                   rows={3}
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)] resize-none"
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-white/50 resize-none"
                 />
               </div>
             </div>
@@ -616,7 +616,7 @@ export const BatchActionBar: React.FC = () => {
               <button
                 type="button"
                 onClick={handleConfirmStyleTransfer}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] font-semibold text-xs transition-opacity hover:opacity-95 active:scale-[0.98]"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white text-black font-semibold text-xs transition-all hover:bg-neutral-200 active:scale-[0.98]"
               >
                 <Zap className="w-3.5 h-3.5" />
                 <span>批量演化并出图</span>
@@ -632,7 +632,7 @@ export const BatchActionBar: React.FC = () => {
           <div className="w-full max-w-md bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.15))] rounded-xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-rule,rgba(255,255,255,0.1))]">
+                <div className="p-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] text-white border border-[var(--color-rule,rgba(255,255,255,0.1))]">
                   <BookmarkPlus className="w-4 h-4" />
                 </div>
                 <div>
@@ -662,7 +662,7 @@ export const BatchActionBar: React.FC = () => {
                   placeholder="例如：3D 角色三视图演化流"
                   autoFocus
                   required
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)]"
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-white/50"
                 />
               </div>
 
@@ -675,7 +675,7 @@ export const BatchActionBar: React.FC = () => {
                   onChange={(e) => setMacroDesc(e.target.value)}
                   placeholder="记录该工作流的创作意图或适用场景..."
                   rows={3}
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)] resize-none"
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-white/50 resize-none"
                 />
               </div>
 
@@ -689,7 +689,7 @@ export const BatchActionBar: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] font-semibold text-xs transition-opacity hover:opacity-95 active:scale-[0.98]"
+                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white text-black font-semibold text-xs transition-all hover:bg-neutral-200 active:scale-[0.98]"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>确定保存</span>

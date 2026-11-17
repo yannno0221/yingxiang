@@ -206,6 +206,18 @@
 
 ---
 
+### 里程碑 3.12：视觉极简重塑（Monochrome Minimalist）、去 AI 味与交互冗余清除
+- **图一模型预设清理**：移除 `SettingsModal.tsx` 中的【常用模型预设快捷填入】按钮列表；
+- **图二展示横幅清理**：移除 `ProjectDashboard.tsx` 顶部的“【全景特性就绪】多维空间视觉探索套件”横幅；
+- **图三重复新建清理**：移除大厅顶栏右上角重复的【+ 新建画布】大黄按钮，视觉重心直接聚焦于“新建工程卡片”与“近期工程网格”；
+- **全局色彩系统重构（彻底去 AI 味）**：
+  - 将典型的黄黑廉价 AI 模板配色全面颠覆，重构为**纯黑白灰高对比冷调专业设计风格（Monochrome High-Contrast Studio Minimal）**；
+  - **核心操作按键纯白化**：生图框底部主生图按钮、大厅首张新建工程卡片、批量出图按钮、助手发送按钮全面换用纯白底黑字（`bg-white text-black hover:bg-neutral-200 active:scale-[0.98]`）；
+  - **高亮与激活态冷白极简化**：节点选中高亮轮廓、连线连接手柄 Handle、变体指示器、优胜方案与收藏标星、Space 漫游指示胶囊全部升级为冷白高对比微光与黑白反转标牌（`border-white` / `text-white` / `ring-white/40`）；
+  - 彻底移除了保存时分散注意力的常驻弹窗提示。
+
+---
+
 ### 里程碑 3.6：方向 F — 灵感助手多专家分身头脑风暴与分支发散 (Multi-Agent Personas & Brainstorming)
 
 - **4 大核心视觉专家分身架构 (`src/services/agentPersonas.ts`)**：
@@ -414,7 +426,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**27 个测试文件、169 个测试用例 100% 绿灯全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，**27 个测试文件、171 个测试用例 100% 绿灯全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 3.8s)
 
 ---

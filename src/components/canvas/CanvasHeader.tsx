@@ -226,11 +226,11 @@ export const CanvasHeader: React.FC = () => {
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   onBlur={handleSaveRename}
-                  className="bg-[var(--color-paper-3,#11141c)] border border-[var(--color-accent,#f59e0b)]/50 rounded px-1.5 py-0.5 text-xs text-white focus:outline-none w-28"
+                  className="bg-[var(--color-paper-3,#11141c)] border border-white/50 rounded px-1.5 py-0.5 text-xs text-white focus:outline-none w-28"
                 />
                 <button
                   type="submit"
-                  className="p-0.5 rounded bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)]"
+                  className="p-0.5 rounded bg-white text-black hover:bg-neutral-200 transition-colors"
                 >
                   <Check className="w-3 h-3" />
                 </button>
@@ -238,7 +238,7 @@ export const CanvasHeader: React.FC = () => {
             ) : (
               <button
                 onClick={handleStartRename}
-                className="group flex items-center gap-1.5 font-medium text-[var(--color-ink,#f1f5f9)] hover:text-[var(--color-accent,#f59e0b)] transition-colors"
+                className="group flex items-center gap-1.5 font-medium text-[var(--color-ink,#f1f5f9)] hover:text-white transition-colors"
                 title="点击重命名工程"
               >
                 <span className="max-w-[140px] truncate">{activeProject?.name || '无限创作画布'}</span>
@@ -295,7 +295,7 @@ export const CanvasHeader: React.FC = () => {
           {/* Primary Action: Add Frame */}
           <button
             onClick={handleAddNewFrame}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] font-semibold transition-opacity duration-150 hover:opacity-95 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)] shadow-sm"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-black font-semibold transition-all duration-150 hover:bg-neutral-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-white shadow-sm"
             title="在画布上放置一个新生图框"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -321,7 +321,7 @@ export const CanvasHeader: React.FC = () => {
               className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors"
               title="添加灵感便签"
             >
-              <StickyNote className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+              <StickyNote className="w-3.5 h-3.5 text-neutral-300" />
               <span>便签</span>
             </button>
 
@@ -348,24 +348,24 @@ export const CanvasHeader: React.FC = () => {
           <div
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all duration-150 select-none ${
               isSpacePanning
-                ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-white shadow-sm ring-1 ring-[var(--color-accent,#f59e0b)]/30'
+                ? 'bg-white text-black border-white shadow-sm ring-1 ring-white/30'
                 : 'bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink-2,#cbd5e1)]'
             }`}
             title="一体化操作模式：默认直接拖拽框选节点；按住 Space (空格键) 拖拽即可漫游画布"
           >
             {isSpacePanning ? (
-              <Hand className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)] animate-pulse" />
+              <Hand className="w-3.5 h-3.5 text-black animate-pulse" />
             ) : (
-              <MousePointer2 className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+              <MousePointer2 className="w-3.5 h-3.5 text-neutral-300" />
             )}
-            <span className="text-[11px] font-medium text-slate-200">
+            <span className={`text-[11px] font-medium ${isSpacePanning ? 'text-black font-semibold' : 'text-slate-200'}`}>
               {isSpacePanning ? '漫游中' : '框选'}
             </span>
-            <span className="w-px h-3 bg-white/10" />
+            <span className={`w-px h-3 ${isSpacePanning ? 'bg-black/20' : 'bg-white/10'}`} />
             <kbd
               className={`text-[10px] font-mono px-1.5 py-0.2 rounded border transition-colors ${
                 isSpacePanning
-                  ? 'bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] border-[var(--color-accent,#f59e0b)] font-bold'
+                  ? 'bg-black text-white border-black font-bold'
                   : 'bg-black/40 text-[var(--color-muted,#94a3b8)] border-white/10'
               }`}
             >
@@ -379,7 +379,7 @@ export const CanvasHeader: React.FC = () => {
               onClick={handleToggleSnapping}
               className={`p-1 rounded transition-colors ${
                 smartGuidesEnabled
-                  ? 'text-[var(--color-accent,#f59e0b)] bg-[var(--color-paper-3,#11141c)]'
+                  ? 'text-white bg-[var(--color-paper-3,#11141c)]'
                   : 'text-[var(--color-muted,#64748b)] hover:text-white'
               }`}
               title={smartGuidesEnabled ? '智能吸附：已开启' : '智能吸附：已关闭'}
@@ -414,7 +414,7 @@ export const CanvasHeader: React.FC = () => {
           {/* Export Poster Button */}
           <button
             onClick={() => setShowExportPoster(true)}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] transition-colors focus-visible:outline-2 focus-visible:outline-white"
             title="导出高清全景长图海报 (PNG / 2x Retina)"
           >
             <FileImage className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
@@ -450,13 +450,13 @@ export const CanvasHeader: React.FC = () => {
             onClick={toggleSidecar}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-colors ${
               isSidecarOpen
-                ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)]/50 text-[var(--color-accent,#f59e0b)]'
+                ? 'bg-white text-black border-white shadow-sm'
                 : 'bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-muted,#94a3b8)] hover:text-white'
             }`}
             title={isSidecarOpen ? '折叠灵感助手' : '展开灵感助手'}
           >
-            <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
-            <span className="hidden md:inline">助手</span>
+            <Sparkles className={`w-3.5 h-3.5 ${isSidecarOpen ? 'text-black' : 'text-neutral-400'}`} />
+            <span className="hidden md:inline font-medium">助手</span>
             {isSidecarOpen ? (
               <PanelRightClose className="w-3.5 h-3.5" />
             ) : (

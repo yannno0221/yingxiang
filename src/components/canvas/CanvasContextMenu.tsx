@@ -208,7 +208,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
             >
               <div className="flex items-center gap-2.5">
-                <Ungroup className="w-4 h-4 text-amber-400" />
+                <Ungroup className="w-4 h-4 text-slate-300" />
                 <span>解散画框编组</span>
               </div>
               <span className="text-[10px] text-slate-500 font-mono">Ctrl+Shift+G</span>
@@ -275,7 +275,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
               >
-                <Zap className="w-4 h-4 text-amber-400" />
+                <Zap className="w-4 h-4 text-slate-300" />
                 <span>⚡ 批量 2x 超清放大</span>
               </button>
             </>
@@ -331,7 +331,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
             className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
           >
             <div className="flex items-center gap-2.5">
-              <RefreshCw className="w-4 h-4 text-amber-400" />
+              <RefreshCw className="w-4 h-4 text-slate-300" />
               <span>重新生成此图</span>
             </div>
             <span className="text-[10px] text-slate-500 font-mono">Ctrl+Enter</span>
@@ -401,7 +401,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
               >
-                <FolderOpen className="w-4 h-4 text-amber-400" />
+                <FolderOpen className="w-4 h-4 text-slate-300" />
                 <span>在文件夹中显示</span>
               </button>
 
@@ -481,7 +481,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
             }}
             className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
           >
-            <StickyNote className="w-4 h-4 text-amber-400" />
+            <StickyNote className="w-4 h-4 text-slate-300" />
             <span>在此处新建灵感便签</span>
           </button>
 

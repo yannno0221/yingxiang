@@ -305,17 +305,17 @@ export const AgentSidecar: React.FC = () => {
     <aside
       style={containerStyle}
       className={`z-40 flex flex-col bg-[#0b0e16]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl transition-shadow select-none text-xs text-slate-200 overflow-hidden ${
-        isDraggingWindow ? 'ring-2 ring-amber-400/50 shadow-amber-400/10' : ''
+        isDraggingWindow ? 'ring-2 ring-white/30 shadow-white/5' : ''
       }`}
     >
       {/* Left resize handle (Only active in Docked mode) */}
       {!isFloating && (
         <div
           onMouseDown={() => setIsResizingDocked(true)}
-          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-amber-400/40 transition-colors z-50 group"
+          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-white/30 transition-colors z-50 group"
           title="左右拖动调整宽度"
         >
-          <div className="w-0.5 h-8 bg-white/20 rounded-full mx-auto my-auto group-hover:bg-amber-400 transition-colors" />
+          <div className="w-0.5 h-8 bg-white/20 rounded-full mx-auto my-auto group-hover:bg-white transition-colors" />
         </div>
       )}
 
@@ -330,7 +330,7 @@ export const AgentSidecar: React.FC = () => {
         {/* Left: Mode Icon & Tabs */}
         <div className="flex items-center gap-1.5">
           <div
-            className="flex items-center justify-center p-1 rounded-md text-amber-400 bg-amber-400/10 border border-amber-400/20 shrink-0"
+            className="flex items-center justify-center p-1 rounded-md text-white bg-white/10 border border-white/15 shrink-0"
             title={isFloating ? '自由悬浮模式' : '停靠模式 (按住拖出)'}
           >
             <Bot className="w-3.5 h-3.5" />
@@ -346,7 +346,7 @@ export const AgentSidecar: React.FC = () => {
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Sparkles className="w-3 h-3 text-amber-400" />
+              <Sparkles className="w-3 h-3 text-white" />
               <span>助手</span>
             </button>
             <button
@@ -412,7 +412,7 @@ export const AgentSidecar: React.FC = () => {
             title={isFloating ? '重新停靠至右侧 (Dock)' : '脱离为自由浮动窗口 (Detach)'}
           >
             {isFloating ? (
-              <PanelRight className="w-3.5 h-3.5 text-amber-400" />
+              <PanelRight className="w-3.5 h-3.5 text-white" />
             ) : (
               <Maximize2 className="w-3.5 h-3.5" />
             )}
@@ -440,7 +440,7 @@ export const AgentSidecar: React.FC = () => {
             }}
             className="flex items-center gap-1 font-medium text-slate-300 hover:text-white truncate max-w-[150px]"
           >
-            <History className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <History className="w-3.5 h-3.5 text-white shrink-0" />
             <span className="truncate">{activeSession?.title || '会话列表'}</span>
             <ChevronDown className="w-3 h-3 text-slate-500 shrink-0" />
           </button>
@@ -481,7 +481,7 @@ export const AgentSidecar: React.FC = () => {
                     }}
                     className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
                       s.id === activeSession?.id
-                        ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                        ? 'bg-white/10 text-white border border-white/20'
                         : 'text-slate-300 hover:bg-white/5'
                     }`}
                   >
@@ -517,7 +517,7 @@ export const AgentSidecar: React.FC = () => {
                 }}
                 className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-colors ${
                   activePersonaId === 'all'
-                    ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                    ? 'bg-white/10 text-white border border-white/20'
                     : 'text-slate-300 hover:bg-white/5'
                 }`}
               >
@@ -538,7 +538,7 @@ export const AgentSidecar: React.FC = () => {
                   }}
                   className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-colors ${
                     activePersonaId === p.id
-                      ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                      ? 'bg-white/10 text-white border border-white/20'
                       : 'text-slate-300 hover:bg-white/5'
                   }`}
                 >
@@ -573,14 +573,14 @@ export const AgentSidecar: React.FC = () => {
 
             {/* Pending Image Preview Badge */}
             {pendingImage && (
-              <div className="mx-3.5 mb-2 p-2 rounded-lg bg-white/[0.03] border border-amber-400/30 flex items-center justify-between gap-3 text-xs shrink-0">
+              <div className="mx-3.5 mb-2 p-2 rounded-lg bg-white/[0.03] border border-white/20 flex items-center justify-between gap-3 text-xs shrink-0">
                 <div className="flex items-center gap-2 truncate">
                   <img
                     src={pendingImage}
                     alt="Attachment"
                     className="w-8 h-8 rounded object-cover border border-white/15 shrink-0"
                   />
-                  <span className="text-amber-300 truncate">已载入参考视觉源图 (多模态看图)</span>
+                  <span className="text-white truncate">已载入参考视觉源图 (多模态看图)</span>
                 </div>
                 <button
                   onClick={() => setPendingImage(null)}
@@ -602,16 +602,16 @@ export const AgentSidecar: React.FC = () => {
                   }
                   setActiveTab('brainstorm');
                 }}
-                className="flex items-center gap-1.5 text-[11px] text-amber-300 hover:text-amber-200 transition-colors font-medium group"
+                className="flex items-center gap-1.5 text-[11px] text-slate-300 hover:text-white transition-colors font-medium group"
               >
-                <Zap className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform" />
+                <Zap className="w-3.5 h-3.5 text-white group-hover:scale-110 transition-transform" />
                 <span>开启 4 大专家协同头脑风暴会议</span>
               </button>
             </div>
 
             {/* Input Box Area */}
             <div className="p-3 border-t border-white/10 bg-[#07090f]/90 shrink-0">
-              <div className="relative rounded-xl bg-black/40 border border-white/10 p-2 focus-within:border-amber-400 transition-all">
+              <div className="relative rounded-xl bg-black/40 border border-white/10 p-2 focus-within:border-white/40 transition-all">
                 <textarea
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
@@ -643,7 +643,7 @@ export const AgentSidecar: React.FC = () => {
                   <button
                     onClick={handleSend}
                     disabled={(!inputText.trim() && !pendingImage) || isStreaming}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-black text-xs font-semibold shadow-sm transition-all active:scale-95"
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 disabled:opacity-30 text-black text-xs font-semibold shadow-sm transition-all active:scale-95"
                   >
                     <span>发送</span>
                     <Send className="w-3.5 h-3.5" />
@@ -686,7 +686,7 @@ export const AgentSidecar: React.FC = () => {
             };
             setIsResizingFloating(true);
           }}
-          className="absolute bottom-1 right-1 w-4 h-4 cursor-se-resize flex items-end justify-end p-0.5 text-slate-500 hover:text-amber-400 transition-colors z-50"
+          className="absolute bottom-1 right-1 w-4 h-4 cursor-se-resize flex items-end justify-end p-0.5 text-slate-500 hover:text-white transition-colors z-50"
           title="拖动调整窗口高宽"
         >
           <svg className="w-2.5 h-2.5" viewBox="0 0 6 6" fill="currentColor">

@@ -220,7 +220,7 @@ export const ContextToolbar: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
           title="生成动态运镜视频 (Image-to-Video)"
         >
-          <Film className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+          <Film className="w-4 h-4 text-slate-300 group-hover:scale-110 transition-transform" />
           <span className="font-medium">运镜视频</span>
         </button>
 
@@ -246,7 +246,7 @@ export const ContextToolbar: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 transition-colors group"
           title="在资源管理器中定位"
         >
-          <FolderOpen className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+          <FolderOpen className="w-4 h-4 text-slate-300 group-hover:scale-110 transition-transform" />
           <span className="font-medium">定位</span>
         </button>
 
