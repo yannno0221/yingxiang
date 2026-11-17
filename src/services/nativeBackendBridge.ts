@@ -72,7 +72,7 @@ export class NativeBackendBridge {
     projectId?: string;
     nodeId?: string;
     filename?: string;
-    format?: 'png' | 'webp' | 'jpeg' | 'svg';
+    format?: 'png' | 'webp' | 'jpeg' | 'svg' | 'gif';
   }): Promise<SaveImageResponse | null> {
     try {
       const res = await fetch(`${this.getBaseUrl()}/api/native/fs/save-image`, {

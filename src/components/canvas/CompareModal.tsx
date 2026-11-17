@@ -22,6 +22,7 @@ import { CanvasNodeData, ComparisonMode } from '../../types';
 import { PromptDiffService, PromptDiffResult } from '../../services/promptDiff';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
+import { PlaceholderGenerator } from '../../services/placeholderGenerator';
 
 export interface CompareModalProps {
   isOpen: boolean;
@@ -121,6 +122,12 @@ export const CompareModal: React.FC<CompareModalProps> = ({
 
   const promptA = rawA?.params?.prompt || '';
   const promptB = rawB?.params?.prompt || '';
+
+  const handleImgError = (title: string) => (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const target = e.currentTarget;
+    target.onerror = null;
+    target.src = PlaceholderGenerator.getFallbackForFormat('png', title);
+  };
 
   const diffResult: PromptDiffResult = PromptDiffService.computeDiff(promptA, promptB);
 
@@ -383,6 +390,11 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 src={activeUrlB}
                 alt={activeTitleB}
                 className="max-h-[400px] w-auto object-contain block pointer-events-none"
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  target.onerror = null;
+                  target.src = PlaceholderGenerator.getFallbackForFormat('png', activeTitleB);
+                }}
               />
 
               {/* Before Image A (Clipped) */}
@@ -394,6 +406,11 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   src={activeUrlA}
                   alt={activeTitleA}
                   className="max-h-[400px] w-auto object-contain block"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    target.onerror = null;
+                    target.src = PlaceholderGenerator.getFallbackForFormat('png', activeTitleA);
+                  }}
                 />
               </div>
 
@@ -454,6 +471,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     src={activeUrlA}
                     alt={activeTitleA}
                     className="max-h-[360px] max-w-full object-contain pointer-events-none"
+                    onError={handleImgError(activeTitleA)}
                   />
                 </div>
               </div>
@@ -474,6 +492,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     src={activeUrlB}
                     alt={activeTitleB}
                     className="max-h-[360px] max-w-full object-contain pointer-events-none"
+                    onError={handleImgError(activeTitleB)}
                   />
                 </div>
               </div>
@@ -488,6 +507,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 src={activeUrlA}
                 alt={activeTitleA}
                 className="max-h-[400px] w-auto object-contain block"
+                onError={handleImgError(activeTitleA)}
               />
 
               {/* Difference Blend Image B */}
@@ -499,6 +519,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   filter: diffAmplified ? 'contrast(300%) brightness(150%)' : 'none',
                 }}
                 className="absolute inset-0 max-h-[400px] w-full h-full object-contain block pointer-events-none"
+                onError={handleImgError(activeTitleB)}
               />
 
               <div className="absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md text-[10px] text-slate-300 border border-white/20">
@@ -517,6 +538,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     src={flickerIndex === 0 ? activeUrlA : activeUrlB}
                     alt="Flickering"
                     className="max-h-[400px] w-auto object-contain block"
+                    onError={handleImgError(flickerIndex === 0 ? activeTitleA : activeTitleB)}
                   />
                   <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/80 backdrop-blur-md text-white text-[10px] font-mono">
                     当前展示: {flickerIndex === 0 ? activeTitleA : activeTitleB}
@@ -529,12 +551,14 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                     src={activeUrlA}
                     alt={activeTitleA}
                     className="max-h-[400px] w-auto object-contain block"
+                    onError={handleImgError(activeTitleA)}
                   />
                   <img
                     src={activeUrlB}
                     alt={activeTitleB}
                     style={{ opacity: onionSkinOpacity / 100 }}
                     className="absolute inset-0 max-h-[400px] w-full h-full object-contain block pointer-events-none transition-opacity"
+                    onError={handleImgError(activeTitleB)}
                   />
                   <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/80 backdrop-blur-md text-white text-[10px]">
                     洋葱皮叠加: {100 - onionSkinOpacity}% {activeTitleA} + {onionSkinOpacity}%{' '}

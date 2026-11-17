@@ -297,8 +297,9 @@ export const TextNode: React.FC<any> = ({ id, data, selected }) => {
                       type="text"
                       value={customModelText}
                       onChange={(e) => setCustomModelText(e.target.value)}
+                      onMouseDown={(e) => e.stopPropagation()}
                       placeholder="自定义多模态模型..."
-                      className="flex-1 bg-black/50 border border-white/15 rounded px-2 py-1 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-white/50"
+                      className="flex-1 bg-black/50 border border-white/15 rounded px-2 py-1 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-white/50 select-text nodrag nopan"
                     />
                     <button
                       type="submit"
@@ -405,9 +406,10 @@ export const TextNode: React.FC<any> = ({ id, data, selected }) => {
           <textarea
             value={nodeData.extractedPrompt || ''}
             onChange={(e) => updateNodeData(id, { extractedPrompt: e.target.value })}
+            onMouseDown={(e) => e.stopPropagation()}
             placeholder="尚未执行反推。载入图片后点击「反推提示词」，模型将自动解析并生成最佳生图词..."
             rows={4}
-            className="w-full text-xs bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg p-2.5 text-[var(--color-ink,#f1f5f9)] placeholder-slate-500 focus:outline-none focus:border-white/50 transition-colors resize-none font-sans leading-relaxed"
+            className="w-full text-xs bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg p-2.5 text-[var(--color-ink,#f1f5f9)] placeholder-slate-500 focus:outline-none focus:border-white/50 transition-colors resize-none font-sans leading-relaxed select-text nodrag nopan nowheel"
           />
         </div>
 

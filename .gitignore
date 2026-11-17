@@ -29,5 +29,7 @@ src-tauri/target
 
 # Local user outputs & caches
 output/
+outputs/
+data/
 tmp/
 .temp/

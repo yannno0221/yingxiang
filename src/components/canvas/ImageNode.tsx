@@ -28,6 +28,7 @@ import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { AIService } from '../../services/api';
+import { PlaceholderGenerator } from '../../services/placeholderGenerator';
 import { MotionModal } from './MotionModal';
 import { PromptMatrixService } from '../../services/promptMatrix';
 import { MatrixModal } from './MatrixModal';
@@ -78,6 +79,11 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const [showMotionModal, setShowMotionModal] = useState(false);
   const [showMatrixModal, setShowMatrixModal] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [nodeData.resultImageUrl]);
 
   // Close model menu when clicked outside
   useEffect(() => {
@@ -316,7 +322,8 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                         onChange={(e) =>
                           updateReferenceImage(id, ref.id, { weight: parseFloat(e.target.value) })
                         }
-                        className="w-full h-1 bg-[var(--color-paper-3,#11141c)] rounded appearance-none cursor-pointer accent-white"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        className="w-full h-1 bg-[var(--color-paper-3,#11141c)] rounded appearance-none cursor-pointer accent-white nodrag nopan"
                       />
                     </div>
                     <button
@@ -395,11 +402,46 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                   </button>
                 </div>
               </div>
+            ) : imageError ? (
+              <div className={`w-full flex flex-col items-center justify-center p-6 text-center gap-2.5 bg-neutral-950/90 border border-neutral-700/50 rounded-lg ${aspectStyle}`}>
+                <AlertTriangle className="w-6 h-6 text-amber-400" />
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-neutral-200">图像未能正常显示</p>
+                  <p className="text-[10px] text-neutral-400 max-w-[280px]">
+                    可能由于外部网络限制或格式异常。可一键重试或替换为离线动图/矢量占位图。
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setImageError(false)}
+                    className="px-2.5 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-medium border border-neutral-700 transition-colors"
+                  >
+                    重试加载
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fallback = PlaceholderGenerator.getFallbackForFormat(
+                        effectiveFormat,
+                        nodeData.params.prompt,
+                        effectiveRatio
+                      );
+                      useCanvasStore.getState().updateNodeData(id, { resultImageUrl: fallback });
+                      setImageError(false);
+                    }}
+                    className="px-2.5 py-1 rounded bg-white text-black hover:bg-neutral-200 text-[11px] font-semibold transition-colors"
+                  >
+                    载入离线高清图
+                  </button>
+                </div>
+              </div>
             ) : (
               <img
                 src={nodeData.resultImageUrl}
                 alt={nodeData.params.prompt}
                 className={`w-full object-contain ${aspectStyle}`}
+                onError={() => setImageError(true)}
               />
             )}
 
@@ -596,8 +638,9 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                       type="text"
                       value={customModelText}
                       onChange={(e) => setCustomModelText(e.target.value)}
+                      onMouseDown={(e) => e.stopPropagation()}
                       placeholder="手动输入任意自定义模型..."
-                      className="flex-1 bg-black/50 border border-white/15 rounded px-2 py-1 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-white/50"
+                      className="flex-1 bg-black/50 border border-white/15 rounded px-2 py-1 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-white/50 select-text nodrag nopan"
                     />
                     <button
                       type="submit"
@@ -626,9 +669,10 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
           <textarea
             value={promptInput}
             onChange={handlePromptChange}
+            onMouseDown={(e) => e.stopPropagation()}
             placeholder="输入画面构想... (提示词中若包含构图比例、画质，将优先以提示词为准)"
             rows={3}
-            className="w-full text-xs bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg p-2.5 text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-white/50 transition-colors resize-none font-sans"
+            className="w-full text-xs bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg p-2.5 text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-white/50 transition-colors resize-none font-sans select-text nodrag nopan nowheel"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                 handleGenerate(e as any);

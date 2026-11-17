@@ -277,12 +277,27 @@ export class ImageProcessor {
   }
 
   /**
-   * Download image locally
+   * Download image locally, preserving genuine format (GIF, SVG, WEBP, JPG, PNG)
    */
   static download(url: string, filename: string = 'ai-generation.png') {
+    let finalFilename = filename;
+    let detectedExt: string | null = null;
+    if (url.startsWith('data:image/gif') || /\.gif(\?.*)?$/i.test(url)) detectedExt = 'gif';
+    else if (url.startsWith('data:image/svg') || /\.svg(\?.*)?$/i.test(url)) detectedExt = 'svg';
+    else if (url.startsWith('data:image/webp') || /\.webp(\?.*)?$/i.test(url)) detectedExt = 'webp';
+    else if (url.startsWith('data:image/jpeg') || /\.(jpg|jpeg)(\?.*)?$/i.test(url)) detectedExt = 'jpg';
+
+    if (detectedExt) {
+      if (/\.(png|jpe?g|webp|svg|gif)$/i.test(finalFilename)) {
+        finalFilename = finalFilename.replace(/\.(png|jpe?g|webp|svg|gif)$/i, `.${detectedExt}`);
+      } else {
+        finalFilename = `${finalFilename}.${detectedExt}`;
+      }
+    }
+
     const link = document.createElement('a');
     link.href = url;
-    link.download = filename;
+    link.download = finalFilename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

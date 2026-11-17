@@ -14,6 +14,7 @@ import {
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
+import { PlaceholderGenerator } from '../../services/placeholderGenerator';
 
 interface HistoryGalleryModalProps {
   isOpen: boolean;
@@ -239,6 +240,11 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({
                       alt={item.prompt}
                       className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
                       loading="lazy"
+                      onError={(e) => {
+                        const target = e.currentTarget;
+                        target.onerror = null;
+                        target.src = PlaceholderGenerator.getFallbackForFormat('png', item.prompt);
+                      }}
                     />
 
                     {/* Top overlay badges */}
@@ -318,6 +324,11 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({
                   src={previewItem.url}
                   alt={previewItem.prompt}
                   className="max-w-full max-h-[75vh] object-contain rounded-lg"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    target.onerror = null;
+                    target.src = PlaceholderGenerator.getFallbackForFormat('png', previewItem.prompt);
+                  }}
                 />
               </div>
 

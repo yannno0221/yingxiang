@@ -226,9 +226,10 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               type="text"
               value={titleInput}
               onChange={(e) => setTitleInput(e.target.value)}
+              onMouseDown={(e) => e.stopPropagation()}
               onBlur={handleSaveTitle}
               onKeyDown={handleKeyDown}
-              className="bg-slate-900 border border-white/20 rounded-lg px-2 py-0.5 text-xs text-white font-medium outline-none focus:border-white w-44"
+              className="bg-slate-900 border border-white/20 rounded-lg px-2 py-0.5 text-xs text-white font-medium outline-none focus:border-white w-44 select-text nodrag nopan"
             />
           ) : (
             <span

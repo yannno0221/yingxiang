@@ -416,7 +416,8 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
             type="text"
             value={sketchData.title || '手绘草图板'}
             onChange={(e) => updateNodeData(id, { title: e.target.value })}
-            className="bg-transparent text-xs font-semibold text-white focus:outline-none focus:border-b border-white truncate"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-transparent text-xs font-semibold text-white focus:outline-none focus:border-b border-white truncate select-text nodrag nopan"
             placeholder="草图名称..."
           />
         </div>
@@ -570,7 +571,8 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
             max={36}
             value={strokeWidth}
             onChange={(e) => setStrokeWidth(Number(e.target.value))}
-            className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500 nodrag nopan"
             title={`当前笔触粗细: ${strokeWidth}px`}
           />
           <span className="font-mono text-[10px] text-cyan-300 w-7 shrink-0 text-right">

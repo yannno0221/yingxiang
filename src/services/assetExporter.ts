@@ -567,17 +567,23 @@ export class AssetExporter {
       const indexStr = String(i + 1).padStart(2, '0');
       const cleanTitle = this.sanitizeFilename(node.data.title || 'asset');
 
-      // Generate filename based on pattern
-      let filename = filenamePattern
-        .replace('{index}', indexStr)
-        .replace('{title}', cleanTitle)
-        .replace('{id}', node.id.slice(-6)) + '.png';
-
       // Convert image to binary and add to zip
       const progressPercent = Math.round(10 + (i / Math.max(total, 1)) * 60);
       onProgress?.(progressPercent, `正在打包资产 (${i + 1}/${total}): ${cleanTitle}...`);
 
-      const { data } = await this.urlToBinary(imgUrl);
+      const { data, mimeType } = await this.urlToBinary(imgUrl);
+      let ext = 'png';
+      if (mimeType.includes('gif')) ext = 'gif';
+      else if (mimeType.includes('svg')) ext = 'svg';
+      else if (mimeType.includes('webp')) ext = 'webp';
+      else if (mimeType.includes('jpeg') || mimeType.includes('jpg')) ext = 'jpg';
+
+      // Generate filename based on pattern and true format
+      let filename = filenamePattern
+        .replace('{index}', indexStr)
+        .replace('{title}', cleanTitle)
+        .replace('{id}', node.id.slice(-6)) + `.${ext}`;
+
       if (imagesFolder) {
         imagesFolder.file(filename, data, typeof data === 'string' ? { base64: true } : undefined);
       }

@@ -1,0 +1,270 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import React from 'react';
+import { render } from '@testing-library/react';
+import { ReactFlowProvider } from '@xyflow/react';
+import fs from 'fs';
+import path from 'path';
+import { PlaceholderGenerator } from '../services/placeholderGenerator';
+import { FileService } from '../server/fileService';
+import { ImageProcessor } from '../services/imageProcessor';
+import { AIService } from '../services/api';
+import { ImageNode } from '../components/canvas/ImageNode';
+import { TextNode } from '../components/canvas/TextNode';
+import { StickyNoteNode } from '../components/canvas/StickyNoteNode';
+import { ToastProvider } from '../components/common/Toast';
+
+describe('Format and Selection Defense System', () => {
+  const testOutputDir = path.resolve(process.cwd(), 'outputs', 'test_defense');
+
+  beforeEach(() => {
+    FileService.setOutputDir(testOutputDir);
+  });
+
+  afterEach(() => {
+    try {
+      if (fs.existsSync(testOutputDir)) {
+        fs.rmSync(testOutputDir, { recursive: true, force: true });
+      }
+    } catch {
+      // Ignore cleanup error
+    }
+  });
+
+  describe('PlaceholderGenerator', () => {
+    it('creates standard-compliant GIF89a multi-frame animated GIF Data URI', () => {
+      const gifUri = PlaceholderGenerator.createAnimatedGif('cyberpunk runner', '16:9');
+      expect(gifUri).toMatch(/^data:image\/gif;base64,/);
+
+      const base64Data = gifUri.replace(/^data:image\/gif;base64,/, '');
+      const buffer = Buffer.from(base64Data, 'base64');
+
+      // Verify GIF89a magic header
+      expect(buffer.slice(0, 6).toString('ascii')).toBe('GIF89a');
+      // Verify Netscape 2.0 loop extension presence
+      expect(buffer.toString('binary')).toContain('NETSCAPE2.0');
+    });
+
+    it('creates valid resolution-independent SVG vector Data URI', () => {
+      const svgUri = PlaceholderGenerator.createSvg('holographic blueprints', '1:1');
+      expect(svgUri).toMatch(/^data:image\/svg\+xml;utf8,/);
+
+      const decoded = decodeURIComponent(svgUri.replace(/^data:image\/svg\+xml;utf8,/, ''));
+      expect(decoded).toContain('<svg');
+      expect(decoded).toContain('VECTOR SVG');
+      expect(decoded).toContain('holographic blueprints');
+    });
+
+    it('dispatches the correct generator based on ImageFormat', () => {
+      const gif = PlaceholderGenerator.getFallbackForFormat('gif', 'testing gif');
+      expect(gif).toMatch(/^data:image\/gif;base64,/);
+
+      const svg = PlaceholderGenerator.getFallbackForFormat('svg', 'testing svg');
+      expect(svg).toMatch(/^data:image\/svg\+xml;/);
+
+      const png = PlaceholderGenerator.getFallbackForFormat('png', 'testing png');
+      expect(png).toMatch(/^data:image\/svg\+xml;/);
+    });
+  });
+
+  describe('FileService GIF and Image Saving', () => {
+    it('saves animated GIF Data URI directly to physical disk with .gif extension', async () => {
+      const gifUri = PlaceholderGenerator.createAnimatedGif('motion orb');
+      const res = await FileService.saveImage({
+        dataUrlOrBase64: gifUri,
+        nodeId: 'test_gif_node',
+        format: 'gif',
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.filename).toMatch(/\.gif$/);
+      expect(fs.existsSync(res.absolutePath)).toBe(true);
+
+      const savedBytes = fs.readFileSync(res.absolutePath);
+      expect(savedBytes.slice(0, 6).toString('ascii')).toBe('GIF89a');
+    });
+
+    it('handles remote HTTP URLs gracefully without saving raw URL string as corrupt base64', async () => {
+      // Mock global fetch to return dummy image binary
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'image/gif' }),
+        arrayBuffer: async () => {
+          const gifUri = PlaceholderGenerator.createAnimatedGif('remote gif');
+          return Buffer.from(gifUri.replace(/^data:image\/gif;base64,/, ''), 'base64');
+        },
+      });
+      vi.stubGlobal('fetch', mockFetch);
+
+      const res = await FileService.saveImage({
+        dataUrlOrBase64: 'https://example.com/generated-motion.gif',
+        nodeId: 'test_http_node',
+        format: 'gif',
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.filename).toMatch(/\.gif$/);
+      expect(fs.existsSync(res.absolutePath)).toBe(true);
+
+      const savedBytes = fs.readFileSync(res.absolutePath);
+      expect(savedBytes.slice(0, 6).toString('ascii')).toBe('GIF89a');
+
+      vi.unstubAllGlobals();
+    });
+  });
+
+  describe('ImageProcessor download extension preservation', () => {
+    it('automatically ensures GIF URL downloads as .gif even if .png was passed as default', () => {
+      const appendChildSpy = vi.spyOn(document.body, 'appendChild').mockImplementation(() => null as any);
+      const removeChildSpy = vi.spyOn(document.body, 'removeChild').mockImplementation(() => null as any);
+
+      let capturedDownload = '';
+      const origCreateElement = document.createElement.bind(document);
+      vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+        const el = origCreateElement(tagName);
+        if (tagName === 'a') {
+          Object.defineProperty(el, 'download', {
+            set: (val: string) => {
+              capturedDownload = val;
+            },
+            get: () => capturedDownload,
+          });
+          el.click = vi.fn();
+        }
+        return el;
+      });
+
+      ImageProcessor.download('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'my_render.png');
+      expect(capturedDownload).toBe('my_render.gif');
+
+      ImageProcessor.download('data:image/svg+xml;utf8,<svg></svg>', 'vector.png');
+      expect(capturedDownload).toBe('vector.svg');
+
+      ImageProcessor.download('data:image/webp;base64,UklGRkAAAABXRUJQVlA4WAoAAAAQAAAAAQAA', 'modern.png');
+      expect(capturedDownload).toBe('modern.webp');
+
+      appendChildSpy.mockRestore();
+      removeChildSpy.mockRestore();
+    });
+  });
+
+  describe('AIService Format Precedence & GIF Support', () => {
+    it('preserves prompt-directed GIF format even with standard dall-e-3 model', () => {
+      const res = AIService.resolveEffectiveParameters({
+        prompt: '请生成一张动态GIF霓虹光影循环动图',
+        model: 'dall-e-3',
+      });
+
+      expect(res.effectiveFormat).toBe('gif');
+      expect(res.promptOverrides.format).toBe('gif');
+    });
+
+    it('generates genuine animated GIF in simulation mode when format is gif', async () => {
+      const res = await AIService.generateImage({
+        prompt: '动态跑步的机械狗 --format gif',
+        aspectRatio: '1:1',
+        quality: 'high',
+        outputFormat: 'gif',
+        model: 'dall-e-3',
+      });
+
+      expect(res.effectiveFormat).toBe('gif');
+      expect(res.imageUrl).toMatch(/^data:image\/gif;base64,/);
+
+      const buf = Buffer.from(res.imageUrl.replace(/^data:image\/gif;base64,/, ''), 'base64');
+      expect(buf.slice(0, 6).toString('ascii')).toBe('GIF89a');
+    });
+
+    it('generates genuine SVG in simulation mode when format is svg', async () => {
+      const res = await AIService.generateImage({
+        prompt: '极简矢量几何图标 svg格式',
+        aspectRatio: '1:1',
+        quality: 'high',
+        outputFormat: 'svg',
+        model: 'dall-e-3',
+      });
+
+      expect(res.effectiveFormat).toBe('svg');
+      expect(res.imageUrl).toMatch(/^data:image\/svg\+xml;/);
+    });
+  });
+
+  describe('Node Input and Textarea Selection Dragging Defense', () => {
+    it('ImageNode prompt textarea contains nodrag, nopan, and select-text', () => {
+      const mockData = {
+        title: '生图节点 1',
+        status: 'idle',
+        params: {
+          prompt: '高精度赛博朋克城市',
+          aspectRatio: '1:1',
+          quality: 'high',
+          outputFormat: 'png',
+        },
+      };
+
+      const { container } = render(
+        <ReactFlowProvider>
+          <ToastProvider>
+            <ImageNode id="img-node-1" data={mockData} selected={false} />
+          </ToastProvider>
+        </ReactFlowProvider>
+      );
+
+      const textarea = container.querySelector('textarea');
+      expect(textarea).not.toBeNull();
+      expect(textarea?.className).toContain('nodrag');
+      expect(textarea?.className).toContain('nopan');
+      expect(textarea?.className).toContain('select-text');
+    });
+
+    it('TextNode extracted prompt textarea contains nodrag, nopan, and select-text', () => {
+      const mockData = {
+        title: '反推提示词节点',
+        status: 'idle',
+        extractedPrompt: 'A beautiful futuristic landscape',
+      };
+
+      const { container } = render(
+        <ReactFlowProvider>
+          <ToastProvider>
+            <TextNode id="text-node-1" data={mockData} selected={false} />
+          </ToastProvider>
+        </ReactFlowProvider>
+      );
+
+      const textarea = container.querySelector('textarea');
+      expect(textarea).not.toBeNull();
+      expect(textarea?.className).toContain('nodrag');
+      expect(textarea?.className).toContain('nopan');
+      expect(textarea?.className).toContain('select-text');
+    });
+
+    it('StickyNoteNode title and content contains nodrag, nopan, and select-text', () => {
+      const mockData = {
+        title: '灵感便签',
+        content: '配色采用黑白灰高对比冷调，辅以青色微光',
+        color: 'sky',
+      };
+
+      const { container } = render(
+        <ReactFlowProvider>
+          <ToastProvider>
+            <StickyNoteNode {...({ id: 'note-1', data: mockData, selected: false } as any)} />
+          </ToastProvider>
+        </ReactFlowProvider>
+      );
+
+      const titleInput = container.querySelector('input[type="text"]');
+      expect(titleInput).not.toBeNull();
+      expect(titleInput?.className).toContain('nodrag');
+      expect(titleInput?.className).toContain('nopan');
+      expect(titleInput?.className).toContain('select-text');
+
+      const textarea = container.querySelector('textarea');
+      expect(textarea).not.toBeNull();
+      expect(textarea?.className).toContain('nodrag');
+      expect(textarea?.className).toContain('nopan');
+      expect(textarea?.className).toContain('select-text');
+    });
+  });
+});

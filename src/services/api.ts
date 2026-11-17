@@ -1,6 +1,7 @@
 import { ImageGenerationParams, ChatMessage, AspectRatio, ImageFormat, Quality } from '../types';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
+import { PlaceholderGenerator } from './placeholderGenerator';
 
 export interface GenerateImageResponse {
   imageUrl: string;
@@ -276,7 +277,10 @@ export class AIService {
     if (params.model) {
       const { formats, defaultFormat } = this.getSupportedFormatsForModel(params.model);
       if (!formats.includes(effectiveFormat)) {
-        effectiveFormat = defaultFormat;
+        // If prompt explicitly requested this format (e.g. GIF or SVG), honor prompt intent
+        if (!promptFormat) {
+          effectiveFormat = defaultFormat;
+        }
       }
     }
 
@@ -455,9 +459,18 @@ export class AIService {
         if (
           !finalImageUrl.startsWith('http://') &&
           !finalImageUrl.startsWith('https://') &&
-          !finalImageUrl.startsWith('data:image/')
+          !finalImageUrl.startsWith('data:')
         ) {
-          finalImageUrl = `data:image/${effectiveFormat === 'jpeg' ? 'jpeg' : effectiveFormat};base64,${finalImageUrl}`;
+          const mimeMap: Record<string, string> = {
+            png: 'image/png',
+            webp: 'image/webp',
+            jpeg: 'image/jpeg',
+            jpg: 'image/jpeg',
+            gif: 'image/gif',
+            svg: 'image/svg+xml',
+          };
+          const mimeType = mimeMap[effectiveFormat] || 'image/png';
+          finalImageUrl = `data:${mimeType};base64,${finalImageUrl.trim()}`;
         }
 
         onProgress?.(100, '生成完成');
@@ -498,12 +511,20 @@ export class AIService {
           onProgress?.(95, `生成 ${effectiveFormat.toUpperCase()} 图像流与元数据...`);
           setTimeout(() => {
             onProgress?.(100, isMultiRef ? '多源融合渲染完成' : '渲染完成');
-            // Pick appropriate sample art matching effective ratio if possible
-            const matched = SAMPLE_ARTWORKS.find((a) => a.ratio === effectiveRatio) ||
-              SAMPLE_ARTWORKS[Math.floor(Math.random() * SAMPLE_ARTWORKS.length)];
+            
+            let generatedUrl = '';
+            if (effectiveFormat === 'gif') {
+              generatedUrl = PlaceholderGenerator.createAnimatedGif(prompt, effectiveRatio);
+            } else if (effectiveFormat === 'svg') {
+              generatedUrl = PlaceholderGenerator.createSvg(prompt, effectiveRatio);
+            } else {
+              const matched = SAMPLE_ARTWORKS.find((a) => a.ratio === effectiveRatio) ||
+                SAMPLE_ARTWORKS[Math.floor(Math.random() * SAMPLE_ARTWORKS.length)];
+              generatedUrl = matched?.url || PlaceholderGenerator.createSvg(prompt, effectiveRatio);
+            }
 
             resolve({
-              imageUrl: matched.url,
+              imageUrl: generatedUrl,
               revisedPrompt: `Rendered with ${effectiveRatio} aspect ratio, ${effectiveQuality} quality, format: ${effectiveFormat.toUpperCase()}.${isMultiRef ? ` Blended from ${params.referenceImages!.length} references.` : ''} Detailed: ${prompt}.`,
               effectiveRatio,
               effectiveQuality,

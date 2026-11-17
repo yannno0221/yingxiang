@@ -1243,7 +1243,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     let count = 0;
     for (let i = 0; i < readyNodes.length; i++) {
       const node = readyNodes[i];
-      const filename = `batch_${node.id}_${i + 1}.png`;
+      const url = node.data.resultImageUrl || '';
+      let ext = 'png';
+      if (url.startsWith('data:image/gif') || /\.gif(\?.*)?$/i.test(url)) ext = 'gif';
+      else if (url.startsWith('data:image/svg') || /\.svg(\?.*)?$/i.test(url)) ext = 'svg';
+      else if (url.startsWith('data:image/webp') || /\.webp(\?.*)?$/i.test(url)) ext = 'webp';
+      else if (url.startsWith('data:image/jpeg') || /\.(jpg|jpeg)(\?.*)?$/i.test(url)) ext = 'jpg';
+      const filename = `batch_${node.id}_${i + 1}.${ext}`;
       ImageProcessor.download(node.data.resultImageUrl!, filename);
       count++;
     }
@@ -1901,7 +1907,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     let count = 0;
     for (let i = 0; i < readyNodes.length; i++) {
       const node = readyNodes[i];
-      const filename = `${frameNode.data.title || 'frame'}_${node.id}_${i + 1}.png`;
+      const url = (node.data.resultImageUrl as string) || '';
+      let ext = 'png';
+      if (url.startsWith('data:image/gif') || /\.gif(\?.*)?$/i.test(url)) ext = 'gif';
+      else if (url.startsWith('data:image/svg') || /\.svg(\?.*)?$/i.test(url)) ext = 'svg';
+      else if (url.startsWith('data:image/webp') || /\.webp(\?.*)?$/i.test(url)) ext = 'webp';
+      else if (url.startsWith('data:image/jpeg') || /\.(jpg|jpeg)(\?.*)?$/i.test(url)) ext = 'jpg';
+      const filename = `${frameNode.data.title || 'frame'}_${node.id}_${i + 1}.${ext}`;
       ImageProcessor.download(node.data.resultImageUrl as string, filename);
       count++;
     }

@@ -7,7 +7,7 @@ export interface SaveImageOptions {
   projectId?: string;
   nodeId?: string;
   filename?: string;
-  format?: 'png' | 'webp' | 'jpeg' | 'jpg' | 'svg';
+  format?: 'png' | 'webp' | 'jpeg' | 'jpg' | 'svg' | 'gif';
 }
 
 export interface SaveImageResult {
@@ -56,18 +56,43 @@ export class FileService {
       fs.mkdirSync(targetDir, { recursive: true });
     }
 
-    // Determine extension and clean base64
-    let ext = options.format || 'png';
-    let base64Data = options.dataUrlOrBase64;
+    // Determine extension and binary buffer
+    let ext: string = options.format === 'jpeg' ? 'jpg' : options.format || 'png';
+    let buffer: Buffer;
 
-    const dataUrlMatch = options.dataUrlOrBase64.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
-    if (dataUrlMatch) {
-      const mime = dataUrlMatch[1].toLowerCase();
-      if (mime.includes('webp')) ext = 'webp';
-      else if (mime.includes('jpeg') || mime.includes('jpg')) ext = 'jpg';
-      else if (mime.includes('svg')) ext = 'svg';
-      else ext = 'png';
-      base64Data = dataUrlMatch[2];
+    if (/^https?:\/\//i.test(options.dataUrlOrBase64)) {
+      // Remote HTTP/HTTPS image URL: fetch the actual image binary
+      try {
+        const resp = await fetch(options.dataUrlOrBase64);
+        if (resp.ok) {
+          const ab = await resp.arrayBuffer();
+          buffer = Buffer.from(ab);
+          const ct = (resp.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('gif')) ext = 'gif';
+          else if (ct.includes('svg')) ext = 'svg';
+          else if (ct.includes('webp')) ext = 'webp';
+          else if (ct.includes('jpeg') || ct.includes('jpg')) ext = 'jpg';
+          else if (options.format) ext = options.format === 'jpeg' ? 'jpg' : options.format;
+        } else {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+      } catch {
+        // Fallback: minimal valid 1x1 transparent PNG if network fetch fails
+        buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      }
+    } else {
+      let base64Data = options.dataUrlOrBase64;
+      const dataUrlMatch = options.dataUrlOrBase64.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if (dataUrlMatch) {
+        const mime = dataUrlMatch[1].toLowerCase();
+        if (mime.includes('gif')) ext = 'gif';
+        else if (mime.includes('svg')) ext = 'svg';
+        else if (mime.includes('webp')) ext = 'webp';
+        else if (mime.includes('jpeg') || mime.includes('jpg')) ext = 'jpg';
+        else ext = 'png';
+        base64Data = dataUrlMatch[2];
+      }
+      buffer = Buffer.from(base64Data, 'base64');
     }
 
     const timestamp = Date.now();
@@ -75,7 +100,6 @@ export class FileService {
     const filename = options.filename || `canvas_${timestamp}_${safeNodeId}.${ext}`;
     const absolutePath = path.join(targetDir, filename);
 
-    const buffer = Buffer.from(base64Data, 'base64');
     fs.writeFileSync(absolutePath, buffer);
 
     const relativePath = path.relative(process.cwd(), absolutePath);

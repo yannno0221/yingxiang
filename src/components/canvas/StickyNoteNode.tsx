@@ -142,8 +142,9 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
             type="text"
             value={title}
             onChange={handleTitleChange}
+            onMouseDown={(e) => e.stopPropagation()}
             placeholder="便签标题..."
-            className={`w-full bg-transparent font-semibold text-xs tracking-wide focus:outline-none truncate ${theme.text} ${theme.placeholder}`}
+            className={`w-full bg-transparent font-semibold text-xs tracking-wide focus:outline-none truncate select-text nodrag nopan ${theme.text} ${theme.placeholder}`}
           />
         </div>
 
@@ -202,8 +203,9 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
       <textarea
         value={content}
         onChange={handleContentChange}
+        onMouseDown={(e) => e.stopPropagation()}
         placeholder="在此快速记录设计思路、色彩指引、待调整的提示词词组或评审批注..."
-        className={`w-full flex-1 bg-transparent resize-none focus:outline-none text-xs leading-relaxed ${theme.text} ${theme.placeholder}`}
+        className={`w-full flex-1 bg-transparent resize-none focus:outline-none text-xs leading-relaxed select-text nodrag nopan nowheel ${theme.text} ${theme.placeholder}`}
       />
 
       {/* Footer subtle tag & Evolve action */}
