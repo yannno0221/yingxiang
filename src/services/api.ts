@@ -140,6 +140,66 @@ export class AIService {
   }
 
   /**
+   * Returns supported image output formats and recommended default format
+   * based on the selected model name or capabilities.
+   * Dynamically adapts options:
+   * - Vector / SVG models (recraft-v3, vector-*, etc.) -> ['svg', 'png', 'webp']
+   * - FLUX models (flux-schnell, flux-dev, etc.) -> ['webp', 'png', 'jpeg']
+   * - OpenAI DALL-E models (dall-e-3, etc.) -> ['png', 'webp', 'jpeg']
+   * - SD / SDXL / ComfyUI models -> ['png', 'jpeg', 'webp']
+   */
+  static getSupportedFormatsForModel(modelName?: string): {
+    formats: ImageFormat[];
+    defaultFormat: ImageFormat;
+    description: string;
+  } {
+    const name = (modelName || '').toLowerCase().trim();
+
+    // 1. Vector / SVG dedicated models
+    if (/recraft|vector|svg|icon|illustration-svg/i.test(name)) {
+      return {
+        formats: ['svg', 'png', 'webp'],
+        defaultFormat: 'svg',
+        description: '矢量与多模态模型：支持原生 SVG 矢量输出与位图',
+      };
+    }
+
+    // 2. FLUX models (Favor modern WebP and lossless PNG)
+    if (/flux/i.test(name)) {
+      return {
+        formats: ['webp', 'png', 'jpeg'],
+        defaultFormat: 'webp',
+        description: 'FLUX 架构模型：推荐 WebP 高性能画质，亦支持 PNG / JPEG',
+      };
+    }
+
+    // 3. OpenAI DALL-E models
+    if (/dall-e|dalle|gpt-image/i.test(name)) {
+      return {
+        formats: ['png', 'webp', 'jpeg'],
+        defaultFormat: 'png',
+        description: 'DALL-E 官方标准：以无损 PNG 为主，支持 WEBP / JPEG',
+      };
+    }
+
+    // 4. Stable Diffusion / SDXL / ComfyUI models
+    if (/stable-diffusion|sdxl|sd-|\bsd\b|comfyui/i.test(name)) {
+      return {
+        formats: ['png', 'jpeg', 'webp'],
+        defaultFormat: 'png',
+        description: 'Stable Diffusion 引擎：以无损 PNG 与高效 JPEG 为主',
+      };
+    }
+
+    // 5. Default fallback
+    return {
+      formats: ['png', 'webp', 'jpeg'],
+      defaultFormat: 'png',
+      description: '通用生图模型：支持主流栅格化位图格式',
+    };
+  }
+
+  /**
    * Resolves effective aspect ratio: prompt keywords take absolute precedence over UI setting.
    * If UI setting is 'auto' and no ratio in prompt, defaults to '1:1'.
    */
@@ -170,12 +230,14 @@ export class AIService {
 
   /**
    * Comprehensive resolver: Prompt is Primary (主), Parameter settings are Secondary (辅).
+   * Also verifies format compatibility against the selected model's supported formats.
    */
   static resolveEffectiveParameters(params: {
     prompt: string;
     aspectRatio?: AspectRatio;
     quality?: Quality;
     outputFormat?: ImageFormat;
+    model?: string;
   }): EffectiveParameters {
     const prompt = params.prompt || '';
     const promptRatio = this.detectPromptRatio(prompt);
@@ -185,12 +247,21 @@ export class AIService {
     const fallbackRatio = params.aspectRatio || 'auto';
     const effectiveRatio = promptRatio || (fallbackRatio === 'auto' ? '1:1' : fallbackRatio);
     const effectiveQuality = promptQuality || params.quality || 'high';
-    const effectiveFormat = promptFormat || params.outputFormat || 'png';
+
+    let effectiveFormat = promptFormat || params.outputFormat || 'png';
+
+    // Model format compatibility validation
+    if (params.model) {
+      const { formats, defaultFormat } = this.getSupportedFormatsForModel(params.model);
+      if (!formats.includes(effectiveFormat)) {
+        effectiveFormat = defaultFormat;
+      }
+    }
 
     const promptOverrides: EffectiveParameters['promptOverrides'] = {};
     if (promptRatio) promptOverrides.ratio = promptRatio;
     if (promptQuality) promptOverrides.quality = promptQuality;
-    if (promptFormat) promptOverrides.format = promptFormat;
+    if (promptFormat) promptOverrides.format = effectiveFormat;
 
     return {
       effectiveRatio,
@@ -513,7 +584,12 @@ export class AIService {
           });
 
           if (!response.ok) {
-            const errText = await response.text().catch(() => '');
+            let errText = '';
+            if (typeof response.text === 'function') {
+              errText = await response.text().catch(() => '');
+            } else if (typeof response.json === 'function') {
+              errText = JSON.stringify(await response.json().catch(() => ({})));
+            }
             let errMsg = `Claude API 错误: ${response.status}`;
             try {
               const errJson = JSON.parse(errText);
@@ -524,12 +600,18 @@ export class AIService {
             throw new Error(errMsg);
           }
 
-          const rawText = await response.text();
           let data: any;
-          try {
-            data = JSON.parse(rawText);
-          } catch {
-            throw new Error(`Claude 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+          if (typeof response.text === 'function') {
+            const rawText = await response.text();
+            try {
+              data = JSON.parse(rawText);
+            } catch {
+              throw new Error(`Claude 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+            }
+          } else if (typeof response.json === 'function') {
+            data = await response.json();
+          } else {
+            data = {};
           }
 
           let content = '';
@@ -589,7 +671,12 @@ export class AIService {
         });
 
         if (!response.ok) {
-          const errText = await response.text().catch(() => '');
+          let errText = '';
+          if (typeof response.text === 'function') {
+            errText = await response.text().catch(() => '');
+          } else if (typeof response.json === 'function') {
+            errText = JSON.stringify(await response.json().catch(() => ({})));
+          }
           let errMsg = `Chat API 错误: ${response.status}`;
           try {
             const errJson = JSON.parse(errText);
@@ -600,12 +687,18 @@ export class AIService {
           throw new Error(errMsg);
         }
 
-        const rawText = await response.text();
         let data: any;
-        try {
-          data = JSON.parse(rawText);
-        } catch {
-          throw new Error(`Chat 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+        if (typeof response.text === 'function') {
+          const rawText = await response.text();
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            throw new Error(`Chat 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+          }
+        } else if (typeof response.json === 'function') {
+          data = await response.json();
+        } else {
+          data = {};
         }
 
         const content = data.choices?.[0]?.message?.content || '';

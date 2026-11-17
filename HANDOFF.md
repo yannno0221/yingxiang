@@ -58,6 +58,8 @@
 | `0f5f6fd` | 纯黑白重塑 | **全弹窗与节点纯黑白冷调统一**：彻底拔除全部弹窗与节点高饱和杂色，建立 Studio Monochrome 规范 |
 | `c2e595c` | 真实云端管线 | **真实云端 API 生成流水线健全与端到端连通验证 (方案 B)**：内置 Vite CORS 本地代理中间件 (`/api/proxy`)；健全 OpenAI / 硅基流动 (SiliconFlow) / DeepSeek / OneAPI 等多厂商 payload 与响应解析兼容；提供毫秒级实时连通性探测 (`testImageApiConnection` / `testAgentApiConnection`)；设置弹窗增加探测按钮与状态徽章；错误透明化诊断展示；新增 14 个测试全量通过，28 个测试文件 185 个测试 100% 绿灯，构建 0 报错 |
 | `cac05e9` | 助手修复与动态模型 | **彻底解决代理 GZIP 压缩解析异常、默认折叠侧边栏、CC Switch 式动态模型探测与画布顶栏设置入口**：Vite 代理中间件集成 zlib 自动解压与剔除 accept-encoding，杜绝 `Unexpected token` 报错；助手侧边栏初始状态默认设为闭合 (`false`)，不再自动弹扰；实现 CC Switch 模式动态拉取模型能力 (`fetchAvailableModels` / `fetchImageModels` / `fetchAgentModels`)，从用户 Key & URL 自动探测在线模型并同步至生图与助手下拉列表；画布顶栏 (`CanvasHeader`) 新增【系统设置】快捷操作入口；全量测试与构建 100% 通过。 |
+| `6ed4e55` | 架构统一与单测补全 | **云端 API 管道单测字段补齐与类型健全**：修复测试代码中 ImageGenerationParams 缺失字段，全量单测与构建 100% 绿灯。 |
+| 当前迭代 | 节点/助手模型搬迁与格式动态适配 | **模型选择器下沉至图片节点与灵感助手、输出格式根据所选模型动态适配**：① `AIService.getSupportedFormatsForModel` 实现模型格式动态探测（DALL-E 约束 PNG/WEBP/JPG、FLUX 偏向 WEBP、Recraft/矢量模型支持 SVG 与矢量标记）；② `ImageNode` 提示词上方增加生图模型条与下拉面板，支持从已探测模型库、预设模型与自定义输入切换，输出格式选项联动过滤与自适应；③ `AgentSidecar` 头部与会话栏集成助手模型选择模块，支持一键在线拉取模型与即时切换；全量 29 个测试套件 198 项测试 100% 通过，构建 0 报错。 |
 
 ---
 

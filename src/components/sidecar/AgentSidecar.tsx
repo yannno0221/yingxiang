@@ -16,6 +16,11 @@ import {
   Bot,
   PanelRightClose,
   PanelRight,
+  Cpu,
+  RefreshCw,
+  DownloadCloud,
+  Check,
+  Settings,
 } from 'lucide-react';
 import { useAgentStore } from '../../store/agentStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -24,6 +29,15 @@ import { MCPConfigPanel } from './MCPConfigPanel';
 import { BrainstormPanel } from './BrainstormPanel';
 import { AGENT_PERSONAS } from '../../services/agentPersonas';
 import { useToast } from '../common/Toast';
+
+const PRESET_AGENT_MODELS = [
+  { id: 'gpt-4o', name: 'OpenAI GPT-4o (旗舰推理)', provider: 'OpenAI' },
+  { id: 'gpt-4o-mini', name: 'OpenAI GPT-4o Mini (超快高性价比)', provider: 'OpenAI' },
+  { id: 'deepseek-chat', name: 'DeepSeek V3 (通用对话)', provider: 'DeepSeek' },
+  { id: 'deepseek-reasoner', name: 'DeepSeek R1 (深度思考链)', provider: 'DeepSeek' },
+  { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet (视觉与创意)', provider: 'Anthropic' },
+  { id: 'qwen-turbo', name: '通义千问 Qwen Turbo', provider: 'Qwen' },
+];
 
 export const AgentSidecar: React.FC = () => {
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
@@ -54,6 +68,9 @@ export const AgentSidecar: React.FC = () => {
   const sidecarShortcut = useSettingsStore((s) => s.sidecarShortcut);
   const agentProtocol = useSettingsStore((s) => s.agentProtocol);
   const agentModel = useSettingsStore((s) => s.agentModel);
+  const availableAgentModels = useSettingsStore((s) => s.availableAgentModels);
+  const fetchAgentModels = useSettingsStore((s) => s.fetchAgentModels);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
   const { toast } = useToast();
 
@@ -61,6 +78,47 @@ export const AgentSidecar: React.FC = () => {
   const [inputText, setInputText] = useState('');
   const [showSessionMenu, setShowSessionMenu] = useState(false);
   const [showPersonaMenu, setShowPersonaMenu] = useState(false);
+  const [showModelMenu, setShowModelMenu] = useState(false);
+  const [isFetchingModels, setIsFetchingModels] = useState(false);
+  const [customModelText, setCustomModelText] = useState('');
+  const modelMenuRef = useRef<HTMLDivElement>(null);
+
+  // Close model menu when clicked outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
+        setShowModelMenu(false);
+      }
+    };
+    if (showModelMenu) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showModelMenu]);
+
+  const handleSelectModel = (model: string) => {
+    const trimmed = model.trim();
+    if (!trimmed) return;
+    updateSettings({ agentModel: trimmed });
+    setShowModelMenu(false);
+    setCustomModelText('');
+    toast(`已将灵感助手模型切换为: ${trimmed}`, 'success');
+  };
+
+  const handlePullOnlineModels = async (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setIsFetchingModels(true);
+    try {
+      const res = await fetchAgentModels();
+      if (res.ok) {
+        toast(res.message, 'success');
+      } else {
+        toast(res.message, 'error');
+      }
+    } finally {
+      setIsFetchingModels(false);
+    }
+  };
 
   // Dragging and resizing states
   const [isDraggingWindow, setIsDraggingWindow] = useState(false);
@@ -379,20 +437,143 @@ export const AgentSidecar: React.FC = () => {
           <GripHorizontal className="w-4 h-4 opacity-50" />
         </div>
 
-        {/* Right: Protocol pill + Window Actions */}
+        {/* Right: Model Selector & Window Actions */}
         <div className="flex items-center gap-1 shrink-0">
-          {/* Model Protocol Badge */}
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/40 hover:bg-white/10 border border-white/10 text-slate-300 text-[10px] font-mono transition-all max-w-[110px] truncate"
-            title="点击前往首选项配置 Agent 接口模型与鉴权"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-            <span className="truncate">
-              {agentProtocol === 'anthropic-claude' ? 'Claude' : 'OpenAI'}: {agentModel}
-            </span>
-          </button>
+          {/* Model Selector Bar */}
+          <div className="relative" ref={modelMenuRef}>
+            <button
+              type="button"
+              onClick={() => setShowModelMenu(!showModelMenu)}
+              className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/60 hover:bg-white/10 border border-white/10 text-slate-200 text-[10px] font-mono transition-all max-w-[130px] truncate shadow-sm group"
+              title={`当前助手模型: ${agentModel} (点击切换或在线拉取)`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 group-hover:animate-ping" />
+              <span className="truncate font-medium">{agentModel}</span>
+              <ChevronDown className={`w-3 h-3 text-slate-400 shrink-0 transition-transform ${showModelMenu ? 'rotate-180' : ''}`} />
+            </button>
+
+            {/* Model Selection Dropdown Popover */}
+            {showModelMenu && (
+              <div className="absolute right-0 top-full mt-1.5 w-72 z-50 rounded-xl bg-[#0e111a]/98 backdrop-blur-2xl border border-white/20 p-2.5 shadow-2xl text-xs space-y-2.5 animate-in fade-in-0 duration-150">
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
+                  <div className="flex items-center gap-1.5 text-slate-200 font-medium text-[11px]">
+                    <Cpu className="w-3.5 h-3.5 text-white" />
+                    <span>选择助手对话模型</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePullOnlineModels}
+                    disabled={isFetchingModels}
+                    className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white text-[10px] transition-colors disabled:opacity-50"
+                    title="从已配置的 Key 在线拉取所有可用模型"
+                  >
+                    <RefreshCw className={`w-2.5 h-2.5 ${isFetchingModels ? 'animate-spin' : ''}`} />
+                    <span>{isFetchingModels ? '拉取中...' : '在线拉取'}</span>
+                  </button>
+                </div>
+
+                {/* Protocol summary */}
+                <div className="flex items-center justify-between px-2 py-1 rounded bg-black/40 border border-white/5 text-[10px] text-slate-400">
+                  <span>协议: {agentProtocol === 'anthropic-claude' ? 'Claude API' : 'OpenAI 兼容'}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowModelMenu(false);
+                      setSettingsOpen(true, 'api');
+                    }}
+                    className="text-slate-300 hover:text-white underline flex items-center gap-0.5"
+                  >
+                    <Settings className="w-2.5 h-2.5" />
+                    <span>设置密钥</span>
+                  </button>
+                </div>
+
+                {/* Online models from user's Key */}
+                {availableAgentModels && availableAgentModels.length > 0 && (
+                  <div>
+                    <div className="text-[10px] text-cyan-400 font-mono font-medium px-1 mb-1">
+                      在线检测模型 ({availableAgentModels.length})
+                    </div>
+                    <div className="max-h-32 overflow-y-auto space-y-0.5 pr-1">
+                      {availableAgentModels.map((m) => {
+                        const isCur = agentModel === m;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => handleSelectModel(m)}
+                            className={`w-full px-2 py-1 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
+                              isCur
+                                ? 'bg-white text-black font-semibold shadow-sm'
+                                : 'text-slate-200 hover:bg-white/10'
+                            }`}
+                          >
+                            <span className="truncate">{m}</span>
+                            {isCur && <Check className="w-3 h-3 text-black shrink-0 ml-1" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Preset Models */}
+                <div>
+                  <div className="text-[10px] text-slate-400 px-1 mb-1">
+                    常用官方主流模型
+                  </div>
+                  <div className="space-y-0.5">
+                    {PRESET_AGENT_MODELS.map((pm) => {
+                      const isCur = agentModel === pm.id;
+                      return (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => handleSelectModel(pm.id)}
+                          className={`w-full px-2 py-1 rounded text-left text-[11px] flex items-center justify-between transition-colors ${
+                            isCur
+                              ? 'bg-white text-black font-semibold shadow-sm'
+                              : 'text-slate-200 hover:bg-white/10'
+                          }`}
+                        >
+                          <span className="truncate">{pm.name}</span>
+                          {isCur && <Check className="w-3 h-3 text-black shrink-0 ml-1" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom Model Input */}
+                <div className="pt-1.5 border-t border-white/10">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (customModelText.trim()) {
+                        handleSelectModel(customModelText.trim());
+                      }
+                    }}
+                    className="flex items-center gap-1"
+                  >
+                    <input
+                      type="text"
+                      value={customModelText}
+                      onChange={(e) => setCustomModelText(e.target.value)}
+                      placeholder="手动填入自定义模型名称..."
+                      className="flex-1 bg-black/60 border border-white/15 rounded px-2 py-1 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-white/50"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!customModelText.trim()}
+                      className="px-2 py-1 rounded bg-white text-black font-semibold text-[10px] hover:bg-slate-200 disabled:opacity-30 shrink-0"
+                    >
+                      确定
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* New Chat Session Button */}
           {activeTab === 'chat' && (
@@ -438,11 +619,22 @@ export const AgentSidecar: React.FC = () => {
               setShowSessionMenu(!showSessionMenu);
               setShowPersonaMenu(false);
             }}
-            className="flex items-center gap-1 font-medium text-slate-300 hover:text-white truncate max-w-[150px]"
+            className="flex items-center gap-1 font-medium text-slate-300 hover:text-white truncate max-w-[130px]"
           >
             <History className="w-3.5 h-3.5 text-white shrink-0" />
             <span className="truncate">{activeSession?.title || '会话列表'}</span>
             <ChevronDown className="w-3 h-3 text-slate-500 shrink-0" />
+          </button>
+
+          {/* Quick Model Selector in Sessions bar */}
+          <button
+            onClick={() => setShowModelMenu(!showModelMenu)}
+            className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-[10px] font-mono truncate max-w-[120px] transition-all"
+            title="点击切换助手模型"
+          >
+            <Cpu className="w-3 h-3 text-emerald-400 shrink-0" />
+            <span className="truncate">{agentModel}</span>
+            <ChevronDown className="w-2.5 h-2.5 text-slate-500 shrink-0" />
           </button>
 
           {/* Persona Selector */}
