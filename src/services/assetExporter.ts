@@ -692,6 +692,7 @@ ${projectName} - AI 无限画布资产包
    * Trigger direct browser download of the generated ZIP
    */
   static downloadZip(blob: Blob, filename: string): void {
+    if (typeof document === 'undefined') return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -699,8 +700,16 @@ ${projectName} - AI 无限画布资产包
     document.body.appendChild(a);
     a.click();
     setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      try {
+        if (typeof document !== 'undefined' && document.body && document.body.contains(a)) {
+          document.body.removeChild(a);
+        }
+        if (typeof URL !== 'undefined' && URL.revokeObjectURL) {
+          URL.revokeObjectURL(url);
+        }
+      } catch (e) {
+        // teardown safe
+      }
     }, 200);
   }
 }

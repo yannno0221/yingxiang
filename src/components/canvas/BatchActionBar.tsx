@@ -88,12 +88,12 @@ export const BatchActionBar: React.FC = () => {
 
   const handleAlignHorizontal = () => {
     alignSelectedNodes('horizontal');
-    toast('📐 已横向等距对齐选中的节点！', 'success');
+    toast('已横向等距对齐选中的节点', 'success');
   };
 
   const handleAlignVertical = () => {
     alignSelectedNodes('vertical');
-    toast('📐 已纵向等距对齐选中的节点！', 'success');
+    toast('已纵向等距对齐选中的节点', 'success');
   };
 
   const handleBatchGenerate = async () => {
@@ -102,10 +102,10 @@ export const BatchActionBar: React.FC = () => {
       return;
     }
     setIsProcessing(true);
-    toast(`⚡ 正在并发触发 ${idleCount} 个节点的图像生成...`, 'info');
+    toast(`正在并发触发 ${idleCount} 个节点的图像生成...`, 'info');
     await batchGenerate();
     setIsProcessing(false);
-    toast(`✨ 已触发 ${idleCount} 个节点的生成任务！`, 'success');
+    toast(`已触发 ${idleCount} 个节点的生成任务`, 'success');
   };
 
   const handleBatchUpscale = async (scale: 2 | 4) => {
@@ -115,10 +115,10 @@ export const BatchActionBar: React.FC = () => {
     }
     setShowPipelineMenu(false);
     setIsProcessing(true);
-    toast(`🔍 正在批量执行 ${readyCount} 张图片的 ${scale}x 超清超分辨率放大...`, 'info');
+    toast(`正在批量执行 ${readyCount} 张图片的 ${scale}x 超清超分辨率放大...`, 'info');
     const childIds = await batchUpscale(scale);
     setIsProcessing(false);
-    toast(`✨ 成功派生并生成 ${childIds.length} 个 ${scale}x 高清放大节点！`, 'success');
+    toast(`成功派生并生成 ${childIds.length} 个 ${scale}x 高清放大节点`, 'success');
   };
 
   const handleBatchCutout = async () => {
@@ -128,10 +128,10 @@ export const BatchActionBar: React.FC = () => {
     }
     setShowPipelineMenu(false);
     setIsProcessing(true);
-    toast(`✂️ 正在批量执行 ${readyCount} 张图片的智能去底透明通道提取...`, 'info');
+    toast(`正在批量执行 ${readyCount} 张图片的智能去底透明通道提取...`, 'info');
     const childIds = await batchCutout();
     setIsProcessing(false);
-    toast(`✨ 成功派生并生成 ${childIds.length} 个透明背景 PNG 节点！`, 'success');
+    toast(`成功派生并生成 ${childIds.length} 个透明背景 PNG 节点`, 'success');
   };
 
   const handleConfirmStyleTransfer = async () => {
@@ -142,10 +142,10 @@ export const BatchActionBar: React.FC = () => {
     setShowStyleModal(false);
     setShowPipelineMenu(false);
     setIsProcessing(true);
-    toast(`🎨 正在将【${styleName}】批量注入 ${selectedNodes.length} 个节点并派生出图...`, 'info');
+    toast(`正在将【${styleName}】批量注入 ${selectedNodes.length} 个节点并派生出图...`, 'info');
     const childIds = await batchStyleTransfer(stylePrompt, styleName);
     setIsProcessing(false);
-    toast(`✨ 成功批量派生 ${childIds.length} 个【${styleName}】演化子节点并已触发生成！`, 'success');
+    toast(`成功批量派生 ${childIds.length} 个【${styleName}】演化子节点并已触发生成`, 'success');
   };
 
   const handleConfirmZipExport = async () => {
@@ -167,7 +167,7 @@ export const BatchActionBar: React.FC = () => {
       });
 
       if (res) {
-        toast(`📦 成功打包并导出 ${res.totalAssets} 张高清图片及离线画册！文件：${res.filename}`, 'success');
+        toast(`成功打包并导出 ${res.totalAssets} 张高清图片及离线画册！文件：${res.filename}`, 'success');
         setTimeout(() => {
           setShowZipModal(false);
           setZipProgress(null);
@@ -186,10 +186,10 @@ export const BatchActionBar: React.FC = () => {
     const firstReady = selectedNodes.find((n) => n.data.resultImageUrl);
     if (firstReady && firstReady.data.resultImageUrl) {
       setPendingImage(firstReady.data.resultImageUrl);
-      toast(`💬 已将选区中的参考图载入灵感助手，准备进行综合比对分析！`, 'info');
+      toast(`已将选区中的参考图载入灵感助手，准备进行综合比对分析`, 'info');
     } else {
       setSidecarOpen(true);
-      toast(`💬 已打开灵感助手`, 'info');
+      toast(`已打开灵感助手`, 'info');
     }
   };
 
@@ -205,7 +205,7 @@ export const BatchActionBar: React.FC = () => {
       setIsSavingMacro(false);
       setMacroName('');
       setMacroDesc('');
-      toast(`🎉 成功将 ${selectedNodes.length} 个节点保存为工作流宏【${macro.name}】！`, 'success');
+      toast(`成功将 ${selectedNodes.length} 个节点保存为工作流宏【${macro.name}】`, 'success');
     } else {
       toast('保存工作流宏失败', 'error');
     }
@@ -213,149 +213,147 @@ export const BatchActionBar: React.FC = () => {
 
   return (
     <>
-      <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-950/85 backdrop-blur-2xl border border-indigo-500/30 shadow-2xl shadow-indigo-950/60 text-xs animate-in fade-in slide-in-from-bottom-4 duration-200">
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 p-1 rounded-xl bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.15))] shadow-2xl text-xs font-sans text-[var(--color-ink,#f1f5f9)] animate-in fade-in slide-in-from-bottom-3 duration-150">
         {/* Selection Badge */}
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-600/20 text-indigo-300 font-semibold border border-indigo-500/30">
-          <Layers className="w-4 h-4 text-indigo-400" />
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] text-[var(--color-ink-2,#cbd5e1)] font-mono text-[11px] border border-[var(--color-rule,rgba(255,255,255,0.1))]">
+          <Layers className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
           <span>已选 {selectedNodeIds.length} 项</span>
         </div>
 
-        <div className="w-[1px] h-5 bg-white/10 mx-0.5" />
+        <span className="w-px h-4 bg-[var(--color-rule,rgba(255,255,255,0.12))] mx-0.5" />
 
         {/* Alignment */}
         <button
           onClick={handleAlignHorizontal}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 hover:text-white transition-all active:scale-95"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors duration-150"
           title="横向等距对齐选中的节点"
         >
-          <AlignHorizontalDistributeCenter className="w-4 h-4 text-sky-400" />
+          <AlignHorizontalDistributeCenter className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)]" />
           <span>横向对齐</span>
         </button>
 
         <button
           onClick={handleAlignVertical}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-slate-200 hover:text-white transition-all active:scale-95"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors duration-150"
           title="纵向等距对齐选中的节点"
         >
-          <AlignVerticalDistributeCenter className="w-4 h-4 text-sky-400" />
+          <AlignVerticalDistributeCenter className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)]" />
           <span>纵向对齐</span>
         </button>
 
-        <div className="w-[1px] h-5 bg-white/10 mx-0.5" />
+        <span className="w-px h-4 bg-[var(--color-rule,rgba(255,255,255,0.12))] mx-0.5" />
 
         {/* Batch Generate */}
         <button
           onClick={handleBatchGenerate}
           disabled={isProcessing}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-indigo-600/30 text-indigo-300 hover:text-indigo-100 transition-all active:scale-95 disabled:opacity-50"
+          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] hover:bg-[var(--color-paper,#0b0d13)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-rule,rgba(255,255,255,0.1))] font-medium transition-colors duration-150 disabled:opacity-40"
           title="并发触发未出图节点的生成"
         >
           {isProcessing ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
           ) : (
-            <Play className="w-4 h-4 fill-indigo-400 text-indigo-400" />
+            <Play className="w-3.5 h-3.5 fill-current" />
           )}
           <span>批量出图 {idleCount > 0 ? `(${idleCount})` : ''}</span>
         </button>
 
-        {/* Batch Pipeline Trigger Button */}
+        {/* Batch Pipeline Popover Trigger */}
         <div className="relative">
           <button
             onClick={() => setShowPipelineMenu(!showPipelineMenu)}
             disabled={readyCount === 0 || isProcessing}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl transition-all active:scale-95 ${
+            className={`flex items-center gap-1 px-2 py-1 rounded-lg border transition-colors duration-150 ${
               showPipelineMenu
-                ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                : 'hover:bg-amber-600/20 text-amber-300 hover:text-amber-100'
+                ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)]'
+                : 'hover:bg-[var(--color-paper-3,#11141c)] border-transparent text-[var(--color-ink-2,#cbd5e1)] hover:text-white'
             } disabled:opacity-40`}
-            title="展开批量任务流水线 (批量放大/批量抠图/批量风格演化)"
+            title="展开批量任务流水线"
           >
-            <Zap className="w-4 h-4 text-amber-400" />
-            <span>批量流水线</span>
+            <Zap className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+            <span>流水线</span>
           </button>
 
-          {/* Pipeline Popover Dropdown */}
           {showPipelineMenu && (
-            <div className="absolute bottom-full left-0 mb-3 w-56 rounded-2xl bg-slate-900/95 border border-white/15 p-2 shadow-2xl backdrop-blur-xl space-y-1 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
-              <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-amber-400" />
-                <span>批量任务流水线</span>
+            <div className="absolute bottom-full left-0 mb-2 w-52 rounded-xl bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.15))] p-1.5 shadow-2xl space-y-0.5 z-50 animate-in fade-in duration-100">
+              <div className="px-2 py-1 text-[10px] font-mono text-[var(--color-muted,#64748b)] uppercase tracking-wider">
+                批量处理流水线
               </div>
               <button
                 onClick={() => handleBatchUpscale(2)}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-slate-200 hover:text-white hover:bg-white/10 transition-all"
+                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors text-left"
               >
-                <Maximize2 className="w-4 h-4 text-sky-400" />
+                <Maximize2 className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)]" />
                 <span>批量 2x 超清放大</span>
               </button>
               <button
                 onClick={() => handleBatchUpscale(4)}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-slate-200 hover:text-white hover:bg-white/10 transition-all"
+                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors text-left"
               >
-                <Sparkles className="w-4 h-4 text-indigo-400" />
+                <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
                 <span>批量 4x 极限超分</span>
               </button>
               <button
                 onClick={handleBatchCutout}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-slate-200 hover:text-white hover:bg-white/10 transition-all"
+                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors text-left"
               >
-                <Scissors className="w-4 h-4 text-emerald-400" />
-                <span>批量智能抠图 (透明PNG)</span>
+                <Scissors className="w-3.5 h-3.5 text-[var(--color-ok,#10b981)]" />
+                <span>批量去底抠图 (透明PNG)</span>
               </button>
               <button
                 onClick={() => {
                   setShowPipelineMenu(false);
                   setShowStyleModal(true);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-slate-200 hover:text-white hover:bg-white/10 transition-all"
+                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors text-left"
               >
-                <Palette className="w-4 h-4 text-pink-400" />
+                <Palette className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)]" />
                 <span>批量风格演化迁移...</span>
               </button>
             </div>
           )}
         </div>
 
-        {/* ZIP Multi-Asset Exporter Button */}
+        {/* ZIP Exporter Button */}
         <button
           onClick={() => setShowZipModal(true)}
           disabled={readyCount === 0}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 hover:text-emerald-100 border border-emerald-500/30 transition-all active:scale-95 disabled:opacity-40"
-          title="打包导出选中的资产为 ZIP 压缩包 (内附离线画册与元数据)"
+          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] hover:bg-[var(--color-paper,#0b0d13)] text-[var(--color-ok,#10b981)] border border-[var(--color-rule,rgba(255,255,255,0.1))] font-medium transition-colors duration-150 disabled:opacity-40"
+          title="打包导出选中的资产为 ZIP 压缩包"
         >
-          <Archive className="w-4 h-4 text-emerald-400" />
+          <Archive className="w-3.5 h-3.5" />
           <span>ZIP 资产包 {readyCount > 0 ? `(${readyCount})` : ''}</span>
         </button>
 
         {/* Send to Sidecar */}
         <button
           onClick={handleSendToAgent}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-purple-600/20 text-purple-300 hover:text-purple-100 transition-all active:scale-95"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors duration-150"
           title="将选区发给灵感助手探讨"
         >
-          <Sparkles className="w-4 h-4 text-purple-400" />
+          <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
           <span>送至助手</span>
         </button>
 
         {/* Save as Macro */}
         <button
           onClick={() => setIsSavingMacro(true)}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-amber-600/20 text-amber-300 hover:text-amber-100 transition-all active:scale-95"
-          title="将选中的节点与连线保存为可复用工作流宏模板"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors duration-150"
+          title="存为工作流宏模板"
         >
-          <BookmarkPlus className="w-4 h-4 text-amber-400" />
-          <span>存为宏模板</span>
+          <BookmarkPlus className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+          <span>存为宏</span>
         </button>
 
         {/* A/B Compare Button for exactly 2 nodes */}
         {selectedNodeIds.length === 2 && readyCount === 2 && (
           <button
             onClick={() => setShowCompareModal(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-sky-600/30 to-indigo-600/30 hover:from-sky-600/50 hover:to-indigo-600/50 text-sky-200 hover:text-white border border-sky-400/30 transition-all active:scale-95 shadow-md shadow-sky-950/40"
+            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-cool,#38bdf8)]/40 text-[var(--color-cool,#38bdf8)] hover:text-white transition-colors duration-150 font-medium"
             title="开启两图深度对比评测镜 (A/B Compare)"
           >
-            <SlidersHorizontal className="w-4 h-4 text-sky-300" />
-            <span>A/B 深度对比</span>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>A/B 对比</span>
           </button>
         )}
 
@@ -364,53 +362,53 @@ export const BatchActionBar: React.FC = () => {
           onClick={() => {
             const fId = createFrameFromSelection();
             if (fId) {
-              toast('📦 已将选中节点编组成智能画框容器！', 'success');
+              toast('已将选中节点编组成智能画框容器 (Ctrl+G)', 'success');
             }
           }}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-indigo-600/30 text-indigo-300 hover:text-indigo-100 transition-all active:scale-95"
-          title="将选中的节点编组成智能画框容器 (Ctrl+G)"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors duration-150"
+          title="编组画框 (Ctrl+G)"
         >
-          <FolderPlus className="w-4 h-4 text-indigo-400" />
-          <span>编组画框</span>
+          <FolderPlus className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
+          <span>画框</span>
         </button>
 
-        <div className="w-[1px] h-5 bg-white/10 mx-0.5" />
+        <span className="w-px h-4 bg-[var(--color-rule,rgba(255,255,255,0.12))] mx-0.5" />
 
         {/* Batch Delete */}
         <button
           onClick={() => {
             deleteSelectedNodes();
-            toast(`🗑️ 已删除 ${selectedNodes.length} 个选中节点`, 'info');
+            toast(`已删除 ${selectedNodes.length} 个选中节点`, 'info');
           }}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-rose-600/30 text-rose-300 hover:text-rose-100 transition-all active:scale-95"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--color-bad-soft,#3f1515)] text-[var(--color-bad,#f87171)] transition-colors duration-150"
           title="批量删除所有选中节点及其连线"
         >
-          <Trash2 className="w-4 h-4" />
+          <Trash2 className="w-3.5 h-3.5" />
           <span>删除</span>
         </button>
 
         {/* Clear Selection */}
         <button
           onClick={clearSelection}
-          className="p-1.5 rounded-xl hover:bg-white/10 text-slate-400 hover:text-slate-200 transition-all active:scale-95"
+          className="p-1 rounded-lg hover:bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#64748b)] hover:text-white transition-colors"
           title="取消多选 (Esc)"
         >
-          <X className="w-4 h-4" />
+          <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
       {/* ZIP Multi-Asset Export Modal */}
       {showZipModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-slate-900 border border-white/15 rounded-3xl p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150 font-sans">
+          <div className="w-full max-w-md bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.15))] rounded-xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400">
-                  <Archive className="w-5 h-5" />
+                <div className="p-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ok,#10b981)]">
+                  <Archive className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold text-white">导出多资产 ZIP 压缩包</h3>
-                  <p className="text-xs text-slate-400">
+                  <h3 className="text-sm font-semibold text-[var(--color-ink,#f1f5f9)]">导出多资产 ZIP 压缩包</h3>
+                  <p className="text-xs text-[var(--color-muted,#94a3b8)]">
                     一键打包当前选中的 {readyCount} 张图像资产与项目元数据
                   </p>
                 </div>
@@ -420,15 +418,15 @@ export const BatchActionBar: React.FC = () => {
                   if (!zipProgress) setShowZipModal(false);
                 }}
                 disabled={Boolean(zipProgress)}
-                className="p-1 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-30"
+                className="p-1 rounded text-[var(--color-muted,#64748b)] hover:text-white disabled:opacity-30"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3.5">
+            <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[var(--color-ink-2,#cbd5e1)] mb-1">
                   资产包项目名称
                 </label>
                 <input
@@ -437,75 +435,75 @@ export const BatchActionBar: React.FC = () => {
                   onChange={(e) => setExportProjectName(e.target.value)}
                   placeholder="项目名称"
                   disabled={Boolean(zipProgress)}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-800/80 border border-white/10 text-white text-sm focus:outline-none focus:border-emerald-400"
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)]"
                 />
               </div>
 
               {/* Options */}
-              <div className="p-3.5 rounded-2xl bg-slate-800/40 border border-white/5 space-y-2.5 text-xs text-slate-300">
-                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+              <div className="p-3 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] space-y-2 text-xs">
+                <div className="text-[10px] font-mono text-[var(--color-muted,#64748b)] uppercase tracking-wider mb-0.5">
                   包含内容定制
                 </div>
 
-                <label className="flex items-center gap-2.5 cursor-pointer">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeContactSheet}
                     onChange={(e) => setIncludeContactSheet(e.target.checked)}
                     disabled={Boolean(zipProgress)}
-                    className="rounded bg-slate-800 border-white/20 text-emerald-500 focus:ring-emerald-500/30"
+                    className="rounded bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.2))] text-[var(--color-accent,#f59e0b)] focus:ring-0"
                   />
-                  <Globe className="w-4 h-4 text-sky-400" />
+                  <Globe className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)]" />
                   <div>
-                    <span className="font-medium text-white">index.html (离线全景画册查看器)</span>
-                    <p className="text-[11px] text-slate-400">双击免安装独立全屏预览，支持 Prompt 搜索与复制</p>
+                    <span className="font-medium text-[var(--color-ink,#f1f5f9)]">index.html (离线全景画册查看器)</span>
+                    <p className="text-[11px] text-[var(--color-muted,#94a3b8)]">双击免安装独立全屏预览，支持 Prompt 搜索与复制</p>
                   </div>
                 </label>
 
-                <label className="flex items-center gap-2.5 cursor-pointer">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeManifest}
                     onChange={(e) => setIncludeManifest(e.target.checked)}
                     disabled={Boolean(zipProgress)}
-                    className="rounded bg-slate-800 border-white/20 text-emerald-500 focus:ring-emerald-500/30"
+                    className="rounded bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.2))] text-[var(--color-accent,#f59e0b)] focus:ring-0"
                   />
-                  <FileCheck className="w-4 h-4 text-amber-400" />
+                  <FileCheck className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
                   <div>
-                    <span className="font-medium text-white">manifest.json (机器可读元数据清单)</span>
-                    <p className="text-[11px] text-slate-400">包含完整提示词、模型、种子、尺寸与优胜标记</p>
+                    <span className="font-medium text-[var(--color-ink,#f1f5f9)]">manifest.json (机器可读元数据清单)</span>
+                    <p className="text-[11px] text-[var(--color-muted,#94a3b8)]">包含完整提示词、模型、种子、尺寸与优胜标记</p>
                   </div>
                 </label>
 
-                <label className="flex items-center gap-2.5 cursor-pointer">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeProjectJson}
                     onChange={(e) => setIncludeProjectJson(e.target.checked)}
                     disabled={Boolean(zipProgress)}
-                    className="rounded bg-slate-800 border-white/20 text-emerald-500 focus:ring-emerald-500/30"
+                    className="rounded bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.2))] text-[var(--color-accent,#f59e0b)] focus:ring-0"
                   />
-                  <Settings2 className="w-4 h-4 text-purple-400" />
+                  <Settings2 className="w-3.5 h-3.5 text-[var(--color-ok,#10b981)]" />
                   <div>
-                    <span className="font-medium text-white">project.json (画布工程恢复快照)</span>
-                    <p className="text-[11px] text-slate-400">可重新导入无限画布无缝恢复选区的节点与拓扑关系</p>
+                    <span className="font-medium text-[var(--color-ink,#f1f5f9)]">project.json (画布工程恢复快照)</span>
+                    <p className="text-[11px] text-[var(--color-muted,#94a3b8)]">可在 Web 端工程菜单中一键导入复原拓扑关系</p>
                   </div>
                 </label>
               </div>
 
               {/* Progress Bar */}
               {zipProgress && (
-                <div className="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-2">
+                <div className="p-3 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-emerald-300 font-medium flex items-center gap-1.5">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span className="text-[var(--color-ink-2,#cbd5e1)] font-medium flex items-center gap-1.5">
+                      <Loader2 className="w-3 h-3 animate-spin text-[var(--color-accent,#f59e0b)]" />
                       {zipProgress.text}
                     </span>
-                    <span className="font-mono text-emerald-400 font-bold">{zipProgress.percent}%</span>
+                    <span className="font-mono text-[var(--color-accent,#f59e0b)] font-bold">{zipProgress.percent}%</span>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[var(--color-paper-2,#161a24)] overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-200"
+                      className="h-full bg-[var(--color-accent,#f59e0b)] transition-all duration-200"
                       style={{ width: `${zipProgress.percent}%` }}
                     />
                   </div>
@@ -513,12 +511,12 @@ export const BatchActionBar: React.FC = () => {
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--color-rule,rgba(255,255,255,0.1))]">
               <button
                 type="button"
                 onClick={() => setShowZipModal(false)}
                 disabled={Boolean(zipProgress)}
-                className="px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/10 disabled:opacity-40"
+                className="px-3.5 py-1.5 rounded-lg text-xs text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors"
               >
                 取消
               </button>
@@ -526,12 +524,12 @@ export const BatchActionBar: React.FC = () => {
                 type="button"
                 onClick={handleConfirmZipExport}
                 disabled={Boolean(zipProgress)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition-all shadow-lg shadow-emerald-500/20 disabled:opacity-50"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] font-semibold text-xs transition-opacity hover:opacity-95 active:scale-[0.98] disabled:opacity-50"
               >
                 {zipProgress ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Archive className="w-4 h-4" />
+                  <Archive className="w-3.5 h-3.5" />
                 )}
                 <span>{zipProgress ? '正在打包...' : '开始打包并下载'}</span>
               </button>
@@ -542,34 +540,34 @@ export const BatchActionBar: React.FC = () => {
 
       {/* Batch Style Transfer Modal */}
       {showStyleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-slate-900 border border-white/15 rounded-3xl p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150 font-sans">
+          <div className="w-full max-w-md bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.15))] rounded-xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-pink-500/20 border border-pink-500/30 text-pink-400">
-                  <Palette className="w-5 h-5" />
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] text-[var(--color-cool,#38bdf8)] border border-[var(--color-rule,rgba(255,255,255,0.1))]">
+                  <Palette className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold text-white">批量风格演化迁移</h3>
-                  <p className="text-xs text-slate-400">
+                  <h3 className="text-sm font-semibold text-[var(--color-ink,#f1f5f9)]">批量风格演化迁移</h3>
+                  <p className="text-xs text-[var(--color-muted,#94a3b8)]">
                     为选中的 {selectedNodes.length} 个节点批量注入风格修饰并衍生新版本
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setShowStyleModal(false)}
-                className="p-1 rounded-xl text-slate-400 hover:text-white hover:bg-white/10"
+                className="p-1 rounded text-[var(--color-muted,#64748b)] hover:text-white"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3.5">
+            <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[var(--color-ink-2,#cbd5e1)] mb-1.5">
                   推荐视觉风格预设
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1.5">
                   {STYLE_PRESETS.map((preset) => {
                     const isSelected = selectedPresetName === preset.name;
                     return (
@@ -577,15 +575,15 @@ export const BatchActionBar: React.FC = () => {
                         key={preset.name}
                         type="button"
                         onClick={() => setSelectedPresetName(preset.name)}
-                        className={`p-2.5 rounded-xl border text-left text-xs transition-all ${
+                        className={`p-2 rounded-lg border text-left text-xs transition-colors ${
                           isSelected
-                            ? 'bg-pink-500/20 border-pink-500/50 text-pink-200 font-semibold shadow-md shadow-pink-950/40'
-                            : 'bg-slate-800/60 border-white/10 text-slate-300 hover:bg-white/5'
+                            ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-semibold'
+                            : 'bg-[var(--color-paper-3,#11141c)]/40 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span>{preset.name}</span>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-pink-400" />}
+                          {isSelected && <Check className="w-3 h-3 text-[var(--color-accent,#f59e0b)]" />}
                         </div>
                       </button>
                     );
@@ -594,7 +592,7 @@ export const BatchActionBar: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[var(--color-ink-2,#cbd5e1)] mb-1">
                   自定义风格提示词 (留空将使用上述预设)
                 </label>
                 <textarea
@@ -602,25 +600,25 @@ export const BatchActionBar: React.FC = () => {
                   onChange={(e) => setCustomStylePrompt(e.target.value)}
                   placeholder="例如：gothic oil painting, dramatic chiaroscuro, heavy brushstrokes, dark mood"
                   rows={3}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-800/80 border border-white/10 text-white text-sm focus:outline-none focus:border-pink-400 resize-none"
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)] resize-none"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--color-rule,rgba(255,255,255,0.1))]">
               <button
                 type="button"
                 onClick={() => setShowStyleModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/10"
+                className="px-3.5 py-1.5 rounded-lg text-xs text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors"
               >
                 取消
               </button>
               <button
                 type="button"
                 onClick={handleConfirmStyleTransfer}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-pink-500 hover:bg-pink-400 text-slate-950 font-semibold text-xs transition-all shadow-lg shadow-pink-500/20"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] font-semibold text-xs transition-opacity hover:opacity-95 active:scale-[0.98]"
               >
-                <Zap className="w-4 h-4" />
+                <Zap className="w-3.5 h-3.5" />
                 <span>批量演化并出图</span>
               </button>
             </div>
@@ -630,31 +628,31 @@ export const BatchActionBar: React.FC = () => {
 
       {/* Save Macro Modal */}
       {isSavingMacro && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-slate-900 border border-white/15 rounded-3xl p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150 font-sans">
+          <div className="w-full max-w-md bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.15))] rounded-xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400">
-                  <BookmarkPlus className="w-5 h-5" />
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-rule,rgba(255,255,255,0.1))]">
+                  <BookmarkPlus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold text-white">存为工作流宏模板</h3>
-                  <p className="text-xs text-slate-400">
-                    将当前选中的 {selectedNodes.length} 个节点及拓扑连线沉淀为自定义模板
+                  <h3 className="text-sm font-semibold text-[var(--color-ink,#f1f5f9)]">存为工作流宏模板</h3>
+                  <p className="text-xs text-[var(--color-muted,#94a3b8)]">
+                    将当前选中的 {selectedNodes.length} 个节点及拓扑连线沉淀为模板
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setIsSavingMacro(false)}
-                className="p-1 rounded-xl text-slate-400 hover:text-white hover:bg-white/10"
+                className="p-1 rounded text-[var(--color-muted,#64748b)] hover:text-white"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleConfirmSaveMacro} className="space-y-4">
+            <form onSubmit={handleConfirmSaveMacro} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[var(--color-ink-2,#cbd5e1)] mb-1">
                   宏模板名称
                 </label>
                 <input
@@ -664,47 +662,36 @@ export const BatchActionBar: React.FC = () => {
                   placeholder="例如：3D 角色三视图演化流"
                   autoFocus
                   required
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-800/80 border border-white/10 text-white text-sm focus:outline-none focus:border-amber-400"
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-[var(--color-ink-2,#cbd5e1)] mb-1">
                   模板说明 (可选)
                 </label>
                 <textarea
                   value={macroDesc}
                   onChange={(e) => setMacroDesc(e.target.value)}
-                  placeholder="记录该工作流的创作意图、适用场景或推荐参数配置..."
+                  placeholder="记录该工作流的创作意图或适用场景..."
                   rows={3}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-800/80 border border-white/10 text-white text-sm focus:outline-none focus:border-amber-400 resize-none"
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-ink,#f1f5f9)] text-xs focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)] resize-none"
                 />
               </div>
 
-              <div className="p-3 rounded-2xl bg-slate-800/40 border border-white/5 space-y-1.5 text-xs text-slate-400">
-                <div className="flex justify-between">
-                  <span>包含节点数:</span>
-                  <span className="font-mono text-slate-200">{selectedNodes.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>模板保存位置:</span>
-                  <span className="text-amber-400">本地 IndexedDB (离线可用)</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--color-rule,rgba(255,255,255,0.1))]">
                 <button
                   type="button"
                   onClick={() => setIsSavingMacro(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/10"
+                  className="px-3.5 py-1.5 rounded-lg text-xs text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors"
                 >
                   取消
                 </button>
                 <button
                   type="submit"
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-all shadow-lg shadow-amber-500/20"
+                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] font-semibold text-xs transition-opacity hover:opacity-95 active:scale-[0.98]"
                 >
-                  <Check className="w-4 h-4" />
+                  <Check className="w-3.5 h-3.5" />
                   <span>确定保存</span>
                 </button>
               </div>

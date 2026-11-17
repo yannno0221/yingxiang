@@ -310,6 +310,38 @@
 
 ---
 
+### 里程碑 3.10：Hallmark v2.0.0 全站 UI 界面重构与设计令牌规范 (Console Modern-Minimal System)
+
+- **设计规范与令牌系统 (`tokens.css`, `base.css`, `tailwind.config.js`)**：
+  - **The Floor 严格合规**：消除模型生成的模板特征（禁止杂乱紫蓝粉多段渐变、禁止无序 Emoji 混用、禁止 `transition: all`，严格声明 `:focus-visible` 焦点环）；
+  - 引入 Hallmark Console 规范（三级石墨深色底 `var(--color-paper)` / `var(--color-paper-2)` / `var(--color-paper-3)`，极细 1px 细线面板 `var(--color-rule)`，高密度工业级工作台排印）；
+  - 引入 Google Fonts `Host Grotesk`（主界面与卡片阅读字体）与 `Atkinson Hyperlegible Mono`（等宽测量与参数数值展示）；
+  - 语义色彩极度克制：琥珀金 (`var(--color-accent)`) 作为人机主焦点与首要操作，电光青 (`var(--color-cool)`) 标定仪器与生成算力状态。
+- **启动大厅重塑 (`ProjectDashboard.tsx`)**：
+  - 去除滥用的紫粉渐变背景与发光；
+  - 6 大特性全景徽章彻底规范为统一的 Lucide 细线图标（`Film`, `StickyNote`, `GitBranch`, `FileImage`, `Layers`, `Maximize2`）；
+  - 统一工程卡片阵列，引入高反差细线悬停反馈，等宽显示节点数与更新时间；
+  - 优化新建与修改工程弹窗的表单手感与微交互。
+- **画布顶栏控制台重塑 (`CanvasHeader.tsx`)**：
+  - 顶栏高度收拢至 40px 精致悬浮 Strip，去除笨重的视觉压迫；
+  - 统一左侧工程标题就地内嵌重命名、节点等宽计数器、自愈保存细线状态指示器；
+  - 核心操作按钮组（新建生图框、编组画框、便签、草图板、工作流宏）按视觉层级明确排列；
+  - 漫游/框选模式切换器、智能吸附导线开关采用统一的分段控制条（Segmented Controls）。
+- **核心生图卡片精致化 (`ImageNode.tsx`)**：
+  - 节点边框升级为精密 1px 细线控制卡片，选中时亮起严谨琥珀金细环；
+  - 消除 Emoji，词控比例/质量/格式标签统一为等宽字体药丸；
+  - 多图融合（Blender）折叠面板、Prompt 输入框与参数微调抽屉遵循统一的石墨内凹表面；
+  - 重新打磨生成主按钮的手感与渲染脉冲动画。
+- **批量操作浮动栏提升 (`BatchActionBar.tsx`)**：
+  - 采用轻量石墨悬浮条，提供对齐、批量出图、流水线操作（放大/抠图/风格）、ZIP 资产包导出与 A/B 对比；
+  - 导出弹窗与风格迁移弹窗全流程统一使用 Console 令牌与微动效。
+- **全量测试与运行保障**：
+  - 修复 `AssetExporter` 在非 DOM 环境下的 `downloadZip` 销毁防御；
+  - 本地 Vite 开发服务已自动复活并在后台稳定运行 (`http://localhost:5173/`)；
+  - 全量 27 个测试文件、169 个测试用例 100% 绿灯全部通过，构建 0 警告 0 报错。
+
+---
+
 ## 4. 关键代码架构与职责映射
 
 ```

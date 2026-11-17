@@ -10,8 +10,6 @@ import {
   CheckCircle2,
   RefreshCw,
   Sparkles,
-  LayoutGrid,
-  Keyboard,
   Workflow,
   Download,
   Upload,
@@ -29,6 +27,7 @@ import {
   Magnet,
   Route,
   Activity,
+  Layers,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -113,7 +112,7 @@ export const CanvasHeader: React.FC = () => {
     }
     await renameProject(activeProject.id, titleInput.trim());
     setIsEditingTitle(false);
-    toast('✨ 工程名称已成功更新！', 'success');
+    toast('工程名称已更新', 'success');
   };
 
   const handleAddNewFrame = () => {
@@ -121,23 +120,23 @@ export const CanvasHeader: React.FC = () => {
       x: 350 + Math.random() * 80,
       y: 180 + Math.random() * 80,
       prompt: '',
-      title: '空间生图框 (New Frame)',
+      title: '空间生图框',
     });
   };
 
   const handleAddNewStickyNote = () => {
     addStickyNote();
-    toast('📝 已在画布添加灵感便签！', 'success');
+    toast('已在画布添加灵感便签', 'success');
   };
 
   const handleAddNewSketchNode = () => {
     addSketchNode();
-    toast('✏️ 已在画布放置手绘草图板！可在此自由绘制构图并衍生生图。', 'success');
+    toast('已在画布放置手绘草图板', 'success');
   };
 
   const handleTidyUp = () => {
     tidyUpLayout();
-    toast('🪄 已自动梳理演化拓扑布局！', 'success');
+    toast('已自动整理拓扑布局', 'info');
   };
 
   const handleExportJson = () => {
@@ -151,7 +150,7 @@ export const CanvasHeader: React.FC = () => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    toast('💾 画布工程已完整导出为 .canvas.json 备份文件！', 'success');
+    toast('画布工程已导出备份 (.canvas.json)', 'success');
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -165,7 +164,6 @@ export const CanvasHeader: React.FC = () => {
       toast(res.message, res.success ? 'success' : 'error');
     };
     reader.readAsText(file);
-    // Reset file input
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -174,7 +172,7 @@ export const CanvasHeader: React.FC = () => {
   const handleToggleSnapping = () => {
     const next = !smartGuidesEnabled;
     updateSettings({ smartGuidesEnabled: next });
-    toast(next ? '🧲 已开启智能辅助吸附导线' : '⚪ 已关闭辅助吸附', 'info');
+    toast(next ? '已开启智能辅助吸附导线' : '已关闭辅助吸附', 'info');
   };
 
   const handleCycleEdgeType = () => {
@@ -183,41 +181,43 @@ export const CanvasHeader: React.FC = () => {
     const nextType = order[(currentIndex + 1) % order.length];
     setEdgeType(nextType);
     const labels: Record<CanvasEdgeType, string> = {
-      smoothstep: '直角折线 (Smoothstep)',
-      bezier: '贝塞尔曲线 (Bezier)',
-      straight: '几何直线 (Straight)',
+      smoothstep: '直角折线',
+      bezier: '贝塞尔曲线',
+      straight: '几何直线',
     };
-    toast(`🔀 连线形态已切换为：${labels[nextType]}`, 'info');
+    toast(`连线形态已切换为：${labels[nextType]}`, 'info');
   };
 
   const handleToggleEdgeAnimation = () => {
     const next = !canvasEdgeAnimated;
     setEdgeAnimated(next);
-    toast(next ? '✨ 已开启连线脉冲流动光效' : '⏸️ 已暂停连线流动光效', 'info');
+    toast(next ? '已开启连线流动光效' : '已暂停连线流动光效', 'info');
   };
 
   return (
     <>
-      <header className="absolute top-4 left-4 right-4 z-40 flex items-center justify-between pointer-events-none">
-        {/* Left Group: Back to dashboard & project info */}
-        <div className="flex items-center gap-3 pointer-events-auto">
+      <header className="absolute top-3.5 left-3.5 right-3.5 z-40 flex items-center justify-between pointer-events-none font-sans text-xs">
+        {/* Left Console Group */}
+        <div className="flex items-center gap-2 pointer-events-auto">
+          {/* Back Button */}
           <button
             onClick={closeProject}
-            className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-slate-900/80 hover:bg-slate-800/90 backdrop-blur-xl border border-white/10 text-slate-200 text-xs font-medium shadow-xl transition-all hover:scale-105 active:scale-95"
-            title="返回项目启动大厅"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
+            title="返回项目大厅"
           >
-            <ArrowLeft className="w-4 h-4 text-slate-400" />
+            <ArrowLeft className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
             <span>大厅</span>
           </button>
 
-          <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-xl text-xs">
+          {/* Project Breadcrumb & Status */}
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)]">
             {isEditingTitle ? (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleSaveRename();
                 }}
-                className="flex items-center gap-1.5"
+                className="flex items-center gap-1"
               >
                 <input
                   type="text"
@@ -225,11 +225,11 @@ export const CanvasHeader: React.FC = () => {
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   onBlur={handleSaveRename}
-                  className="bg-slate-950 border border-indigo-500/50 rounded-lg px-2 py-0.5 text-xs text-white focus:outline-none w-32"
+                  className="bg-[var(--color-paper-3,#11141c)] border border-[var(--color-accent,#f59e0b)]/50 rounded px-1.5 py-0.5 text-xs text-white focus:outline-none w-28"
                 />
                 <button
                   type="submit"
-                  className="p-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white"
+                  className="p-0.5 rounded bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)]"
                 >
                   <Check className="w-3 h-3" />
                 </button>
@@ -237,307 +237,254 @@ export const CanvasHeader: React.FC = () => {
             ) : (
               <button
                 onClick={handleStartRename}
-                className="group flex items-center gap-1.5 font-semibold text-slate-100 tracking-wide hover:text-indigo-300 transition-colors"
+                className="group flex items-center gap-1.5 font-medium text-[var(--color-ink,#f1f5f9)] hover:text-[var(--color-accent,#f59e0b)] transition-colors"
                 title="点击重命名工程"
               >
-                <span className="max-w-[150px] truncate">{activeProject?.name || '无限创作画布'}</span>
-                <Edit2 className="w-3 h-3 text-slate-500 group-hover:text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                <span className="max-w-[140px] truncate">{activeProject?.name || '无限创作画布'}</span>
+                <Edit2 className="w-3 h-3 text-[var(--color-muted,#64748b)] opacity-0 group-hover:opacity-100 transition-opacity" />
               </button>
             )}
 
-            <span className="w-1 h-1 rounded-full bg-slate-600" />
-            <span className="text-slate-400 font-mono">{nodes.length} 节点</span>
-            <span className="w-1 h-1 rounded-full bg-slate-600" />
-            <div className="flex items-center gap-1.5 text-[11px] text-emerald-400">
+            <span className="w-0.5 h-3 bg-[var(--color-rule,rgba(255,255,255,0.1))]" />
+            <span className="text-[var(--color-muted,#94a3b8)] font-mono">{nodes.length} 节点</span>
+            <span className="w-0.5 h-3 bg-[var(--color-rule,rgba(255,255,255,0.1))]" />
+
+            <div className="flex items-center gap-1.5 text-[11px]">
               {isSaving ? (
-                <RefreshCw className="w-3 h-3 animate-spin text-amber-400" />
+                <RefreshCw className="w-3 h-3 animate-spin text-[var(--color-accent,#f59e0b)]" />
               ) : (
-                <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                <CheckCircle2 className="w-3 h-3 text-[var(--color-ok,#10b981)]" />
               )}
-              <span className={isSaving ? 'text-amber-300' : 'text-slate-400'}>
+              <span className={`font-mono ${isSaving ? 'text-[var(--color-accent,#f59e0b)]' : 'text-[var(--color-muted,#64748b)]'}`}>
                 {saveStatusText}
               </span>
             </div>
           </div>
 
-          {/* Quick Search Button (Ctrl + F) */}
+          {/* Quick Search */}
           <button
             onClick={() => setShowSearchModal(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-900/80 hover:bg-slate-800/90 backdrop-blur-xl border border-white/10 text-slate-200 text-xs font-medium shadow-xl transition-all hover:scale-105 active:scale-95 group"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
             title="全局搜索节点与提示词 (Ctrl + F)"
           >
-            <Search className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform" />
+            <Search className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
             <span className="hidden md:inline">搜索</span>
-            <kbd className="hidden sm:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-slate-400">
+            <kbd className="hidden sm:inline-flex text-[10px] font-mono px-1 py-0.2 rounded bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] text-[var(--color-muted,#94a3b8)]">
               Ctrl+F
             </kbd>
           </button>
 
-          {/* Undo / Redo */}
-          <div className="flex items-center p-1 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-xl">
+          {/* Undo / Redo Segmented Pair */}
+          <div className="flex items-center rounded-lg bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.12))] p-0.5">
             <button
               onClick={() => {
                 undo();
-                toast('⏪ 已撤销上一步操作', 'info');
+                toast('已撤销上一步操作', 'info');
               }}
               disabled={!canUndo}
-              className="p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-all"
-              title="撤销上一步操作 (Ctrl+Z)"
+              className="p-1 rounded text-[var(--color-muted,#94a3b8)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
+              title="撤销 (Ctrl+Z)"
             >
-              <Undo2 className="w-4 h-4" />
+              <Undo2 className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => {
                 redo();
-                toast('⏩ 已重做操作', 'info');
+                toast('已重做操作', 'info');
               }}
               disabled={!canRedo}
-              className="p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-all"
-              title="重做操作 (Ctrl+Y / Ctrl+Shift+Z)"
+              className="p-1 rounded text-[var(--color-muted,#94a3b8)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
+              title="重做 (Ctrl+Y)"
             >
-              <Redo2 className="w-4 h-4" />
+              <Redo2 className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Right Group: Canvas Controls & Agent Toggle */}
+        {/* Right Creation & Tool Group */}
         <div className="flex items-center gap-2 pointer-events-auto">
-          {/* Add Frame Button */}
+          {/* Primary Action: Add Frame */}
           <button
             onClick={handleAddNewFrame}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-indigo-600/90 hover:bg-indigo-500 backdrop-blur-xl border border-indigo-400/30 text-white text-xs font-semibold shadow-lg shadow-indigo-600/30 transition-all hover:scale-105 active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] font-semibold transition-opacity duration-150 hover:opacity-95 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)] shadow-sm"
             title="在画布上放置一个新生图框"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             <span>新建生图框</span>
           </button>
 
-          {/* Create Group Frame Button */}
-          <button
-            onClick={() => {
-              const fId = createFrameFromSelection();
-              if (fId) {
-                toast('📦 已生成智能画框容器！(快捷键: Ctrl+G)', 'success');
-              }
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-purple-600/90 hover:bg-purple-500 backdrop-blur-xl border border-purple-400/30 text-white text-xs font-semibold shadow-lg shadow-purple-600/30 transition-all hover:scale-105 active:scale-95"
-            title="将选中节点编组成智能画框容器，或在画布中心新建画框 (Ctrl+G)"
-          >
-            <FolderPlus className="w-4 h-4" />
-            <span>智能画框</span>
-          </button>
+          {/* Creation Group: Frame / Note / Sketchboard / Macro */}
+          <div className="flex items-center rounded-lg bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.12))] p-0.5 gap-0.5">
+            <button
+              onClick={() => {
+                const fId = createFrameFromSelection();
+                if (fId) toast('已编组成智能画框容器 (Ctrl+G)', 'success');
+              }}
+              className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors"
+              title="编组智能画框容器 (Ctrl+G)"
+            >
+              <FolderPlus className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
+              <span>画框</span>
+            </button>
 
-          {/* Add Sticky Note Button */}
-          <button
-            onClick={handleAddNewStickyNote}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-600/90 hover:bg-amber-500 backdrop-blur-xl border border-amber-400/30 text-white text-xs font-semibold shadow-lg shadow-amber-600/20 transition-all hover:scale-105 active:scale-95"
-            title="在画布上放置一个灵感便签便利贴"
-          >
-            <StickyNote className="w-4 h-4 text-amber-200" />
-            <span>便签</span>
-          </button>
+            <button
+              onClick={handleAddNewStickyNote}
+              className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors"
+              title="添加灵感便签"
+            >
+              <StickyNote className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+              <span>便签</span>
+            </button>
 
-          {/* Add Sketchboard Button */}
-          <button
-            onClick={handleAddNewSketchNode}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-cyan-600/90 hover:bg-cyan-500 backdrop-blur-xl border border-cyan-400/30 text-white text-xs font-semibold shadow-lg shadow-cyan-600/20 transition-all hover:scale-105 active:scale-95"
-            title="在画布上放置一个手绘涂鸦草图板"
-          >
-            <Paintbrush className="w-4 h-4 text-cyan-200" />
-            <span>草图板</span>
-          </button>
+            <button
+              onClick={handleAddNewSketchNode}
+              className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors"
+              title="放置手绘草图板"
+            >
+              <Paintbrush className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)]" />
+              <span>草图</span>
+            </button>
 
-          {/* Workflow Macro Presets Button */}
-          <button
-            onClick={() => setShowWorkflowModal(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-900/80 hover:bg-slate-800 backdrop-blur-xl border border-white/10 text-slate-200 text-xs font-medium shadow-xl transition-all hover:scale-105 active:scale-95"
-            title="浏览并应用工业级工作流宏预设"
-          >
-            <Workflow className="w-4 h-4 text-amber-400" />
-            <span>工作流宏</span>
-          </button>
+            <button
+              onClick={() => setShowWorkflowModal(true)}
+              className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors"
+              title="工业级工作流宏模板"
+            >
+              <Workflow className="w-3.5 h-3.5 text-[var(--color-ok,#10b981)]" />
+              <span>宏模板</span>
+            </button>
+          </div>
 
-          {/* Mode Switch: Pan vs Select */}
-          <div className="flex items-center p-1 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-xl">
+          {/* Mode Segmented Control: Pan vs Select */}
+          <div className="flex items-center rounded-lg bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.12))] p-0.5">
             <button
               onClick={() => {
                 setSelectionMode('pan');
-                toast('🖐️ 已切换为漫游模式（按住 Shift 亦可随时框选）', 'info');
+                toast('已切换为漫游模式（按住 Shift 可随时框选）', 'info');
               }}
-              className={`p-1.5 rounded-xl transition-all ${
+              className={`p-1 rounded transition-colors ${
                 selectionMode === 'pan'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-[var(--color-paper-3,#11141c)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-rule,rgba(255,255,255,0.1))]'
+                  : 'text-[var(--color-muted,#94a3b8)] hover:text-white'
               }`}
-              title="漫游拖拽模式 (可按住 Shift 框选)"
+              title="漫游抓手模式"
             >
-              <Hand className="w-4 h-4" />
+              <Hand className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => {
                 setSelectionMode('select');
-                toast('⬚ 已切换为框选模式（左键拖拽即可多选节点）', 'info');
+                toast('已切换为框选模式', 'info');
               }}
-              className={`p-1.5 rounded-xl transition-all ${
+              className={`p-1 rounded transition-colors ${
                 selectionMode === 'select'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-[var(--color-paper-3,#11141c)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-rule,rgba(255,255,255,0.1))]'
+                  : 'text-[var(--color-muted,#94a3b8)] hover:text-white'
               }`}
-              title="框选模式 (左键拖动绘制选框)"
+              title="框选模式"
             >
-              <MousePointer2 className="w-4 h-4" />
+              <MousePointer2 className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Smart Snapping & Edge Routing Controls */}
-          <div className="flex items-center p-1 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-xl">
-            {/* Magnetic Snapping */}
+          {/* Snapping & Routing Controls */}
+          <div className="flex items-center rounded-lg bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.12))] p-0.5 gap-0.5">
             <button
               onClick={handleToggleSnapping}
-              className={`p-1.5 rounded-xl transition-all ${
+              className={`p-1 rounded transition-colors ${
                 smartGuidesEnabled
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'text-[var(--color-accent,#f59e0b)] bg-[var(--color-paper-3,#11141c)]'
+                  : 'text-[var(--color-muted,#64748b)] hover:text-white'
               }`}
-              title={smartGuidesEnabled ? '智能吸附对齐：已开启 (点击关闭)' : '智能吸附对齐：已关闭 (点击开启)'}
+              title={smartGuidesEnabled ? '智能吸附：已开启' : '智能吸附：已关闭'}
             >
-              <Magnet className="w-4 h-4" />
+              <Magnet className="w-3.5 h-3.5" />
             </button>
 
-            {/* Edge Routing Style Cycle */}
             <button
               onClick={handleCycleEdgeType}
-              className="flex items-center gap-1 px-2 py-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-all text-xs font-mono"
-              title={`连线形态：${canvasEdgeType === 'smoothstep' ? '平滑直角折线' : canvasEdgeType === 'bezier' ? '贝塞尔曲线' : '几何直线'} (点击切换)`}
+              className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-mono text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors"
+              title={`连线形态：${canvasEdgeType === 'smoothstep' ? '折线' : canvasEdgeType === 'bezier' ? '曲线' : '直线'} (点击切换)`}
             >
-              <Route className="w-4 h-4 text-cyan-400" />
-              <span className="text-[11px] hidden lg:inline">
+              <Route className="w-3.5 h-3.5 text-[var(--color-cool,#38bdf8)]" />
+              <span className="hidden xl:inline text-[10px]">
                 {canvasEdgeType === 'smoothstep' ? '折线' : canvasEdgeType === 'bezier' ? '曲线' : '直线'}
               </span>
             </button>
 
-            {/* Edge Flowing Pulse Animation */}
             <button
               onClick={handleToggleEdgeAnimation}
-              className={`p-1.5 rounded-xl transition-all ${
+              className={`p-1 rounded transition-colors ${
                 canvasEdgeAnimated
-                  ? 'text-cyan-300 bg-cyan-950/40 border border-cyan-500/30'
-                  : 'text-slate-500 hover:text-slate-300'
+                  ? 'text-[var(--color-cool,#38bdf8)] bg-[var(--color-paper-3,#11141c)]'
+                  : 'text-[var(--color-muted,#64748b)] hover:text-white'
               }`}
-              title={canvasEdgeAnimated ? '连线流动光效：已开启 (点击暂停)' : '连线流动光效：已暂停 (点击开启)'}
+              title={canvasEdgeAnimated ? '连线光效：运行中' : '连线光效：已暂停'}
             >
-              <Activity className="w-4 h-4" />
+              <Activity className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Export High-Res Canvas Poster */}
+          {/* Export Poster Button */}
           <button
             onClick={() => setShowExportPoster(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-gradient-to-r from-pink-950/60 to-purple-950/60 hover:from-pink-900/80 hover:to-purple-900/80 backdrop-blur-xl border border-pink-500/40 text-pink-200 hover:text-white text-xs font-semibold shadow-lg shadow-pink-600/20 transition-all hover:scale-105 active:scale-95"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
             title="导出高清全景长图海报 (PNG / 2x Retina)"
           >
-            <FileImage className="w-4 h-4 text-pink-400" />
-            <span>导出海报</span>
+            <FileImage className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
+            <span className="hidden sm:inline">导出海报</span>
           </button>
 
-          {/* Export Project JSON */}
+          {/* Export JSON Backup */}
           <button
             onClick={handleExportJson}
-            className="p-2.5 rounded-2xl bg-slate-900/80 hover:bg-slate-800 backdrop-blur-xl border border-white/10 text-slate-300 hover:text-white shadow-xl transition-all"
-            title="导出当前画布工程备份 (.canvas.json)"
+            className="p-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors"
+            title="备份导出工程 (.canvas.json)"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-3.5 h-3.5" />
           </button>
 
-          {/* Import Project JSON */}
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleImportJson}
-            accept=".json,.canvas.json"
-            className="hidden"
-          />
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="p-2.5 rounded-2xl bg-slate-900/80 hover:bg-slate-800 backdrop-blur-xl border border-white/10 text-slate-300 hover:text-white shadow-xl transition-all"
-            title="导入本地工程文件 (.canvas.json)"
+          {/* Import JSON */}
+          <label
+            className="p-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors cursor-pointer"
+            title="导入工程恢复 (.canvas.json)"
           >
-            <Upload className="w-4 h-4" />
-          </button>
+            <Upload className="w-3.5 h-3.5" />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleImportJson}
+              className="hidden"
+            />
+          </label>
 
-          {/* Tidy Up Auto Layout */}
-          <button
-            onClick={handleTidyUp}
-            className="p-2.5 rounded-2xl bg-slate-900/80 hover:bg-slate-800 backdrop-blur-xl border border-white/10 text-slate-300 hover:text-sky-300 shadow-xl transition-all"
-            title="一键梳理演化拓扑布局"
-          >
-            <LayoutGrid className="w-4 h-4" />
-          </button>
-
-          {/* Viewport Fit */}
-          <button
-            onClick={() => fitView({ duration: 500, padding: 0.2 })}
-            className="p-2.5 rounded-2xl bg-slate-900/80 hover:bg-slate-800 backdrop-blur-xl border border-white/10 text-slate-300 hover:text-white shadow-xl transition-all"
-            title="自适应全局视野 (Fit View)"
-          >
-            <Maximize2 className="w-4 h-4" />
-          </button>
-
-          {/* Shortcuts Guide */}
-          <button
-            onClick={() => setShowShortcuts(true)}
-            className="p-2.5 rounded-2xl bg-slate-900/80 hover:bg-slate-800 backdrop-blur-xl border border-white/10 text-slate-300 hover:text-white shadow-xl transition-all"
-            title="快捷键速查"
-          >
-            <Keyboard className="w-4 h-4" />
-          </button>
-
-          {/* Settings */}
-          <button
-            onClick={() => setSettingsOpen(true)}
-            className="p-2.5 rounded-2xl bg-slate-900/80 hover:bg-slate-800 backdrop-blur-xl border border-white/10 text-slate-300 hover:text-white shadow-xl transition-all"
-            title="系统设置与换肤"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-
-          {/* Toggle Agent Sidecar */}
+          {/* Sidecar Toggle */}
           <button
             onClick={toggleSidecar}
-            className={`flex items-center gap-2 px-3 py-2 rounded-2xl backdrop-blur-xl border text-xs font-medium shadow-xl transition-all ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-colors ${
               isSidecarOpen
-                ? 'bg-indigo-600/20 border-indigo-500/40 text-indigo-200'
-                : 'bg-slate-900/80 border-white/10 text-slate-300 hover:text-white'
+                ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)]/50 text-[var(--color-accent,#f59e0b)]'
+                : 'bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-muted,#94a3b8)] hover:text-white'
             }`}
-            title="切换 AI 协同侧边栏 (Ctrl+J)"
+            title={isSidecarOpen ? '折叠灵感助手' : '展开灵感助手'}
           >
-            <Sparkles className="w-4 h-4 text-indigo-400" />
-            <span className="hidden sm:inline">灵感助手</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-slate-400">
-              Ctrl+J
-            </span>
+            <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+            <span className="hidden md:inline">助手</span>
             {isSidecarOpen ? (
-              <PanelRightClose className="w-4 h-4" />
+              <PanelRightClose className="w-3.5 h-3.5" />
             ) : (
-              <PanelRightOpen className="w-4 h-4" />
+              <PanelRightOpen className="w-3.5 h-3.5" />
             )}
           </button>
         </div>
       </header>
 
-      {/* Shortcuts Guide Modal */}
-      <ShortcutsModal isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
-
-      {/* Workflow Macro Modal */}
-      <WorkflowModal isOpen={showWorkflowModal} onClose={() => setShowWorkflowModal(false)} />
-
-      {/* Canvas Node Search & Jump Modal */}
-      <CanvasSearchModal isOpen={showSearchModal} onClose={() => setShowSearchModal(false)} />
-
-      {/* Export Canvas Poster Modal */}
-      <ExportPosterModal isOpen={showExportPoster} onClose={() => setShowExportPoster(false)} />
+      {/* Modals */}
+      {showShortcuts && <ShortcutsModal isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />}
+      {showWorkflowModal && <WorkflowModal isOpen={showWorkflowModal} onClose={() => setShowWorkflowModal(false)} />}
+      {showSearchModal && <CanvasSearchModal isOpen={showSearchModal} onClose={() => setShowSearchModal(false)} />}
+      {showExportPoster && <ExportPosterModal isOpen={showExportPoster} onClose={() => setShowExportPoster(false)} />}
     </>
   );
 };
-
-

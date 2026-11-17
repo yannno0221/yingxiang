@@ -26,7 +26,7 @@ export const AppContent: React.FC = () => {
   );
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#0a0c10] text-slate-100">
+    <div className="relative w-screen h-screen overflow-hidden bg-[var(--color-paper,#0e1117)] text-[var(--color-ink,#f1f5f9)] font-sans">
       {/* Background Wallpaper (Live Video or High-res Image) with dynamic blur and glassmorphism overlay */}
       {wallpaperUrl && (
         isVideoWallpaper ? (

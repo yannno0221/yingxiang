@@ -4,12 +4,10 @@ import {
   Sparkles,
   RefreshCw,
   Sliders,
-  Ratio,
   Layers,
   Trash2,
   AlertTriangle,
   CheckCircle,
-  FileImage,
   Star,
   ChevronLeft,
   ChevronRight,
@@ -17,7 +15,6 @@ import {
   Film,
   Volume2,
   VolumeX,
-  Video,
   Zap,
   Cloud,
   Cpu,
@@ -33,7 +30,7 @@ import { PromptMatrixService } from '../../services/promptMatrix';
 import { MatrixModal } from './MatrixModal';
 
 const RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
-  { label: '🤖 模型自定', value: 'auto' },
+  { label: '自定比例', value: 'auto' },
   { label: '1:1 方形', value: '1:1' },
   { label: '16:9 宽屏', value: '16:9' },
   { label: '9:16 竖屏', value: '9:16' },
@@ -83,7 +80,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
     return PromptMatrixService.parse(promptInput);
   }, [promptInput]);
 
-  // Sync external prompt updates (e.g. from Agent card fill)
   React.useEffect(() => {
     setPromptInput(nodeData.params.prompt);
   }, [nodeData.params.prompt]);
@@ -98,7 +94,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   };
 
   const handleRatioChange = (ratio: AspectRatio) => {
-    // Only adjust parameter dropdown - does NOT overwrite prompt text
     updateParams(id, { aspectRatio: ratio });
   };
 
@@ -115,7 +110,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
     triggerGen(id);
   };
 
-  // Resolve all effective parameters: Prompt takes primary precedence over UI settings
   const {
     effectiveRatio,
     effectiveQuality,
@@ -123,7 +117,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
     promptOverrides,
   } = AIService.resolveEffectiveParameters(nodeData.params);
 
-  // Determine aspect ratio class
   let aspectStyle = 'aspect-square';
   if (effectiveRatio === '16:9') aspectStyle = 'aspect-video';
   if (effectiveRatio === '9:16') aspectStyle = 'aspect-[9/16]';
@@ -135,10 +128,10 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
   return (
     <div
-      className={`group relative rounded-2xl bg-slate-900/80 backdrop-blur-2xl border transition-all duration-200 shadow-2xl overflow-visible w-[420px] ${
+      className={`group relative rounded-xl bg-[var(--color-paper-2,#161a24)] border w-[420px] select-none font-sans overflow-visible transition-colors duration-150 shadow-2xl ${
         selected
-          ? 'border-indigo-500 ring-2 ring-indigo-500/50 shadow-indigo-500/20'
-          : 'border-white/10 hover:border-white/20'
+          ? 'border-[var(--color-accent,#f59e0b)] ring-1 ring-[var(--color-accent,#f59e0b)]'
+          : 'border-[var(--color-rule,rgba(255,255,255,0.12))] hover:border-[var(--color-rule-2,rgba(255,255,255,0.25))]'
       }`}
     >
       {/* Upstream Connector (Target Handle) */}
@@ -146,143 +139,129 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         type="target"
         position={Position.Left}
         id="target"
-        className="!w-4 !h-4 !bg-indigo-500 !border-2 !border-slate-900 -ml-2 transition-transform hover:scale-125 hover:!bg-indigo-400"
+        className="!w-3.5 !h-3.5 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-[var(--color-accent,#f59e0b)] -ml-2 transition-transform hover:scale-125"
       />
 
-      {/* Node Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/5 bg-white/[0.02]">
-        <div className="flex items-center gap-2">
+      {/* Node Header Strip */}
+      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--color-rule,rgba(255,255,255,0.08))] bg-[var(--color-paper-3,#11141c)]/40 rounded-t-xl">
+        <div className="flex items-center gap-2 min-w-0">
           <div
-            className={`w-2.5 h-2.5 rounded-full ${
+            className={`w-2 h-2 rounded-full shrink-0 ${
               nodeData.status === 'generating'
-                ? 'bg-amber-400 animate-ping'
+                ? 'bg-[var(--color-cool,#38bdf8)] animate-pulse'
                 : nodeData.status === 'success'
-                ? 'bg-emerald-400'
+                ? 'bg-[var(--color-ok,#10b981)]'
                 : nodeData.status === 'error'
-                ? 'bg-rose-400'
-                : 'bg-slate-500'
+                ? 'bg-[var(--color-bad,#f87171)]'
+                : 'bg-[var(--color-muted,#64748b)]'
             }`}
           />
-          <span className="text-xs font-semibold text-slate-200 tracking-wide truncate max-w-[160px]">
+          <span className="text-xs font-medium text-[var(--color-ink,#f1f5f9)] tracking-tight truncate max-w-[150px]">
             {nodeData.title}
           </span>
           {nodeData.parentId && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-mono">
-              演化
+            <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] border border-[var(--color-rule,rgba(255,255,255,0.1))] font-mono">
+              衍生
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           {promptOverrides.ratio ? (
             <span
-              className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
-              title="提示词中指定了构图，优先按提示词出图"
+              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-soft,#2c2010)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-accent,#f59e0b)]/30 font-medium"
+              title="提示词中指定了画幅比例"
             >
-              词控比例: {effectiveRatio}
+              词控:{effectiveRatio}
             </span>
           ) : (
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 text-slate-400 border border-white/5">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] border border-[var(--color-rule,rgba(255,255,255,0.08))]">
               {nodeData.params.aspectRatio === 'auto' ? '自定比例' : nodeData.params.aspectRatio}
             </span>
           )}
 
           {promptOverrides.format ? (
             <span
-              className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
+              className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-soft,#2c2010)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-accent,#f59e0b)]/30 font-medium"
               title="提示词指定了输出格式"
             >
-              词控: {effectiveFormat}
+              词控:{effectiveFormat}
             </span>
           ) : (
-            <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] border border-[var(--color-rule,rgba(255,255,255,0.08))]">
               {nodeData.params.outputFormat || 'PNG'}
-            </span>
-          )}
-
-          {promptOverrides.quality && (
-            <span
-              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
-              title="提示词指定了画质级别"
-            >
-              词控: {effectiveQuality === 'low' ? '低质量' : effectiveQuality === 'standard' ? '标清' : '高清'}
             </span>
           )}
 
           {effectiveEngine === 'local' ? (
             <span
-              className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 flex items-center gap-1 font-mono font-medium"
-              title="当前采用本地 ComfyUI 算力 (8188 端口)"
+              className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-cool,#38bdf8)] border border-[var(--color-rule,rgba(255,255,255,0.08))] flex items-center gap-1 font-mono font-medium"
+              title="本地 ComfyUI"
             >
-              <Zap className="w-2.5 h-2.5 text-purple-400" />
+              <Zap className="w-2.5 h-2.5 text-[var(--color-cool,#38bdf8)]" />
               ComfyUI
             </span>
           ) : (
             <span
-              className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-slate-400 border border-white/5 flex items-center gap-1 font-mono"
-              title="当前采用云端 API 算力"
+              className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] border border-[var(--color-rule,rgba(255,255,255,0.08))] flex items-center gap-1 font-mono"
+              title="云端 API"
             >
-              <Cloud className="w-2.5 h-2.5 text-indigo-400" />
-              云端API
+              <Cloud className="w-2.5 h-2.5 text-[var(--color-muted,#94a3b8)]" />
+              云端
             </span>
           )}
 
           <button
             onClick={() => deleteNode(id)}
-            className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+            className="p-1 rounded text-[var(--color-muted,#64748b)] hover:text-[var(--color-bad,#f87171)] hover:bg-[var(--color-bad-soft,#3f1515)] transition-colors"
             title="删除节点"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <Trash2 className="w-3 h-3" />
           </button>
         </div>
       </div>
 
       {/* Main Content Area */}
-      <div className="p-4 space-y-3">
-        {/* Multi-Reference Condition / Image Blender Shelf */}
+      <div className="p-3.5 space-y-3">
+        {/* Multi-Reference Condition / Blender Shelf */}
         {nodeData.params.referenceImages && nodeData.params.referenceImages.length > 0 ? (
-          <div className="p-3 rounded-2xl bg-indigo-950/40 border border-indigo-500/25 space-y-2.5 backdrop-blur-md">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-200">
-                <Sliders className="w-3.5 h-3.5 text-indigo-400" />
-                <span>多参考图融合 (Blender)</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono">
-                  {nodeData.params.referenceImages.length} 图已接入
+          <div className="p-2.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] space-y-2">
+            <div className="flex items-center justify-between text-xs font-medium text-[var(--color-ink-2,#cbd5e1)]">
+              <div className="flex items-center gap-1.5">
+                <Sliders className="w-3 h-3 text-[var(--color-accent,#f59e0b)]" />
+                <span>多参考源融合</span>
+                <span className="text-[10px] px-1 py-0.2 rounded bg-[var(--color-paper-2,#161a24)] text-[var(--color-muted,#94a3b8)] font-mono">
+                  {nodeData.params.referenceImages.length}
                 </span>
               </div>
-              {nodeData.params.referenceImages.length >= 2 ? (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold flex items-center gap-1">
-                  <Sparkles className="w-2.5 h-2.5 text-emerald-400 animate-pulse" />
-                  融合模式激活
+              {nodeData.params.referenceImages.length >= 2 && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-ok-soft,#122a20)] text-[var(--color-ok,#10b981)] font-mono">
+                  融合激活
                 </span>
-              ) : (
-                <span className="text-[10px] text-slate-400">单参考源</span>
               )}
             </div>
 
-            {/* Reference Items List */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {nodeData.params.referenceImages.map((ref, idx) => (
                 <div
                   key={ref.id || `ref_${idx}`}
-                  className="p-2 rounded-xl bg-slate-900/80 border border-white/10 flex flex-col gap-2"
+                  className="p-2 rounded bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.08))] flex flex-col gap-1.5"
                 >
                   <div className="flex items-center gap-2">
                     <img
                       src={ref.imageUrl}
                       alt={ref.title || `Ref ${idx + 1}`}
-                      className="w-9 h-9 rounded-lg object-cover border border-white/20 shrink-0 bg-black/40"
+                      className="w-8 h-8 rounded object-cover border border-[var(--color-rule,rgba(255,255,255,0.15))] shrink-0 bg-black/40"
                     />
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between text-[11px] mb-1">
-                        <span className="font-medium text-slate-200 truncate max-w-[130px]">
+                      <div className="flex items-center justify-between text-[11px] mb-0.5">
+                        <span className="font-medium text-[var(--color-ink,#f1f5f9)] truncate max-w-[120px]">
                           {ref.title || `参考源 #${idx + 1}`}
                         </span>
-                        <span className="text-[10px] font-mono text-indigo-300">
-                          权重: {(ref.weight * 100).toFixed(0)}%
+                        <span className="text-[10px] font-mono text-[var(--color-accent,#f59e0b)]">
+                          {(ref.weight * 100).toFixed(0)}%
                         </span>
                       </div>
-                      {/* Weight Slider */}
                       <input
                         type="range"
                         min="0.1"
@@ -292,37 +271,35 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                         onChange={(e) =>
                           updateReferenceImage(id, ref.id, { weight: parseFloat(e.target.value) })
                         }
-                        className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                        className="w-full h-1 bg-[var(--color-paper-3,#11141c)] rounded appearance-none cursor-pointer accent-[var(--color-accent,#f59e0b)]"
                       />
                     </div>
-                    {/* Unlink / Remove button */}
                     <button
                       type="button"
                       onClick={() => removeReferenceImage(id, ref.id)}
-                      className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
+                      className="p-1 rounded text-[var(--color-muted,#64748b)] hover:text-[var(--color-bad,#f87171)] transition-colors shrink-0"
                       title="断开此参考条件"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3 h-3" />
                     </button>
                   </div>
 
-                  {/* Role Selector Pills */}
-                  <div className="flex items-center gap-1 text-[9px] pt-1 border-t border-white/5">
-                    <span className="text-slate-500 shrink-0">角色:</span>
+                  <div className="flex items-center gap-1 text-[9px] pt-1 border-t border-[var(--color-rule,rgba(255,255,255,0.06))]">
+                    <span className="text-[var(--color-muted,#64748b)] shrink-0">角色:</span>
                     {[
-                      { role: 'style' as const, label: '🎨 画风' },
-                      { role: 'composition' as const, label: '📐 构图' },
-                      { role: 'character' as const, label: '👤 角色' },
-                      { role: 'content' as const, label: '🌿 内容' },
+                      { role: 'style' as const, label: '画风' },
+                      { role: 'composition' as const, label: '构图' },
+                      { role: 'character' as const, label: '角色' },
+                      { role: 'content' as const, label: '内容' },
                     ].map((r) => (
                       <button
                         key={r.role}
                         type="button"
                         onClick={() => updateReferenceImage(id, ref.id, { role: r.role })}
-                        className={`px-1.5 py-0.5 rounded-md transition-all font-medium ${
+                        className={`px-1.5 py-0.5 rounded transition-colors font-medium ${
                           ref.role === r.role
-                            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
-                            : 'bg-white/5 text-slate-400 hover:bg-white/10'
+                            ? 'bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)]'
+                            : 'bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white'
                         }`}
                       >
                         {r.label}
@@ -332,19 +309,11 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                 </div>
               ))}
             </div>
-
-            {/* Guide hint when single reference */}
-            {nodeData.params.referenceImages.length === 1 && (
-              <div className="text-[10px] text-slate-400 bg-white/5 p-2 rounded-xl border border-white/5 flex items-start gap-1.5">
-                <Sparkles className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
-                <span>从其他图片右侧发光锚点拖拽连线至此，即可接入第 2、第 3 个参考源（如分别指定画风与构图）。</span>
-              </div>
-            )}
           </div>
         ) : nodeData.params.sourceImageUrl ? (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-950/30 border border-indigo-500/20 text-xs text-indigo-300">
-            <Layers className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
-            <span className="truncate">继承上游参考源图</span>
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-xs text-[var(--color-muted,#94a3b8)]">
+            <Layers className="w-3 h-3 shrink-0 text-[var(--color-accent,#f59e0b)]" />
+            <span className="truncate">继承上游参考源</span>
             <img
               src={nodeData.params.sourceImageUrl}
               alt="Source"
@@ -353,9 +322,9 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
           </div>
         ) : null}
 
-        {/* Display Image, Video, or Placeholder */}
+        {/* Display Image, Video, or Status Placeholder */}
         {nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl) ? (
-          <div className="relative rounded-xl overflow-hidden border border-white/10 group/img bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:12px_12px] bg-slate-950">
+          <div className="relative rounded-lg overflow-hidden border border-[var(--color-rule,rgba(255,255,255,0.1))] group/img bg-[var(--color-paper-3,#11141c)]">
             {nodeData.mediaType === 'video' && nodeData.resultVideoUrl ? (
               <div className="relative w-full overflow-hidden flex items-center justify-center">
                 <video
@@ -367,17 +336,16 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                   playsInline
                   className={`w-full object-contain ${aspectStyle}`}
                 />
-                {/* Video Audio Control */}
-                <div className="absolute bottom-2 right-2 flex items-center gap-1.5 opacity-0 group-hover/img:opacity-100 transition-opacity bg-black/70 backdrop-blur-md px-2 py-1 rounded-xl border border-white/10 text-white text-[10px]">
+                <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-[var(--color-paper,#0b0d13)]/90 px-1.5 py-0.5 rounded border border-[var(--color-rule,rgba(255,255,255,0.15))] text-white text-[10px]">
                   <button
                     onClick={() => setIsVideoMuted(!isVideoMuted)}
-                    className="p-1 rounded hover:bg-white/20 transition-colors"
-                    title={isVideoMuted ? '点击开启声音' : '静音'}
+                    className="p-0.5 rounded hover:text-white transition-colors"
+                    title={isVideoMuted ? '开声音' : '静音'}
                   >
                     {isVideoMuted ? (
-                      <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                      <VolumeX className="w-3 h-3 text-[var(--color-muted,#94a3b8)]" />
                     ) : (
-                      <Volume2 className="w-3.5 h-3.5 text-pink-400" />
+                      <Volume2 className="w-3 h-3 text-[var(--color-accent,#f59e0b)]" />
                     )}
                   </button>
                 </div>
@@ -386,140 +354,121 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               <img
                 src={nodeData.resultImageUrl}
                 alt={nodeData.params.prompt}
-                className={`w-full object-contain ${aspectStyle} transition-transform duration-300 group-hover/img:scale-[1.01]`}
+                className={`w-full object-contain ${aspectStyle}`}
               />
             )}
 
             {/* Favorite Star Button */}
             <button
               onClick={() => toggleNodeFavorite(id)}
-              className={`absolute top-2 left-2 p-1.5 rounded-full backdrop-blur-md border transition-all ${
+              className={`absolute top-2 left-2 p-1.5 rounded-lg border transition-colors ${
                 nodeData.isFavorite
-                  ? 'bg-amber-500/90 border-amber-300 text-white shadow-lg shadow-amber-500/30'
-                  : 'bg-black/50 border-white/10 text-white/50 hover:text-white hover:bg-black/70 opacity-0 group-hover/img:opacity-100'
+                  ? 'bg-[var(--color-accent,#f59e0b)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] shadow-sm'
+                  : 'bg-[var(--color-paper,#0b0d13)]/80 border-[var(--color-rule,rgba(255,255,255,0.15))] text-[var(--color-muted,#94a3b8)] hover:text-white opacity-0 group-hover/img:opacity-100'
               }`}
-              title={nodeData.isFavorite ? '已收藏 (点击取消)' : '星标收藏此图'}
+              title={nodeData.isFavorite ? '已收藏' : '标星收藏'}
             >
-              <Star className={`w-3.5 h-3.5 ${nodeData.isFavorite ? 'fill-current text-white' : ''}`} />
+              <Star className={`w-3 h-3 ${nodeData.isFavorite ? 'fill-current' : ''}`} />
             </button>
 
             {/* Winner Trophy Badge */}
             {nodeData.isWinner && (
               <div
-                className="absolute top-2 left-10 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-300 text-slate-950 text-[10px] font-bold backdrop-blur-md shadow-lg shadow-amber-500/30 flex items-center gap-1 border border-yellow-200 z-10"
-                title="本次演化盲测优胜方案"
+                className="absolute top-2 left-9 px-2 py-0.5 rounded-md bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] text-[10px] font-bold shadow-sm flex items-center gap-1 border border-yellow-200 z-10"
+                title="本次演化优胜方案"
               >
-                <Trophy className="w-3 h-3 text-slate-950 fill-current" />
+                <Trophy className="w-3 h-3 fill-current" />
                 <span>优胜方案</span>
               </div>
             )}
 
-            {/* Motion Video Badge */}
-            {nodeData.mediaType === 'video' ? (
-              <div className="absolute top-2 right-2 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-pink-600 to-indigo-600 text-white text-[10px] font-bold backdrop-blur-md shadow-lg flex items-center gap-1">
-                <Film className="w-3 h-3 text-pink-200 animate-pulse" />
-                <span>运镜视频</span>
-              </div>
-            ) : (
-              <button
-                onClick={() => setShowMotionModal(true)}
-                className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 hover:bg-pink-600/90 text-white/70 hover:text-white text-[10px] font-medium backdrop-blur-md border border-white/15 opacity-0 group-hover/img:opacity-100 transition-all flex items-center gap-1 shadow-md"
-                title="以此图为基础生成动态运镜视频 (Image-to-Video)"
-              >
-                <Film className="w-3 h-3 text-amber-300" />
-                <span>运镜</span>
-              </button>
-            )}
-
-            {/* Variations / History Iterations Carousel Controller */}
+            {/* Variations / History Iterations Carousel */}
             {nodeData.variations && nodeData.variations.length > 1 && (
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/15 text-[10px] text-slate-300 flex items-center gap-1.5 shadow-xl opacity-90 hover:opacity-100 transition-opacity">
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[var(--color-paper,#0b0d13)]/95 border border-[var(--color-rule,rgba(255,255,255,0.15))] text-[10px] text-[var(--color-ink-2,#cbd5e1)] flex items-center gap-1.5 shadow-lg">
                 <button
                   disabled={activeVarIndex <= 0}
                   onClick={() => switchNodeVariation(id, activeVarIndex - 1)}
-                  className="p-0.5 rounded hover:bg-white/10 text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent"
-                  title="查看上一变体版本"
+                  className="p-0.5 rounded hover:text-white disabled:opacity-20 transition-colors"
+                  title="上一变体"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-3 h-3" />
                 </button>
-                <span className="font-mono text-indigo-300 font-medium">
+                <span className="font-mono text-[var(--color-accent,#f59e0b)] font-semibold">
                   V{activeVarIndex + 1}/{nodeData.variations.length}
                 </span>
                 <button
                   disabled={activeVarIndex >= nodeData.variations.length - 1}
                   onClick={() => switchNodeVariation(id, activeVarIndex + 1)}
-                  className="p-0.5 rounded hover:bg-white/10 text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent"
-                  title="查看下一变体版本"
+                  className="p-0.5 rounded hover:text-white disabled:opacity-20 transition-colors"
+                  title="下一变体"
                 >
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-3 h-3" />
                 </button>
 
-                <div className="w-[1px] h-3 bg-white/15 mx-0.5" />
+                <span className="w-px h-2.5 bg-[var(--color-rule,rgba(255,255,255,0.15))]" />
 
                 <button
                   onClick={() => branchFromVariation(id, activeVarIndex)}
-                  className="flex items-center gap-1 hover:text-indigo-300 transition-colors"
-                  title="将当前变体另存为独立分支"
+                  className="flex items-center gap-0.5 text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors"
+                  title="另存为独立分支"
                 >
-                  <GitBranch className="w-3 h-3 text-indigo-400" />
+                  <GitBranch className="w-3 h-3 text-[var(--color-cool,#38bdf8)]" />
                   <span>分叉</span>
                 </button>
               </div>
             )}
 
             {nodeData.hasCutout && (
-              <div className="absolute top-2 right-16 px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[10px] font-medium backdrop-blur-md shadow-lg flex items-center gap-1">
-                <CheckCircle className="w-3 h-3" />
-                已扣透明通道
+              <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-[var(--color-ok,#10b981)] text-black text-[9px] font-semibold flex items-center gap-1">
+                <CheckCircle className="w-2.5 h-2.5" />
+                透明通道
               </div>
             )}
           </div>
         ) : nodeData.status === 'generating' ? (
           <div
-            className={`w-full rounded-xl bg-slate-800/40 border border-indigo-500/30 flex flex-col items-center justify-center p-8 gap-4 overflow-hidden relative ${aspectStyle}`}
+            className={`w-full rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] flex flex-col items-center justify-center p-6 gap-3 ${aspectStyle}`}
           >
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-indigo-500/10 to-transparent animate-shimmer" />
-            <div className="relative z-10 w-12 h-12 rounded-full border-2 border-indigo-500/30 border-t-indigo-400 animate-spin flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-indigo-400" />
-            </div>
-            <div className="relative z-10 text-center space-y-1.5 px-4">
-              <p className="text-xs font-medium text-slate-200">
-                {nodeData.statusText || `深度扩散生成中... ${nodeData.progress || 30}%`}
+            <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule,rgba(255,255,255,0.2))] border-t-[var(--color-accent,#f59e0b)] animate-spin" />
+            <div className="text-center space-y-1 px-4">
+              <p className="text-xs text-[var(--color-ink-2,#cbd5e1)] font-medium">
+                {nodeData.statusText || `深度扩散渲染中... ${nodeData.progress || 30}%`}
               </p>
-              <div className="w-48 h-1.5 bg-slate-700/50 rounded-full overflow-hidden mx-auto">
+              <div className="w-40 h-1 bg-[var(--color-paper-2,#161a24)] rounded-full overflow-hidden mx-auto">
                 <div
-                  className="h-full bg-indigo-500 rounded-full transition-all duration-300 shadow-[0_0_10px_#6366f1]"
+                  className="h-full bg-[var(--color-accent,#f59e0b)] transition-all duration-300"
                   style={{ width: `${nodeData.progress || 30}%` }}
                 />
               </div>
             </div>
           </div>
         ) : nodeData.status === 'error' ? (
-          <div className="p-4 rounded-xl bg-rose-950/30 border border-rose-500/30 flex flex-col items-center text-center gap-2">
-            <AlertTriangle className="w-6 h-6 text-rose-400" />
-            <p className="text-xs text-rose-300 font-medium">生成遇到问题</p>
-            <p className="text-[11px] text-slate-400 max-w-xs">{nodeData.error}</p>
+          <div className="p-3.5 rounded-lg bg-[var(--color-bad-soft,#3f1515)] border border-[var(--color-bad,#f87171)]/30 flex flex-col items-center text-center gap-1.5">
+            <AlertTriangle className="w-5 h-5 text-[var(--color-bad,#f87171)]" />
+            <p className="text-xs text-[var(--color-bad,#f87171)] font-medium">生成遇到异常</p>
+            <p className="text-[11px] text-[var(--color-muted,#94a3b8)] max-w-xs">{nodeData.error}</p>
           </div>
         ) : null}
 
         {/* Prompt Input Area */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="font-medium text-slate-300">生图提示词 (Prompt)</span>
+          <div className="flex items-center justify-between text-xs text-[var(--color-muted,#94a3b8)]">
+            <span className="font-medium text-[var(--color-ink-2,#cbd5e1)]">生图提示词 (Prompt)</span>
             <button
               onClick={() => setShowAdvanced(!showAdvanced)}
-              className="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition-colors"
+              className="text-[11px] text-[var(--color-accent,#f59e0b)] hover:underline flex items-center gap-1 transition-colors"
             >
               <Sliders className="w-3 h-3" />
-              {showAdvanced ? '收起配置' : '展开参数 (自定比例/格式/质量)'}
+              <span>{showAdvanced ? '收起配置' : '展开参数'}</span>
             </button>
           </div>
+
           <textarea
             value={promptInput}
             onChange={handlePromptChange}
-            placeholder="输入画面构想... (提示词中若包含构图比例、画质、格式如「3比4」「高质量」「SVG」，将优先以提示词为准)"
+            placeholder="输入画面构想... (提示词中若包含构图比例、画质，将优先以提示词为准)"
             rows={3}
-            className="w-full text-xs bg-slate-950/60 border border-white/10 rounded-xl p-2.5 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all resize-none font-sans"
+            className="w-full text-xs bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg p-2.5 text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-[var(--color-rule-2,#94a3b8)] transition-colors resize-none font-sans"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                 handleGenerate(e as any);
@@ -527,50 +476,49 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
             }}
           />
 
-          {/* Prompt Matrix Permutation Trigger Pill */}
+          {/* Matrix Syntax Pill */}
           {matrixResult.hasMatrix && matrixResult.totalCombinations > 1 && (
-            <div className="flex items-center justify-between p-2 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-[11px] animate-fade-in shadow-sm">
+            <div className="flex items-center justify-between p-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-cool,#38bdf8)]/30 text-[11px]">
               <div className="flex items-center gap-1.5 truncate">
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0 animate-pulse" />
-                <span className="font-semibold text-cyan-300">
+                <Sparkles className="w-3 h-3 text-[var(--color-cool,#38bdf8)] shrink-0" />
+                <span className="font-medium text-[var(--color-cool,#38bdf8)]">
                   矩阵语法: {matrixResult.slots.length} 槽位 · {matrixResult.totalCombinations} 组合
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowMatrixModal(true)}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium shadow-sm transition-all hover:scale-105 active:scale-95 shrink-0"
-                title="预览并展开笛卡尔积变体网络"
+                className="flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--color-cool,#38bdf8)] text-black font-semibold text-[11px] shrink-0"
               >
                 <LayoutGrid className="w-3 h-3" />
-                <span>展开矩阵</span>
+                <span>展开</span>
               </button>
             </div>
           )}
 
-          {/* Prompt Priority Active Banner */}
+          {/* Prompt Priority Active Notice */}
           {(promptOverrides.ratio || promptOverrides.quality || promptOverrides.format) && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px]">
-              <Sparkles className="w-3.5 h-3.5 flex-shrink-0 animate-pulse" />
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--color-paper-3,#11141c)] border border-[var(--color-accent,#f59e0b)]/30 text-[var(--color-accent,#f59e0b)] text-[10px] font-mono">
+              <Sparkles className="w-3 h-3 shrink-0" />
               <div className="truncate">
-                <span className="font-semibold">提示词参数优先: </span>
+                <span>词控优先: </span>
                 {promptOverrides.ratio && `画幅(${promptOverrides.ratio}) `}
-                {promptOverrides.quality && `· 画质(${promptOverrides.quality === 'low' ? '低质量' : promptOverrides.quality === 'standard' ? '标清' : '高质量'}) `}
+                {promptOverrides.quality && `· 画质(${promptOverrides.quality}) `}
                 {promptOverrides.format && `· 格式(${promptOverrides.format.toUpperCase()})`}
               </div>
             </div>
           )}
         </div>
 
-        {/* Advanced Settings Collapse */}
+        {/* Advanced Parameter Drawer */}
         {showAdvanced && (
-          <div className="space-y-3 pt-2 border-t border-white/5 animate-fade-in text-xs">
+          <div className="space-y-3 pt-2.5 border-t border-[var(--color-rule,rgba(255,255,255,0.08))] text-xs">
             {/* Aspect Ratio Selector */}
             <div>
-              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-                <span>画幅比例 (共 9 项，含模型自定)</span>
+              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
+                <span>画幅比例</span>
                 {promptOverrides.ratio && (
-                  <span className="text-[10px] text-amber-300 font-medium">✨ 词控优先: {effectiveRatio}</span>
+                  <span className="text-[10px] text-[var(--color-accent,#f59e0b)] font-mono">优先: {effectiveRatio}</span>
                 )}
               </div>
               <div className="grid grid-cols-3 gap-1">
@@ -578,14 +526,13 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                   <button
                     key={opt.value}
                     onClick={() => handleRatioChange(opt.value)}
-                    className={`py-1 px-1 text-[10px] font-medium rounded-lg border transition-all truncate text-center ${
+                    className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center ${
                       nodeData.params.aspectRatio === opt.value
-                        ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
-                        : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                    } ${promptOverrides.ratio && opt.value === effectiveRatio ? 'ring-1 ring-amber-400/60' : ''}`}
+                        ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-medium'
+                        : 'bg-[var(--color-paper-3,#11141c)]/50 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
+                    }`}
                   >
                     {opt.label}
-                    {promptOverrides.ratio && opt.value === effectiveRatio ? ' 🌟' : ''}
                   </button>
                 ))}
               </div>
@@ -593,27 +540,21 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
             {/* Quality Selector */}
             <div>
-              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-                <span>渲染画质 (Quality)</span>
-                {promptOverrides.quality && (
-                  <span className="text-[10px] text-amber-300 font-medium">
-                    ✨ 词控优先: {effectiveQuality === 'low' ? '低质量' : effectiveQuality === 'standard' ? '标清' : '高清'}
-                  </span>
-                )}
+              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
+                <span>画质级别</span>
               </div>
               <div className="grid grid-cols-3 gap-1">
                 {QUALITY_OPTIONS.map((q) => (
                   <button
                     key={q.value}
                     onClick={() => handleQualityChange(q.value)}
-                    className={`py-1 text-[10px] font-medium rounded-lg border transition-all text-center ${
+                    className={`py-1 text-[10px] rounded border transition-colors text-center ${
                       nodeData.params.quality === q.value
-                        ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
-                        : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                    } ${promptOverrides.quality && q.value === effectiveQuality ? 'ring-1 ring-amber-400/60' : ''}`}
+                        ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-medium'
+                        : 'bg-[var(--color-paper-3,#11141c)]/50 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
+                    }`}
                   >
                     {q.label}
-                    {promptOverrides.quality && q.value === effectiveQuality ? ' 🌟' : ''}
                   </button>
                 ))}
               </div>
@@ -621,177 +562,87 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
             {/* Format Selector */}
             <div>
-              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-                <span>输出格式 (PNG/WEBP/JPG/SVG)</span>
-                {promptOverrides.format && (
-                  <span className="text-[10px] text-amber-300 font-medium">
-                    ✨ 词控优先: {effectiveFormat.toUpperCase()}
-                  </span>
-                )}
+              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
+                <span>输出格式</span>
               </div>
               <div className="grid grid-cols-4 gap-1">
                 {FORMAT_OPTIONS.map((fmt) => (
                   <button
                     key={fmt.value}
                     onClick={() => handleFormatChange(fmt.value)}
-                    className={`py-1 text-[10px] font-medium rounded-lg border transition-all text-center ${
+                    className={`py-1 text-[10px] rounded border transition-colors text-center font-mono ${
                       (nodeData.params.outputFormat || 'png') === fmt.value
-                        ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
-                        : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                    } ${promptOverrides.format && fmt.value === effectiveFormat ? 'ring-1 ring-amber-400/60' : ''}`}
+                        ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-medium'
+                        : 'bg-[var(--color-paper-3,#11141c)]/50 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
+                    }`}
                   >
                     {fmt.label}
-                    {promptOverrides.format && fmt.value === effectiveFormat ? ' 🌟' : ''}
                   </button>
                 ))}
               </div>
             </div>
 
             {/* Compute Engine Selector */}
-            <div className="pt-2 border-t border-white/5">
-              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+            <div className="pt-2 border-t border-[var(--color-rule,rgba(255,255,255,0.06))]">
+              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
                 <span className="flex items-center gap-1">
-                  <Cpu className="w-3 h-3 text-indigo-400" />
-                  算力执行引擎 (Compute Engine)
+                  <Cpu className="w-3 h-3 text-[var(--color-muted,#94a3b8)]" />
+                  算力执行引擎
                 </span>
-                <span className="text-[10px] text-indigo-300 font-mono">
-                  {effectiveEngine === 'local' ? '本地 ComfyUI' : '云端 GPT-Image'}
+                <span className="text-[10px] text-[var(--color-ink-2,#cbd5e1)] font-mono">
+                  {effectiveEngine === 'local' ? '本地 ComfyUI' : '云端 API'}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleEngineChange('cloud')}
-                  className={`py-1.5 px-2 text-[10px] font-medium rounded-lg border transition-all flex items-center justify-center gap-1.5 ${
+                  className={`py-1.5 px-2 text-[10px] rounded border transition-colors flex items-center justify-center gap-1.5 ${
                     effectiveEngine === 'cloud'
-                      ? 'bg-indigo-600/30 border-indigo-500 text-white font-bold ring-1 ring-indigo-500/50'
-                      : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
+                      ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-[var(--color-accent,#f59e0b)] font-medium'
+                      : 'bg-[var(--color-paper-3,#11141c)]/40 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)]'
                   }`}
                 >
-                  <Cloud className="w-3 h-3 text-indigo-400" />
-                  <span>☁️ 云端 API</span>
+                  <Cloud className="w-3 h-3" />
+                  <span>云端 API</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleEngineChange('local')}
-                  className={`py-1.5 px-2 text-[10px] font-medium rounded-lg border transition-all flex items-center justify-center gap-1.5 ${
+                  className={`py-1.5 px-2 text-[10px] rounded border transition-colors flex items-center justify-center gap-1.5 ${
                     effectiveEngine === 'local'
-                      ? 'bg-purple-600/30 border-purple-500 text-purple-200 font-bold ring-1 ring-purple-500/50'
-                      : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
+                      ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-cool,#38bdf8)] text-[var(--color-cool,#38bdf8)] font-medium'
+                      : 'bg-[var(--color-paper-3,#11141c)]/40 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)]'
                   }`}
                 >
-                  <Zap className="w-3 h-3 text-purple-400" />
-                  <span>⚡ 本地 ComfyUI</span>
+                  <Zap className="w-3 h-3" />
+                  <span>本地 ComfyUI</span>
                 </button>
               </div>
-            </div>
-
-            {/* ComfyUI Fine-tuning (When local engine selected) */}
-            {effectiveEngine === 'local' && (
-              <div className="p-2.5 rounded-xl bg-purple-950/20 border border-purple-500/20 space-y-2">
-                <div className="flex items-center justify-between text-[10px] text-purple-300 font-medium">
-                  <span>ComfyUI 采样调度参数</span>
-                  <span className="text-slate-500 font-mono">端口 8188</span>
-                </div>
-                
-                {/* Steps */}
-                <div className="flex items-center justify-between text-[10px]">
-                  <span className="text-slate-400">采样步数 (Steps)</span>
-                  <div className="flex items-center gap-1">
-                    {[15, 20, 28, 35].map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => updateParams(id, { comfyuiSteps: st })}
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono border transition-all ${
-                          (nodeData.params.comfyuiSteps || 20) === st
-                            ? 'bg-purple-600/40 border-purple-400 text-white font-bold'
-                            : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* CFG Scale */}
-                <div className="flex items-center justify-between text-[10px]">
-                  <span className="text-slate-400">提示词引导 (CFG)</span>
-                  <div className="flex items-center gap-1">
-                    {[5.0, 7.0, 9.0].map((cfgVal) => (
-                      <button
-                        key={cfgVal}
-                        type="button"
-                        onClick={() => updateParams(id, { comfyuiCfg: cfgVal })}
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono border transition-all ${
-                          (nodeData.params.comfyuiCfg || 7.0) === cfgVal
-                            ? 'bg-purple-600/40 border-purple-400 text-white font-bold'
-                            : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                        }`}
-                      >
-                        {cfgVal.toFixed(1)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Sampler */}
-                <div className="flex items-center justify-between text-[10px]">
-                  <span className="text-slate-400">采样器 (Sampler)</span>
-                  <div className="flex items-center gap-1">
-                    {[
-                      { label: 'Euler', value: 'euler' },
-                      { label: 'DPM++ 2M', value: 'dpmpp_2m_karras' },
-                      { label: 'Ancestral', value: 'euler_ancestral' },
-                    ].map((smp) => (
-                      <button
-                        key={smp.value}
-                        type="button"
-                        onClick={() => updateParams(id, { comfyuiSampler: smp.value })}
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono border transition-all ${
-                          (nodeData.params.comfyuiSampler || 'euler') === smp.value
-                            ? 'bg-purple-600/40 border-purple-400 text-white font-bold'
-                            : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10'
-                        }`}
-                      >
-                        {smp.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between text-xs text-slate-400 pt-1 border-t border-white/5">
-              <span>模型架构</span>
-              <span className="font-mono text-slate-300 bg-white/5 px-2 py-0.5 rounded border border-white/5 text-[11px]">
-                {nodeData.params.model}
-              </span>
             </div>
           </div>
         )}
 
-        {/* Action Button */}
+        {/* Primary Action Button */}
         <button
           onClick={handleGenerate}
           disabled={nodeData.status === 'generating'}
-          className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 disabled:opacity-50 text-white text-xs font-semibold shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+          className="w-full py-2.5 px-4 rounded-lg bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] disabled:opacity-50 text-xs font-semibold flex items-center justify-center gap-1.5 transition-opacity hover:opacity-95 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
         >
           {nodeData.status === 'generating' ? (
             <>
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              渲染计算中...
+              <span>计算中...</span>
             </>
           ) : nodeData.status === 'success' ? (
             <>
               <RefreshCw className="w-3.5 h-3.5" />
-              重新生成此画幅
+              <span>重新出图</span>
             </>
           ) : (
             <>
               <Sparkles className="w-3.5 h-3.5" />
-              立即生成图像 (Ctrl+Enter)
+              <span>立即生成图像 (Ctrl+Enter)</span>
             </>
           )}
         </button>
@@ -802,13 +653,13 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         type="source"
         position={Position.Right}
         id="source"
-        title="往后拉到空处：自动生成衍生生图框（自动继承原图为参考图）"
-        className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-slate-900 -mr-2.5 transition-transform hover:scale-125 hover:!bg-indigo-400 cursor-crosshair flex items-center justify-center shadow-lg shadow-indigo-500/40"
+        title="拖拽拉线：派生演化下一代生图节点"
+        className="!w-4 !h-4 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-[var(--color-accent,#f59e0b)] -mr-2 transition-transform hover:scale-125 cursor-crosshair flex items-center justify-center"
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-white opacity-90 pointer-events-none" />
+        <span className="w-1 h-1 rounded-full bg-[var(--color-accent,#f59e0b)]" />
       </Handle>
 
-      {/* Motion Video Generation Modal */}
+      {/* Motion Modal */}
       {showMotionModal && (
         <MotionModal
           isOpen={showMotionModal}
@@ -819,7 +670,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         />
       )}
 
-      {/* Prompt Matrix Expansion Modal */}
+      {/* Matrix Modal */}
       {showMatrixModal && (
         <MatrixModal
           isOpen={showMatrixModal}

@@ -1,3 +1,10 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (by request)
+ * nav: topbar · signature: infinite-canvas-workspace · states: loading, idle, generating, error, success · console: graphite
+ * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P9 H8 E9 S9 R9 V9 · weakest: H, polished hair-rule panels and restrained accent */
+@import "./tokens.css";
+@import "./base.css" layer(base);
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -11,9 +18,9 @@ body {
   padding: 0;
   overflow: hidden;
   user-select: none;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background-color: #0b0d13;
-  color: #f1f5f9;
+  font-family: var(--font-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  background-color: var(--color-paper, #0b0d13);
+  color: var(--color-ink, #f1f5f9);
 }
 
 /* Custom scrollbars */

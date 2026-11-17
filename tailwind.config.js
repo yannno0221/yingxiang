@@ -8,6 +8,25 @@ export default {
   theme: {
     extend: {
       colors: {
+        console: {
+          paper: 'var(--color-paper)',
+          paper2: 'var(--color-paper-2)',
+          paper3: 'var(--color-paper-3)',
+          ink: 'var(--color-ink)',
+          ink2: 'var(--color-ink-2)',
+          muted: 'var(--color-muted)',
+          rule: 'var(--color-rule)',
+          rule2: 'var(--color-rule-2)',
+          accent: 'var(--color-accent)',
+          accentInk: 'var(--color-accent-ink)',
+          accentSoft: 'var(--color-accent-soft)',
+          cool: 'var(--color-cool)',
+          coolSoft: 'var(--color-cool-soft)',
+          ok: 'var(--color-ok)',
+          okSoft: 'var(--color-ok-soft)',
+          bad: 'var(--color-bad)',
+          badSoft: 'var(--color-bad-soft)',
+        },
         canvas: {
           bg: '#0f1117',
           panel: 'rgba(23, 27, 38, 0.75)',
@@ -16,6 +35,11 @@ export default {
           accent: '#6366f1',
           accentHover: '#4f46e5',
         }
+      },
+      fontFamily: {
+        sans: ['"Host Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Host Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"Atkinson Hyperlegible Mono"', 'ui-monospace', 'monospace'],
       },
       backdropBlur: {
         xs: '2px',
