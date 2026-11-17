@@ -70,9 +70,15 @@ body {
   cursor: grabbing !important;
 }
 
-.react-flow__edge-path {
+/* Animated flow edge effect - strictly applied only when edge is animated */
+.react-flow__edge.animated .react-flow__edge-path {
   stroke-dasharray: 6;
   animation: flowEdge 1s linear infinite;
+}
+
+.react-flow__edge:not(.animated) .react-flow__edge-path {
+  stroke-dasharray: none !important;
+  animation: none !important;
 }
 
 @keyframes flowEdge {

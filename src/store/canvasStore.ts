@@ -234,9 +234,17 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   initCanvas: (nodes, edges, viewport) => {
     historyPast = [];
     historyFuture = [];
+    const settings = useSettingsStore.getState();
+    const activeAnimated = settings.canvasEdgeAnimated ?? true;
+    const activeType = settings.canvasEdgeType || 'smoothstep';
+    const normalizedEdges = (edges || []).map((e) => ({
+      ...e,
+      animated: activeAnimated,
+      type: e.type || activeType,
+    }));
     set({
       nodes: nodes || [],
-      edges: edges || [],
+      edges: normalizedEdges,
       viewport: viewport || { x: 0, y: 0, zoom: 1 },
       selectedNodeId: null,
       selectedNodeIds: [],
