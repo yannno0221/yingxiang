@@ -102,6 +102,18 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const [isVideoMuted, setIsVideoMuted] = useState(true);
   const [imageError, setImageError] = useState(false);
 
+  const renderedImageUrl = useMemo(() => {
+    const raw = nodeData.resultImageUrl;
+    if (!raw) return '';
+    // If raw string is an SVG XML or markdown block, automatically normalize to safe Base64 data URI
+    if (!raw.startsWith('http://') && !raw.startsWith('https://') && !raw.startsWith('data:image/')) {
+      if (raw.includes('<svg') || raw.includes('```xml') || raw.includes('```svg')) {
+        return AIService.normalizeSvgToDataUri(raw);
+      }
+    }
+    return raw;
+  }, [nodeData.resultImageUrl]);
+
   useEffect(() => {
     setImageError(false);
   }, [nodeData.resultImageUrl]);
@@ -478,7 +490,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               </div>
             ) : (
               <img
-                src={nodeData.resultImageUrl}
+                src={renderedImageUrl}
                 alt={nodeData.params.prompt}
                 className={`w-full object-contain ${aspectStyle}`}
                 onError={() => setImageError(true)}

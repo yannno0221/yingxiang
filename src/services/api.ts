@@ -39,6 +39,157 @@ export interface EffectiveParameters {
 
 export class AIService {
   /**
+   * Safely formats and normalizes SVG strings, fixing missing namespaces,
+   * stripping markdown code fences, and encoding to compliant Base64 Data URI.
+   */
+  static normalizeSvgToDataUri(rawSvg: string): string {
+    let clean = (rawSvg || '').trim();
+
+    // Strip markdown code fences if wrapped
+    const codeMatch = clean.match(/```(?:xml|svg)?\s*([\s\S]*?)```/i);
+    if (codeMatch) {
+      clean = codeMatch[1].trim();
+    }
+
+    // Extract genuine <svg> ... </svg> content
+    const svgTagMatch = clean.match(/<svg[\s\S]*?<\/svg>/i);
+    if (svgTagMatch) {
+      clean = svgTagMatch[0];
+    }
+
+    // Ensure mandatory xmlns="http://www.w3.org/2000/svg"
+    if (!clean.includes('xmlns=')) {
+      clean = clean.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+
+    // Ensure valid viewBox or dimensions so img tag can properly calculate geometry
+    if (!clean.includes('viewBox=') && !clean.includes('width=')) {
+      clean = clean.replace(/<svg\b/i, '<svg viewBox="0 0 512 512"');
+    }
+
+    // Encode to rock-solid Base64 Data URI
+    let base64 = '';
+    if (typeof Buffer !== 'undefined') {
+      base64 = Buffer.from(clean, 'utf-8').toString('base64');
+    } else if (typeof window !== 'undefined' && typeof window.btoa === 'function') {
+      base64 = window.btoa(unescape(encodeURIComponent(clean)));
+    } else {
+      return `data:image/svg+xml;utf8,${encodeURIComponent(clean)}`;
+    }
+
+    return `data:image/svg+xml;base64,${base64}`;
+  }
+
+  /**
+   * Universal Image Payload Normalizer
+   * Intelligently detects and normalizes:
+   * 1. Remote HTTP/HTTPS image URLs (returns as-is)
+   * 2. Already formatted data: URIs (normalizes MIME)
+   * 3. Raw SVG XML texts or Markdown-wrapped SVGs
+   * 4. Raw Base64 payloads (via magic bytes inspection)
+   * Ensures 100% stability across PNG, JPG/JPEG, WebP, GIF, and SVG formats.
+   */
+  static normalizeImagePayload(
+    rawPayload: string,
+    targetFormat: ImageFormat = 'png'
+  ): { imageUrl: string; format: ImageFormat } {
+    const raw = (rawPayload || '').trim();
+    if (!raw) {
+      throw new Error('Image payload is empty');
+    }
+
+    // 1. Remote HTTP / HTTPS URL
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      let fmt: ImageFormat = targetFormat;
+      if (/\.gif(\?.*)?$/i.test(raw)) fmt = 'gif';
+      else if (/\.svg(\?.*)?$/i.test(raw)) fmt = 'svg';
+      else if (/\.webp(\?.*)?$/i.test(raw)) fmt = 'webp';
+      else if (/\.(jpg|jpeg)(\?.*)?$/i.test(raw)) fmt = 'jpeg';
+      else if (/\.png(\?.*)?$/i.test(raw)) fmt = 'png';
+      return { imageUrl: raw, format: fmt };
+    }
+
+    // 2. Already Data URI
+    if (raw.startsWith('data:')) {
+      // Normalize SVG data URI if it's missing +xml
+      if (raw.startsWith('data:image/svg;')) {
+        const corrected = raw.replace('data:image/svg;', 'data:image/svg+xml;');
+        return { imageUrl: corrected, format: 'svg' };
+      }
+      if (raw.startsWith('data:image/jpg;')) {
+        const corrected = raw.replace('data:image/jpg;', 'data:image/jpeg;');
+        return { imageUrl: corrected, format: 'jpeg' };
+      }
+      let fmt: ImageFormat = targetFormat;
+      if (raw.startsWith('data:image/gif')) fmt = 'gif';
+      else if (raw.startsWith('data:image/svg')) fmt = 'svg';
+      else if (raw.startsWith('data:image/webp')) fmt = 'webp';
+      else if (raw.startsWith('data:image/jpeg') || raw.startsWith('data:image/jpg')) fmt = 'jpeg';
+      else if (raw.startsWith('data:image/png')) fmt = 'png';
+      return { imageUrl: raw, format: fmt };
+    }
+
+    // 3. Raw SVG XML Text or Markdown-wrapped SVG
+    if (raw.includes('<svg') || raw.includes('```xml') || raw.includes('```svg')) {
+      return {
+        imageUrl: this.normalizeSvgToDataUri(raw),
+        format: 'svg',
+      };
+    }
+
+    // 4. Base64 encoded SVG check (e.g. starts with PHN2Zw which is '<svg' in base64)
+    if (raw.startsWith('PHN2Zw') || raw.startsWith('PD94b')) {
+      try {
+        const decoded = typeof Buffer !== 'undefined'
+          ? Buffer.from(raw, 'base64').toString('utf-8')
+          : atob(raw);
+        if (decoded.includes('<svg')) {
+          return {
+            imageUrl: this.normalizeSvgToDataUri(decoded),
+            format: 'svg',
+          };
+        }
+      } catch {
+        // Fall through to standard Base64 handling
+      }
+    }
+
+    // 5. Raw Base64 magic bytes detection
+    let mimeType = 'image/png';
+    let detectedFormat: ImageFormat = targetFormat;
+
+    if (raw.startsWith('R0lGOD')) {
+      mimeType = 'image/gif';
+      detectedFormat = 'gif';
+    } else if (raw.startsWith('iVBORw')) {
+      mimeType = 'image/png';
+      detectedFormat = 'png';
+    } else if (raw.startsWith('/9j/')) {
+      mimeType = 'image/jpeg';
+      detectedFormat = 'jpeg';
+    } else if (raw.startsWith('UklGR')) {
+      mimeType = 'image/webp';
+      detectedFormat = 'webp';
+    } else {
+      const mimeMap: Record<string, string> = {
+        png: 'image/png',
+        webp: 'image/webp',
+        jpeg: 'image/jpeg',
+        jpg: 'image/jpeg',
+        gif: 'image/gif',
+        svg: 'image/svg+xml',
+      };
+      mimeType = mimeMap[targetFormat] || 'image/png';
+      detectedFormat = targetFormat;
+    }
+
+    return {
+      imageUrl: `data:${mimeType};base64,${raw}`,
+      format: detectedFormat,
+    };
+  }
+
+  /**
    * Resilient fetcher that automatically routes remote API requests through local Vite
    * proxy middleware in browser mode to completely bypass CORS preflight restrictions.
    */
@@ -394,7 +545,7 @@ export class AIService {
         }
 
         const requestBody: Record<string, any> = {
-          model: model || 'gpt-image-2.6',
+          model: model || 'dall-e-3',
           prompt: promptForApi,
           n: 1,
           size: size,
@@ -467,56 +618,11 @@ export class AIService {
           );
         }
 
-        let finalImageUrl = rawImageUrl.trim();
-        let detectedFormat: ImageFormat = effectiveFormat;
-
-        if (finalImageUrl.startsWith('http://') || finalImageUrl.startsWith('https://')) {
-          if (/\.gif(\?.*)?$/i.test(finalImageUrl)) detectedFormat = 'gif';
-          else if (/\.svg(\?.*)?$/i.test(finalImageUrl)) detectedFormat = 'svg';
-          else if (/\.webp(\?.*)?$/i.test(finalImageUrl)) detectedFormat = 'webp';
-          else if (/\.(jpg|jpeg)(\?.*)?$/i.test(finalImageUrl)) detectedFormat = 'jpeg';
-        } else if (finalImageUrl.startsWith('data:')) {
-          if (finalImageUrl.startsWith('data:image/gif')) detectedFormat = 'gif';
-          else if (finalImageUrl.startsWith('data:image/svg')) detectedFormat = 'svg';
-          else if (finalImageUrl.startsWith('data:image/webp')) detectedFormat = 'webp';
-          else if (finalImageUrl.startsWith('data:image/jpeg') || finalImageUrl.startsWith('data:image/jpg')) detectedFormat = 'jpeg';
-        } else {
-          // Inspect raw Base64 magic bytes
-          let mimeType = 'image/png';
-          if (finalImageUrl.startsWith('R0lGOD')) {
-            mimeType = 'image/gif';
-            detectedFormat = 'gif';
-          } else if (finalImageUrl.startsWith('iVBORw')) {
-            mimeType = 'image/png';
-            detectedFormat = 'png';
-          } else if (finalImageUrl.startsWith('/9j/')) {
-            mimeType = 'image/jpeg';
-            detectedFormat = 'jpeg';
-          } else if (finalImageUrl.startsWith('UklGR')) {
-            mimeType = 'image/webp';
-            detectedFormat = 'webp';
-          } else if (finalImageUrl.startsWith('PHN2Zw') || finalImageUrl.startsWith('PD94b')) {
-            mimeType = 'image/svg+xml';
-            detectedFormat = 'svg';
-          } else if (finalImageUrl.startsWith('<svg')) {
-            finalImageUrl = `data:image/svg+xml;utf8,${encodeURIComponent(finalImageUrl)}`;
-            detectedFormat = 'svg';
-          } else {
-            const mimeMap: Record<string, string> = {
-              png: 'image/png',
-              webp: 'image/webp',
-              jpeg: 'image/jpeg',
-              jpg: 'image/jpeg',
-              gif: 'image/gif',
-              svg: 'image/svg+xml',
-            };
-            mimeType = mimeMap[effectiveFormat] || 'image/png';
-          }
-
-          if (!finalImageUrl.startsWith('data:')) {
-            finalImageUrl = `data:${mimeType};base64,${finalImageUrl}`;
-          }
-        }
+        // Standardize output payload across SVG, GIF, WebP, JPG, and PNG
+        const { imageUrl: finalImageUrl, format: detectedFormat } = this.normalizeImagePayload(
+          rawImageUrl,
+          effectiveFormat
+        );
 
         onProgress?.(100, '生成完成');
         return {

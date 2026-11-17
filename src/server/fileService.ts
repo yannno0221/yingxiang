@@ -91,8 +91,17 @@ export class FileService {
         else if (mime.includes('jpeg') || mime.includes('jpg')) ext = 'jpg';
         else ext = 'png';
         base64Data = dataUrlMatch[2];
+        buffer = Buffer.from(base64Data, 'base64');
+      } else if (options.dataUrlOrBase64.startsWith('data:image/svg+xml;utf8,')) {
+        ext = 'svg';
+        const rawSvg = decodeURIComponent(options.dataUrlOrBase64.replace('data:image/svg+xml;utf8,', ''));
+        buffer = Buffer.from(rawSvg, 'utf-8');
+      } else if (options.dataUrlOrBase64.includes('<svg')) {
+        ext = 'svg';
+        buffer = Buffer.from(options.dataUrlOrBase64, 'utf-8');
+      } else {
+        buffer = Buffer.from(base64Data, 'base64');
       }
-      buffer = Buffer.from(base64Data, 'base64');
     }
 
     const timestamp = Date.now();

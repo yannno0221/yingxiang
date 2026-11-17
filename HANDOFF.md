@@ -65,7 +65,8 @@
 | `d55011e` | 原生后端套件 | **全量落地原生后端技术与双端同构体系 (Web + Desktop)**：① 真实物理磁盘直存与 Windows Explorer 原生唤起 (`FileService` + `DesktopAdapter.revealInExplorer`)；② Node 22 原生单文件 SQLite 物理持久化与快照备份 (`SqliteService`)；③ 真实标准 MCP stdio 子进程协议管道 (`McpProcessManager`)；④ 原生 WebSocket 实时协同在线信令服务端 (`CollabService` + `CollabClient`)；⑤ 统一原生网关 (`NativeGateway`) 挂载至 Vite 中间件；⑥ 独立桌面客户端启动器 (`desktop/launch.js`) 与一键双击启动脚本 (`start-desktop.bat` / `start-web.bat`)；⑦ 设置面板上线【原生后端与桌面服务控制台】；全量 31 个测试套件 217 项测试 100% 绿灯，构建 0 报错。 |
 | `ae9b06a` | 公网多人部署 | **新增公网多人访问支持、生产服务、Docker与Vercel全套部署方案**：提供生产级纯 Node 原生后端服务 (`server/prodServer.js`)、多用户独立存储隔离、全套 Docker/Docker-compose 与 Vercel 配置。 |
 | `61ef684` | 划选防拖拽与全工程格式防御 | **修复提示词/输入框划选触发画布拖拽Bug、彻底排查并修复GIF动图与SVG生成/预览/落盘损坏问题、建立高可用离线动图/矢量引擎与全工程图片容错防御**：① `ImageNode`、`TextNode`、`StickyNoteNode`、`GroupFrameNode`、`SketchNode` 全面赋予 `select-text nodrag nopan nowheel` 与 `e.stopPropagation()`，彻底解决划选文字时被 ReactFlow 拦截误拖拽画布或节点的交互缺陷；② 创建全新高可用离线动图与矢量引擎 `PlaceholderGenerator`，实现标准合规的 100% 真实多帧循环 GIF89a 动图生成与 SVG 矢量生成，杜绝无 Key 或离线状态下外部 Unsplash 超时破图；③ 修复 `api.ts` 中 MIME 映射（规范 `image/svg+xml` 与 `image/gif`）及 prompt 格式覆盖逻辑，确保用户明确要求 GIF 时不被默认模型覆盖为 PNG；④ 修复 `FileService.saveImage` 与 `NativeBackendBridge` 中针对 HTTP 直链与 Base64 动图的落盘缺陷，彻底杜绝将 URL 文本误作为 Base64 写入导致物理磁盘图片损坏报错的问题；⑤ 全面升级 `ImageNode`、`HistoryGalleryModal`、`CompareModal` 中的 `<img>` 标签，增设 `onError` 优雅防御与一键容错恢复，并在 `ImageProcessor.download`、`AssetExporter` 及 `canvasStore` 批量下载中实现格式动态自适应识别；全量 32 个测试套件 229 项测试 100% 绿灯，构建 0 报错。 |
-| 最新迭代 | 格式恢复与模型原生GIF | **恢复生图节点输出格式模块与主流模型预设，打通模型原生GIF生成管道与载荷幻数深度探测**：① 参考 `93b38ef` 版本，在 `ImageNode.tsx` 中完整恢复输出格式模块与推荐主流模型列表（包含 `gpt-image-2.6`，标定支持 `GIF/SVG/PNG/WEBP`），高级参数抽屉中提供当前模型所支持格式的单选组（含 `GIF (动图)` 与 `SVG (矢量)`），支持根据模型切换动态适配；② 彻底打通用户使用模型原生能力生成 GIF 的通道：在 `AIService.generateImage` 中向 API 请求体中完整注入 `output_format: effectiveFormat` 与 `format: effectiveFormat`；③ 在 API 响应载荷提取中加入 Base64 头部幻数（Magic Bytes）深度探测，识别 `R0lGOD` 开头的原生 GIF 并自动赋予 `data:image/gif;base64,...`，杜绝因格式标定错误导致 GIF 无法预览或报错；④ 编写并跑通专属回归测试套件 `src/test/formatAndSelectionDefense.test.tsx`；全量 32 个测试套件，231 项测试全部 100% 绿灯，`npm run build` 0 报错。 |
+| `ee2566b` | 格式恢复与模型原生GIF | **恢复生图节点输出格式模块与主流模型预设，打通模型原生GIF生成管道与载荷幻数深度探测**：① 参考 `93b38ef` 版本，在 `ImageNode.tsx` 中完整恢复输出格式模块与推荐主流模型列表（包含 `gpt-image-2.6`，标定支持 `GIF/SVG/PNG/WEBP`），高级参数抽屉中提供当前模型所支持格式的单选组（含 `GIF (动图)` 与 `SVG (矢量)`），支持根据模型切换动态适配；② 彻底打通用户使用模型原生能力生成 GIF 的通道：在 `AIService.generateImage` 中向 API 请求体中完整注入 `output_format: effectiveFormat` 与 `format: effectiveFormat`；③ 在 API 响应载荷提取中加入 Base64 头部幻数（Magic Bytes）深度探测，识别 `R0lGOD` 开头的原生 GIF 并自动赋予 `data:image/gif;base64,...`，杜绝因格式标定错误导致 GIF 无法预览或报错；④ 编写并跑通专属回归测试套件 `src/test/formatAndSelectionDefense.test.tsx`；全量 32 个测试套件，231 项测试全部 100% 绿灯，`npm run build` 0 报错。 |
+| 最新迭代 | 全格式稳定性与SVG清洗管道 | **彻底排查去除格式模块前后改动，健全全格式输出管道（PNG、JPEG/JPG、WebP、GIF、SVG），研发SVG智能清洗规范化与自愈引擎，保障模型原生能力与物理落盘稳定**：① 研发 `AIService.normalizeSvgToDataUri` 与 `AIService.normalizeImagePayload`，对模型返回的 Markdown 代码块（````xml）、前后文本包裹、缺失 `xmlns` 命名空间及 `viewBox` 的 SVG 实施贪婪提取、规范修补，并编码为最标准的 `data:image/svg+xml;base64,...`，彻底杜绝浏览器 `<img />` 解析报错；② 建立全格式深度幻数探测（`iVBORw` -> PNG, `/9j/` -> JPEG, `UklGR` -> WebP, `R0lGOD` -> GIF, `PHN2Zw`/`<svg` -> SVG）与 HTTP 直链原生直通；③ 修复默认模型兼容性（保持 `model || 'dall-e-3'`，选择其他模型或格式时智能携带），保障标准 DALL-E 与多模态模型双向稳定；④ 增强 `FileService.saveImage` 与 `ImageNode` 渲染自愈能力，支持纯文本 SVG 与 Base64 真实落盘；全量 32 个测试套件，234 项测试全部 100% 绿灯，`npm run build` 0 报错。 |
 
 ---
 
@@ -523,7 +524,7 @@ d:\image agent\
 │   │   ├── dashboard/         # 启动大厅
 │   │   ├── sidecar/           # AI 灵感助手相关组件
 │   │   └── settings/          # 设置弹窗 (增设原生后端与桌面服务控制台)
-│   └── test/                  # 自动化测试套件 (32 个测试文件，231 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (32 个测试文件，234 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -533,7 +534,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell / Node.js v22.22.2
 - **桌面客户端启动**：`npm.cmd run desktop` 或双击 `start-desktop.bat`（秒级弹开独立原生桌面窗口）
 - **Web 端服务启动**：`npm.cmd run dev` 或双击 `start-web.bat`（后台运行于 `http://localhost:5173/`）
-- **测试运行**：`npm.cmd test` (`vitest run`，**32 个测试文件、231 个测试用例 100% 绿灯全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，**32 个测试文件、234 个测试用例 100% 绿灯全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---

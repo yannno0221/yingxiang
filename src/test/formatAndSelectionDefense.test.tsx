@@ -245,6 +245,90 @@ describe('Format and Selection Defense System', () => {
       expect(res.effectiveFormat).toBe('gif');
       expect(res.imageUrl).toBe(`data:image/gif;base64,${fakeGifBase64}`);
     });
+
+    it('robustly sanitizes and normalizes raw SVG XML, Markdown code fences, and Base64 SVGs', () => {
+      const rawMarkdownSvg = '```xml\n<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#38bdf8"/></svg>\n```';
+      const normalizedUri = AIService.normalizeSvgToDataUri(rawMarkdownSvg);
+
+      expect(normalizedUri).toMatch(/^data:image\/svg\+xml;base64,/);
+      const base64Data = normalizedUri.replace(/^data:image\/svg\+xml;base64,/, '');
+      const decodedXml = Buffer.from(base64Data, 'base64').toString('utf-8');
+
+      // Must have injected xmlns="http://www.w3.org/2000/svg"
+      expect(decodedXml).toContain('xmlns="http://www.w3.org/2000/svg"');
+      expect(decodedXml).toContain('<circle cx="50" cy="50" r="40"');
+      expect(decodedXml).not.toContain('```xml');
+    });
+
+    it('normalizeImagePayload seamlessly handles PNG, JPEG, WebP, GIF, SVG, and HTTP URLs', () => {
+      // 1. PNG magic bytes
+      const pngPayload = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const pngRes = AIService.normalizeImagePayload(pngPayload, 'png');
+      expect(pngRes.format).toBe('png');
+      expect(pngRes.imageUrl).toBe(`data:image/png;base64,${pngPayload}`);
+
+      // 2. JPEG magic bytes
+      const jpegPayload = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+      const jpegRes = AIService.normalizeImagePayload(jpegPayload, 'jpeg');
+      expect(jpegRes.format).toBe('jpeg');
+      expect(jpegRes.imageUrl).toBe(`data:image/jpeg;base64,${jpegPayload}`);
+
+      // 3. WebP magic bytes
+      const webpPayload = 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+      const webpRes = AIService.normalizeImagePayload(webpPayload, 'webp');
+      expect(webpRes.format).toBe('webp');
+      expect(webpRes.imageUrl).toBe(`data:image/webp;base64,${webpPayload}`);
+
+      // 4. Raw SVG string
+      const rawSvg = '<svg><rect width="10" height="10" fill="red"/></svg>';
+      const svgRes = AIService.normalizeImagePayload(rawSvg, 'svg');
+      expect(svgRes.format).toBe('svg');
+      expect(svgRes.imageUrl).toMatch(/^data:image\/svg\+xml;base64,/);
+
+      // 5. Remote HTTP URL
+      const httpUrl = 'https://images.unsplash.com/photo-test.webp?w=800';
+      const httpRes = AIService.normalizeImagePayload(httpUrl, 'png');
+      expect(httpRes.format).toBe('webp');
+      expect(httpRes.imageUrl).toBe(httpUrl);
+    });
+
+    it('handles real API returning raw SVG XML in response and formats it cleanly', async () => {
+      const apiSvgXml = '<svg viewBox="0 0 200 200"><polygon points="100,10 40,198 190,78 10,78 160,198" fill="gold"/></svg>';
+
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [
+            {
+              url: apiSvgXml,
+              revised_prompt: 'A golden star vector graphic',
+            },
+          ],
+        }),
+      });
+      vi.stubGlobal('fetch', mockFetch);
+
+      const res = await AIService.generateImage(
+        {
+          prompt: '金色五角星 svg矢量图',
+          aspectRatio: '1:1',
+          quality: 'high',
+          outputFormat: 'svg',
+          model: 'recraft-v3',
+        },
+        {
+          apiKey: 'sk-test-key',
+          baseUrl: 'https://api.openai.com/v1',
+        }
+      );
+
+      expect(res.effectiveFormat).toBe('svg');
+      expect(res.imageUrl).toMatch(/^data:image\/svg\+xml;base64,/);
+      const decoded = Buffer.from(res.imageUrl.replace(/^data:image\/svg\+xml;base64,/, ''), 'base64').toString('utf-8');
+      expect(decoded).toContain('xmlns="http://www.w3.org/2000/svg"');
+      expect(decoded).toContain('<polygon points="100,10');
+    });
   });
 
   describe('Node Input and Textarea Selection Dragging Defense', () => {
