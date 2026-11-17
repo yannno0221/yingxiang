@@ -34,11 +34,12 @@ import { MatrixModal } from './MatrixModal';
 import { useToast } from '../common/Toast';
 
 const PRESET_IMAGE_MODELS = [
+  { id: 'gpt-image-2.6', name: 'GPT-Image 2.6 (支持GIF/SVG)', tags: ['PNG', 'GIF', 'SVG', 'WEBP'] },
   { id: 'dall-e-3', name: 'OpenAI DALL-E 3', tags: ['PNG', 'WEBP', 'JPG'] },
   { id: 'black-forest-labs/FLUX.1-schnell', name: 'FLUX.1 Schnell', tags: ['WEBP', 'PNG', 'JPG'] },
   { id: 'black-forest-labs/FLUX.1-dev', name: 'FLUX.1 Dev', tags: ['WEBP', 'PNG', 'JPG'] },
+  { id: 'recraft-v3', name: 'Recraft V3 (矢量/位图)', tags: ['SVG', 'PNG', 'WEBP', 'GIF'] },
   { id: 'stabilityai/stable-diffusion-3.5-large', name: 'SD 3.5 Large', tags: ['PNG', 'JPG'] },
-  { id: 'recraft-v3', name: 'Recraft V3 (矢量/位图)', tags: ['SVG', 'PNG', 'WEBP'] },
   { id: 'deepseek-ai/Janus-Pro-7B', name: 'Janus Pro 7B', tags: ['PNG', 'JPG'] },
 ];
 
@@ -52,12 +53,6 @@ const RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
   { label: '3:2 相机横', value: '3:2' },
   { label: '2:3 相机竖', value: '2:3' },
   { label: '21:9 宽画幅', value: '21:9' },
-];
-
-const QUALITY_OPTIONS: { label: string; value: Quality }[] = [
-  { label: '低质量 (Draft)', value: 'low' },
-  { label: '标准质量 (Standard)', value: 'standard' },
-  { label: '高质量 (HD)', value: 'high' },
 ];
 
 const FORMAT_OPTIONS: { label: string; value: ImageFormat }[] = [
@@ -741,13 +736,12 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
           )}
 
           {/* Prompt Priority Active Notice */}
-          {(promptOverrides.ratio || promptOverrides.quality || promptOverrides.format) && (
+          {(promptOverrides.ratio || promptOverrides.format) && (
             <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--color-paper-3,#11141c)] border border-white/20 text-white text-[10px] font-mono">
               <Sparkles className="w-3 h-3 shrink-0 text-white/80" />
               <div className="truncate">
                 <span>词控优先: </span>
                 {promptOverrides.ratio && `画幅(${promptOverrides.ratio}) `}
-                {promptOverrides.quality && `· 画质(${promptOverrides.quality}) `}
                 {promptOverrides.format && `· 格式(${promptOverrides.format.toUpperCase()})`}
               </div>
             </div>
@@ -782,28 +776,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               </div>
             </div>
 
-            {/* Quality Selector */}
-            <div>
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
-                <span>画质级别</span>
-              </div>
-              <div className="grid grid-cols-3 gap-1">
-                {QUALITY_OPTIONS.map((q) => (
-                  <button
-                    key={q.value}
-                    onClick={() => handleQualityChange(q.value)}
-                    className={`py-1 text-[10px] rounded border transition-colors text-center ${
-                      nodeData.params.quality === q.value
-                        ? 'bg-[var(--color-paper-3,#11141c)] border-white text-white font-semibold shadow-sm'
-                        : 'bg-[var(--color-paper-3,#11141c)]/50 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
-                    }`}
-                  >
-                    {q.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Format Selector (Dynamically filtered by currentModel) */}
             <div>
               <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
@@ -817,7 +789,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                   支持 {supportedMeta.formats.length} 种格式
                 </span>
               </div>
-              <div className={`grid gap-1 ${supportedMeta.formats.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}>
+              <div className={`grid gap-1 ${supportedMeta.formats.length <= 3 ? 'grid-cols-3' : supportedMeta.formats.length === 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
                 {supportedMeta.formats.map((fmt) => {
                   const isSelected = (nodeData.params.outputFormat || supportedMeta.defaultFormat) === fmt;
                   return (
@@ -833,6 +805,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                     >
                       {fmt.toUpperCase()}
                       {fmt === 'svg' && ' (矢量)'}
+                      {fmt === 'gif' && ' (动图)'}
                       {fmt === 'webp' && fmt === supportedMeta.defaultFormat && ' (推荐)'}
                     </button>
                   );

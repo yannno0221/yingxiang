@@ -15,8 +15,10 @@ interface SettingsState extends AppSettings {
   testLocalConnection: () => Promise<{ ok: boolean; message: string }>;
   testImageApiConnection: () => Promise<ConnectionTestResult>;
   testAgentApiConnection: () => Promise<ConnectionTestResult>;
+  testTextApiConnection: () => Promise<ConnectionTestResult>;
   fetchImageModels: () => Promise<{ ok: boolean; models: string[]; message: string }>;
   fetchAgentModels: () => Promise<{ ok: boolean; models: string[]; message: string }>;
+  fetchTextModels: () => Promise<{ ok: boolean; models: string[]; message: string }>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -54,6 +56,13 @@ const DEFAULT_SETTINGS: AppSettings = {
   agentModel: 'gpt-4o',
   availableAgentModels: [],
   agentProvider: 'custom',
+
+  // 3. Vision Prompt Reversal / Text Node Engine
+  textModelProtocol: 'openai-compatible',
+  textModelApiKey: '',
+  textModelBaseUrl: 'https://api.openai.com/v1',
+  textModel: 'gpt-4o',
+  availableTextModels: [],
 
   // Legacy fallback compatibility
   openaiApiKey: '',
@@ -181,6 +190,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     });
   },
 
+  testTextApiConnection: async () => {
+    const s = get();
+    return AIService.testTextApiConnection({
+      apiKey: s.textModelApiKey || s.agentApiKey || s.openaiApiKey || s.customApiKey,
+      baseUrl: s.textModelBaseUrl || s.agentBaseUrl || s.openaiBaseUrl || s.customBaseUrl,
+      model: s.textModel || 'gpt-4o',
+      protocol: s.textModelProtocol || 'openai-compatible',
+    });
+  },
+
   fetchImageModels: async () => {
     const s = get();
     const apiKey = s.imageApiKey || s.openaiApiKey || s.customApiKey;
@@ -218,6 +237,27 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         const preferred = res.models.find((m) => /gpt-4o|deepseek|claude/i.test(m)) || res.models[0];
         if (preferred) {
           await get().updateSettings({ agentModel: preferred });
+        }
+      }
+    }
+    return res;
+  },
+
+  fetchTextModels: async () => {
+    const s = get();
+    const apiKey = s.textModelApiKey || s.agentApiKey || s.openaiApiKey || s.customApiKey;
+    const baseUrl = s.textModelBaseUrl || s.agentBaseUrl || s.openaiBaseUrl || s.customBaseUrl;
+    const res = await AIService.fetchAvailableModels({
+      apiKey,
+      baseUrl,
+      protocol: s.textModelProtocol || 'openai-compatible',
+    });
+    if (res.ok && res.models.length > 0) {
+      await get().updateSettings({ availableTextModels: res.models });
+      if (!res.models.includes(s.textModel || '') && res.models.length > 0) {
+        const preferred = res.models.find((m) => /gpt-4o|claude|qwen|vl/i.test(m)) || res.models[0];
+        if (preferred) {
+          await get().updateSettings({ textModel: preferred });
         }
       }
     }

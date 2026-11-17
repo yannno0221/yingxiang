@@ -95,6 +95,15 @@ export interface CanvasState {
     color?: StickyNoteColor;
   }) => string;
 
+  addTextNode: (params?: {
+    x?: number;
+    y?: number;
+    title?: string;
+    inputImageUrl?: string;
+    extractedPrompt?: string;
+    parentId?: string;
+  }) => string;
+
   addSketchNode: (params?: {
     x?: number;
     y?: number;
@@ -409,7 +418,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
       let newRole: ReferenceConditionType = 'style';
       let edgeLabel = '🎨 风格参考';
-      if (isSketch) {
+      if (sourceNode?.type === 'textNode') {
+        edgeLabel = '📝 提示词注入';
+      } else if (targetNode?.type === 'textNode') {
+        edgeLabel = '👁️ 视觉反推源';
+      } else if (isSketch) {
         newRole = 'composition';
         edgeLabel = '✏️ 线稿草图参考';
       } else if (existingRefs.length === 1) {
@@ -443,7 +456,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           ...connection,
           type: settings.canvasEdgeType || 'smoothstep',
           animated: settings.canvasEdgeAnimated ?? true,
-          style: { stroke: '#6366f1', strokeWidth: 3 },
+          style: { stroke: sourceNode?.type === 'textNode' ? '#10b981' : '#6366f1', strokeWidth: 3 },
           label: edgeLabel,
           labelStyle: { fill: '#c7d2fe', fontSize: 10, fontWeight: 500 },
           labelBgStyle: { fill: '#1e1b4b', fillOpacity: 0.9, rx: 6, ry: 6 },
@@ -454,6 +467,31 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
       const updatedNodes = state.nodes.map((node) => {
         if (node.id === connection.target && connection.source) {
+          if (node.type === 'textNode' && sourceNode) {
+            const srcImg = (sourceNode.data as any)?.resultImageUrl || (sourceNode.data as any)?.params?.sourceImageUrl;
+            return {
+              ...node,
+              data: {
+                ...node.data,
+                parentId: connection.source,
+                inputImageUrl: srcImg || (node.data as any).inputImageUrl,
+              },
+            };
+          }
+          if (sourceNode?.type === 'textNode') {
+            const extracted = (sourceNode.data as any)?.extractedPrompt;
+            return {
+              ...node,
+              data: {
+                ...node.data,
+                parentId: connection.source,
+                params: {
+                  ...node.data.params,
+                  prompt: extracted || node.data.params?.prompt,
+                },
+              },
+            };
+          }
           return {
             ...node,
             data: {
@@ -639,6 +677,67 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       selectedNodeId: id,
       selectedNodeIds: [id],
     }));
+
+    get().triggerAutoSave();
+    return id;
+  },
+
+  addTextNode: (params = {}) => {
+    get().takeSnapshot();
+    const id = `text-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const settings = useSettingsStore.getState();
+    let targetX = params.x;
+    let targetY = params.y;
+
+    if (targetX === undefined || targetY === undefined) {
+      const vp = get().viewport;
+      targetX = (-vp.x + 360 + Math.random() * 60) / (vp.zoom || 1);
+      targetY = (-vp.y + 160 + Math.random() * 60) / (vp.zoom || 1);
+    }
+
+    const newTextNode: Node<any> = {
+      id,
+      type: 'textNode',
+      position: { x: targetX, y: targetY },
+      data: {
+        title: params.title || '视觉反推提示词',
+        inputImageUrl: params.inputImageUrl,
+        extractedPrompt: params.extractedPrompt || '',
+        status: 'idle',
+        model: settings.textModel || 'gpt-4o',
+        width: 420,
+        height: 380,
+        createdAt: Date.now(),
+        parentId: params.parentId,
+      },
+    };
+
+    set((s) => {
+      let nextEdges = s.edges;
+      if (params.parentId) {
+        nextEdges = [
+          ...nextEdges,
+          {
+            id: `edge-${params.parentId}-${id}`,
+            source: params.parentId,
+            target: id,
+            type: settings.canvasEdgeType || 'smoothstep',
+            animated: settings.canvasEdgeAnimated ?? true,
+            style: { stroke: '#10b981', strokeWidth: 2.5 },
+            label: '👁️ 视觉反推输入',
+            labelStyle: { fill: '#a7f3d0', fontSize: 10, fontWeight: 500 },
+            labelBgStyle: { fill: '#064e3b', fillOpacity: 0.9, rx: 6, ry: 6 },
+            labelBgPadding: [6, 4] as [number, number],
+          },
+        ];
+      }
+      return {
+        nodes: [...s.nodes, newTextNode],
+        edges: nextEdges,
+        selectedNodeId: id,
+        selectedNodeIds: [id],
+      };
+    });
 
     get().triggerAutoSave();
     return id;

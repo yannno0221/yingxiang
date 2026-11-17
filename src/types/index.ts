@@ -1,6 +1,6 @@
 export type AspectRatio = 'auto' | '1:1' | '16:9' | '9:16' | '4:3' | '3:4' | '3:2' | '2:3' | '21:9';
 export type Quality = 'low' | 'standard' | 'high';
-export type ImageFormat = 'png' | 'webp' | 'jpeg' | 'svg';
+export type ImageFormat = 'png' | 'webp' | 'jpeg' | 'svg' | 'gif';
 export type NodeStatus = 'idle' | 'generating' | 'success' | 'error';
 
 export type ReferenceConditionType = 'style' | 'composition' | 'character' | 'content';
@@ -242,6 +242,13 @@ export interface AppSettings {
   availableAgentModels?: string[];
   agentProvider?: AgentProvider;
   
+  // 3. Vision Prompt Reversal & Text Node Model (Custom Multi-Protocol)
+  textModelProtocol?: AgentProtocol;
+  textModelApiKey?: string;
+  textModelBaseUrl?: string;
+  textModel?: string;
+  availableTextModels?: string[];
+  
   // Legacy compatibility fields
   openaiApiKey?: string;
   openaiBaseUrl?: string;
@@ -303,4 +310,21 @@ export interface WorkflowMacro {
   edges: WorkflowMacroEdge[];
   createdAt?: number;
 }
+
+export interface CanvasTextNodeData extends Record<string, unknown> {
+  title: string;
+  inputImageUrl?: string;
+  extractedPrompt: string;
+  analysis?: string;
+  status: NodeStatus;
+  statusText?: string;
+  error?: string;
+  model?: string;
+  width?: number;
+  height?: number;
+  createdAt: number;
+  parentId?: string;
+  [key: string]: unknown;
+}
+
 

@@ -28,6 +28,8 @@ import {
   Route,
   Activity,
   Layers,
+  Images,
+  FileText,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -37,6 +39,7 @@ import { ShortcutsModal } from './ShortcutsModal';
 import { WorkflowModal } from './WorkflowModal';
 import { CanvasSearchModal } from './CanvasSearchModal';
 import { ExportPosterModal } from './ExportPosterModal';
+import { HistoryGalleryModal } from './HistoryGalleryModal';
 import { useToast } from '../common/Toast';
 import { CanvasEdgeType } from '../../types';
 
@@ -61,6 +64,7 @@ export const CanvasHeader: React.FC = () => {
   const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
   const addStickyNote = useCanvasStore((s) => s.addStickyNote);
   const addSketchNode = useCanvasStore((s) => s.addSketchNode);
+  const addTextNode = useCanvasStore((s) => s.addTextNode);
 
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
   const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
@@ -78,6 +82,7 @@ export const CanvasHeader: React.FC = () => {
   const [showWorkflowModal, setShowWorkflowModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showExportPoster, setShowExportPoster] = useState(false);
+  const [showGalleryModal, setShowGalleryModal] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -335,6 +340,18 @@ export const CanvasHeader: React.FC = () => {
             </button>
 
             <button
+              onClick={() => {
+                addTextNode();
+                toast('📝 已创建文本节点，可上传图片进行视觉反推！', 'success');
+              }}
+              className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors"
+              title="添加反推提示词文本节点"
+            >
+              <FileText className="w-3.5 h-3.5 text-emerald-400" />
+              <span>反推词</span>
+            </button>
+
+            <button
               onClick={() => setShowWorkflowModal(true)}
               className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2,#cbd5e1)] hover:text-white hover:bg-[var(--color-paper-3,#11141c)] transition-colors"
               title="工业级工作流宏模板"
@@ -445,6 +462,16 @@ export const CanvasHeader: React.FC = () => {
             />
           </label>
 
+          {/* History Gallery Modal Toggle */}
+          <button
+            onClick={() => setShowGalleryModal(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] transition-colors focus-visible:outline-2 focus-visible:outline-white"
+            title="查看画布生成资产与历史图库"
+          >
+            <Images className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
+            <span className="hidden sm:inline font-medium">历史图库</span>
+          </button>
+
           {/* Settings Modal Toggle */}
           <button
             onClick={() => setSettingsOpen(true, 'api')}
@@ -481,6 +508,7 @@ export const CanvasHeader: React.FC = () => {
       {showWorkflowModal && <WorkflowModal isOpen={showWorkflowModal} onClose={() => setShowWorkflowModal(false)} />}
       {showSearchModal && <CanvasSearchModal isOpen={showSearchModal} onClose={() => setShowSearchModal(false)} />}
       {showExportPoster && <ExportPosterModal isOpen={showExportPoster} onClose={() => setShowExportPoster(false)} />}
+      {showGalleryModal && <HistoryGalleryModal isOpen={showGalleryModal} onClose={() => setShowGalleryModal(false)} />}
     </>
   );
 };

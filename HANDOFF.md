@@ -58,8 +58,8 @@
 | `0f5f6fd` | 纯黑白重塑 | **全弹窗与节点纯黑白冷调统一**：彻底拔除全部弹窗与节点高饱和杂色，建立 Studio Monochrome 规范 |
 | `c2e595c` | 真实云端管线 | **真实云端 API 生成流水线健全与端到端连通验证 (方案 B)**：内置 Vite CORS 本地代理中间件 (`/api/proxy`)；健全 OpenAI / 硅基流动 (SiliconFlow) / DeepSeek / OneAPI 等多厂商 payload 与响应解析兼容；提供毫秒级实时连通性探测 (`testImageApiConnection` / `testAgentApiConnection`)；设置弹窗增加探测按钮与状态徽章；错误透明化诊断展示；新增 14 个测试全量通过，28 个测试文件 185 个测试 100% 绿灯，构建 0 报错 |
 | `cac05e9` | 助手修复与动态模型 | **彻底解决代理 GZIP 压缩解析异常、默认折叠侧边栏、CC Switch 式动态模型探测与画布顶栏设置入口**：Vite 代理中间件集成 zlib 自动解压与剔除 accept-encoding，杜绝 `Unexpected token` 报错；助手侧边栏初始状态默认设为闭合 (`false`)，不再自动弹扰；实现 CC Switch 模式动态拉取模型能力 (`fetchAvailableModels` / `fetchImageModels` / `fetchAgentModels`)，从用户 Key & URL 自动探测在线模型并同步至生图与助手下拉列表；画布顶栏 (`CanvasHeader`) 新增【系统设置】快捷操作入口；全量测试与构建 100% 通过。 |
-| `6ed4e55` | 架构统一与单测补全 | **云端 API 管道单测字段补齐与类型健全**：修复测试代码中 ImageGenerationParams 缺失字段，全量单测与构建 100% 绿灯。 |
-| 当前迭代 | 节点/助手模型搬迁与格式动态适配 | **模型选择器下沉至图片节点与灵感助手、输出格式根据所选模型动态适配**：① `AIService.getSupportedFormatsForModel` 实现模型格式动态探测（DALL-E 约束 PNG/WEBP/JPG、FLUX 偏向 WEBP、Recraft/矢量模型支持 SVG 与矢量标记）；② `ImageNode` 提示词上方增加生图模型条与下拉面板，支持从已探测模型库、预设模型与自定义输入切换，输出格式选项联动过滤与自适应；③ `AgentSidecar` 头部与会话栏集成助手模型选择模块，支持一键在线拉取模型与即时切换；全量 29 个测试套件 198 项测试 100% 通过，构建 0 报错。 |
+| `b5ceddd` | 节点模型搬迁与格式动态适配 | **模型选择器下沉至图片节点与灵感助手、输出格式根据所选模型动态适配**：① `AIService.getSupportedFormatsForModel` 实现模型格式动态探测（DALL-E 约束 PNG/WEBP/JPG、FLUX 偏向 WEBP、Recraft/矢量模型支持 SVG 与矢量标记）；② `ImageNode` 提示词上方增加生图模型条与下拉面板，支持从已探测模型库、预设模型与自定义输入切换，输出格式选项联动过滤与自适应；③ `AgentSidecar` 头部与会话栏集成助手模型选择模块，支持一键在线拉取模型与即时切换；全量 29 个测试套件 198 项测试 100% 通过，构建 0 报错。 |
+| 当前迭代 | 文本反推节点与历史图库 | **移除生图画质级别、修复 GPT-Image 2.6 动图/SVG 识别、上线历史图库模态框、稳健双击创建节点、新增视觉反推文本节点与系统设置文本模型配置**：① 移除图片节点「画质级别」选择器，精简参数负担；② `getSupportedFormatsForModel` 与 `detectPromptFormat` 扩充 GIF 动图与 SVG 矢量探测，`gpt-image-2.6` 完整支持 5 种格式；③ 全新开发 `HistoryGalleryModal`，聚合去重全画布节点、变体与源图资产，支持全局搜索、星标收藏、一键新建节点置入画布；④ 设置 `zoomOnDoubleClick=false` 并建立时间戳防抖机制，彻底修复空白画布双击创建节点；⑤ 全新开发 `TextNode`（视觉反推文本节点），支持图片拉线接入或本地上传，调用多模态大模型反推精准生图提示词，支持向下游生图框注入提示词；⑥ 系统设置面板新增 Section 3「视觉反推与文本节点模型」，对齐 CC Switch 动态模型拉取与连通性测试；全量 30 个测试套件 210 项测试 100% 绿灯，构建 0 报错。 |
 
 ---
 
@@ -409,6 +409,33 @@
 
 ---
 
+### 3.15 视觉反推文本节点、历史图库、GPT-Image 2.6动图/SVG与画质精简 (`TextNode.tsx`, `HistoryGalleryModal.tsx`, `ImageNode.tsx`, `SettingsModal.tsx`)
+- **移除生图节点画质级别 (Quality Selector Removal)**：
+  - 彻底拔除生图节点中的画质级别切换器及词控提示，使节点卡片更加聚焦于提示词与核心参数，精简视觉层级；
+- **GPT-Image 2.6 动图 GIF 与矢量 SVG 格式全量识别与动态适配**：
+  - 在 `ImageFormat` 中扩展 `'gif'` 类型；
+  - `AIService.getSupportedFormatsForModel` 与 `detectPromptFormat` 将 `gpt-image-2.6` 及 `gpt-image` 系列独立为首要优先规则，完整支持 `['png', 'webp', 'jpeg', 'svg', 'gif']` 5 种格式；
+  - 节点格式选择网格自适应展示 `GIF (动图)` 与 `SVG (矢量)`，提示词中出现动图/动态图时自动锁定 GIF 输出；
+- **全画布历史资产图库中心 (`HistoryGalleryModal.tsx`)**：
+  - 跨所有节点、变体时光机、上游源图自动聚合与去重资产；
+  - 支持即时关键词搜索过滤与 ⭐️ 星标过滤；
+  - 支持一键将历史图片作为新生图节点置入画布、一键复制对应提示词与本地下载；
+  - 顶栏增设常驻【历史图库】入口；
+- **双击空白画布创建节点稳健性修复 (`InfiniteCanvas.tsx`)**：
+  - 针对 ReactFlow 默认双击缩放问题，设置 `zoomOnDoubleClick={false}`；
+  - 结合时间戳防抖机制与原生双击容器监听，双击空白处 100% 稳定生成新生图框；
+- **视觉反推与提示词文本节点 (`TextNode.tsx`)**：
+  - 新增 `textNode` 第一类公民节点，专门用于图像的视觉多模态反推提示词；
+  - 支持从上游图片节点拉线接入（自动携带 `inputImageUrl` 与 `👁️ 视觉反推源` 徽章），或直接在节点内上传本地参考图；
+  - 支持一键触发多模态视觉大模型深度反推提示词，提取主体、光影、构图与风格；
+  - 支持一键复制，支持一键在右侧派生生图框并自动注入提示词（通过右侧 Source Handle 向下游注入，标记为 `📝 提示词注入`）；
+- **系统设置模型配置第 3 节：视觉反推与文本节点模型**：
+  - `SettingsModal.tsx` 新增 Section 3「视觉反推与文本节点模型 (VISION TEXT PROMPT ENGINE)」；
+  - 支持 OpenAI 兼容与 Anthropic Claude 双协议切换、自定义 API Key 与显隐、Base URL、Model ID 动态探测（CC Switch 模式）与连通性测试；
+  - 默认参数标签页同步支持 GIF 格式选项。
+
+---
+
 ## 4. 关键代码架构与职责映射
 
 ```
@@ -418,15 +445,15 @@ d:\image agent\
 ├── PRODUCT_DESIGN.md          # 详细架构与模块规划文档
 ├── HANDOFF.md                 # 跨窗口交接与全功能演进全景文档
 ├── src/
-│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, ColorPaletteItem, ComparisonMode等）
+│   ├── types/index.ts         # 全局核心类型定义（AspectRatio, Quality, ImageFormat, CanvasEdgeType, CanvasTextNodeData等）
 │   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB: projects, settings, chatSessions)
 │   ├── store/
-│   │   ├── canvasStore.ts     # 画布核心状态机（节点、草图板、调色板便签/衍生、Winner打标、批量流水线、ZIP导出、连线形态/光效、导线、变体、编组、矩阵等）
+│   │   ├── canvasStore.ts     # 画布核心状态机（节点、文本反推节点、草图板、调色板便签/衍生、Winner打标、批量流水线、ZIP导出、连线形态/光效、导线、变体、编组、矩阵等）
 │   │   ├── projectStore.ts    # 项目工程管理（全特性示例工程模板、热升级迁移机制、工程克隆等）
-│   │   ├── settingsStore.ts   # 用户偏好与系统设置（动态视频壁纸、连线形态、吸附开关与阈值、背景换肤、协议凭证等）
+│   │   ├── settingsStore.ts   # 用户偏好与系统设置（三管线凭据、文本节点模型、动态视频壁纸、连线形态、吸附开关与阈值、背景换肤等）
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态、4大专家头脑风暴
 │   ├── services/
-│   │   ├── api.ts             # AIService (提示词优先级解析、双管道通信、流式仿真)
+│   │   ├── api.ts             # AIService (提示词优先级解析、双/三管道通信、视觉反推多模态引擎、CC Switch动态模型拉取、连通性探测)
 │   │   ├── assetExporter.ts   # 多资产 ZIP 打包导出引擎、manifest.json 与离线 Contact Sheet HTML 查看器
 │   │   ├── promptDiff.ts      # 提示词语义子句分词、差异比对与相似度计算引擎 (PromptDiffService)
 │   │   ├── colorPalette.ts    # 智能色彩量化抽取、色彩和弦生成与 Prompt 调色控制词引擎 (ColorPaletteService)
@@ -439,11 +466,11 @@ d:\image agent\
 │   │   ├── macroPresets.ts    # 工作流宏预设中心 (四大工业级管线与自定义宏)
 │   │   └── mcpHost.ts         # MCP 宿主连接与配置解析服务
 │   ├── components/
-│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, SketchNode, MatrixModal, ColorPaletteModal, CompareModal, BatchActionBar, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
+│   │   ├── canvas/            # 无限画布核心组件 (InfiniteCanvas, ImageNode, TextNode, HistoryGalleryModal, SketchNode, MatrixModal, ColorPaletteModal, CompareModal, BatchActionBar, SmartGuideOverlay, GroupFrameNode, StickyNoteNode, CanvasHeader, ExportPosterModal等)
 │   │   ├── dashboard/         # 启动大厅 (ProjectDashboard, v1.2 全景升级横幅与一键直达)
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (AgentSidecar, BrainstormPanel, PromptCard等)
 │   │   └── settings/          # 设置与换肤弹窗 (SettingsModal)
-│   └── test/                  # 自动化测试套件 (27 个测试文件，169 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (30 个测试文件，210 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -453,8 +480,8 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell
 - **Git 路径**：`& "D:\workbuddy\resources\vendor\PortableGit\cmd\git.exe"`
 - **开发服务启动**：`npm.cmd run dev`（后台服务运行于 `http://localhost:5173/`，已启动）
-- **测试运行**：`npm.cmd test` (`vitest run`，**27 个测试文件、171 个测试用例 100% 绿灯全部通过**)
-- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`，打包耗时约 3.8s)
+- **测试运行**：`npm.cmd test` (`vitest run`，**30 个测试文件、210 个测试用例 100% 绿灯全部通过**)
+- **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---
 

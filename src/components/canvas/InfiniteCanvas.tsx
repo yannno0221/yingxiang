@@ -14,6 +14,7 @@ import {
 import '@xyflow/react/dist/style.css';
 
 import { ImageNode } from './ImageNode';
+import { TextNode } from './TextNode';
 import { GroupFrameNode } from './GroupFrameNode';
 import { StickyNoteNode } from './StickyNoteNode';
 import { SketchNode } from './SketchNode';
@@ -30,6 +31,7 @@ import { useToast } from '../common/Toast';
 
 const nodeTypes: NodeTypes = {
   imageNode: ImageNode as any,
+  textNode: TextNode as any,
   groupFrameNode: GroupFrameNode as any,
   stickyNoteNode: StickyNoteNode as any,
   sketchNode: SketchNode as any,
@@ -110,13 +112,15 @@ const CanvasInner: React.FC = () => {
     useCanvasStore.getState().triggerAutoSave();
   }, []);
 
-  // References for drag-connection-to-empty-space logic
+  // References for drag-connection-to-empty-space logic and reliable double-click
   const connectingNodeRef = useRef<{
     nodeId: string | null;
     handleId: string | null;
     handleType: string | null;
   } | null>(null);
   const didConnectToHandleRef = useRef(false);
+  const lastPaneClickTimeRef = useRef(0);
+  const lastNodeCreatedTimeRef = useRef(0);
 
   // Initialize canvas from active project data
   useEffect(() => {
@@ -133,15 +137,17 @@ const CanvasInner: React.FC = () => {
   }, [activeProject?.id]);
 
   // Handle double-click on empty canvas to create a new frame
-  const handlePaneClick = useCallback((event: any) => {
-    clearSelection();
-    setContextMenu(null);
+  const spawnNodeAtScreenCoords = useCallback(
+    (clientX: number, clientY: number) => {
+      const now = Date.now();
+      if (now - lastNodeCreatedTimeRef.current < 450) {
+        return; // Debounce rapid double-fire
+      }
+      lastNodeCreatedTimeRef.current = now;
 
-    // If double-clicked on pane (event.detail === 2)
-    if (event && event.detail === 2) {
       const position = flow.screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
+        x: clientX,
+        y: clientY,
       });
 
       addNode({
@@ -150,9 +156,24 @@ const CanvasInner: React.FC = () => {
         prompt: '',
         title: '双击生成生图框',
       });
-      toast('✨ 已在双击位置创建新生图框！', 'success');
+      toast('✨ 双击空白处：已创建新生图框！', 'success');
+    },
+    [flow, addNode, toast]
+  );
+
+  const handlePaneClick = useCallback((event: any) => {
+    clearSelection();
+    setContextMenu(null);
+
+    const now = Date.now();
+    const isDbl = (event && event.detail === 2) || (now - lastPaneClickTimeRef.current < 350);
+    lastPaneClickTimeRef.current = now;
+
+    if (isDbl && event && typeof event.clientX === 'number') {
+      lastPaneClickTimeRef.current = 0;
+      spawnNodeAtScreenCoords(event.clientX, event.clientY);
     }
-  }, [flow, addNode, clearSelection, toast]);
+  }, [clearSelection, spawnNodeAtScreenCoords]);
 
   const handleContainerDoubleClick = useCallback(
     (event: React.MouseEvent) => {
@@ -169,20 +190,9 @@ const CanvasInner: React.FC = () => {
         return;
       }
 
-      const position = flow.screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
-
-      addNode({
-        x: position.x - 210,
-        y: position.y - 100,
-        prompt: '',
-        title: '双击生成生图框',
-      });
-      toast('✨ 双击空白处：已创建新生图框！', 'success');
+      spawnNodeAtScreenCoords(event.clientX, event.clientY);
     },
-    [flow, addNode, toast]
+    [spawnNodeAtScreenCoords]
   );
 
   // Connection Start: record which node & handle initiated the drag
@@ -531,6 +541,7 @@ const CanvasInner: React.FC = () => {
         fitViewOptions={{ padding: 0.2 }}
         minZoom={0.1}
         maxZoom={5.0}
+        zoomOnDoubleClick={false}
         panOnScroll={false}
         panOnDrag={isSpacePanning ? true : [1]}
         selectionOnDrag={!isSpacePanning}
