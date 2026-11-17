@@ -42,6 +42,8 @@ const CanvasInner: React.FC = () => {
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const selectionMode = useCanvasStore((s) => s.selectionMode);
+  const isSpacePanning = useCanvasStore((s) => s.isSpacePanning);
+  const setIsSpacePanning = useCanvasStore((s) => s.setIsSpacePanning);
   const onNodesChange = useCanvasStore((s) => s.onNodesChange);
   const onEdgesChange = useCanvasStore((s) => s.onEdgesChange);
   const onConnect = useCanvasStore((s) => s.onConnect);
@@ -301,6 +303,56 @@ const CanvasInner: React.FC = () => {
     [flow]
   );
 
+  // Space key listener for unified pan / select: Hold Space to pan, release to box-select
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger space pan if user is typing in input, textarea or contentEditable
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        Boolean(target?.isContentEditable) ||
+        (typeof target?.closest === 'function' &&
+          Boolean(target.closest('input, textarea, [contenteditable="true"]')));
+
+      if (isInput) return;
+
+      if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
+        // Prevent default browser scrolling down when pressing space on canvas
+        if (typeof e.preventDefault === 'function') {
+          e.preventDefault();
+        }
+        if (!useCanvasStore.getState().isSpacePanning) {
+          setIsSpacePanning(true);
+        }
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
+        if (useCanvasStore.getState().isSpacePanning) {
+          setIsSpacePanning(false);
+        }
+      }
+    };
+
+    const handleWindowBlur = () => {
+      if (useCanvasStore.getState().isSpacePanning) {
+        setIsSpacePanning(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [setIsSpacePanning]);
+
   // Global Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -449,7 +501,7 @@ const CanvasInner: React.FC = () => {
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       onDoubleClick={handleContainerDoubleClick}
-      className="relative w-full h-full overflow-hidden select-none"
+      className={`relative w-full h-full overflow-hidden select-none ${isSpacePanning ? 'canvas-space-panning' : ''}`}
     >
       <CanvasHeader />
       <ContextToolbar />
@@ -482,10 +534,11 @@ const CanvasInner: React.FC = () => {
         minZoom={0.1}
         maxZoom={5.0}
         panOnScroll={false}
-        panOnDrag={selectionMode === 'select' ? [2] : [1, 2]}
-        selectionOnDrag={selectionMode === 'select'}
+        panOnDrag={isSpacePanning ? true : [1]}
+        selectionOnDrag={!isSpacePanning}
+        panActivationKeyCode="Space"
         selectionMode={SelectionMode.Partial}
-        selectionKeyCode={selectionMode === 'pan' ? 'Shift' : null}
+        selectionKeyCode={null}
         multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
         defaultEdgeOptions={{
           type: canvasEdgeType,

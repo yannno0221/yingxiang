@@ -51,6 +51,7 @@ export const CanvasHeader: React.FC = () => {
 
   const selectionMode = useCanvasStore((s) => s.selectionMode);
   const setSelectionMode = useCanvasStore((s) => s.setSelectionMode);
+  const isSpacePanning = useCanvasStore((s) => s.isSpacePanning);
   const exportProjectAsJson = useCanvasStore((s) => s.exportProjectAsJson);
   const importProjectFromJson = useCanvasStore((s) => s.importProjectFromJson);
   const undo = useCanvasStore((s) => s.undo);
@@ -355,36 +356,33 @@ export const CanvasHeader: React.FC = () => {
             </button>
           </div>
 
-          {/* Mode Segmented Control: Pan vs Select */}
-          <div className="flex items-center rounded-lg bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.12))] p-0.5">
-            <button
-              onClick={() => {
-                setSelectionMode('pan');
-                toast('已切换为漫游模式（按住 Shift 可随时框选）', 'info');
-              }}
-              className={`p-1 rounded transition-colors ${
-                selectionMode === 'pan'
-                  ? 'bg-[var(--color-paper-3,#11141c)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-rule,rgba(255,255,255,0.1))]'
-                  : 'text-[var(--color-muted,#94a3b8)] hover:text-white'
+          {/* Unified Pointer & Space Pan Indicator Pill */}
+          <div
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all duration-150 select-none ${
+              isSpacePanning
+                ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-accent,#f59e0b)] text-white shadow-sm ring-1 ring-[var(--color-accent,#f59e0b)]/30'
+                : 'bg-[var(--color-paper-2,#161a24)] border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink-2,#cbd5e1)]'
+            }`}
+            title="一体化操作模式：默认直接拖拽框选节点；按住 Space (空格键) 拖拽即可漫游画布"
+          >
+            {isSpacePanning ? (
+              <Hand className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)] animate-pulse" />
+            ) : (
+              <MousePointer2 className="w-3.5 h-3.5 text-[var(--color-accent,#f59e0b)]" />
+            )}
+            <span className="text-[11px] font-medium text-slate-200">
+              {isSpacePanning ? '漫游中' : '框选'}
+            </span>
+            <span className="w-px h-3 bg-white/10" />
+            <kbd
+              className={`text-[10px] font-mono px-1.5 py-0.2 rounded border transition-colors ${
+                isSpacePanning
+                  ? 'bg-[var(--color-accent,#f59e0b)] text-[var(--color-accent-ink,#1a1306)] border-[var(--color-accent,#f59e0b)] font-bold'
+                  : 'bg-black/40 text-[var(--color-muted,#94a3b8)] border-white/10'
               }`}
-              title="漫游抓手模式"
             >
-              <Hand className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => {
-                setSelectionMode('select');
-                toast('已切换为框选模式', 'info');
-              }}
-              className={`p-1 rounded transition-colors ${
-                selectionMode === 'select'
-                  ? 'bg-[var(--color-paper-3,#11141c)] text-[var(--color-accent,#f59e0b)] border border-[var(--color-rule,rgba(255,255,255,0.1))]'
-                  : 'text-[var(--color-muted,#94a3b8)] hover:text-white'
-              }`}
-              title="框选模式"
-            >
-              <MousePointer2 className="w-3.5 h-3.5" />
-            </button>
+              Space
+            </kbd>
           </div>
 
           {/* Snapping & Routing Controls */}

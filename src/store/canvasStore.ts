@@ -47,6 +47,8 @@ export interface CanvasState {
   selectedNodeId: string | null;
   selectedNodeIds: string[];
   selectionMode: CanvasSelectionMode;
+  isSpacePanning: boolean;
+  setIsSpacePanning: (panning: boolean) => void;
   copiedNodeData: CanvasNodeData | null;
   isSaving: boolean;
   saveStatusText: string;
@@ -188,7 +190,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   viewport: { x: 0, y: 0, zoom: 1 },
   selectedNodeId: null,
   selectedNodeIds: [],
-  selectionMode: 'pan',
+  selectionMode: 'select',
+  isSpacePanning: false,
+  setIsSpacePanning: (panning) => set({ isSpacePanning: panning }),
   copiedNodeData: null,
   isSaving: false,
   saveStatusText: '已与本地同步',
