@@ -90,4 +90,30 @@ Minimalist botanical illustration in gold foil, pastel background
     expect(spawnedNode.data.params.prompt).toBe('Independent prompt from card');
     expect(spawnedNode.data.parentId).toBeUndefined();
   });
+
+  it('should support switching between docked and floating window modes with positioning and sizing', () => {
+    // 1. Initial default state
+    expect(useAgentStore.getState().sidecarMode).toBe('docked');
+    expect(useAgentStore.getState().floatingSize).toBeDefined();
+
+    // 2. Switch to floating window mode
+    useAgentStore.getState().setSidecarMode('floating');
+    expect(useAgentStore.getState().sidecarMode).toBe('floating');
+
+    // 3. Update floating position and size
+    useAgentStore.getState().setFloatingPosition({ x: 300, y: 150 });
+    expect(useAgentStore.getState().floatingPosition).toEqual({ x: 300, y: 150 });
+
+    useAgentStore.getState().setFloatingSize({ width: 500, height: 700 });
+    expect(useAgentStore.getState().floatingSize).toEqual({ width: 500, height: 700 });
+
+    // 4. Clamping bounds check on floatingSize
+    useAgentStore.getState().setFloatingSize({ width: 50, height: 100 }); // Below min bounds
+    expect(useAgentStore.getState().floatingSize.width).toBeGreaterThanOrEqual(320);
+    expect(useAgentStore.getState().floatingSize.height).toBeGreaterThanOrEqual(380);
+
+    // 5. Switch back to docked mode
+    useAgentStore.getState().setSidecarMode('docked');
+    expect(useAgentStore.getState().sidecarMode).toBe('docked');
+  });
 });

@@ -248,18 +248,6 @@ export const CanvasHeader: React.FC = () => {
 
             <span className="w-0.5 h-3 bg-[var(--color-rule,rgba(255,255,255,0.1))]" />
             <span className="text-[var(--color-muted,#94a3b8)] font-mono">{nodes.length} 节点</span>
-            <span className="w-0.5 h-3 bg-[var(--color-rule,rgba(255,255,255,0.1))]" />
-
-            <div className="flex items-center gap-1.5 text-[11px]">
-              {isSaving ? (
-                <RefreshCw className="w-3 h-3 animate-spin text-[var(--color-accent,#f59e0b)]" />
-              ) : (
-                <CheckCircle2 className="w-3 h-3 text-[var(--color-ok,#10b981)]" />
-              )}
-              <span className={`font-mono ${isSaving ? 'text-[var(--color-accent,#f59e0b)]' : 'text-[var(--color-muted,#64748b)]'}`}>
-                {saveStatusText}
-              </span>
-            </div>
           </div>
 
           {/* Quick Search */}

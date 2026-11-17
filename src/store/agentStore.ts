@@ -12,6 +12,9 @@ import {
 interface AgentState {
   isSidecarOpen: boolean;
   sidecarWidth: number;
+  sidecarMode: 'docked' | 'floating';
+  floatingPosition: { x: number; y: number };
+  floatingSize: { width: number; height: number };
   sessions: ChatSession[];
   activeSessionId: string | null;
   activeSession: ChatSession | null;
@@ -29,6 +32,9 @@ interface AgentState {
   setSidecarOpen: (open: boolean) => void;
   toggleSidecar: () => void;
   setSidecarWidth: (width: number) => void;
+  setSidecarMode: (mode: 'docked' | 'floating') => void;
+  setFloatingPosition: (pos: { x: number; y: number }) => void;
+  setFloatingSize: (size: { width: number; height: number }) => void;
   setPendingImage: (imgUrl: string | null) => void;
 
   loadSessions: () => Promise<void>;
@@ -56,6 +62,12 @@ interface AgentState {
 export const useAgentStore = create<AgentState>((set, get) => ({
   isSidecarOpen: true,
   sidecarWidth: 380,
+  sidecarMode: 'docked',
+  floatingPosition: {
+    x: typeof window !== 'undefined' ? Math.max(20, window.innerWidth - 440) : 900,
+    y: 72,
+  },
+  floatingSize: { width: 420, height: 620 },
   sessions: [],
   activeSessionId: null,
   activeSession: null,
@@ -73,6 +85,15 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   setSidecarOpen: (open) => set({ isSidecarOpen: open }),
   toggleSidecar: () => set((state) => ({ isSidecarOpen: !state.isSidecarOpen })),
   setSidecarWidth: (width) => set({ sidecarWidth: Math.max(300, Math.min(650, width)) }),
+  setSidecarMode: (mode) => set({ sidecarMode: mode }),
+  setFloatingPosition: (pos) => set({ floatingPosition: pos }),
+  setFloatingSize: (size) =>
+    set({
+      floatingSize: {
+        width: Math.max(320, Math.min(900, size.width)),
+        height: Math.max(380, Math.min(1000, size.height)),
+      },
+    }),
   setPendingImage: (imgUrl) => set({ pendingImage: imgUrl, isSidecarOpen: true }),
 
   loadSessions: async () => {
