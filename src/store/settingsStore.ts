@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { AppSettings, AspectRatio, Quality } from '../types';
 import { WALLPAPER_PRESETS } from '../assets/presets';
 import { db } from '../db';
+import { AIService, ConnectionTestResult } from '../services/api';
 
 interface SettingsState extends AppSettings {
   isSettingsOpen: boolean;
@@ -12,6 +13,8 @@ interface SettingsState extends AppSettings {
   loadSettings: () => Promise<void>;
   resetSettings: () => void;
   testLocalConnection: () => Promise<{ ok: boolean; message: string }>;
+  testImageApiConnection: () => Promise<ConnectionTestResult>;
+  testAgentApiConnection: () => Promise<ConnectionTestResult>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -153,5 +156,24 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     } catch (err: any) {
       return { ok: false, message: `连接异常: ${err?.message || err}` };
     }
+  },
+
+  testImageApiConnection: async () => {
+    const s = get();
+    return AIService.testImageApiConnection({
+      apiKey: s.imageApiKey || s.openaiApiKey || s.customApiKey,
+      baseUrl: s.imageBaseUrl || s.openaiBaseUrl || s.customBaseUrl,
+      model: s.imageModel || s.defaultModel,
+    });
+  },
+
+  testAgentApiConnection: async () => {
+    const s = get();
+    return AIService.testAgentApiConnection({
+      apiKey: s.agentApiKey || s.deepseekApiKey || s.openaiApiKey || s.customApiKey,
+      baseUrl: s.agentBaseUrl || s.deepseekBaseUrl || s.openaiBaseUrl || s.customBaseUrl,
+      model: s.agentModel,
+      protocol: s.agentProtocol,
+    });
   },
 }));

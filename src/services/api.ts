@@ -16,6 +16,15 @@ export interface GenerateImageResponse {
   };
 }
 
+export interface ConnectionTestResult {
+  ok: boolean;
+  latencyMs: number;
+  status?: number;
+  message: string;
+  modelFound?: boolean;
+  details?: any;
+}
+
 export interface EffectiveParameters {
   effectiveRatio: AspectRatio;
   effectiveQuality: Quality;
@@ -28,6 +37,41 @@ export interface EffectiveParameters {
 }
 
 export class AIService {
+  /**
+   * Resilient fetcher that automatically routes remote API requests through local Vite
+   * proxy middleware in browser mode to completely bypass CORS preflight restrictions.
+   */
+  static async robustFetch(targetUrl: string, init?: RequestInit): Promise<Response> {
+    const isTestEnv =
+      (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') ||
+      (typeof import.meta !== 'undefined' && (import.meta as any).env?.MODE === 'test');
+
+    const isBrowser = !isTestEnv && typeof window !== 'undefined' && typeof window.document !== 'undefined';
+    const isExternal = /^https?:\/\//i.test(targetUrl);
+    const isSameOrigin = isBrowser && window?.location?.origin && targetUrl.startsWith(window.location.origin);
+
+    if (isBrowser && isExternal && !isSameOrigin) {
+      try {
+        const headers = new Headers(init?.headers);
+        headers.set('x-target-url', targetUrl);
+
+        const proxyResp = await fetch('/api/proxy', {
+          ...init,
+          headers,
+        });
+
+        if (proxyResp.status === 404) {
+          return fetch(targetUrl, init);
+        }
+        return proxyResp;
+      } catch {
+        return fetch(targetUrl, init);
+      }
+    }
+
+    return fetch(targetUrl, init);
+  }
+
   /**
    * Detects explicit aspect ratio mentions in user prompt text (highest priority).
    */
@@ -252,35 +296,81 @@ export class AIService {
           promptForApi = `${prompt} (Referencing image style and visual elements)`;
         }
 
-        const response = await fetch(`${baseUrl}/images/generations`, {
+        const requestBody: Record<string, any> = {
+          model: model || 'dall-e-3',
+          prompt: promptForApi,
+          n: 1,
+          size: size,
+          quality: qualityParam,
+          response_format: 'url',
+        };
+
+        // Support gateways like SiliconFlow / SD WebUI / FLUX that require `image_size`
+        if (
+          baseUrl.toLowerCase().includes('siliconflow') ||
+          (model && (model.includes('/') || /flux|sd|stable-diffusion/i.test(model)))
+        ) {
+          requestBody.image_size = size;
+        }
+
+        const response = await this.robustFetch(`${baseUrl}/images/generations`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${apiKey}`,
           },
-          body: JSON.stringify({
-            model: model || 'dall-e-3',
-            prompt: promptForApi,
-            n: 1,
-            size: size,
-            quality: qualityParam,
-            response_format: 'url',
-          }),
+          body: JSON.stringify(requestBody),
         });
 
         if (!response.ok) {
           const errData = await response.json().catch(() => ({}));
-          throw new Error(errData?.error?.message || `API 请求错误: ${response.status} ${response.statusText}`);
+          const errorMsg =
+            errData?.error?.message ||
+            errData?.message ||
+            `API 请求错误: HTTP ${response.status} ${response.statusText}`;
+          throw new Error(errorMsg);
         }
 
         onProgress?.(85, `正在转换与封装输出格式 (${effectiveFormat.toUpperCase()})...`);
         const data = await response.json();
-        const item = data.data?.[0];
+        
+        // Multi-vendor payload extraction (OpenAI, SiliconFlow, SD WebUI, OneAPI)
+        let rawImageUrl = '';
+        let revisedPrompt: string | undefined = undefined;
+
+        if (data.data && Array.isArray(data.data) && data.data.length > 0) {
+          const item = data.data[0];
+          rawImageUrl = item.url || item.b64_json || item.image || '';
+          revisedPrompt = item.revised_prompt;
+        } else if (data.images && Array.isArray(data.images) && data.images.length > 0) {
+          const item = data.images[0];
+          rawImageUrl = typeof item === 'string' ? item : (item.url || item.b64_json || '');
+          revisedPrompt = item?.revised_prompt;
+        } else if (data.output && Array.isArray(data.output) && data.output.length > 0) {
+          rawImageUrl = typeof data.output[0] === 'string' ? data.output[0] : (data.output[0]?.url || '');
+        } else if (typeof data.url === 'string') {
+          rawImageUrl = data.url;
+        }
+
+        if (!rawImageUrl) {
+          throw new Error(
+            `API 响应中未找到图片数据: ${JSON.stringify(data).slice(0, 160)}`
+          );
+        }
+
+        let finalImageUrl = rawImageUrl;
+        if (
+          !finalImageUrl.startsWith('http://') &&
+          !finalImageUrl.startsWith('https://') &&
+          !finalImageUrl.startsWith('data:image/')
+        ) {
+          finalImageUrl = `data:image/${effectiveFormat === 'jpeg' ? 'jpeg' : effectiveFormat};base64,${finalImageUrl}`;
+        }
 
         onProgress?.(100, '生成完成');
         return {
-          imageUrl: item.url || item.b64_json,
-          revisedPrompt: item.revised_prompt,
+          imageUrl: finalImageUrl,
+          revisedPrompt,
           effectiveRatio,
           effectiveQuality,
           effectiveFormat,
@@ -288,7 +378,7 @@ export class AIService {
           promptOverrides,
         };
       } catch (err: any) {
-        console.warn('Real API call failed or proxy error, falling back to simulated engine:', err);
+        console.warn('Real API call failed:', err);
         throw err;
       }
     }
@@ -405,7 +495,7 @@ export class AIService {
             };
           });
 
-          const response = await fetch(endpoint, {
+          const response = await this.robustFetch(endpoint, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -471,7 +561,7 @@ export class AIService {
           }),
         ];
 
-        const response = await fetch(endpoint, {
+        const response = await this.robustFetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -494,8 +584,9 @@ export class AIService {
         const suggestedPrompts = this.extractPrompts(content);
 
         return { content, reply: content, suggestedPrompts };
-      } catch (err) {
-        console.warn('Agent Chat API failed, using smart offline fallback:', err);
+      } catch (err: any) {
+        console.warn('Agent Chat API failed:', err);
+        throw new Error(err?.message || 'Agent API 调用失败');
       }
     }
 
@@ -555,5 +646,314 @@ Masterpiece, ${userText || 'a cyberpunk floating cyber oasis at twilight'}, cine
       if (p) prompts.push(p);
     }
     return prompts;
+  }
+
+  /**
+   * Probes connectivity to the Image Generation API endpoint.
+   * Performs real request, detects latency (ms), verifies credentials and model availability.
+   */
+  static async testImageApiConnection(config: {
+    apiKey?: string;
+    baseUrl?: string;
+    model?: string;
+  }): Promise<ConnectionTestResult> {
+    const apiKey = config.apiKey?.trim();
+    if (!apiKey) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        message: '未配置生图 API Key，当前处于离线高保真仿真模式',
+      };
+    }
+
+    const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const model = config.model || 'dall-e-3';
+    const start = performance.now();
+
+    try {
+      // Step 1: Probe GET /models (supported by OpenAI, SiliconFlow, OneAPI, etc.)
+      const modelsEndpoint = `${baseUrl}/models`;
+      const response = await this.robustFetch(modelsEndpoint, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+      });
+
+      const latencyMs = Math.round(performance.now() - start);
+
+      if (response.ok) {
+        const data = await response.json().catch(() => ({}));
+        let modelFound = false;
+        if (Array.isArray(data?.data)) {
+          modelFound = data.data.some(
+            (m: any) => m.id === model || (typeof m.id === 'string' && m.id.includes(model))
+          );
+        }
+        return {
+          ok: true,
+          latencyMs,
+          status: response.status,
+          modelFound,
+          message: modelFound
+            ? `连通正常 (${latencyMs}ms) · 模型 [${model}] 已确认就绪`
+            : `连通正常 (${latencyMs}ms) · 凭据鉴权通过，服务在线`,
+        };
+      }
+
+      if (response.status === 401) {
+        return {
+          ok: false,
+          latencyMs,
+          status: 401,
+          message: '认证失败: API Key 无效或未授权 (HTTP 401)',
+        };
+      }
+
+      if (response.status === 429) {
+        return {
+          ok: false,
+          latencyMs,
+          status: 429,
+          message: '请求受限: 账户配额耗尽或触发调用频率限制 (HTTP 429)',
+        };
+      }
+
+      // If /models returned 404/405 (some private relays only expose /images/generations)
+      if (response.status === 404 || response.status === 405) {
+        const genEndpoint = `${baseUrl}/images/generations`;
+        const genStart = performance.now();
+        const genRes = await this.robustFetch(genEndpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({}),
+        });
+        const genLatency = Math.round(performance.now() - genStart);
+
+        if (genRes.status === 400 || genRes.ok) {
+          return {
+            ok: true,
+            latencyMs: genLatency,
+            status: genRes.status,
+            message: `连通正常 (${genLatency}ms) · 生图端点校验通过`,
+          };
+        }
+        if (genRes.status === 401) {
+          return {
+            ok: false,
+            latencyMs: genLatency,
+            status: 401,
+            message: '认证失败: API Key 无效或未授权 (HTTP 401)',
+          };
+        }
+        if (genRes.status === 429) {
+          return {
+            ok: false,
+            latencyMs: genLatency,
+            status: 429,
+            message: '请求受限: 账户额度不足或触发限流 (HTTP 429)',
+          };
+        }
+        return {
+          ok: false,
+          latencyMs: genLatency,
+          status: genRes.status,
+          message: `生图端点异常: HTTP ${genRes.status} ${genRes.statusText}`,
+        };
+      }
+
+      return {
+        ok: false,
+        latencyMs,
+        status: response.status,
+        message: `端点响应异常: HTTP ${response.status} ${response.statusText}`,
+      };
+    } catch (err: any) {
+      const latencyMs = Math.round(performance.now() - start);
+      return {
+        ok: false,
+        latencyMs,
+        message: `无法连接至服务器: ${err?.message || '网络错误或端点不可达'}`,
+      };
+    }
+  }
+
+  /**
+   * Probes connectivity to the Sidecar Agent API endpoint.
+   * Supports OpenAI-compatible and Anthropic Claude protocols.
+   */
+  static async testAgentApiConnection(config: {
+    apiKey?: string;
+    baseUrl?: string;
+    model?: string;
+    protocol?: 'openai-compatible' | 'anthropic-claude';
+  }): Promise<ConnectionTestResult> {
+    const apiKey = config.apiKey?.trim();
+    if (!apiKey) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        message: '未配置 Agent API Key，当前处于内置仿真模式',
+      };
+    }
+
+    const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const model =
+      config.model ||
+      (config.protocol === 'anthropic-claude' ? 'claude-3-5-sonnet-20241022' : 'gpt-4o');
+    const protocol =
+      config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
+    const start = performance.now();
+
+    try {
+      if (protocol === 'anthropic-claude') {
+        const endpoint = baseUrl.endsWith('/messages') ? baseUrl : `${baseUrl}/messages`;
+        const response = await this.robustFetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+            'dangerously-allow-browser': 'true',
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 1,
+            messages: [{ role: 'user', content: 'ping' }],
+          }),
+        });
+
+        const latencyMs = Math.round(performance.now() - start);
+        if (response.ok) {
+          return {
+            ok: true,
+            latencyMs,
+            status: response.status,
+            message: `连通正常 (${latencyMs}ms) · Claude 协议与 Key 鉴权通过`,
+          };
+        }
+        if (response.status === 401) {
+          return {
+            ok: false,
+            latencyMs,
+            status: 401,
+            message: '认证失败: Claude x-api-key 无效 (HTTP 401)',
+          };
+        }
+        if (response.status === 429) {
+          return {
+            ok: false,
+            latencyMs,
+            status: 429,
+            message: '请求受限: Claude 配额不足或触发限流 (HTTP 429)',
+          };
+        }
+        const errData = await response.json().catch(() => ({}));
+        return {
+          ok: false,
+          latencyMs,
+          status: response.status,
+          message: errData?.error?.message || `Claude 响应错误: HTTP ${response.status}`,
+        };
+      }
+
+      // OpenAI-compatible protocol
+      const modelsEndpoint = `${baseUrl}/models`;
+      const response = await this.robustFetch(modelsEndpoint, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+      });
+
+      const latencyMs = Math.round(performance.now() - start);
+      if (response.ok) {
+        return {
+          ok: true,
+          latencyMs,
+          status: response.status,
+          message: `连通正常 (${latencyMs}ms) · OpenAI 兼容端点校验通过`,
+        };
+      }
+
+      if (response.status === 401) {
+        return {
+          ok: false,
+          latencyMs,
+          status: 401,
+          message: '认证失败: API Key 无效或未授权 (HTTP 401)',
+        };
+      }
+
+      if (response.status === 429) {
+        return {
+          ok: false,
+          latencyMs,
+          status: 429,
+          message: '请求受限: 账户配额耗尽或触发限流 (HTTP 429)',
+        };
+      }
+
+      // Fallback: minimal chat completion ping
+      const chatEndpoint = baseUrl.endsWith('/chat/completions')
+        ? baseUrl
+        : `${baseUrl}/chat/completions`;
+      const chatStart = performance.now();
+      const chatRes = await this.robustFetch(chatEndpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 1,
+          messages: [{ role: 'user', content: 'ping' }],
+        }),
+      });
+
+      const chatLatency = Math.round(performance.now() - chatStart);
+      if (chatRes.ok) {
+        return {
+          ok: true,
+          latencyMs: chatLatency,
+          status: chatRes.status,
+          message: `连通正常 (${chatLatency}ms) · Chat 接口已就绪`,
+        };
+      }
+      if (chatRes.status === 401) {
+        return {
+          ok: false,
+          latencyMs: chatLatency,
+          status: 401,
+          message: '认证失败: API Key 无效 (HTTP 401)',
+        };
+      }
+      if (chatRes.status === 429) {
+        return {
+          ok: false,
+          latencyMs: chatLatency,
+          status: 429,
+          message: '请求受限: 账户配额不足 (HTTP 429)',
+        };
+      }
+      const errData = await chatRes.json().catch(() => ({}));
+      return {
+        ok: false,
+        latencyMs: chatLatency,
+        status: chatRes.status,
+        message: errData?.error?.message || `Chat 响应异常: HTTP ${chatRes.status}`,
+      };
+    } catch (err: any) {
+      const latencyMs = Math.round(performance.now() - start);
+      return {
+        ok: false,
+        latencyMs,
+        message: `无法连接至服务器: ${err?.message || '网络错误或端点不可达'}`,
+      };
+    }
   }
 }

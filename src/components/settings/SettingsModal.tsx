@@ -29,6 +29,7 @@ import { useCanvasStore } from '../../store/canvasStore';
 import { WALLPAPER_PRESETS } from '../../assets/presets';
 import { useToast } from '../common/Toast';
 import { AspectRatio, Quality, ImageFormat } from '../../types';
+import { ConnectionTestResult } from '../../services/api';
 
 export const SettingsModal: React.FC = () => {
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen);
@@ -54,6 +55,10 @@ export const SettingsModal: React.FC = () => {
   const [showImageKey, setShowImageKey] = useState(false);
   const [showAgentKey, setShowAgentKey] = useState(false);
   const [isTestingLocal, setIsTestingLocal] = useState(false);
+  const [isTestingImage, setIsTestingImage] = useState(false);
+  const [imageTestResult, setImageTestResult] = useState<ConnectionTestResult | null>(null);
+  const [isTestingAgent, setIsTestingAgent] = useState(false);
+  const [agentTestResult, setAgentTestResult] = useState<ConnectionTestResult | null>(null);
 
   // Generation defaults
   const defaultModel = useSettingsStore((s) => s.defaultModel);
@@ -80,6 +85,9 @@ export const SettingsModal: React.FC = () => {
   const agentApiKey = useSettingsStore((s) => s.agentApiKey);
   const agentBaseUrl = useSettingsStore((s) => s.agentBaseUrl);
   const agentModel = useSettingsStore((s) => s.agentModel);
+
+  const testImageApiConnection = useSettingsStore((s) => s.testImageApiConnection);
+  const testAgentApiConnection = useSettingsStore((s) => s.testAgentApiConnection);
 
   // System & Path
   const saveDirectory = useSettingsStore((s) => s.saveDirectory);
@@ -148,6 +156,46 @@ export const SettingsModal: React.FC = () => {
       toast('无法连接到本地服务，请确认端口与服务状态', 'error');
     } finally {
       setIsTestingLocal(false);
+    }
+  };
+
+  const handleTestImageConnection = async () => {
+    setIsTestingImage(true);
+    setImageTestResult(null);
+    try {
+      const res = await testImageApiConnection();
+      setImageTestResult(res);
+      toast(res.message, res.ok ? 'success' : 'error');
+    } catch (err: any) {
+      const errRes: ConnectionTestResult = {
+        ok: false,
+        latencyMs: 0,
+        message: `探测失败: ${err?.message || err}`,
+      };
+      setImageTestResult(errRes);
+      toast(errRes.message, 'error');
+    } finally {
+      setIsTestingImage(false);
+    }
+  };
+
+  const handleTestAgentConnection = async () => {
+    setIsTestingAgent(true);
+    setAgentTestResult(null);
+    try {
+      const res = await testAgentApiConnection();
+      setAgentTestResult(res);
+      toast(res.message, res.ok ? 'success' : 'error');
+    } catch (err: any) {
+      const errRes: ConnectionTestResult = {
+        ok: false,
+        latencyMs: 0,
+        message: `探测失败: ${err?.message || err}`,
+      };
+      setAgentTestResult(errRes);
+      toast(errRes.message, 'error');
+    } finally {
+      setIsTestingAgent(false);
     }
   };
 
@@ -633,6 +681,30 @@ export const SettingsModal: React.FC = () => {
                           <option value="flux-dev">FLUX.1 Dev (艺术质感高清模型)</option>
                         </select>
                       </div>
+
+                      {/* Cloud API Connectivity Probe */}
+                      <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-white/10">
+                        <button
+                          type="button"
+                          onClick={handleTestImageConnection}
+                          disabled={isTestingImage}
+                          className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Activity className={`w-3.5 h-3.5 ${isTestingImage ? 'animate-spin text-white' : 'text-slate-400'}`} />
+                          <span>{isTestingImage ? '正在探测云端 API...' : '测试生图 API 连通性'}</span>
+                        </button>
+                        {imageTestResult && (
+                          <div
+                            className={`text-[11px] px-2.5 py-1 rounded-md border font-mono truncate max-w-full ${
+                              imageTestResult.ok
+                                ? 'bg-white/10 border-white/20 text-white'
+                                : 'bg-red-950/40 border-red-500/40 text-red-300'
+                            }`}
+                          >
+                            <span>{imageTestResult.message}</span>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     /* Local Engine Panel */
@@ -911,6 +983,30 @@ export const SettingsModal: React.FC = () => {
                         支持任意供应商模型或自建微调权重
                       </p>
                     </div>
+                  </div>
+
+                  {/* Agent API Connectivity Probe */}
+                  <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={handleTestAgentConnection}
+                      disabled={isTestingAgent}
+                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Activity className={`w-3.5 h-3.5 ${isTestingAgent ? 'animate-spin text-white' : 'text-slate-400'}`} />
+                      <span>{isTestingAgent ? '正在探测 Agent 服务...' : '测试 Agent 助手连通性'}</span>
+                    </button>
+                    {agentTestResult && (
+                      <div
+                        className={`text-[11px] px-2.5 py-1 rounded-md border font-mono truncate max-w-full ${
+                          agentTestResult.ok
+                            ? 'bg-white/10 border-white/20 text-white'
+                            : 'bg-red-950/40 border-red-500/40 text-red-300'
+                        }`}
+                      >
+                        <span>{agentTestResult.message}</span>
+                      </div>
+                    )}
                   </div>
                 </section>
               </div>

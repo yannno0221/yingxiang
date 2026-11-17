@@ -253,7 +253,26 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       await db.chatSessions.put(finalSession);
     } catch (e: any) {
       console.error('Agent chat error:', e);
-      set({ isStreaming: false });
+      const errorMsg: ChatMessage = {
+        id: `msg-err-${Date.now()}`,
+        role: 'assistant',
+        content: `⚠️ API 调用异常: ${e?.message || '网络连接失败'}\n\n请点击顶部栏【系统设置】->【模型与 API Key】，使用【测试 Agent 连通性】功能检查服务配置与密钥有效性。`,
+        timestamp: Date.now(),
+      };
+
+      const errorSession: ChatSession = {
+        ...updatedSession,
+        messages: [...updatedMessages, errorMsg],
+        updatedAt: Date.now(),
+      };
+
+      set({
+        activeSession: errorSession,
+        isStreaming: false,
+        sessions: get().sessions.map((s) => (s.id === active.id ? errorSession : s)),
+      });
+
+      await db.chatSessions.put(errorSession);
     }
   },
 

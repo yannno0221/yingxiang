@@ -1,0 +1,325 @@
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { AIService } from '../services/api';
+import { useSettingsStore } from '../store/settingsStore';
+
+describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
+  beforeEach(() => {
+    useSettingsStore.getState().resetSettings();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  describe('testImageApiConnection', () => {
+    it('should return error when apiKey is empty', async () => {
+      const res = await AIService.testImageApiConnection({ apiKey: '' });
+      expect(res.ok).toBe(false);
+      expect(res.message).toContain('未配置生图 API Key');
+    });
+
+    it('should probe /models successfully and verify model availability', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [{ id: 'dall-e-3' }, { id: 'dall-e-2' }],
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.testImageApiConnection({
+        apiKey: 'sk-test-valid-key',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'dall-e-3',
+      });
+
+      expect(fetchMock).toHaveBeenCalled();
+      const calledUrl = fetchMock.mock.calls[0][0];
+      expect(calledUrl).toBe('https://api.openai.com/v1/models');
+      expect(res.ok).toBe(true);
+      expect(res.status).toBe(200);
+      expect(res.modelFound).toBe(true);
+      expect(res.message).toContain('模型 [dall-e-3] 已确认就绪');
+    });
+
+    it('should report 401 when API Key is unauthorized', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.testImageApiConnection({
+        apiKey: 'sk-invalid-key',
+        baseUrl: 'https://api.openai.com/v1',
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.status).toBe(401);
+      expect(res.message).toContain('认证失败: API Key 无效');
+    });
+
+    it('should report 429 when quota is exceeded', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 429,
+        statusText: 'Too Many Requests',
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.testImageApiConnection({
+        apiKey: 'sk-quota-exhausted',
+        baseUrl: 'https://api.openai.com/v1',
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.status).toBe(429);
+      expect(res.message).toContain('请求受限: 账户配额耗尽');
+    });
+
+    it('should fallback to /images/generations when /models is 404', async () => {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 404,
+          statusText: 'Not Found',
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 400,
+          statusText: 'Bad Request',
+          json: async () => ({ error: { message: 'Missing prompt' } }),
+        });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.testImageApiConnection({
+        apiKey: 'sk-relay-key',
+        baseUrl: 'https://private-relay.com/v1',
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[1][0]).toBe('https://private-relay.com/v1/images/generations');
+      expect(res.ok).toBe(true);
+      expect(res.message).toContain('生图端点校验通过');
+    });
+  });
+
+  describe('testAgentApiConnection', () => {
+    it('should return error when apiKey is empty', async () => {
+      const res = await AIService.testAgentApiConnection({ apiKey: '' });
+      expect(res.ok).toBe(false);
+      expect(res.message).toContain('未配置 Agent API Key');
+    });
+
+    it('should probe OpenAI-compatible chat endpoint successfully', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [{ id: 'gpt-4o' }],
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.testAgentApiConnection({
+        apiKey: 'sk-openai-agent-key',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4o',
+        protocol: 'openai-compatible',
+      });
+
+      expect(res.ok).toBe(true);
+      expect(res.message).toContain('OpenAI 兼容端点校验通过');
+    });
+
+    it('should probe Anthropic Claude protocol with /messages and x-api-key', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'msg_test_123',
+          content: [{ type: 'text', text: 'pong' }],
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.testAgentApiConnection({
+        apiKey: 'sk-ant-test-key',
+        baseUrl: 'https://api.anthropic.com/v1',
+        model: 'claude-3-5-sonnet-20241022',
+        protocol: 'anthropic-claude',
+      });
+
+      expect(fetchMock).toHaveBeenCalled();
+      const [calledUrl, requestInit] = fetchMock.mock.calls[0];
+      expect(calledUrl).toBe('https://api.anthropic.com/v1/messages');
+      expect(requestInit.headers['x-api-key']).toBe('sk-ant-test-key');
+      expect(res.ok).toBe(true);
+      expect(res.message).toContain('Claude 协议与 Key 鉴权通过');
+    });
+
+    it('should handle Claude 401 error', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        json: async () => ({ error: { message: 'Invalid API Key' } }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.testAgentApiConnection({
+        apiKey: 'sk-ant-wrong-key',
+        baseUrl: 'https://api.anthropic.com/v1',
+        protocol: 'anthropic-claude',
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.status).toBe(401);
+      expect(res.message).toContain('认证失败: Claude x-api-key 无效');
+    });
+  });
+
+  describe('generateImage Multi-Vendor Support & Error Handling', () => {
+    it('should parse standard OpenAI response format', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [{ url: 'https://images.openai.com/generated-1.png', revised_prompt: 'revised artwork' }],
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.generateImage(
+        {
+          prompt: 'a cosmic nebula',
+          model: 'dall-e-3',
+          aspectRatio: '1:1',
+          quality: 'high',
+          outputFormat: 'png',
+        },
+        { apiKey: 'sk-key', baseUrl: 'https://api.openai.com/v1' }
+      );
+
+      expect(res.imageUrl).toBe('https://images.openai.com/generated-1.png');
+      expect(res.revisedPrompt).toBe('revised artwork');
+    });
+
+    it('should parse raw base64 and auto-prefix data:image/png;base64,', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [{ b64_json: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB' }],
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.generateImage(
+        {
+          prompt: 'minimal icon',
+          outputFormat: 'png',
+          aspectRatio: '1:1',
+          quality: 'high',
+          model: 'dall-e-3',
+        },
+        { apiKey: 'sk-key', baseUrl: 'https://api.openai.com/v1' }
+      );
+
+      expect(res.imageUrl).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB');
+    });
+
+    it('should parse SiliconFlow/SD images array and inject image_size', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          images: [{ url: 'https://siliconflow.cn/image/output.webp' }],
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await AIService.generateImage(
+        {
+          prompt: 'cyberpunk street',
+          model: 'black-forest-labs/FLUX.1-schnell',
+          aspectRatio: '16:9',
+          quality: 'high',
+          outputFormat: 'webp',
+        },
+        { apiKey: 'sk-siliconflow-key', baseUrl: 'https://api.siliconflow.cn/v1' }
+      );
+
+      expect(fetchMock).toHaveBeenCalled();
+      const requestBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+      // image_size must be set for SiliconFlow / FLUX
+      expect(requestBody.image_size).toBeDefined();
+      expect(res.imageUrl).toBe('https://siliconflow.cn/image/output.webp');
+    });
+
+    it('should throw transparent error with API message when request fails', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 400,
+        statusText: 'Bad Request',
+        json: async () => ({
+          error: { message: 'Billing hard limit has been reached' },
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(
+        AIService.generateImage(
+          {
+            prompt: 'test',
+            model: 'dall-e-3',
+            aspectRatio: '1:1',
+            quality: 'high',
+            outputFormat: 'png',
+          },
+          { apiKey: 'sk-limit-reached', baseUrl: 'https://api.openai.com/v1' }
+        )
+      ).rejects.toThrow('Billing hard limit has been reached');
+    });
+  });
+
+  describe('settingsStore Integration', () => {
+    it('should delegate testImageApiConnection and testAgentApiConnection', async () => {
+      const spyImage = vi.spyOn(AIService, 'testImageApiConnection').mockResolvedValueOnce({
+        ok: true,
+        latencyMs: 120,
+        message: '连通正常 (120ms)',
+      });
+      const spyAgent = vi.spyOn(AIService, 'testAgentApiConnection').mockResolvedValueOnce({
+        ok: true,
+        latencyMs: 95,
+        message: '连通正常 (95ms)',
+      });
+
+      const store = useSettingsStore.getState();
+      await store.updateSettings({
+        imageApiKey: 'sk-image-key',
+        agentApiKey: 'sk-agent-key',
+      });
+
+      const resImage = await store.testImageApiConnection();
+      expect(spyImage).toHaveBeenCalledWith({
+        apiKey: 'sk-image-key',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-image-2',
+      });
+      expect(resImage.ok).toBe(true);
+
+      const resAgent = await store.testAgentApiConnection();
+      expect(spyAgent).toHaveBeenCalledWith({
+        apiKey: 'sk-agent-key',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4o',
+        protocol: 'openai-compatible',
+      });
+      expect(resAgent.ok).toBe(true);
+    });
+  });
+});
