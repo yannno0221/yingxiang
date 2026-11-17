@@ -33,16 +33,6 @@ import { PromptMatrixService } from '../../services/promptMatrix';
 import { MatrixModal } from './MatrixModal';
 import { useToast } from '../common/Toast';
 
-const PRESET_IMAGE_MODELS = [
-  { id: 'gpt-image-2.6', name: 'GPT-Image 2.6 (支持GIF/SVG)', tags: ['PNG', 'GIF', 'SVG', 'WEBP'] },
-  { id: 'dall-e-3', name: 'OpenAI DALL-E 3', tags: ['PNG', 'WEBP', 'JPG'] },
-  { id: 'black-forest-labs/FLUX.1-schnell', name: 'FLUX.1 Schnell', tags: ['WEBP', 'PNG', 'JPG'] },
-  { id: 'black-forest-labs/FLUX.1-dev', name: 'FLUX.1 Dev', tags: ['WEBP', 'PNG', 'JPG'] },
-  { id: 'recraft-v3', name: 'Recraft V3 (矢量/位图)', tags: ['SVG', 'PNG', 'WEBP', 'GIF'] },
-  { id: 'stabilityai/stable-diffusion-3.5-large', name: 'SD 3.5 Large', tags: ['PNG', 'JPG'] },
-  { id: 'deepseek-ai/Janus-Pro-7B', name: 'Janus Pro 7B', tags: ['PNG', 'JPG'] },
-];
-
 const RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
   { label: '自定比例', value: 'auto' },
   { label: '1:1 方形', value: '1:1' },
@@ -53,13 +43,6 @@ const RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
   { label: '3:2 相机横', value: '3:2' },
   { label: '2:3 相机竖', value: '2:3' },
   { label: '21:9 宽画幅', value: '21:9' },
-];
-
-const FORMAT_OPTIONS: { label: string; value: ImageFormat }[] = [
-  { label: 'PNG', value: 'png' },
-  { label: 'WEBP', value: 'webp' },
-  { label: 'JPG', value: 'jpeg' },
-  { label: 'SVG', value: 'svg' },
 ];
 
 export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
@@ -82,9 +65,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const { toast } = useToast();
 
   const currentModel = nodeData.params.model || globalImageModel || 'dall-e-3';
-  const supportedMeta = useMemo(() => {
-    return AIService.getSupportedFormatsForModel(currentModel);
-  }, [currentModel]);
 
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
@@ -112,14 +92,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showModelMenu]);
 
-  // Ensure node outputFormat stays valid for the current model
-  useEffect(() => {
-    const currentFormat = nodeData.params.outputFormat;
-    if (currentFormat && !supportedMeta.formats.includes(currentFormat)) {
-      updateParams(id, { outputFormat: supportedMeta.defaultFormat });
-    }
-  }, [currentModel, supportedMeta, nodeData.params.outputFormat, id, updateParams]);
-
   const matrixResult = useMemo(() => {
     return PromptMatrixService.parse(promptInput);
   }, [promptInput]);
@@ -136,17 +108,10 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const handleModelChange = (newModel: string) => {
     const trimmed = newModel.trim();
     if (!trimmed) return;
-    const meta = AIService.getSupportedFormatsForModel(trimmed);
-    const curFmt = nodeData.params.outputFormat || 'png';
-    const nextFmt = meta.formats.includes(curFmt) ? curFmt : meta.defaultFormat;
-
-    updateParams(id, {
-      model: trimmed,
-      outputFormat: nextFmt,
-    });
+    updateParams(id, { model: trimmed });
     setShowModelMenu(false);
     setCustomModelText('');
-    toast(`生图模型已设为: ${trimmed} (输出格式动态适配为 ${nextFmt.toUpperCase()})`, 'info');
+    toast(`生图模型已设为: ${trimmed}`, 'info');
   };
 
   const handlePullOnlineModels = async (e: React.MouseEvent) => {
@@ -170,14 +135,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
   const handleRatioChange = (ratio: AspectRatio) => {
     updateParams(id, { aspectRatio: ratio });
-  };
-
-  const handleQualityChange = (q: Quality) => {
-    updateParams(id, { quality: q });
-  };
-
-  const handleFormatChange = (fmt: ImageFormat) => {
-    updateParams(id, { outputFormat: fmt });
   };
 
   const handleGenerate = (e: React.MouseEvent) => {
@@ -562,12 +519,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <span
-                  className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-[var(--color-ink-2,#cbd5e1)] border border-white/10"
-                  title={supportedMeta.description}
-                >
-                  {supportedMeta.formats.map((f) => f.toUpperCase()).join('/')}
-                </span>
                 <button
                   type="button"
                   disabled={isFetchingModels}
@@ -585,7 +536,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
               <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl bg-[#0d1017]/98 backdrop-blur-xl border border-white/20 p-2.5 shadow-2xl text-xs space-y-2 animate-in fade-in-0 duration-150">
                 {/* Header */}
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/10 text-[11px] text-[var(--color-muted,#94a3b8)]">
-                  <span>选择生图模型 (自适应格式)</span>
+                  <span>选择生图模型</span>
                   <button
                     type="button"
                     onClick={handlePullOnlineModels}
@@ -598,67 +549,37 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                 </div>
 
                 {/* Online models from API Key (if any) */}
-                {availableImageModels && availableImageModels.length > 0 && (
+                {availableImageModels && availableImageModels.length > 0 ? (
                   <div>
                     <div className="text-[10px] text-[var(--color-cool,#38bdf8)] font-mono font-medium px-1 mb-1">
                       在线检测模型库 ({availableImageModels.length})
                     </div>
-                    <div className="max-h-28 overflow-y-auto space-y-0.5 pr-1">
+                    <div className="max-h-36 overflow-y-auto space-y-0.5 pr-1">
                       {availableImageModels.map((m) => {
                         const isCur = currentModel === m;
-                        const mFormats = AIService.getSupportedFormatsForModel(m).formats;
                         return (
                           <button
                             key={m}
                             type="button"
                             onClick={() => handleModelChange(m)}
-                            className={`w-full px-2 py-1 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
+                            className={`w-full px-2 py-1.5 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
                               isCur
                                 ? 'bg-white text-black font-semibold shadow-sm'
                                 : 'text-[var(--color-ink,#f1f5f9)] hover:bg-white/10'
                             }`}
                           >
                             <span className="truncate">{m}</span>
-                            <span className={`text-[9px] px-1 py-0.2 rounded font-sans shrink-0 ml-1 ${isCur ? 'bg-black/20 text-black' : 'bg-white/10 text-[var(--color-muted,#94a3b8)]'}`}>
-                              {mFormats.map((f) => f.toUpperCase()).join('/')}
-                            </span>
+                            {isCur && <Check className="w-3 h-3 text-black shrink-0 ml-1" />}
                           </button>
                         );
                       })}
                     </div>
                   </div>
+                ) : (
+                  <div className="p-2 text-center text-[11px] text-slate-400">
+                    暂未拉取在线模型，可点击右上角【在线拉取】或在下方直接输入模型名称
+                  </div>
                 )}
-
-                {/* Preset Models */}
-                <div>
-                  <div className="text-[10px] text-[var(--color-muted,#94a3b8)] px-1 mb-1">
-                    常用生图模型预设
-                  </div>
-                  <div className="grid grid-cols-1 gap-1">
-                    {PRESET_IMAGE_MODELS.map((pm) => {
-                      const isCur = currentModel === pm.id;
-                      return (
-                        <button
-                          key={pm.id}
-                          type="button"
-                          onClick={() => handleModelChange(pm.id)}
-                          className={`px-2 py-1 rounded text-left text-[11px] flex items-center justify-between transition-colors ${
-                            isCur
-                              ? 'bg-white text-black font-semibold shadow-sm'
-                              : 'text-[var(--color-ink,#f1f5f9)] hover:bg-white/10'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 truncate">
-                            <span className="truncate">{pm.name}</span>
-                          </div>
-                          <span className={`text-[9px] font-mono px-1 py-0.2 rounded shrink-0 ml-1 ${isCur ? 'bg-black/20 text-black' : 'bg-white/10 text-[var(--color-muted,#94a3b8)]'}`}>
-                            {pm.tags.join('/')}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
 
                 {/* Custom Model Input */}
                 <div className="pt-1.5 border-t border-white/10">
@@ -736,13 +657,12 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
           )}
 
           {/* Prompt Priority Active Notice */}
-          {(promptOverrides.ratio || promptOverrides.format) && (
+          {promptOverrides.ratio && (
             <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--color-paper-3,#11141c)] border border-white/20 text-white text-[10px] font-mono">
               <Sparkles className="w-3 h-3 shrink-0 text-white/80" />
               <div className="truncate">
                 <span>词控优先: </span>
-                {promptOverrides.ratio && `画幅(${promptOverrides.ratio}) `}
-                {promptOverrides.format && `· 格式(${promptOverrides.format.toUpperCase()})`}
+                {`画幅(${promptOverrides.ratio})`}
               </div>
             </div>
           )}
@@ -774,46 +694,6 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                   </button>
                 ))}
               </div>
-            </div>
-
-            {/* Format Selector (Dynamically filtered by currentModel) */}
-            <div>
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
-                <span className="flex items-center gap-1">
-                  <span>输出格式</span>
-                  <span className="text-[9px] px-1 py-0.2 rounded bg-white/10 text-white font-mono">
-                    模型适配
-                  </span>
-                </span>
-                <span className="text-[10px] text-white/80 font-mono">
-                  支持 {supportedMeta.formats.length} 种格式
-                </span>
-              </div>
-              <div className={`grid gap-1 ${supportedMeta.formats.length <= 3 ? 'grid-cols-3' : supportedMeta.formats.length === 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
-                {supportedMeta.formats.map((fmt) => {
-                  const isSelected = (nodeData.params.outputFormat || supportedMeta.defaultFormat) === fmt;
-                  return (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => handleFormatChange(fmt)}
-                      className={`py-1 text-[10px] rounded border transition-colors text-center font-mono ${
-                        isSelected
-                          ? 'bg-[var(--color-paper-3,#11141c)] border-white text-white font-semibold shadow-sm'
-                          : 'bg-[var(--color-paper-3,#11141c)]/50 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
-                      }`}
-                    >
-                      {fmt.toUpperCase()}
-                      {fmt === 'svg' && ' (矢量)'}
-                      {fmt === 'gif' && ' (动图)'}
-                      {fmt === 'webp' && fmt === supportedMeta.defaultFormat && ' (推荐)'}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[10px] text-[var(--color-muted,#64748b)] mt-1">
-                {supportedMeta.description}
-              </p>
             </div>
 
             {/* Compute Engine Selector */}

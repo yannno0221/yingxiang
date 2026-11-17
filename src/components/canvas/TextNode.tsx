@@ -21,14 +21,6 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { AIService } from '../../services/api';
 import { useToast } from '../common/Toast';
 
-const PRESET_TEXT_MODELS = [
-  { id: 'gpt-4o', name: 'OpenAI GPT-4o (高精视觉多模态)', provider: 'OpenAI' },
-  { id: 'gpt-4o-mini', name: 'OpenAI GPT-4o Mini (轻量极速反推)', provider: 'OpenAI' },
-  { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet (艺术细节极强)', provider: 'Anthropic' },
-  { id: 'deepseek-chat', name: 'DeepSeek V3 (通用多模态/文本)', provider: 'DeepSeek' },
-  { id: 'qwen-vl-max', name: '通义千问 Qwen-VL Max', provider: 'Qwen' },
-];
-
 export const TextNode: React.FC<any> = ({ id, data, selected }) => {
   const nodeData = data as CanvasTextNodeData;
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
@@ -258,12 +250,12 @@ export const TextNode: React.FC<any> = ({ id, data, selected }) => {
                 </div>
 
                 {/* Online models */}
-                {availableTextModels && availableTextModels.length > 0 && (
+                {availableTextModels && availableTextModels.length > 0 ? (
                   <div>
                     <div className="text-[10px] text-emerald-400 font-mono font-medium px-1 mb-1">
                       在线检测模型 ({availableTextModels.length})
                     </div>
-                    <div className="max-h-24 overflow-y-auto space-y-0.5 pr-1">
+                    <div className="max-h-36 overflow-y-auto space-y-0.5 pr-1">
                       {availableTextModels.map((m) => {
                         const isCur = currentModel === m;
                         return (
@@ -271,45 +263,24 @@ export const TextNode: React.FC<any> = ({ id, data, selected }) => {
                             key={m}
                             type="button"
                             onClick={() => handleModelChange(m)}
-                            className={`w-full px-2 py-1 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
+                            className={`w-full px-2 py-1.5 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
                               isCur
                                 ? 'bg-white text-black font-semibold shadow-sm'
                                 : 'text-[var(--color-ink,#f1f5f9)] hover:bg-white/10'
                             }`}
                           >
                             <span className="truncate">{m}</span>
-                            {isCur && <Check className="w-3 h-3 text-black shrink-0" />}
+                            {isCur && <Check className="w-3 h-3 text-black shrink-0 ml-1" />}
                           </button>
                         );
                       })}
                     </div>
                   </div>
-                )}
-
-                {/* Preset Vision Models */}
-                <div>
-                  <div className="text-[10px] text-slate-400 px-1 mb-1">推荐多模态视觉模型</div>
-                  <div className="space-y-0.5">
-                    {PRESET_TEXT_MODELS.map((pm) => {
-                      const isCur = currentModel === pm.id;
-                      return (
-                        <button
-                          key={pm.id}
-                          type="button"
-                          onClick={() => handleModelChange(pm.id)}
-                          className={`w-full px-2 py-1 rounded text-left text-[11px] flex items-center justify-between transition-colors ${
-                            isCur
-                              ? 'bg-white text-black font-semibold shadow-sm'
-                              : 'text-[var(--color-ink,#f1f5f9)] hover:bg-white/10'
-                          }`}
-                        >
-                          <span className="truncate">{pm.name}</span>
-                          {isCur && <Check className="w-3 h-3 text-black shrink-0" />}
-                        </button>
-                      );
-                    })}
+                ) : (
+                  <div className="p-2 text-center text-[11px] text-slate-400">
+                    暂未拉取在线模型，可点击右上角【在线拉取】或在下方直接输入模型名称
                   </div>
-                </div>
+                )}
 
                 {/* Custom Model Input */}
                 <div className="pt-1.5 border-t border-white/10">

@@ -780,49 +780,35 @@ export const SettingsModal: React.FC = () => {
                         )}
 
                         <div className="space-y-1.5">
-                          <select
-                            value={availableImageModels.includes(imageModel) ? imageModel : 'custom'}
-                            onChange={(e) => {
-                              if (e.target.value !== 'custom') {
-                                updateSettings({ imageModel: e.target.value, defaultModel: e.target.value });
-                              }
-                            }}
-                            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
-                          >
-                            {availableImageModels.length > 0 ? (
-                              <>
-                                <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
-                                  {availableImageModels.map((m) => (
-                                    <option key={m} value={m}>{m}</option>
-                                  ))}
-                                </optgroup>
-                                <optgroup label="自定义">
-                                  <option value="custom">✏️ 手动输入其他模型代号...</option>
-                                </optgroup>
-                              </>
-                            ) : (
-                              <>
-                                <optgroup label="常用预置模型">
-                                  <option value="gpt-image-2">GPT-Image-2 (Tauri/本地架构推荐，高性能)</option>
-                                  <option value="dall-e-3">OpenAI DALL-E 3 (原生高清大模型)</option>
-                                  <option value="flux-schnell">FLUX.1 Schnell (4-step 极速生成)</option>
-                                  <option value="flux-dev">FLUX.1 Dev (艺术质感高清模型)</option>
-                                </optgroup>
-                                <optgroup label="自定义">
-                                  <option value="custom">✏️ 手动输入其他模型代号...</option>
-                                </optgroup>
-                              </>
-                            )}
-                          </select>
+                          {availableImageModels.length > 0 ? (
+                            <select
+                              value={availableImageModels.includes(imageModel) ? imageModel : 'custom'}
+                              onChange={(e) => {
+                                if (e.target.value !== 'custom') {
+                                  updateSettings({ imageModel: e.target.value, defaultModel: e.target.value });
+                                }
+                              }}
+                              className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
+                            >
+                              <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
+                                {availableImageModels.map((m) => (
+                                  <option key={m} value={m}>{m}</option>
+                                ))}
+                              </optgroup>
+                              <optgroup label="自定义">
+                                <option value="custom">✏️ 手动输入其他模型代号...</option>
+                              </optgroup>
+                            </select>
+                          ) : null}
 
-                          {(!availableImageModels.includes(imageModel) || imageModel === 'custom') && (
+                          {(availableImageModels.length === 0 || !availableImageModels.includes(imageModel) || imageModel === 'custom') && (
                             <input
                               type="text"
                               value={imageModel}
                               onChange={(e) =>
                                 updateSettings({ imageModel: e.target.value, defaultModel: e.target.value })
                               }
-                              placeholder="输入自定义模型代号 (如 dall-e-3 或 black-forest-labs/FLUX.1-schnell)"
+                              placeholder="输入生图模型代号 (如 dall-e-3 或 black-forest-labs/FLUX.1-schnell)"
                               className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-[11px] focus:border-white focus:outline-none transition-colors"
                             />
                           )}
@@ -1135,61 +1121,33 @@ export const SettingsModal: React.FC = () => {
                       )}
 
                       <div className="space-y-1.5">
-                        <select
-                          value={availableAgentModels.includes(agentModel) ? agentModel : 'custom'}
-                          onChange={(e) => {
-                            if (e.target.value !== 'custom') {
-                              updateSettings({ agentModel: e.target.value });
-                            }
-                          }}
-                          className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
-                        >
-                          {availableAgentModels.length > 0 ? (
-                            <>
-                              <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
-                                {availableAgentModels.map((m) => (
-                                  <option key={m} value={m}>{m}</option>
-                                ))}
-                              </optgroup>
-                              <optgroup label="自定义">
-                                <option value="custom">✏️ 手动输入其他模型代号...</option>
-                              </optgroup>
-                            </>
-                          ) : (
-                            <>
-                              <optgroup label="常用预置模型">
-                                {agentProtocol === 'anthropic-claude' ? (
-                                  <>
-                                    <option value="claude-3-5-sonnet-20241022">claude-3-5-sonnet-20241022</option>
-                                    <option value="claude-3-5-haiku-20241022">claude-3-5-haiku-20241022</option>
-                                    <option value="claude-3-opus-20240229">claude-3-opus-20240229</option>
-                                  </>
-                                ) : (
-                                  <>
-                                    <option value="gpt-4o">gpt-4o</option>
-                                    <option value="gpt-4o-mini">gpt-4o-mini</option>
-                                    <option value="deepseek-chat">deepseek-chat</option>
-                                    <option value="deepseek-reasoner">deepseek-reasoner</option>
-                                  </>
-                                )}
-                              </optgroup>
-                              <optgroup label="自定义">
-                                <option value="custom">✏️ 手动输入其他模型代号...</option>
-                              </optgroup>
-                            </>
-                          )}
-                        </select>
+                        {availableAgentModels.length > 0 ? (
+                          <select
+                            value={availableAgentModels.includes(agentModel) ? agentModel : 'custom'}
+                            onChange={(e) => {
+                              if (e.target.value !== 'custom') {
+                                updateSettings({ agentModel: e.target.value });
+                              }
+                            }}
+                            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
+                          >
+                            <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
+                              {availableAgentModels.map((m) => (
+                                <option key={m} value={m}>{m}</option>
+                              ))}
+                            </optgroup>
+                            <optgroup label="自定义">
+                              <option value="custom">✏️ 手动输入其他模型代号...</option>
+                            </optgroup>
+                          </select>
+                        ) : null}
 
-                        {(!availableAgentModels.includes(agentModel) || agentModel === 'custom') && (
+                        {(availableAgentModels.length === 0 || !availableAgentModels.includes(agentModel) || agentModel === 'custom') && (
                           <input
                             type="text"
                             value={agentModel}
                             onChange={(e) => updateSettings({ agentModel: e.target.value })}
-                            placeholder={
-                              agentProtocol === 'anthropic-claude'
-                                ? 'claude-3-5-sonnet-20241022'
-                                : 'gpt-4o'
-                            }
+                            placeholder="输入助手模型代号 (如 gpt-4o 或 claude-3-5-sonnet-20241022)"
                             className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-[11px] focus:border-white focus:outline-none transition-colors"
                           />
                         )}
@@ -1407,61 +1365,33 @@ export const SettingsModal: React.FC = () => {
                       )}
 
                       <div className="space-y-1.5">
-                        <select
-                          value={availableTextModels.includes(textModel) ? textModel : 'custom'}
-                          onChange={(e) => {
-                            if (e.target.value !== 'custom') {
-                              updateSettings({ textModel: e.target.value });
-                            }
-                          }}
-                          className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
-                        >
-                          {availableTextModels.length > 0 ? (
-                            <>
-                              <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
-                                {availableTextModels.map((m) => (
-                                  <option key={m} value={m}>{m}</option>
-                                ))}
-                              </optgroup>
-                              <optgroup label="自定义">
-                                <option value="custom">✏️ 手动输入其他视觉模型代号...</option>
-                              </optgroup>
-                            </>
-                          ) : (
-                            <>
-                              <optgroup label="常用多模态视觉模型">
-                                {textModelProtocol === 'anthropic-claude' ? (
-                                  <>
-                                    <option value="claude-3-5-sonnet-20241022">claude-3-5-sonnet-20241022</option>
-                                    <option value="claude-3-5-haiku-20241022">claude-3-5-haiku-20241022</option>
-                                    <option value="claude-3-opus-20240229">claude-3-opus-20240229</option>
-                                  </>
-                                ) : (
-                                  <>
-                                    <option value="gpt-4o">gpt-4o (推荐，视觉反推精准)</option>
-                                    <option value="gpt-4o-mini">gpt-4o-mini (轻量快速)</option>
-                                    <option value="gpt-4-turbo">gpt-4-turbo</option>
-                                    <option value="qwen-vl-max">qwen-vl-max (通义千问视觉大模型)</option>
-                                  </>
-                                )}
-                              </optgroup>
-                              <optgroup label="自定义">
-                                <option value="custom">✏️ 手动输入其他视觉模型代号...</option>
-                              </optgroup>
-                            </>
-                          )}
-                        </select>
+                        {availableTextModels.length > 0 ? (
+                          <select
+                            value={availableTextModels.includes(textModel) ? textModel : 'custom'}
+                            onChange={(e) => {
+                              if (e.target.value !== 'custom') {
+                                updateSettings({ textModel: e.target.value });
+                              }
+                            }}
+                            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none transition-colors cursor-pointer"
+                          >
+                            <optgroup label="服务商在线模型 (从当前 KEY 动态拉取)">
+                              {availableTextModels.map((m) => (
+                                <option key={m} value={m}>{m}</option>
+                              ))}
+                            </optgroup>
+                            <optgroup label="自定义">
+                              <option value="custom">✏️ 手动输入其他视觉模型代号...</option>
+                            </optgroup>
+                          </select>
+                        ) : null}
 
-                        {(!availableTextModels.includes(textModel) || textModel === 'custom') && (
+                        {(availableTextModels.length === 0 || !availableTextModels.includes(textModel) || textModel === 'custom') && (
                           <input
                             type="text"
                             value={textModel}
                             onChange={(e) => updateSettings({ textModel: e.target.value })}
-                            placeholder={
-                              textModelProtocol === 'anthropic-claude'
-                                ? 'claude-3-5-sonnet-20241022'
-                                : 'gpt-4o'
-                            }
+                            placeholder="输入多模态视觉模型代号 (如 gpt-4o 或 qwen-vl-max)"
                             className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-[11px] focus:border-white focus:outline-none transition-colors"
                           />
                         )}
@@ -1547,39 +1477,16 @@ export const SettingsModal: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Output Format */}
-                <div className="space-y-2">
-                  <label className="text-white font-medium text-xs block">默认导出图像格式 (Output Format)</label>
-                  <div className="grid grid-cols-5 gap-2">
-                    {(['png', 'webp', 'jpeg', 'svg', 'gif'] as ImageFormat[]).map((f) => (
-                      <button
-                        key={f}
-                        onClick={() => updateSettings({ defaultFormat: f })}
-                        className={`py-2 rounded-lg border text-center transition-all uppercase text-xs font-mono ${
-                          defaultFormat === f
-                            ? 'bg-white/15 border-white text-white font-medium'
-                            : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
-                        }`}
-                      >
-                        {f === 'jpeg' ? 'JPG' : f === 'gif' ? 'GIF (动图)' : f}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
                 {/* Global Fallback Model */}
                 <div className="space-y-1.5 pt-2 border-t border-white/10">
                   <label className="text-white font-medium text-xs block">全局生图默认引擎模型</label>
-                  <select
+                  <input
+                    type="text"
                     value={defaultModel}
                     onChange={(e) => updateSettings({ defaultModel: e.target.value })}
-                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 text-xs focus:border-white focus:outline-none cursor-pointer"
-                  >
-                    <option value="dall-e-3">OpenAI DALL-E 3 (原生高清)</option>
-                    <option value="gpt-image-2">GPT-Image-2 (Tauri 管道推荐)</option>
-                    <option value="flux-schnell">FLUX.1 Schnell (极速生成)</option>
-                    <option value="flux-dev">FLUX.1 Dev (艺术超清)</option>
-                  </select>
+                    placeholder="输入全局默认生图模型 (如 dall-e-3 或 gpt-image-2.6)"
+                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none"
+                  />
                 </div>
               </div>
             )}

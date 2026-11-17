@@ -30,15 +30,6 @@ import { BrainstormPanel } from './BrainstormPanel';
 import { AGENT_PERSONAS } from '../../services/agentPersonas';
 import { useToast } from '../common/Toast';
 
-const PRESET_AGENT_MODELS = [
-  { id: 'gpt-4o', name: 'OpenAI GPT-4o (旗舰推理)', provider: 'OpenAI' },
-  { id: 'gpt-4o-mini', name: 'OpenAI GPT-4o Mini (超快高性价比)', provider: 'OpenAI' },
-  { id: 'deepseek-chat', name: 'DeepSeek V3 (通用对话)', provider: 'DeepSeek' },
-  { id: 'deepseek-reasoner', name: 'DeepSeek R1 (深度思考链)', provider: 'DeepSeek' },
-  { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet (视觉与创意)', provider: 'Anthropic' },
-  { id: 'qwen-turbo', name: '通义千问 Qwen Turbo', provider: 'Qwen' },
-];
-
 export const AgentSidecar: React.FC = () => {
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
   const setSidecarOpen = useAgentStore((s) => s.setSidecarOpen);
@@ -489,12 +480,12 @@ export const AgentSidecar: React.FC = () => {
                 </div>
 
                 {/* Online models from user's Key */}
-                {availableAgentModels && availableAgentModels.length > 0 && (
+                {availableAgentModels && availableAgentModels.length > 0 ? (
                   <div>
                     <div className="text-[10px] text-cyan-400 font-mono font-medium px-1 mb-1">
                       在线检测模型 ({availableAgentModels.length})
                     </div>
-                    <div className="max-h-32 overflow-y-auto space-y-0.5 pr-1">
+                    <div className="max-h-36 overflow-y-auto space-y-0.5 pr-1">
                       {availableAgentModels.map((m) => {
                         const isCur = agentModel === m;
                         return (
@@ -502,7 +493,7 @@ export const AgentSidecar: React.FC = () => {
                             key={m}
                             type="button"
                             onClick={() => handleSelectModel(m)}
-                            className={`w-full px-2 py-1 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
+                            className={`w-full px-2 py-1.5 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
                               isCur
                                 ? 'bg-white text-black font-semibold shadow-sm'
                                 : 'text-slate-200 hover:bg-white/10'
@@ -515,34 +506,11 @@ export const AgentSidecar: React.FC = () => {
                       })}
                     </div>
                   </div>
+                ) : (
+                  <div className="p-2 text-center text-[11px] text-slate-400">
+                    暂未拉取在线模型，可点击右上角【在线拉取】或在下方直接输入模型名称
+                  </div>
                 )}
-
-                {/* Preset Models */}
-                <div>
-                  <div className="text-[10px] text-slate-400 px-1 mb-1">
-                    常用官方主流模型
-                  </div>
-                  <div className="space-y-0.5">
-                    {PRESET_AGENT_MODELS.map((pm) => {
-                      const isCur = agentModel === pm.id;
-                      return (
-                        <button
-                          key={pm.id}
-                          type="button"
-                          onClick={() => handleSelectModel(pm.id)}
-                          className={`w-full px-2 py-1 rounded text-left text-[11px] flex items-center justify-between transition-colors ${
-                            isCur
-                              ? 'bg-white text-black font-semibold shadow-sm'
-                              : 'text-slate-200 hover:bg-white/10'
-                          }`}
-                        >
-                          <span className="truncate">{pm.name}</span>
-                          {isCur && <Check className="w-3 h-3 text-black shrink-0 ml-1" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
 
                 {/* Custom Model Input */}
                 <div className="pt-1.5 border-t border-white/10">

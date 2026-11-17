@@ -59,7 +59,8 @@
 | `c2e595c` | 真实云端管线 | **真实云端 API 生成流水线健全与端到端连通验证 (方案 B)**：内置 Vite CORS 本地代理中间件 (`/api/proxy`)；健全 OpenAI / 硅基流动 (SiliconFlow) / DeepSeek / OneAPI 等多厂商 payload 与响应解析兼容；提供毫秒级实时连通性探测 (`testImageApiConnection` / `testAgentApiConnection`)；设置弹窗增加探测按钮与状态徽章；错误透明化诊断展示；新增 14 个测试全量通过，28 个测试文件 185 个测试 100% 绿灯，构建 0 报错 |
 | `cac05e9` | 助手修复与动态模型 | **彻底解决代理 GZIP 压缩解析异常、默认折叠侧边栏、CC Switch 式动态模型探测与画布顶栏设置入口**：Vite 代理中间件集成 zlib 自动解压与剔除 accept-encoding，杜绝 `Unexpected token` 报错；助手侧边栏初始状态默认设为闭合 (`false`)，不再自动弹扰；实现 CC Switch 模式动态拉取模型能力 (`fetchAvailableModels` / `fetchImageModels` / `fetchAgentModels`)，从用户 Key & URL 自动探测在线模型并同步至生图与助手下拉列表；画布顶栏 (`CanvasHeader`) 新增【系统设置】快捷操作入口；全量测试与构建 100% 通过。 |
 | `b5ceddd` | 节点模型搬迁与格式动态适配 | **模型选择器下沉至图片节点与灵感助手、输出格式根据所选模型动态适配**：① `AIService.getSupportedFormatsForModel` 实现模型格式动态探测（DALL-E 约束 PNG/WEBP/JPG、FLUX 偏向 WEBP、Recraft/矢量模型支持 SVG 与矢量标记）；② `ImageNode` 提示词上方增加生图模型条与下拉面板，支持从已探测模型库、预设模型与自定义输入切换，输出格式选项联动过滤与自适应；③ `AgentSidecar` 头部与会话栏集成助手模型选择模块，支持一键在线拉取模型与即时切换；全量 29 个测试套件 198 项测试 100% 通过，构建 0 报错。 |
-| 当前迭代 | 文本反推节点与历史图库 | **移除生图画质级别、修复 GPT-Image 2.6 动图/SVG 识别、上线历史图库模态框、稳健双击创建节点、新增视觉反推文本节点与系统设置文本模型配置**：① 移除图片节点「画质级别」选择器，精简参数负担；② `getSupportedFormatsForModel` 与 `detectPromptFormat` 扩充 GIF 动图与 SVG 矢量探测，`gpt-image-2.6` 完整支持 5 种格式；③ 全新开发 `HistoryGalleryModal`，聚合去重全画布节点、变体与源图资产，支持全局搜索、星标收藏、一键新建节点置入画布；④ 设置 `zoomOnDoubleClick=false` 并建立时间戳防抖机制，彻底修复空白画布双击创建节点；⑤ 全新开发 `TextNode`（视觉反推文本节点），支持图片拉线接入或本地上传，调用多模态大模型反推精准生图提示词，支持向下游生图框注入提示词；⑥ 系统设置面板新增 Section 3「视觉反推与文本节点模型」，对齐 CC Switch 动态模型拉取与连通性测试；全量 30 个测试套件 210 项测试 100% 绿灯，构建 0 报错。 |
+| `93b38ef` | 文本反推与历史图库 | **移除生图画质级别、修复 GPT-Image 2.6 动图/SVG 识别、上线历史图库模态框、稳健双击创建节点、新增视觉反推文本节点与系统设置文本模型配置**：① 移除图片节点「画质级别」选择器，精简参数负担；② `getSupportedFormatsForModel` 与 `detectPromptFormat` 扩充 GIF 动图与 SVG 矢量探测，`gpt-image-2.6` 完整支持 5 种格式；③ 全新开发 `HistoryGalleryModal`，聚合去重全画布节点、变体与源图资产，支持全局搜索、星标收藏、一键新建节点置入画布；④ 设置 `zoomOnDoubleClick=false` 并建立时间戳防抖机制，彻底修复空白画布双击创建节点；⑤ 全新开发 `TextNode`（视觉反推文本节点），支持图片拉线接入或本地上传，调用多模态大模型反推精准生图提示词，支持向下游生图框注入提示词；⑥ 系统设置面板新增 Section 3「视觉反推与文本节点模型」，对齐 CC Switch 动态模型拉取与连通性测试；全量 30 个测试套件 210 项测试 100% 绿灯，构建 0 报错。 |
+| 当前迭代 | 极简精简与预设清除 | **移除输出格式选项、拔除全部常用模型硬编码预设与宏模板官方预设**：① 移除生图节点与系统设置中的输出格式选择器，简化创作参数维度；② 彻底拔除生图节点 (`ImageNode`)、文本节点 (`TextNode`)、助手侧边栏 (`AgentSidecar`) 与系统设置 (`SettingsModal`) 中的写死常用模型预设，纯净依靠用户 Key 在线动态探测或自定义输入模型；③ 移除工作流宏弹窗 (`WorkflowModal`) 中的官方写死预设管线，界面全面专注沉淀和应用用户私有自定义宏；全量 30 个测试套件 210 项测试 100% 绿灯，构建 0 报错。 |
 
 ---
 
@@ -431,8 +432,21 @@
   - 支持一键复制，支持一键在右侧派生生图框并自动注入提示词（通过右侧 Source Handle 向下游注入，标记为 `📝 提示词注入`）；
 - **系统设置模型配置第 3 节：视觉反推与文本节点模型**：
   - `SettingsModal.tsx` 新增 Section 3「视觉反推与文本节点模型 (VISION TEXT PROMPT ENGINE)」；
-  - 支持 OpenAI 兼容与 Anthropic Claude 双协议切换、自定义 API Key 与显隐、Base URL、Model ID 动态探测（CC Switch 模式）与连通性测试；
-  - 默认参数标签页同步支持 GIF 格式选项。
+  - 支持 OpenAI 兼容与 Anthropic Claude 双协议切换、自定义 API Key 与显隐、Base URL、Model ID 动态探测（CC Switch 模式）与连通性测试。
+
+### 3.16 进一步极简重塑：拔除输出格式、常用模型预设与宏模板官方预设
+- **移除输出格式选项 (Output Format Removal)**：
+  - 彻底拔除生图节点 (`ImageNode.tsx`) 高级配置抽屉中的输出格式选择器及词控提示；
+  - 移除系统设置 (`SettingsModal.tsx`) 中的默认输出格式配置项，出图流程回归最纯粹的极简体验；
+- **拔除全部硬编码常用模型预设 (Presets Removal & Pure Dynamic/Custom Models)**：
+  - 彻底拔除生图节点 (`ImageNode`) 中的 `PRESET_IMAGE_MODELS` 常用模型列表；
+  - 彻底拔除文本反推节点 (`TextNode`) 中的 `PRESET_TEXT_MODELS` 推荐模型列表；
+  - 彻底拔除助手侧边栏 (`AgentSidecar`) 中的 `PRESET_AGENT_MODELS` 官方模型列表；
+  - 彻底拔除系统设置 (`SettingsModal`) 中写死的模型选项；
+  - 全站模型选择纯粹基于用户 API Key 的【在线拉取】动态探测，或由用户自由输入任意模型名称，消除所有硬编码预设带来的干扰；
+- **宏模板官方预设清除与专注私有沉淀 (`WorkflowModal.tsx`)**：
+  - 移除 `WorkflowModal` 中的「精选官方管线」Tab 与官方内置模板卡片；
+  - 宏中心全面升级并聚焦为「自定义工作流宏中心」，用于用户通过框选画布多节点保存并复用属于自己的私有工业级拓扑管线。
 
 ---
 

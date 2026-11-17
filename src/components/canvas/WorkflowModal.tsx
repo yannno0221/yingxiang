@@ -13,7 +13,6 @@ import {
   Bookmark,
 } from 'lucide-react';
 import { WorkflowMacro } from '../../types';
-import { BUILTIN_WORKFLOW_MACROS } from '../../services/macroPresets';
 import { useCanvasStore } from '../../store/canvasStore';
 import { db } from '../../db';
 import { useToast } from '../common/Toast';
@@ -24,9 +23,8 @@ interface WorkflowModalProps {
 }
 
 export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose }) => {
-  const [activeTab, setActiveTab] = useState<'builtin' | 'custom'>('builtin');
   const [customMacros, setCustomMacros] = useState<WorkflowMacro[]>([]);
-  const [selectedMacroId, setSelectedMacroId] = useState<string>(BUILTIN_WORKFLOW_MACROS[0].id);
+  const [selectedMacroId, setSelectedMacroId] = useState<string>('');
 
   const applyWorkflowMacro = useCanvasStore((s) => s.applyWorkflowMacro);
   const { toast } = useToast();
@@ -35,6 +33,9 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
     try {
       const list = await db.workflowMacros.toArray();
       setCustomMacros(list || []);
+      if (list && list.length > 0 && !selectedMacroId) {
+        setSelectedMacroId(list[0].id);
+      }
     } catch (e) {
       console.error('Failed to load custom macros:', e);
     }
@@ -48,8 +49,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
 
   if (!isOpen) return null;
 
-  const currentList = activeTab === 'builtin' ? BUILTIN_WORKFLOW_MACROS : customMacros;
-  const currentMacro = currentList.find((m) => m.id === selectedMacroId) || currentList[0] || null;
+  const currentMacro = customMacros.find((m) => m.id === selectedMacroId) || customMacros[0] || null;
 
   const handleApply = (macro: WorkflowMacro) => {
     applyWorkflowMacro(macro);
@@ -61,10 +61,11 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
     e.stopPropagation();
     try {
       await db.workflowMacros.delete(id);
-      setCustomMacros((prev) => prev.filter((m) => m.id !== id));
+      const remaining = customMacros.filter((m) => m.id !== id);
+      setCustomMacros(remaining);
       toast('🗑️ 已删除该自定义工作流宏', 'info');
       if (selectedMacroId === id) {
-        setSelectedMacroId(BUILTIN_WORKFLOW_MACROS[0].id);
+        setSelectedMacroId(remaining[0]?.id || '');
       }
     } catch {
       toast('删除失败', 'error');
@@ -81,45 +82,17 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
               <Workflow className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-white">工作流宏预设中心 (Workflow Macros)</h2>
+              <h2 className="text-base font-semibold text-white">工作流宏中心 (Workflow Macros)</h2>
               <p className="text-xs text-slate-400">
-                一键向画布注入行业顶级多阶段拓扑管线，或调用沉淀的个人私有创作预设
+                管理与应用个人私有创作预设，可在画布框选多节点随时存为新宏管线
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Tabs */}
-            <div className="flex items-center p-1 rounded-2xl bg-slate-800/80 border border-white/10 text-xs">
-              <button
-                onClick={() => {
-                  setActiveTab('builtin');
-                  setSelectedMacroId(BUILTIN_WORKFLOW_MACROS[0].id);
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-medium transition-all ${
-                  activeTab === 'builtin'
-                    ? 'bg-white text-black font-semibold shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>精选官方管线 ({BUILTIN_WORKFLOW_MACROS.length})</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveTab('custom');
-                  if (customMacros.length > 0) setSelectedMacroId(customMacros[0].id);
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-medium transition-all ${
-                  activeTab === 'custom'
-                    ? 'bg-white text-black font-semibold shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Bookmark className="w-3.5 h-3.5" />
-                <span>我的自定义宏 ({customMacros.length})</span>
-              </button>
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-xs text-slate-200 font-medium">
+              <Bookmark className="w-3.5 h-3.5 text-white" />
+              <span>自定义宏 ({customMacros.length})</span>
             </div>
 
             <button
@@ -135,16 +108,16 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
         <div className="flex-1 flex overflow-hidden">
           {/* Left Column: Macro Cards */}
           <div className="w-80 border-r border-white/10 p-4 overflow-y-auto space-y-2.5 bg-slate-950/20">
-            {currentList.length === 0 ? (
+            {customMacros.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-500">
                 <FolderPlus className="w-10 h-10 mb-3 text-slate-600" />
-                <p className="text-xs font-medium text-slate-400">暂无自定义工作流宏</p>
-                <p className="text-[11px] mt-1 text-slate-500">
-                  按住 Shift 框选画布上的多个节点，在底部操作栏点击【存为宏模板】即可沉淀到此处
+                <p className="text-xs font-semibold text-slate-300">暂无自定义工作流宏</p>
+                <p className="text-[11px] mt-1 text-slate-400 leading-relaxed">
+                  按住 Shift 框选画布上的多个节点，在底部批量操作栏点击【存为宏模板】即可沉淀到此处
                 </p>
               </div>
             ) : (
-              currentList.map((macro) => {
+              customMacros.map((macro) => {
                 const isSelected = macro.id === (currentMacro?.id || selectedMacroId);
                 return (
                   <div
@@ -160,15 +133,13 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
                       <h4 className="text-xs font-semibold text-slate-100 line-clamp-1">
                         {macro.name}
                       </h4>
-                      {macro.category === 'custom' && (
-                        <button
-                          onClick={(e) => handleDeleteCustom(macro.id, e)}
-                          className="p-1 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all"
-                          title="删除模板"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <button
+                        onClick={(e) => handleDeleteCustom(macro.id, e)}
+                        className="p-1 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all"
+                        title="删除宏模板"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                     <p className="text-[11px] text-slate-400 line-clamp-2 mt-1 leading-relaxed">
                       {macro.description}
@@ -235,9 +206,6 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
                               <span className="px-1.5 py-0.5 rounded bg-slate-700/60">
                                 比例: {node.data.params?.aspectRatio || '1:1'}
                               </span>
-                              <span className="px-1.5 py-0.5 rounded bg-slate-700/60 uppercase">
-                                {node.data.params?.outputFormat || 'PNG'}
-                              </span>
                             </div>
                           </div>
                           <p className="text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
@@ -269,7 +237,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({ isOpen, onClose })
               </div>
             ) : (
               <div className="h-full flex items-center justify-center text-slate-500 text-xs">
-                请从左侧选择一个工作流宏查看详细管线
+                请从左侧选择一个自定义工作流宏查看详细管线
               </div>
             )}
           </div>
