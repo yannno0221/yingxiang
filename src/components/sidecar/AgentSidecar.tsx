@@ -151,15 +151,21 @@ export const AgentSidecar: React.FC = () => {
     hasDetached: false,
   });
 
+  type ResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
   const resizeFloatingRef = useRef<{
     startX: number;
     startY: number;
+    initialPosX: number;
+    initialPosY: number;
     initialW: number;
     initialH: number;
-    direction: 'se' | 'e' | 's';
+    direction: ResizeDirection;
   }>({
     startX: 0,
     startY: 0,
+    initialPosX: 0,
+    initialPosY: 0,
     initialW: 0,
     initialH: 0,
     direction: 'se',
@@ -255,31 +261,49 @@ export const AgentSidecar: React.FC = () => {
     };
   }, [isDraggingWindow, sidecarMode, setSidecarMode, setFloatingPosition, toast]);
 
-  // Handle Floating Window Size Resizing (Multi-directional with safety bounds)
+  // Handle Floating Window Size Resizing (Full 8-Directional Resizing with Position Compensation & Safety Bounds)
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isResizingFloating) return;
 
-      const deltaW = e.clientX - resizeFloatingRef.current.startX;
-      const deltaH = e.clientY - resizeFloatingRef.current.startY;
-      const dir = resizeFloatingRef.current.direction;
+      const deltaX = e.clientX - resizeFloatingRef.current.startX;
+      const deltaY = e.clientY - resizeFloatingRef.current.startY;
+      const { initialPosX, initialPosY, initialW, initialH, direction } = resizeFloatingRef.current;
 
       const minW = 360;
-      const maxW = Math.max(minW, Math.min(1080, window.innerWidth - 40));
+      const maxW = Math.max(minW, Math.min(1280, window.innerWidth - 30));
       const minH = 460;
-      const maxH = Math.max(minH, Math.min(1100, window.innerHeight - 40));
+      const maxH = Math.max(minH, Math.min(1200, window.innerHeight - 30));
 
-      let newWidth = resizeFloatingRef.current.initialW;
-      let newHeight = resizeFloatingRef.current.initialH;
+      let newWidth = initialW;
+      let newHeight = initialH;
+      let newPosX = initialPosX;
+      let newPosY = initialPosY;
 
-      if (dir === 'se' || dir === 'e') {
-        newWidth = Math.max(minW, Math.min(maxW, resizeFloatingRef.current.initialW + deltaW));
+      // 1. 水平方向计算 (E: 右侧向外延伸; W: 左侧向外延伸并位移 X)
+      if (direction.includes('e')) {
+        newWidth = Math.max(minW, Math.min(maxW, initialW + deltaX));
+      } else if (direction.includes('w')) {
+        const desiredW = initialW - deltaX;
+        newWidth = Math.max(minW, Math.min(maxW, desiredW));
+        const actualDeltaW = newWidth - initialW;
+        newPosX = Math.max(10, initialPosX - actualDeltaW);
       }
-      if (dir === 'se' || dir === 's') {
-        newHeight = Math.max(minH, Math.min(maxH, resizeFloatingRef.current.initialH + deltaH));
+
+      // 2. 垂直方向计算 (S: 底侧向外延伸; N: 顶侧向外延伸并位移 Y)
+      if (direction.includes('s')) {
+        newHeight = Math.max(minH, Math.min(maxH, initialH + deltaY));
+      } else if (direction.includes('n')) {
+        const desiredH = initialH - deltaY;
+        newHeight = Math.max(minH, Math.min(maxH, desiredH));
+        const actualDeltaH = newHeight - initialH;
+        newPosY = Math.max(10, initialPosY - actualDeltaH);
       }
 
       setFloatingSize({ width: newWidth, height: newHeight });
+      if (newPosX !== initialPosX || newPosY !== initialPosY) {
+        setFloatingPosition({ x: newPosX, y: newPosY });
+      }
     };
 
     const handleMouseUp = () => {
@@ -296,7 +320,7 @@ export const AgentSidecar: React.FC = () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isResizingFloating, setFloatingSize]);
+  }, [isResizingFloating, setFloatingSize, setFloatingPosition]);
 
   // Start window drag from header
   const handleHeaderMouseDown = (e: React.MouseEvent) => {
@@ -764,10 +788,10 @@ export const AgentSidecar: React.FC = () => {
             </div>
           </div>
 
-      {/* Floating Mode Multi-Directional Resize Handles */}
+      {/* Floating Mode Full 8-Directional Resize Handles */}
       {isFloating && (
         <>
-          {/* Right Edge Resize Handle */}
+          {/* Top Edge Handle (N) */}
           <div
             onMouseDown={(e) => {
               e.preventDefault();
@@ -775,17 +799,19 @@ export const AgentSidecar: React.FC = () => {
               resizeFloatingRef.current = {
                 startX: e.clientX,
                 startY: e.clientY,
+                initialPosX: floatingPosition.x,
+                initialPosY: floatingPosition.y,
                 initialW: floatingSize.width,
                 initialH: floatingSize.height,
-                direction: 'e',
+                direction: 'n',
               };
               setIsResizingFloating(true);
             }}
-            className="absolute top-10 right-0 bottom-6 w-2 cursor-e-resize hover:bg-white/10 transition-colors z-40"
-            title="左右拖拽调节窗口宽度"
+            className="absolute -top-1.5 left-4 right-4 h-3 cursor-ns-resize hover:bg-white/20 transition-colors z-40"
+            title="上下拖拽向上调节高度"
           />
 
-          {/* Bottom Edge Resize Handle */}
+          {/* Bottom Edge Handle (S) */}
           <div
             onMouseDown={(e) => {
               e.preventDefault();
@@ -793,17 +819,19 @@ export const AgentSidecar: React.FC = () => {
               resizeFloatingRef.current = {
                 startX: e.clientX,
                 startY: e.clientY,
+                initialPosX: floatingPosition.x,
+                initialPosY: floatingPosition.y,
                 initialW: floatingSize.width,
                 initialH: floatingSize.height,
                 direction: 's',
               };
               setIsResizingFloating(true);
             }}
-            className="absolute bottom-0 left-6 right-6 h-2 cursor-s-resize hover:bg-white/10 transition-colors z-40"
-            title="上下拖拽调节窗口高度"
+            className="absolute -bottom-1.5 left-4 right-4 h-3 cursor-ns-resize hover:bg-white/20 transition-colors z-40"
+            title="上下拖拽向下调节高度"
           />
 
-          {/* Bottom-Right Corner Resize Handle */}
+          {/* Left Edge Handle (W) */}
           <div
             onMouseDown={(e) => {
               e.preventDefault();
@@ -811,14 +839,116 @@ export const AgentSidecar: React.FC = () => {
               resizeFloatingRef.current = {
                 startX: e.clientX,
                 startY: e.clientY,
+                initialPosX: floatingPosition.x,
+                initialPosY: floatingPosition.y,
+                initialW: floatingSize.width,
+                initialH: floatingSize.height,
+                direction: 'w',
+              };
+              setIsResizingFloating(true);
+            }}
+            className="absolute top-4 -left-1.5 bottom-4 w-3 cursor-ew-resize hover:bg-white/20 transition-colors z-40"
+            title="左右拖拽向左调节宽度"
+          />
+
+          {/* Right Edge Handle (E) */}
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              resizeFloatingRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                initialPosX: floatingPosition.x,
+                initialPosY: floatingPosition.y,
+                initialW: floatingSize.width,
+                initialH: floatingSize.height,
+                direction: 'e',
+              };
+              setIsResizingFloating(true);
+            }}
+            className="absolute top-4 -right-1.5 bottom-4 w-3 cursor-ew-resize hover:bg-white/20 transition-colors z-40"
+            title="左右拖拽向右调节宽度"
+          />
+
+          {/* Top-Left Corner Handle (NW) */}
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              resizeFloatingRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                initialPosX: floatingPosition.x,
+                initialPosY: floatingPosition.y,
+                initialW: floatingSize.width,
+                initialH: floatingSize.height,
+                direction: 'nw',
+              };
+              setIsResizingFloating(true);
+            }}
+            className="absolute -top-2 -left-2 w-5 h-5 cursor-nwse-resize z-50 hover:bg-white/30 rounded-full transition-colors"
+            title="左上角自由缩放高宽"
+          />
+
+          {/* Top-Right Corner Handle (NE) */}
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              resizeFloatingRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                initialPosX: floatingPosition.x,
+                initialPosY: floatingPosition.y,
+                initialW: floatingSize.width,
+                initialH: floatingSize.height,
+                direction: 'ne',
+              };
+              setIsResizingFloating(true);
+            }}
+            className="absolute -top-2 -right-2 w-5 h-5 cursor-nesw-resize z-50 hover:bg-white/30 rounded-full transition-colors"
+            title="右上角自由缩放高宽"
+          />
+
+          {/* Bottom-Left Corner Handle (SW) */}
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              resizeFloatingRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                initialPosX: floatingPosition.x,
+                initialPosY: floatingPosition.y,
+                initialW: floatingSize.width,
+                initialH: floatingSize.height,
+                direction: 'sw',
+              };
+              setIsResizingFloating(true);
+            }}
+            className="absolute -bottom-2 -left-2 w-5 h-5 cursor-nesw-resize z-50 hover:bg-white/30 rounded-full transition-colors"
+            title="左下角自由缩放高宽"
+          />
+
+          {/* Bottom-Right Corner Handle (SE) with Hallmark subtle tactile dots */}
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              resizeFloatingRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                initialPosX: floatingPosition.x,
+                initialPosY: floatingPosition.y,
                 initialW: floatingSize.width,
                 initialH: floatingSize.height,
                 direction: 'se',
               };
               setIsResizingFloating(true);
             }}
-            className="absolute bottom-1 right-1 w-6 h-6 cursor-se-resize flex items-end justify-end p-1 text-slate-500 hover:text-white transition-colors z-50 group"
-            title="自由拖拽调节窗口宽高 (支持最小 360x460 至最大自适应尺寸)"
+            className="absolute bottom-1 right-1 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1 text-slate-500 hover:text-white transition-colors z-50 group"
+            title="右下角自由缩放高宽 (支持最小 360x460 至最大自适应尺寸)"
           >
             <div className="flex flex-col items-end gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
               <span className="w-1 h-1 rounded-full bg-current" />

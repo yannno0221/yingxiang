@@ -75,12 +75,18 @@
 
 ### 模块三：多模态 Agent 协同侧边栏（Agent Sidecar）
 1. **唤起与布局**：
-   - 位于界面右侧的折叠式抽屉，支持鼠标拖拽拉伸宽度；
+   - 位于界面右侧的折叠式抽屉，支持一键脱离为自由浮动窗口；
+   - **四侧四角 8 向自由拉伸**：支持 N/S/W/E 四边与 NW/NE/SW/SE 四角拉伸，内嵌位移补偿算法与边界约束（360x460 ~ 1280x1200），左/上拉动时右/底边锚定静止；
    - 快捷键：默认 **`Ctrl + J`**（在设置中允许用户自定义热键）。
-2. **MCP 宿主（MCP Host 架构）**：
-   - 作为标准 MCP Client，可通过 `stdio` 或 `SSE` 协议连接外部 MCP Server（如**腾讯 WorkBuddy**、Claude、Codex 或本地开发工具）；
-   - 支持可视化的表单添加模式，以及高级 JSON 配置文件直接粘贴导入模式。
-3. **多服务商 API Key 预设**：
+2. **ACP 标准协议架构 (Agent Client Protocol) 与本地宿主代理**：
+   - 画布定位为 **Agent Client（编排器/交互前端宿主）**，不再是直接调用大模型 API 的客户端，由本地 Agent 进程全权负责鉴权、计费额度、模型路由和上下文压缩；
+   - 协议收敛至业界标准 **ACP (JSON-RPC 2.0 over stdio)**：
+     - **腾讯 WorkBuddy / CodeBuddy**：对接独立 CLI `codebuddy --acp` 模式（共用同一套账号、额度与模型）；
+     - **Codex**：对接 `@agentclientprotocol/codex-acp` 或 `codex --acp`；
+     - **Claude Code**：对接 `acp-claude-code` 或 `claude --acp`；
+   - **反向 MCP 工具注入 (Reverse Canvas MCP Tools)**：画布向本地 Agent 注入 `canvas_create_image_node`, `canvas_create_sticky_note`, `canvas_tidy_layout` 反向工具，实现智能体自主向画布生图与批注。
+3. **多服务商 API Key 预设与双模驱动**：
+   - 模式 A（云端 API Key 直连）与模式 B（本地宿主 Agent 代理托管）无缝切换；
    - 集中管理 OpenAI、Anthropic Claude、DeepSeek、自定义兼容 Base URL；
    - 无需频繁切换视觉模型，默认采用多模态主模型驱动。
 4. **多模态看图**：
@@ -93,9 +99,10 @@
      - **【🚀 填入画布】**（核心联动逻辑）：
        - *情况 A（画布上有选中的图片）*：自动从该选中图拉出一条演化连线，新建子节点并填入该提示词，准备生图；
        - *情况 B（画布空白处未选图）*：在当前画布视口正中央直接生成一个独立的新生图框并填入提示词。
-6. **多会话管理**：
+6. **多会话管理与真实消耗统计**：
    - 支持创建新对话、会话历史列表切换、删除；
-   - 聊天会话全量保存在本地 SQLite 中，永久持久化。
+   - 聊天会话全量保存在本地 SQLite 中，永久持久化；
+   - 会话中实时统计并展示 WorkBuddy 算力点与 Token/美元真实消耗量。
 
 ### 模块四：个性化外观换肤与系统设置
 1. **自定义背景换肤**：

@@ -221,9 +221,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           protocol: settings.agentProtocol || 'openai-compatible',
           executionMode: settings.agentExecutionMode || 'direct-api',
           desktopAgentType: settings.desktopAgentType || 'workbuddy',
-          desktopAgentBridgeType: settings.desktopAgentBridgeType || 'http-proxy',
-          desktopAgentEndpoint: settings.desktopAgentEndpoint || 'http://127.0.0.1:11434',
-          desktopAgentCliCommand: settings.desktopAgentCliCommand || 'workbuddy',
+          desktopAgentBridgeType: settings.desktopAgentBridgeType || 'acp-stdio',
+          desktopAgentEndpoint: settings.desktopAgentEndpoint || 'http://127.0.0.1:18488',
+          desktopAgentCliCommand: settings.desktopAgentCliCommand || 'codebuddy --acp',
         }
       );
 

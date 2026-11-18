@@ -756,9 +756,9 @@ export class AIService {
     if (config.executionMode === 'desktop-agent') {
       const desktopRes = await NativeBackendBridge.callDesktopAgent({
         agentType: config.desktopAgentType || 'workbuddy',
-        bridgeType: config.desktopAgentBridgeType || 'http-proxy',
-        endpoint: config.desktopAgentEndpoint,
-        cliCommand: config.desktopAgentCliCommand,
+        bridgeType: config.desktopAgentBridgeType || 'acp-stdio',
+        endpoint: config.desktopAgentEndpoint || 'http://127.0.0.1:18488',
+        cliCommand: config.desktopAgentCliCommand || 'codebuddy --acp',
         messages,
         model: config.model,
         systemPrompt,

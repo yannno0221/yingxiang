@@ -71,7 +71,8 @@
 | `207500f` | 本地宿主代理 | **实现智能体双模运行架构（手动API直连 vs 电脑本地宿主Agent代理托管）、澄清MCP定位、落地WorkBuddy/Claude/Codex原生桥接管道**：① 澄清画布工作台与 MCP 的真实关系，纠偏“用 MCP 承担大模型运算”的认知误区；② 在原生服务端建立 `DesktopAgentBridgeService` 与 `/api/native/agent/call`、`/api/native/agent/test` 路由，支持 HTTP 本地回环代理与 CLI 进程管道双模通信；③ `AIService.chatWithAgent` 与 `agentStore` 集成 `executionMode`，当选择本地宿主代理时，大模型推理算力与 Token 消耗直接由本地运行的 WorkBuddy / Claude / Codex 承担，宿主端切换模型/思考强度/上下文实时同步生效；④ 系统设置 `SettingsModal` 升级双模切换卡片与连通性测试指示器，助手侧边栏实时呈现本地宿主状态药丸；新增专属单元测试套件 `desktopAgentBridge.test.ts`，全量 33 个测试套件 242 项测试 100% 绿灯，构建 0 报错。 |
 | `4391a20` | 纯粹智能体与真实报错 | **彻底拔除伪造模拟回复、移除死板提示词强加与个性化身份/头脑风暴、回归纯粹通用智能体并实现真实错误透明诊断**：① 彻底清除本地桥接与服务层中所有 fake mock / fallback 响应（当本地后台未开启或宿主未监听时真实报错，绝不机械输出固定模版）；② 重构系统提示词，移除强行自称“架构师”与末尾强制塞生图词的套路束缚，支持任意日常问答、技术推理、通用编程与哲学对话；只有用户明确讨论视觉创作时才自然给出生图词卡片；③ 从界面中彻底移除 4 位专家人设切换下拉菜单、顶部“风暴”Tab 以及底部会议快捷条，呈现 Studio 极简纯粹智能体界面；④ 更新相关单测与回归测试，全量 33 个测试套件 244 项测试 100% 绿灯，`npm run build` 0 报错。 |
 | `c625a9a` | 真实消耗显示 | **聊天窗口增加真实积分消耗与Token/美元双模统计引擎**：① 数据模型扩展 `MessageUsage`；② 构建 `UsageCalculator` 定价换算引擎；③ 原生服务端、API 调用层与 agentStore 全量捕获真实 usage 载荷；④ 渲染 WorkBuddy 算力点与 Token/美元消耗微章；全量 34 个测试套件 254 项测试 100% 绿灯。 |
-| 最新提交 | 离线自愈与交互重塑 | **图片离线持久化与自动自愈、色板UI重构、智能体自由浮窗尺寸拉伸边界、连线发光联动重塑、移除MCP与纯粹智能体标签、端点拉线同频瞬间响应、画布光标强制标准箭头**：① 构建 `ImageCacheService` 高可用持久化与优雅自愈，彻底解决重启网页后生成图片和历史图库显示不出来的问题，`projectStore` 自动保持与恢复上次编辑工程；② 色板（ColorPaletteModal）按照 Hallmark Studio Monochrome 极简黑白灰高对比全新重构；③ 智能体浮窗支持右下角及边缘自由拉伸调节大小，并严格设立安全边界（最小 360x460px，最大 960x90vh），确保在任何尺寸下输入与会话不破版；④ 取消原有连线发光开关，连线常态一律保持不发光的静止正常状态，用户在画布中选中节点时仅相连连线自动高亮发光；⑤ 助手界面彻底拔除 MCP Tab 与“纯粹智能体”状态标签；⑥ 节点 Handle 增设隐形扩展命中热区，内部元素赋予 `pointer-events-none`，实现端点高亮与拉线同频瞬间启动；⑦ 画布与节点全局强制 `cursor: default !important`，常态严格保持标准箭头指针，绝不显示手指；新增专属单测，全量 35 个测试套件 260 项测试 100% 绿灯，生产构建 0 报错。 |
+| `c4bffc3` | 离线自愈与交互重塑 | **图片离线持久化与自动自愈、色板UI重构、智能体自由浮窗尺寸拉伸边界、连线发光联动重塑、移除MCP与纯粹智能体标签、端点拉线同频瞬间响应、画布光标强制标准箭头**：① 构建 `ImageCacheService` 高可用持久化与优雅自愈，彻底解决重启网页后生成图片和历史图库显示不出来的问题，`projectStore` 自动保持与恢复上次编辑工程；② 色板（ColorPaletteModal）按照 Hallmark Studio Monochrome 极简黑白灰高对比全新重构；③ 智能体浮窗支持右下角及边缘自由拉伸调节大小，并严格设立安全边界（最小 360x460px，最大 960x90vh），确保在任何尺寸下输入与会话不破版；④ 取消原有连线发光开关，连线常态一律保持不发光的静止正常状态，用户在画布中选中节点时仅相连连线自动高亮发光；⑤ 助手界面彻底拔除 MCP Tab 与“纯粹智能体”状态标签；⑥ 节点 Handle 增设隐形扩展命中热区，内部元素赋予 `pointer-events-none`，实现端点高亮与拉线同频瞬间启动；⑦ 画布与节点全局强制 `cursor: default !important`，常态严格保持标准箭头指针，绝不显示手指；新增专属单测，全量 35 个测试套件 260 项测试 100% 绿灯，生产构建 0 报错。 |
+| 最新待提 | 8向自由拉伸与ACP标准架构 | **实装智能体浮窗四侧四角8向自由拉伸位移补偿、落地开放标准ACP协议 (Agent Client Protocol) 本地宿主代理体系与反向MCP工具注入**：① 浮窗重构为东/南/西/北四边及东北/东南/西北/西南四角共 8 向自由拉伸，引入位移补偿算法与安全边界（360x460 ~ 1280x1200），左/上拉动时右/底边绝对锚定不抖动；② 架构收敛至业界标准 ACP（Agent Client Protocol），支持 `codebuddy --acp` / `codex --acp` / `claude --acp` 通过 stdio JSON-RPC 2.0 运行，复用宿主登录态与额度；③ 客户端反向注入画布 MCP 工具（`canvas_create_image_node`, `canvas_create_sticky_note`, `canvas_tidy_layout`），实现智能体空间化自主生图与便签沉淀；④ 修正本地宿主默认端口与精准引导（自动对齐 WorkBuddy 本地真实 18488 端口与安装提示，杜绝 ECONNREFUSED 11434 模糊报错）；新增专属回归测试套件 `acpAndFullResize.test.ts`，全量 36 个测试套件 273 项测试 100% 绿灯，构建打包 0 报错。 |
 
 ---
 
@@ -486,6 +487,25 @@
 - **系统设置新增【原生后端与桌面服务控制台】**：
   - 直观展示物理落盘路径、在资源管理器中打开、SQLite 物理文件位置、数据库体积、快照备份生成、MCP 进程与实时协同网关状态。
 
+### 3.18 智能体浮窗 8 向拉伸与 ACP 标准协议架构 (Full 8-Directional Resizing & ACP Standard Protocol)
+- **智能体浮窗 8 向自由拉伸与位移补偿几何引擎 (`src/components/sidecar/AgentSidecar.tsx`)**：
+  - 彻底解决用户提出的“拉出来调整大小时怎么只有两侧可以拉动，应该四侧都可以拉动”问题；
+  - 浮窗边缘与角落部署 8 个专业交互手柄：四侧（上边 N、下边 S、左边 W、右边 E）及四角（西北 NW、东北 NE、西南 SW、东南 SE）；
+  - 引入**初始坐标位移补偿算法**：向左（W）拉伸或向上（N）拉伸时，浮窗尺寸向外扩展的同时，窗口左上角坐标精准向反方向平移，确保右下边框在屏幕上绝对锚定静止，操作丝滑不抖动；
+  - 设立严谨的安全极值范围（最小 `360px × 460px`，最大 `1280px × 1200px`），确保在任何拉伸尺寸下内部输入框、会话流与工具条正常自适应，绝不破版。
+- **ACP 协议标准收敛 (Agent Client Protocol - JSON-RPC 2.0 over stdio)**：
+  - 画布定位为 **Agent Client（编排器/交互前端宿主）**，不再是直接调用大模型 API 的客户端，由本地 Agent 进程全权负责鉴权、计费额度、模型路由和上下文压缩；
+  - **腾讯 WorkBuddy / CodeBuddy**：对接独立的 `codebuddy --acp` CLI 模式（共享同一套账号、额度与模型，彻底避免 hook 易损私有客户端文件）；
+  - **Codex**：对接 `@agentclientprotocol/codex-acp` 或 `codex --acp`；
+  - **Claude Code**：对接 `acp-claude-code` 或 `claude --acp`；
+  - 构建 `src/types/acp.ts` 与 `src/services/acpClient.ts` 标准协议引擎；
+  - 在 `src/server/agentBridgeService.ts` 中落地 `callAcpStdio`，通过子进程以 stdio 管道运行 ACP 命令；
+- **反向 MCP 画布工具注入 (Reverse Tool Calling)**：
+  - 画布作为 Client 向本地 Agent 注入反向画布操作能力（`canvas_create_image_node`, `canvas_create_sticky_note`, `canvas_tidy_layout`），支持 Agent 自主在画布上生成新生图框、便签与排版规整；
+- **真实端口对齐与精准引导**：
+  - 将 WorkBuddy 本地宿主代理端口对齐真实运行端口 `http://127.0.0.1:18488`（杜绝 Ollama 11434 端口的 `ECONNREFUSED` 报错）；
+  - 当本地尚未安装 `codebuddy` CLI 时，错误诊断明确引导执行 `npm i -g @tencent-ai/codebuddy-code`。
+
 ---
 
 ## 4. 关键代码架构与职责映射
@@ -501,35 +521,38 @@ d:\image agent\
 ├── desktop/
 │   └── launch.js              # 桌面客户端原生启动器 (App Mode 独立窗口)
 ├── src/
+│   ├── types/
+│   │   ├── acp.ts             # ACP (Agent Client Protocol) 协议标准类型声明
+│   │   └── index.ts           # 全局核心类型定义
 │   ├── server/                # 本地原生后端核心套件
+│   │   ├── agentBridgeService.ts # 本地宿主 Agent 桥接 (ACP stdio / HTTP / CLI)
 │   │   ├── fileService.ts     # 物理磁盘存储与 Windows Explorer 原生呼起
 │   │   ├── sqliteService.ts   # Node 22 原生单文件 SQLite 物理持久化与备份
 │   │   ├── mcpService.ts      # 真实本地 stdio MCP 进程与 JSON-RPC 管道
 │   │   ├── collabService.ts   # 原生 RFC 6455 WebSocket 实时协同服务端
 │   │   ├── nativeGateway.ts   # 统一原生后端 HTTP/API 路由网关
 │   │   └── index.ts           # 独立后端服务入口
-│   ├── types/index.ts         # 全局核心类型定义（扩展 localPath 等）
 │   ├── db/index.ts            # 本地持久化层 (Dexie/IndexedDB)
 │   ├── store/
-│   │   ├── canvasStore.ts     # 画布核心状态机（出图自动物理落盘、SQLite镜像同步、连线光效）
+│   │   ├── canvasStore.ts     # 画布核心状态机
 │   │   ├── projectStore.ts    # 项目工程管理
-│   │   ├── settingsStore.ts   # 用户偏好与系统设置
+│   │   ├── settingsStore.ts   # 用户偏好与系统设置 (ACP/本地宿主配置)
 │   │   └── agentStore.ts      # Sidecar 对话与提示词卡片交互状态
 │   ├── services/
-│   │   ├── nativeBackendBridge.ts # 前端与本地原生后端的单例通信网关
+│   │   ├── acpClient.ts       # ACP Client 客户端核心引擎与反向画布工具注入
+│   │   ├── nativeBackendBridge.ts # 前端与本地原生后端的通信网关
 │   │   ├── collabClient.ts    # 前端多人在线协同客户端
 │   │   ├── desktopAdapter.ts  # 双端环境探测与 Explorer 原生呼起适配
 │   │   ├── api.ts             # AIService (提示词优先级、多协议、连通性探测)
 │   │   ├── mcpHost.ts         # MCP 宿主前端交互与 stdio 桥接
 │   │   ├── comfyuiService.ts  # ComfyUI 本地算力服务
-│   │   ├── imageProcessor.ts  # 本地图像管道
-│   │   └── ...
+│   │   └── imageProcessor.ts  # 本地图像管道
 │   ├── components/
-│   │   ├── canvas/            # 无限画布核心组件 (CanvasHeader 增设物理目录入口等)
+│   │   ├── canvas/            # 无限画布核心组件
 │   │   ├── dashboard/         # 启动大厅
-│   │   ├── sidecar/           # AI 灵感助手相关组件
-│   │   └── settings/          # 设置弹窗 (增设原生后端与桌面服务控制台)
-│   └── test/                  # 自动化测试套件 (35 个测试文件，260 个单元测试 100% 全量覆盖)
+│   │   ├── sidecar/           # AI 灵感助手相关组件 (8 向拉伸浮窗)
+│   │   └── settings/          # 设置弹窗 (ACP 标准协议与本地宿主配置)
+│   └── test/                  # 自动化测试套件 (36 个测试文件，273 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -539,7 +562,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell / Node.js v22.22.2
 - **桌面客户端启动**：`npm.cmd run desktop` 或双击 `start-desktop.bat`（秒级弹开独立原生桌面窗口）
 - **Web 端服务启动**：`npm.cmd run dev` 或双击 `start-web.bat`（后台运行于 `http://localhost:5173/`）
-- **测试运行**：`npm.cmd test` (`vitest run`，**35 个测试文件、260 个测试用例 100% 绿灯全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，**36 个测试文件、273 个测试用例 100% 绿灯全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---

@@ -265,7 +265,7 @@ export class NativeBackendBridge {
    */
   static async callDesktopAgent(params: {
     agentType: 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
-    bridgeType: 'http-proxy' | 'cli-pipe';
+    bridgeType: 'http-proxy' | 'cli-pipe' | 'acp-stdio';
     endpoint?: string;
     cliCommand?: string;
     messages: { role: string; content: string; imageUrl?: string }[];
@@ -306,7 +306,7 @@ export class NativeBackendBridge {
    */
   static async testDesktopAgent(params: {
     agentType: string;
-    bridgeType: 'http-proxy' | 'cli-pipe';
+    bridgeType: 'http-proxy' | 'cli-pipe' | 'acp-stdio';
     endpoint?: string;
     cliCommand?: string;
   }): Promise<{ ok: boolean; message: string; latencyMs: number }> {

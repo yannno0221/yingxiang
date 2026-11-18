@@ -219,7 +219,7 @@ export interface MCPServerConfig {
 
 export type AgentExecutionMode = 'direct-api' | 'desktop-agent';
 export type DesktopAgentType = 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
-export type DesktopAgentBridgeType = 'http-proxy' | 'cli-pipe';
+export type DesktopAgentBridgeType = 'acp-stdio' | 'http-proxy' | 'cli-pipe';
 
 export type AgentProtocol = 'openai-compatible' | 'anthropic-claude';
 export type AgentProvider = 'openai' | 'deepseek' | 'claude' | 'custom';

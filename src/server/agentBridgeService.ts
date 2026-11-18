@@ -6,7 +6,7 @@ import { UsageCalculator } from '../services/usageCalculator';
 
 export interface DesktopAgentCallParams {
   agentType: 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
-  bridgeType: 'http-proxy' | 'cli-pipe';
+  bridgeType: 'http-proxy' | 'cli-pipe' | 'acp-stdio';
   endpoint?: string;
   cliCommand?: string;
   messages: { role: string; content: string; imageUrl?: string }[];
@@ -28,9 +28,11 @@ export class DesktopAgentBridgeService {
    * Primary entry point for routing chat request to local desktop agent
    */
   static async callAgent(params: DesktopAgentCallParams): Promise<DesktopAgentCallResult> {
-    const bridgeType = params.bridgeType || 'http-proxy';
+    const bridgeType = params.bridgeType || 'acp-stdio';
 
-    if (bridgeType === 'cli-pipe') {
+    if (bridgeType === 'acp-stdio') {
+      return this.callAcpStdio(params);
+    } else if (bridgeType === 'cli-pipe') {
       return this.callCli(params);
     } else {
       return this.callHttpProxy(params);
@@ -41,7 +43,8 @@ export class DesktopAgentBridgeService {
    * Forward chat request to local loopback HTTP endpoint (e.g. WorkBuddy local proxy or local daemon)
    */
   static async callHttpProxy(params: DesktopAgentCallParams): Promise<DesktopAgentCallResult> {
-    const endpoint = (params.endpoint || 'http://127.0.0.1:11434').trim();
+    const defaultEndpoint = params.agentType === 'workbuddy' ? 'http://127.0.0.1:18488' : 'http://127.0.0.1:11434';
+    const endpoint = (params.endpoint || defaultEndpoint).trim();
     const targetUrl = endpoint.endsWith('/chat/completions')
       ? endpoint
       : `${endpoint.replace(/\/+$/, '')}/v1/chat/completions`;
@@ -168,19 +171,153 @@ export class DesktopAgentBridgeService {
   }
 
   /**
+   * Execute local Agent via Agent Client Protocol (ACP) standard JSON-RPC 2.0 over stdio
+   */
+  static async callAcpStdio(params: DesktopAgentCallParams): Promise<DesktopAgentCallResult> {
+    const defaultCmd = params.agentType === 'workbuddy' ? 'codebuddy --acp' : params.agentType === 'codex-cli' ? 'codex-acp' : 'claude --acp';
+    const rawCmd = (params.cliCommand || defaultCmd).trim();
+    const [executable, ...args] = rawCmd.split(/\s+/);
+    const lastUserMsg = params.messages[params.messages.length - 1]?.content || '';
+    const agentTitle = this.getAgentDisplayName(params.agentType);
+
+    return new Promise((resolve) => {
+      let responseContent = '';
+      let errorOutput = '';
+
+      try {
+        const child = spawn(executable, args.length > 0 ? args : ['--acp'], {
+          shell: process.platform === 'win32',
+          stdio: ['pipe', 'pipe', 'pipe'],
+          timeout: 45000,
+        });
+
+        // 1. 发送 ACP initialize 握手
+        const initReq = {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2024-11-05',
+            clientInfo: { name: 'AI-Infinite-Canvas-Workbench', version: '1.3.0' },
+            capabilities: { prompts: true, streaming: true, canvasOperations: true, tools: true },
+          },
+        };
+        child.stdin.write(JSON.stringify(initReq) + '\n');
+
+        // 2. 发送 session/prompt 报文
+        const promptReq = {
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'session/prompt',
+          params: {
+            sessionId: `canvas-session-${Date.now()}`,
+            prompt: lastUserMsg,
+          },
+        };
+        child.stdin.write(JSON.stringify(promptReq) + '\n');
+
+        let buffer = '';
+        child.stdout.on('data', (d: Buffer) => {
+          buffer += d.toString('utf8');
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            try {
+              const msg = JSON.parse(trimmed);
+              if (msg.result?.content) {
+                responseContent += msg.result.content;
+              } else if (msg.params?.chunkType === 'content' && msg.params.text) {
+                responseContent += msg.params.text;
+              } else if (msg.result?.text) {
+                responseContent += msg.result.text;
+              }
+            } catch {
+              responseContent += trimmed + '\n';
+            }
+          }
+        });
+
+        child.stderr.on('data', (d: Buffer) => {
+          errorOutput += d.toString('utf8');
+        });
+
+        child.on('close', (code: number) => {
+          const finalContent = responseContent.trim() || buffer.trim();
+          if (finalContent) {
+            const suggestedPrompts = this.extractPrompts(finalContent);
+            const usage = UsageCalculator.createUsage({
+              agentType: params.agentType,
+              model: rawCmd,
+              promptText: lastUserMsg,
+              responseText: finalContent,
+            });
+
+            resolve({
+              success: true,
+              content: finalContent,
+              agentName: `${agentTitle} (ACP)`,
+              suggestedPrompts,
+              usage,
+            });
+          } else {
+            resolve({
+              success: false,
+              content: '',
+              agentName: agentTitle,
+              suggestedPrompts: [],
+              error: `本地 ACP Agent (${rawCmd}) 未能正常完成通信 (退出码: ${code})${errorOutput ? ': ' + errorOutput.trim() : ''}`,
+            });
+          }
+        });
+
+        child.on('error', (err: any) => {
+          const isNotFound = err.code === 'ENOENT' || err.message?.includes('ENOENT');
+          const helpMsg = isNotFound
+            ? params.agentType === 'workbuddy'
+              ? `未在系统 PATH 中找到可执行命令 (${executable})。提示：腾讯 WorkBuddy 用户可在命令行运行 'npm i -g @tencent-ai/codebuddy-code' 安装官方 CodeBuddy CLI（与 WorkBuddy 共用同一套账号、额度与模型），或在【系统设置】中切换为【本地端口代理 (http://127.0.0.1:18488)】。`
+              : `未在系统 PATH 中找到本地 CLI 命令 (${executable})。请确认已在电脑中安装该客户端并加入环境变量。`
+            : err.message;
+
+          resolve({
+            success: false,
+            content: '',
+            agentName: agentTitle,
+            suggestedPrompts: [],
+            error: `本地 ACP Agent (${rawCmd}) 启动失败: ${helpMsg}`,
+          });
+        });
+      } catch (err: any) {
+        resolve({
+          success: false,
+          content: '',
+          agentName: agentTitle,
+          suggestedPrompts: [],
+          error: `启动 ACP Agent 异常: ${err.message}`,
+        });
+      }
+    });
+  }
+
+  /**
    * Health / Connectivity probe for local desktop agent
    */
   static async testConnectivity(params: {
     agentType: string;
-    bridgeType: 'http-proxy' | 'cli-pipe';
+    bridgeType: 'http-proxy' | 'cli-pipe' | 'acp-stdio';
     endpoint?: string;
     cliCommand?: string;
   }): Promise<{ ok: boolean; message: string; latencyMs: number }> {
     const start = Date.now();
     const agentTitle = this.getAgentDisplayName(params.agentType as any);
 
-    if (params.bridgeType === 'cli-pipe') {
-      const cmd = params.cliCommand || params.agentType;
+    if (params.bridgeType === 'acp-stdio' || params.bridgeType === 'cli-pipe') {
+      const defaultCmd = params.bridgeType === 'acp-stdio'
+        ? (params.agentType === 'workbuddy' ? 'codebuddy' : params.agentType === 'codex-cli' ? 'codex' : 'claude')
+        : params.agentType;
+      const cmd = (params.cliCommand || defaultCmd).split(/\s+/)[0];
       return new Promise((resolve) => {
         try {
           const child = spawn(cmd, ['--version'], {
@@ -193,7 +330,7 @@ export class DesktopAgentBridgeService {
             if (code === 0) {
               resolve({
                 ok: true,
-                message: `本地 CLI Agent (${agentTitle}) 进程已就绪 (耗时 ${latency}ms)`,
+                message: `本地 ${params.bridgeType === 'acp-stdio' ? 'ACP' : 'CLI'} Agent (${agentTitle}) 进程已就绪 (耗时 ${latency}ms)`,
                 latencyMs: latency,
               });
             } else {
@@ -206,9 +343,13 @@ export class DesktopAgentBridgeService {
           });
 
           child.on('error', (err: any) => {
+            const isNotFound = err.code === 'ENOENT' || err.message?.includes('ENOENT');
+            const tip = isNotFound && params.agentType === 'workbuddy'
+              ? `未找到命令 ${cmd}。可运行 'npm i -g @tencent-ai/codebuddy-code' 安装官方独立 CLI（与 WorkBuddy 共用账号/额度）`
+              : err.message;
             resolve({
               ok: false,
-              message: `本地 CLI 命令 (${cmd}) 启动失败: ${err.message}`,
+              message: `本地 CLI 命令 (${cmd}) 启动失败: ${tip}`,
               latencyMs: Date.now() - start,
             });
           });
@@ -223,9 +364,15 @@ export class DesktopAgentBridgeService {
     }
 
     // HTTP proxy test
-    const endpoint = (params.endpoint || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+    const defaultEndpoint = params.agentType === 'workbuddy' ? 'http://127.0.0.1:18488' : 'http://127.0.0.1:11434';
+    const endpoint = (params.endpoint || defaultEndpoint).replace(/\/+$/, '');
     try {
-      await this.getJson(`${endpoint}/v1/models`, 2500);
+      try {
+        await this.getJson(`${endpoint}/v1/models`, 2500);
+      } catch {
+        // Fallback probe to root path / in case the host only exposes custom or ACP endpoints
+        await this.getJson(`${endpoint}/`, 2000);
+      }
       return {
         ok: true,
         message: `成功连通本地宿主 Agent 服务 (${agentTitle})，端口响应正常 (耗时 ${Date.now() - start}ms)`,

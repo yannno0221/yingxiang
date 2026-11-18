@@ -54,9 +54,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   // 2. Sidecar Agent & Prompt Architect (/v1/chat/completions, /v1/messages, or Local Host Agent)
   agentExecutionMode: 'direct-api',
   desktopAgentType: 'workbuddy',
-  desktopAgentBridgeType: 'http-proxy',
-  desktopAgentEndpoint: 'http://127.0.0.1:11434',
-  desktopAgentCliCommand: 'workbuddy',
+  desktopAgentBridgeType: 'acp-stdio',
+  desktopAgentEndpoint: 'http://127.0.0.1:18488',
+  desktopAgentCliCommand: 'codebuddy --acp',
   agentProtocol: 'openai-compatible',
   agentApiKey: '',
   agentBaseUrl: 'https://api.openai.com/v1',
