@@ -3,6 +3,8 @@ import {
   ACPJsonRpcResponse,
   ACPJsonRpcNotification,
   ACPInitializeParams,
+  ACPSessionNewParams,
+  ACPSessionPromptParams,
   ACPServerInfo,
   ACPStreamChunkNotification,
   ACPToolDefinition,
@@ -107,17 +109,12 @@ export class ACPClient {
       id: this.requestId++,
       method: 'initialize',
       params: {
-        protocolVersion: '2024-11-05',
+        protocolVersion: 1,
         clientInfo: {
           name: 'AI-Infinite-Canvas-Workbench',
           version: '1.3.0',
         },
-        capabilities: {
-          prompts: true,
-          streaming: true,
-          canvasOperations: true,
-          tools: true,
-        },
+        clientCapabilities: {},
       },
     };
   }
@@ -125,16 +122,21 @@ export class ACPClient {
   /**
    * 构建会话消息报文
    */
-  createSessionPromptMessage(sessionId: string, prompt: string, images?: string[]): ACPJsonRpcRequest {
+  createSessionNewMessage(cwd: string): ACPJsonRpcRequest<ACPSessionNewParams> {
+    return {
+      jsonrpc: '2.0',
+      id: this.requestId++,
+      method: 'session/new',
+      params: { cwd, mcpServers: [] },
+    };
+  }
+
+  createSessionPromptMessage(sessionId: string, prompt: string, _images?: string[]): ACPJsonRpcRequest<ACPSessionPromptParams> {
     return {
       jsonrpc: '2.0',
       id: this.requestId++,
       method: 'session/prompt',
-      params: {
-        sessionId,
-        prompt,
-        images: images || [],
-      },
+      params: { sessionId, prompt: [{ type: 'text', text: prompt }] },
     };
   }
 
@@ -151,21 +153,22 @@ export class ACPClient {
   ) {
     // 1. 处理 notification
     if ('method' in msg && msg.method === 'session/update') {
-      const chunk = msg.params as ACPStreamChunkNotification;
-      if (chunk.chunkType === 'thought' && chunk.text) {
-        callbacks?.onThought?.(chunk.text);
-      } else if (chunk.chunkType === 'content' && chunk.text) {
-        callbacks?.onContent?.(chunk.text);
-      } else if (chunk.chunkType === 'usage' && chunk.usage) {
-        callbacks?.onUsage?.(chunk.usage);
+      const notification = msg.params as ACPStreamChunkNotification;
+      const update = notification.update;
+      if (update.sessionUpdate === 'agent_thought_chunk' && update.content?.type === 'text') {
+        callbacks?.onThought?.(update.content.text);
+      } else if (update.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text') {
+        callbacks?.onContent?.(update.content.text);
+      } else if (update.sessionUpdate === 'usage' && update.usage) {
+        callbacks?.onUsage?.(update.usage);
       }
       return;
     }
 
     // 2. 处理 initialize response
-    if ('result' in msg && (msg as any).result?.serverInfo) {
-      this.serverInfo = (msg as any).result.serverInfo;
-      this.isInitialized = true;
+    if ('result' in msg) {
+      const result = msg.result as { agentInfo?: ACPServerInfo } | undefined;
+      if (result?.agentInfo) { this.serverInfo = result.agentInfo; this.isInitialized = true; }
     }
   }
 

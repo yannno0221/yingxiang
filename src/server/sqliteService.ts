@@ -1,5 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 export interface SqliteProjectRecord {
   id: string;
@@ -173,6 +176,10 @@ export class SqliteService {
     nodes: any[];
     edges: any[];
   }): { success: boolean; message: string } {
+    if (!payload?.project || !/^[a-zA-Z0-9_-]{1,128}$/.test(payload.project.id || '') ||
+        !Array.isArray(payload.nodes) || !Array.isArray(payload.edges)) {
+      return { success: false, message: 'Invalid project snapshot payload' };
+    }
     this.initDatabase();
 
     const { project, nodes, edges } = payload;
@@ -182,7 +189,11 @@ export class SqliteService {
     const viewportStr = project.viewport ? JSON.stringify(project.viewport) : null;
 
     if (this.dbInstance) {
+      let transactionStarted = false;
       try {
+        this.dbInstance.exec('BEGIN IMMEDIATE');
+        transactionStarted = true;
+
         // Upsert project
         const stmtProj = this.dbInstance.prepare(`
           INSERT INTO projects (id, title, description, viewport, created_at, updated_at)
@@ -242,8 +253,11 @@ export class SqliteService {
           }
         }
 
+        this.dbInstance.exec('COMMIT');
+        transactionStarted = false;
         return { success: true, message: `已成功同步至本地 SQLite 数据库: ${project.id}` };
       } catch (err: any) {
+        if (transactionStarted) { try { this.dbInstance.exec('ROLLBACK'); } catch {} }
         console.error('[SqliteService] Sync Error:', err);
         return { success: false, message: `SQLite 同步失败: ${err.message}` };
       }
@@ -267,6 +281,7 @@ export class SqliteService {
     nodes: any[];
     edges: any[];
   } | null {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(projectId)) return null;
     this.initDatabase();
 
     if (this.dbInstance) {
@@ -348,7 +363,13 @@ export class SqliteService {
         return [];
       }
     }
-    return [];
+    const dataDir = path.dirname(this.dbPath);
+    try {
+      return fs.readdirSync(dataDir).filter((name) => /^project_.*\.json$/.test(name)).map((name) => {
+        const record = JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8'));
+        return { id: record.project.id, title: record.project.title, updated_at: record.project.updatedAt || 0, node_count: record.nodes?.length || 0 };
+      }).sort((a, b) => b.updated_at - a.updated_at);
+    } catch { return []; }
   }
 
   /**
@@ -362,13 +383,21 @@ export class SqliteService {
       fs.mkdirSync(backupDir, { recursive: true });
     }
 
-    const backupPath = path.join(backupDir, `workspace_backup_${timestamp}.sqlite`);
-    if (fs.existsSync(this.dbPath)) {
+    if (this.dbInstance && fs.existsSync(this.dbPath)) {
+      const backupPath = path.join(backupDir, 'workspace_backup_' + timestamp + '.sqlite');
       fs.copyFileSync(this.dbPath, backupPath);
       const stat = fs.statSync(backupPath);
       return { success: true, backupPath, size: stat.size };
     }
 
+    const dataDir = path.dirname(this.dbPath);
+    const jsonFiles = fs.readdirSync(dataDir).filter((name) => /^project_.*\.json$/.test(name));
+    if (jsonFiles.length) {
+      const backupPath = path.join(backupDir, 'workspace_backup_' + timestamp + '.json');
+      const projects = jsonFiles.map((name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8')));
+      fs.writeFileSync(backupPath, JSON.stringify({ engine: 'file-json', projects }, null, 2), 'utf8');
+      return { success: true, backupPath, size: fs.statSync(backupPath).size };
+    }
     return { success: false, backupPath: '', size: 0 };
   }
 
@@ -396,6 +425,19 @@ export class SqliteService {
       } catch {
         // ignore
       }
+    }
+
+    if (!this.dbInstance) {
+      const dataDir = path.dirname(this.dbPath);
+      try {
+        for (const name of fs.readdirSync(dataDir).filter((item) => /^project_.*\.json$/.test(item))) {
+          const record = JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8'));
+          projectsCount += 1;
+          nodesCount += Array.isArray(record.nodes) ? record.nodes.length : 0;
+          edgesCount += Array.isArray(record.edges) ? record.edges.length : 0;
+          fileSizeBytes += fs.statSync(path.join(dataDir, name)).size;
+        }
+      } catch {}
     }
 
     return {

@@ -6,7 +6,7 @@ export class WorkbenchDatabase extends Dexie {
   chatSessions!: Table<ChatSession, string>;
   mcpServers!: Table<MCPServerConfig, string>;
   settings!: Table<{ key: string; value: any }, string>;
-  cachedImages!: Table<{ id: string; dataUrl: string; mimeType: string; createdAt: number }, string>;
+  cachedImages!: Table<{ id: string; dataUrl: string; mimeType: string; sourceUrl?: string; createdAt: number }, string>;
   workflowMacros!: Table<WorkflowMacro, string>;
 
   constructor() {
@@ -20,6 +20,9 @@ export class WorkbenchDatabase extends Dexie {
     });
     this.version(2).stores({
       workflowMacros: 'id, name, category, createdAt',
+    });
+    this.version(3).stores({
+      cachedImages: 'id, createdAt, sourceUrl, dataUrl',
     });
   }
 }

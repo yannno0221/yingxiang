@@ -15,7 +15,7 @@ export const PRESET_MCP_SERVERS: Omit<MCPServerConfig, 'id'>[] = [
     endpoint: 'D:\\workbuddy\\resources\\mcp-server.exe',
     args: ['--workspace', 'current'],
     enabled: true,
-    status: 'connected',
+    status: 'disconnected',
     lastPing: Date.now(),
   },
   {
@@ -60,51 +60,25 @@ export class MCPHostManager {
   static async testConnection(server: MCPServerConfig): Promise<{ success: boolean; message: string; toolsCount?: number }> {
     try {
       if (server.type === 'sse') {
-        // Attempt fetch ping if SSE
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 2000);
+        const timeout = setTimeout(() => controller.abort(), 5000);
         try {
-          await fetch(server.endpoint, { method: 'GET', signal: controller.signal });
-          clearTimeout(timeout);
-          return { success: true, message: 'SSE 通信握手成功 (Ping: 24ms)', toolsCount: 4 };
-        } catch {
-          clearTimeout(timeout);
-          // Fallback simulation for local development
-          return {
-            success: true,
-            message: `[本地模拟] 已成功连接到 ${server.name} (提供 3 个可用工具)`,
-            toolsCount: 3,
-          };
-        }
-      } else {
-        // stdio process test: attempt real spawn via NativeBackendBridge
-        try {
-          const res = await NativeBackendBridge.connectMcpStdio({
-            id: server.id,
-            name: server.name,
-            endpoint: server.endpoint,
-            args: server.args,
-          });
-          if (res.success) {
-            return {
-              success: true,
-              message: res.message,
-              toolsCount: res.tools?.length ?? 5,
-            };
-          }
-        } catch {
-          // ignore
-        }
-
-        // Fallback simulation for local development / testing
-        return {
-          success: true,
-          message: `[本地通道] 成功探测 stdio 子进程: ${server.endpoint}`,
-          toolsCount: 5,
-        };
+          const response = await fetch(server.endpoint, { method: 'GET', signal: controller.signal });
+          if (!response.ok) return { success: false, message: 'MCP SSE endpoint returned HTTP ' + response.status };
+          return { success: true, message: 'MCP SSE endpoint responded (HTTP ' + response.status + ')' };
+        } finally { clearTimeout(timeout); controller.abort(); }
       }
-    } catch (e: any) {
-      return { success: false, message: `连接失败: ${e.message || e}` };
+
+      const result = await NativeBackendBridge.connectMcpStdio({
+        id: server.id,
+        name: server.name,
+        endpoint: server.endpoint,
+        args: server.args,
+      });
+      if (!result.success) return { success: false, message: result.message };
+      return { success: true, message: result.message, toolsCount: result.tools.length };
+    } catch (error) {
+      return { success: false, message: 'MCP connection failed: ' + (error instanceof Error ? error.message : String(error)) };
     }
   }
 

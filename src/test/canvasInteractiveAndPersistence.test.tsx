@@ -24,6 +24,19 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       expect(retrieved).toBe(mockSvgDataUrl);
     });
 
+    it('does not cache an unverified remote URL as if it were a recoverable image', async () => {
+      (ImageCacheService as any).memoryCache.clear();
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['cached-pixel'], { type: 'image/png' }) }));
+      const url = 'https://expired-storage.example.test/image.png';
+      await ImageCacheService.cacheImage('remote-image', url);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      (ImageCacheService as any).memoryCache.clear();
+      const recovered = await ImageCacheService.recoverImage(url, 'offline recovery');
+      expect(recovered).not.toBe(url);
+      expect(recovered.startsWith('data:image/')).toBe(true);
+      vi.unstubAllGlobals();
+    });
+
     it('should gracefully self-heal when an image URL fails to load', async () => {
       const brokenUrl = 'https://expired-storage.com/broken-photo-123.jpg';
       const recovered = await ImageCacheService.recoverImage(

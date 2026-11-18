@@ -449,11 +449,9 @@ export class ComfyUIService {
     }
 
     if (isLive) {
-      try {
-        return await this.executeLiveComfyUI(endpoint, params, options, onProgress);
-      } catch (err: any) {
-        console.warn('[ComfyUIService] Live execution failed, falling back to simulation:', err);
-      }
+      // A reachable local engine must report its real error. Returning a simulated
+      // image after a live failure would falsely mark a failed generation as success.
+      return await this.executeLiveComfyUI(endpoint, params, options, onProgress);
     }
 
     // 2. High-Fidelity Simulation Mode (when local service is offline or in test suite)

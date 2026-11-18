@@ -125,6 +125,18 @@ describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
     expect(progressLog[progressLog.length - 1].progress).toBe(100);
   });
 
+  it('should surface live ComfyUI failures instead of returning a simulated success', async () => {
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+    const liveSpy = vi.spyOn(ComfyUIService as any, 'executeLiveComfyUI').mockRejectedValueOnce(new Error('checkpoint missing'));
+
+    await expect(ComfyUIService.execute({ prompt: 'live failure', aspectRatio: '1:1', quality: 'standard', outputFormat: 'png', model: 'comfyui' }, { endpoint: 'http://127.0.0.1:8188' })).rejects.toThrow('checkpoint missing');
+    expect(liveSpy).toHaveBeenCalled();
+
+    vi.stubGlobal('fetch', originalFetch);
+    liveSpy.mockRestore();
+  });
+
   it('should route AIService.generateImage to ComfyUI when engineMode is local', async () => {
     const progressLog: Array<{ progress: number; statusText: string }> = [];
 

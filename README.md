@@ -57,7 +57,12 @@ npm run dev
 npm run build
 ```
 
-### 3. 打包为 Tauri 桌面应用 (.exe)
+### 3. 公网部署的 API 代理 allowlist
+生产服务器默认只允许 OpenAI、Anthropic、DeepSeek、SiliconFlow 和 OpenRouter 官方 API 域名，目标主机必须解析到公网 IP。若使用自定义供应商，请在部署环境设置 `AI_PROXY_ALLOWED_HOSTS` 为逗号分隔的精确域名（可包含子域名），不要加入环回地址、内网地址或通配符。
+
+桌面开发服务仅绑定 `127.0.0.1`；原生文件、MCP 与本地 Agent 接口只接受本机同源请求。公网生产服务器暂不启用旧版未鉴权协同 WebSocket，避免错误转发或跨房间串流；协同功能应在完成身份认证与房间权限后再恢复。
+
+### 4. 打包为 Tauri 桌面应用 (.exe)
 ```bash
 npm install -g @tauri-apps/cli
 cargo tauri build

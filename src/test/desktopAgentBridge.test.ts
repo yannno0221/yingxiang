@@ -15,6 +15,17 @@ describe('Desktop Host Agent Bridge & Pure Intelligence Dual-Engine', () => {
   });
 
   describe('DesktopAgentBridgeService Truthful Execution', () => {
+    it('rejects shell operators in CLI bridge commands before spawning', async () => {
+      const result = await DesktopAgentBridgeService.callAgent({
+        agentType: 'custom-local',
+        bridgeType: 'cli-pipe',
+        cliCommand: 'node & whoami',
+        messages: [{ role: 'user', content: 'test' }],
+      });
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('unsupported shell operators');
+    });
+
     it('returns error when local host port is unreachable (no fake mock)', async () => {
       const res = await DesktopAgentBridgeService.callAgent({
         agentType: 'workbuddy',

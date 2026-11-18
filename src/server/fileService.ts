@@ -19,6 +19,29 @@ export interface SaveImageResult {
   url: string;
 }
 
+async function readResponseLimited(response: Response, maxBytes: number): Promise<Buffer> {
+  const contentLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) throw new Error('Remote image exceeds 64 MiB');
+  if (!response.body) {
+    const body = Buffer.from(await response.arrayBuffer());
+    if (body.length > maxBytes) throw new Error('Remote image exceeds 64 MiB');
+    return body;
+  }
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) { await reader.cancel(); throw new Error('Remote image exceeds 64 MiB'); }
+      chunks.push(Buffer.from(value));
+    }
+  } finally { reader.releaseLock(); }
+  return Buffer.concat(chunks, total);
+}
+
 export class FileService {
   private static defaultOutputDir: string = path.resolve(process.cwd(), 'outputs');
 
@@ -36,7 +59,8 @@ export class FileService {
    * Set custom output directory
    */
   static setOutputDir(customDir: string): string {
-    const resolved = path.resolve(customDir);
+    if (typeof customDir !== 'string' || !customDir.trim()) throw new Error('Output directory must be a non-empty path');
+    const resolved = path.resolve(customDir.trim());
     if (!fs.existsSync(resolved)) {
       fs.mkdirSync(resolved, { recursive: true });
     }
@@ -48,6 +72,13 @@ export class FileService {
    * Save an image (Base64/DataURL) directly to local physical disk
    */
   static async saveImage(options: SaveImageOptions): Promise<SaveImageResult> {
+    if (!options || typeof options.dataUrlOrBase64 !== 'string' || !options.dataUrlOrBase64.trim()) {
+      throw new Error('Image data is required');
+    }
+    const supportedFormats = ['png', 'webp', 'jpeg', 'jpg', 'svg', 'gif'];
+    if (options.format !== undefined && !supportedFormats.includes(options.format)) throw new Error('Unsupported image format');
+    if (options.format === 'svg' && !/^data:image\/svg|<svg/i.test(options.dataUrlOrBase64)) throw new Error('SVG format requires SVG image data');
+    if (options.dataUrlOrBase64.length > 90 * 1024 * 1024) throw new Error('Image payload exceeds 64 MiB');
     const outputDir = this.getOutputDir();
     const today = new Date().toISOString().slice(0, 10);
     const targetDir = path.join(outputDir, today);
@@ -63,10 +94,9 @@ export class FileService {
     if (/^https?:\/\//i.test(options.dataUrlOrBase64)) {
       // Remote HTTP/HTTPS image URL: fetch the actual image binary
       try {
-        const resp = await fetch(options.dataUrlOrBase64);
+        const resp = await fetch(options.dataUrlOrBase64, { signal: AbortSignal.timeout(20_000), redirect: 'error' });
         if (resp.ok) {
-          const ab = await resp.arrayBuffer();
-          buffer = Buffer.from(ab);
+          buffer = await readResponseLimited(resp, 64 * 1024 * 1024);
           const ct = (resp.headers.get('content-type') || '').toLowerCase();
           if (ct.includes('gif')) ext = 'gif';
           else if (ct.includes('svg')) ext = 'svg';
@@ -76,9 +106,8 @@ export class FileService {
         } else {
           throw new Error(`HTTP ${resp.status}`);
         }
-      } catch {
-        // Fallback: minimal valid 1x1 transparent PNG if network fetch fails
-        buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      } catch (error) {
+        throw new Error(`Unable to download image: ${error instanceof Error ? error.message : String(error)}`);
       }
     } else {
       let base64Data = options.dataUrlOrBase64;
@@ -92,24 +121,39 @@ export class FileService {
         else ext = 'png';
         base64Data = dataUrlMatch[2];
         buffer = Buffer.from(base64Data, 'base64');
+        if (buffer.length > 64 * 1024 * 1024) throw new Error('Image payload exceeds 64 MiB');
       } else if (options.dataUrlOrBase64.startsWith('data:image/svg+xml;utf8,')) {
         ext = 'svg';
         const rawSvg = decodeURIComponent(options.dataUrlOrBase64.replace('data:image/svg+xml;utf8,', ''));
         buffer = Buffer.from(rawSvg, 'utf-8');
+        if (buffer.length > 64 * 1024 * 1024) throw new Error('Image payload exceeds 64 MiB');
       } else if (options.dataUrlOrBase64.includes('<svg')) {
         ext = 'svg';
         buffer = Buffer.from(options.dataUrlOrBase64, 'utf-8');
+        if (buffer.length > 64 * 1024 * 1024) throw new Error('Image payload exceeds 64 MiB');
       } else {
         buffer = Buffer.from(base64Data, 'base64');
+        if (buffer.length > 64 * 1024 * 1024) throw new Error('Image payload exceeds 64 MiB');
       }
     }
 
     const timestamp = Date.now();
     const safeNodeId = (options.nodeId || 'gen').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16);
-    const filename = options.filename || `canvas_${timestamp}_${safeNodeId}.${ext}`;
-    const absolutePath = path.join(targetDir, filename);
+    let filename = `canvas_${timestamp}_${safeNodeId}.${ext}`;
+    if (options.filename !== undefined) {
+      const requestedName = options.filename.trim();
+      if (!requestedName || requestedName !== path.basename(requestedName) ||
+          !/^[a-zA-Z0-9 _().-]{1,160}$/.test(requestedName) || requestedName === '.' || requestedName === '..') {
+        throw new Error('Filename must be a simple file name without path separators');
+      }
+      const base = path.parse(requestedName).name;
+      filename = `${base || 'image'}.${ext}`;
+    }
+    const absolutePath = path.resolve(targetDir, filename);
+    const relativeTarget = path.relative(path.resolve(targetDir), absolutePath);
+    if (relativeTarget.startsWith('..') || path.isAbsolute(relativeTarget)) throw new Error('Image path escapes output directory');
 
-    fs.writeFileSync(absolutePath, buffer);
+    fs.writeFileSync(absolutePath, buffer, { flag: 'wx' });
 
     const relativePath = path.relative(process.cwd(), absolutePath);
 
@@ -188,6 +232,7 @@ export class FileService {
     };
 
     walk(outputDir);
-    return results.sort((a, b) => b.mtime - a.mtime).slice(0, limit);
+    const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.floor(limit))) : 100;
+    return results.sort((a, b) => b.mtime - a.mtime).slice(0, safeLimit);
   }
 }

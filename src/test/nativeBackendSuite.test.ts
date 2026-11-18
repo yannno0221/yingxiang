@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { FileService } from '../server/fileService';
@@ -47,6 +47,19 @@ describe('Native Backend Suite & Full-Stack Engine', () => {
       expect(fs.existsSync(res.absolutePath)).toBe(true);
       expect(res.fileSize).toBeGreaterThan(0);
       expect(res.filename).toContain('node-test-123');
+    });
+
+    it('rejects path traversal filenames instead of writing outside the output folder', async () => {
+      const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      await expect(FileService.saveImage({ dataUrlOrBase64: samplePng, filename: '../../escaped.png' })).rejects.toThrow('simple file name');
+      expect(FileService.listGeneratedImages()).toHaveLength(0);
+    });
+
+    it('reports remote image download failures instead of saving a fake transparent pixel', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')));
+      await expect(FileService.saveImage({ dataUrlOrBase64: 'https://images.example.test/result.png' })).rejects.toThrow('Unable to download image');
+      expect(FileService.listGeneratedImages()).toHaveLength(0);
+      vi.unstubAllGlobals();
     });
 
     it('lists generated physical images from output directory', async () => {
@@ -132,6 +145,15 @@ describe('Native Backend Suite & Full-Stack Engine', () => {
       expect(retrieved?.edges.length).toBe(1);
       expect(retrieved?.edges[0].source).toBe('node-sql-1');
       expect(retrieved?.edges[0].target).toBe('node-sql-2');
+    });
+
+    it('rolls back a failed snapshot sync and keeps the prior complete project', () => {
+      SqliteService.syncProject({ project: { id: 'rollback-test', title: 'before' }, nodes: [{ id: 'kept', type: 'imageNode', position: { x: 1, y: 2 }, data: {} }], edges: [] });
+      const failed = SqliteService.syncProject({ project: { id: 'rollback-test', title: 'after' }, nodes: [], edges: [{ id: 'duplicate', source: 'kept', target: 'other' }, { id: 'duplicate', source: 'other', target: 'kept' }] } as any);
+      expect(failed.success).toBe(false);
+      const restored = SqliteService.getProject('rollback-test');
+      expect(restored?.project.title).toBe('before');
+      expect(restored?.nodes.map((node) => node.id)).toEqual(['kept']);
     });
 
     it('creates physical backup snapshots and reports stats accurately', () => {

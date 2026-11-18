@@ -21,6 +21,17 @@ interface PendingRpc {
   timer: NodeJS.Timeout;
 }
 
+export function validateMcpProcessConfig(config: McpProcessConfig): void {
+  if (!config || typeof config.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(config.id)) throw new Error('MCP server id is invalid');
+  if (config.type !== 'stdio') throw new Error('Only stdio MCP processes are supported by this bridge');
+  if (typeof config.endpoint !== 'string' || !config.endpoint.trim()) throw new Error('MCP executable is required');
+  const args = config.args || [];
+  if (!Array.isArray(args) || args.some((arg) => typeof arg !== 'string' || arg.length > 4096)) throw new Error('MCP arguments are invalid');
+  if (/[\r\n\0]/.test(config.endpoint) || args.some((arg) => /[\r\n\0]/.test(arg))) throw new Error('MCP executable or arguments contain control characters');
+  const needsWindowsShell = process.platform === 'win32' && !/\.(?:exe|com)$/i.test(config.endpoint);
+  if (needsWindowsShell && /[&|<>^%!;()]/.test([config.endpoint, ...args].join(' '))) throw new Error('MCP shell command contains unsupported operators');
+}
+
 export class McpProcessManager {
   private static processes: Map<string, { process: ChildProcess; buffer: string; rpcId: number; pending: Map<number, PendingRpc>; tools: McpTool[] }> = new Map();
 
@@ -28,6 +39,8 @@ export class McpProcessManager {
    * Connect to / Spawn a real MCP stdio process
    */
   static async connectStdio(config: McpProcessConfig): Promise<{ success: boolean; message: string; tools: McpTool[] }> {
+    try { validateMcpProcessConfig(config); } catch (error) { return { success: false, message: error instanceof Error ? error.message : String(error), tools: [] }; }
+
     // If already running, return cached tools
     if (this.processes.has(config.id)) {
       const existing = this.processes.get(config.id)!;
@@ -41,7 +54,8 @@ export class McpProcessManager {
       // Spawn process
       const child = spawn(command, args, {
         stdio: ['pipe', 'pipe', 'pipe'],
-        shell: process.platform === 'win32',
+        shell: process.platform === 'win32' && !/\.(?:exe|com)$/i.test(command),
+        windowsHide: true,
         env: { ...process.env, ...config.env },
       });
 
@@ -58,6 +72,11 @@ export class McpProcessManager {
       // Handle stdout line by line JSON-RPC
       child.stdout.on('data', (chunk: Buffer) => {
         entry.buffer += chunk.toString('utf8');
+        if (entry.buffer.length > 4 * 1024 * 1024) {
+          console.error(`[MCP ${config.name}] Output buffer exceeded 4 MiB; terminating process`);
+          this.kill(config.id);
+          return;
+        }
         const lines = entry.buffer.split('\n');
         entry.buffer = lines.pop() || ''; // Keep partial line
 
@@ -66,7 +85,7 @@ export class McpProcessManager {
           if (!trimmed) continue;
           try {
             const msg = JSON.parse(trimmed);
-            if (msg.id && entry.pending.has(msg.id)) {
+            if (msg.id !== undefined && entry.pending.has(msg.id)) {
               const p = entry.pending.get(msg.id)!;
               clearTimeout(p.timer);
               entry.pending.delete(msg.id);
@@ -86,10 +105,16 @@ export class McpProcessManager {
         console.warn(`[MCP ${config.name} STDERR]`, errChunk.toString('utf8'));
       });
 
+      const rejectPending = (error: Error) => {
+        for (const pending of entry.pending.values()) { clearTimeout(pending.timer); pending.reject(error); }
+        entry.pending.clear();
+      };
       child.on('exit', (code) => {
         console.info(`[MCP ${config.name}] Exited with code ${code}`);
+        rejectPending(new Error(`MCP process exited with code ${code}`));
         this.processes.delete(config.id);
       });
+      child.on('error', (error) => rejectPending(error));
 
       // 1. Send initialize
       await this.sendRpc(config.id, 'initialize', {
@@ -99,7 +124,7 @@ export class McpProcessManager {
       });
 
       // 2. Send initialized notification (no id expected)
-      if (child.stdin) {
+      if (child.stdin && !child.stdin.destroyed) {
         child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
       }
 

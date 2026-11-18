@@ -6,7 +6,7 @@
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
-import zlib from 'zlib';
+import { proxyRequest, resolvePathWithin } from './requestSecurity.js';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -30,53 +30,12 @@ const MIME_TYPES = {
   '.webm': 'video/webm',
 };
 
-// Simple In-memory Collab Room Manager for public web
-const rooms = new Map();
-
-function handleWsUpgrade(req, socket, head) {
-  const key = req.headers['sec-websocket-key'];
-  if (!key) {
-    socket.destroy();
-    return;
-  }
-
-  import('crypto').then(({ default: crypto }) => {
-    const acceptValue = crypto
-      .createHash('sha1')
-      .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
-      .digest('base64');
-
-    socket.write(
-      'HTTP/1.1 101 Switching Protocols\r\n' +
-      'Upgrade: websocket\r\n' +
-      'Connection: Upgrade\r\n' +
-      `Sec-WebSocket-Accept: ${acceptValue}\r\n\r\n`
-    );
-
-    const client = { socket, roomId: 'default', user: { id: `u_${Date.now()}` } };
-
-    socket.on('data', (chunk) => {
-      // Basic broadcast to same room
-      for (const [s, c] of rooms.entries()) {
-        if (s !== socket && s.writable && !s.destroyed) {
-          try { s.write(chunk); } catch {}
-        }
-      }
-    });
-
-    socket.on('close', () => rooms.delete(socket));
-    socket.on('error', () => rooms.delete(socket));
-    rooms.set(socket, client);
-  });
-}
-
 const server = http.createServer(async (req, res) => {
   const url = req.url || '/';
 
   // 1. CORS Preflight
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': '*',
     });
@@ -91,61 +50,24 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // 3. Remote AI CORS Proxy (/api/proxy)
+  // 3. Restricted remote AI proxy (same-origin frontend only; host allowlist in requestSecurity.js)
   if (url.startsWith('/api/proxy')) {
-    const targetUrl =
-      (req.headers['x-target-url']) ||
+    const headerTarget = req.headers['x-target-url'];
+    const targetUrl = (typeof headerTarget === 'string' ? headerTarget : null) ||
       new URL(url, 'http://localhost').searchParams.get('url');
-
     if (!targetUrl) {
-      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-      res.end(JSON.stringify({ error: { message: 'Missing x-target-url header' } }));
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'Missing x-target-url header or url query param' } }));
       return;
     }
-
-    const chunks = [];
-    req.on('data', (c) => chunks.push(c));
-    req.on('end', async () => {
-      try {
-        const bodyBuffer = Buffer.concat(chunks);
-        const forwardHeaders = {};
-        for (const [k, v] of Object.entries(req.headers)) {
-          const lk = k.toLowerCase();
-          if (!['host', 'x-target-url', 'connection', 'content-length', 'origin', 'referer', 'accept-encoding'].includes(lk)) {
-            if (typeof v === 'string') forwardHeaders[k] = v;
-          }
-        }
-
-        const isBodyAllowed = !['GET', 'HEAD'].includes(req.method || '') && bodyBuffer.length > 0;
-        const upstream = await fetch(targetUrl, {
-          method: req.method,
-          headers: forwardHeaders,
-          body: isBodyAllowed ? bodyBuffer : undefined,
-        });
-
-        const raw = Buffer.from(await upstream.arrayBuffer());
-        let finalBuf = raw;
-        const encoding = (upstream.headers.get('content-encoding') || '').toLowerCase();
-        if (encoding.includes('gzip')) {
-          try { finalBuf = zlib.gunzipSync(raw); } catch {}
-        }
-
-        res.writeHead(upstream.status, {
-          'Access-Control-Allow-Origin': '*',
-          'Content-Type': upstream.headers.get('content-type') || 'application/json',
-        });
-        res.end(finalBuf);
-      } catch (err) {
-        res.writeHead(502, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-        res.end(JSON.stringify({ error: { message: `Proxy Error: ${err.message}` } }));
-      }
-    });
+    await proxyRequest(req, res, targetUrl, { requireSameOrigin: true, rateLimit: { max: 120, windowMs: 60_000 } });
     return;
   }
 
   // 4. Static Asset Serving (SPA fallback to index.html)
-  let filePath = path.join(DIST_DIR, url.split('?')[0]);
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+  const requestedPath = new URL(url, 'http://localhost').pathname;
+  let filePath = resolvePathWithin(DIST_DIR, requestedPath);
+  if (!filePath || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST_DIR, 'index.html');
   }
 
@@ -164,13 +86,8 @@ const server = http.createServer(async (req, res) => {
   res.end('Not Found');
 });
 
-server.on('upgrade', (req, socket, head) => {
-  if (req.url?.startsWith('/api/collab/ws')) {
-    handleWsUpgrade(req, socket, head);
-  } else {
-    socket.destroy();
-  }
-});
+// Public collaboration is disabled until authenticated, room-aware collaboration is wired end-to-end.
+server.on('upgrade', (_req, socket) => socket.destroy());
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`====================================================`);

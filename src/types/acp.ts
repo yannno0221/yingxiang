@@ -1,97 +1,12 @@
-/**
- * Agent Client Protocol (ACP) Specification Types
- * 行业收敛标准：基于 JSON-RPC 2.0 跑在 stdio 上的开放协议标准
- * 使得无限画布能够作为 Agent Client 前端宿主，一键兼容 WorkBuddy(CodeBuddy)、Codex、Claude Code、Gemini CLI 等
- */
-
-export interface ACPJsonRpcRequest<T = any> {
-  jsonrpc: '2.0';
-  id: string | number;
-  method: string;
-  params?: T;
-}
-
-export interface ACPJsonRpcResponse<T = any> {
-  jsonrpc: '2.0';
-  id: string | number;
-  result?: T;
-  error?: {
-    code: number;
-    message: string;
-    data?: any;
-  };
-}
-
-export interface ACPJsonRpcNotification<T = any> {
-  jsonrpc: '2.0';
-  method: string;
-  params?: T;
-}
-
-export interface ACPClientInfo {
-  name: string;
-  version: string;
-}
-
-export interface ACPInitializeParams {
-  protocolVersion: string;
-  clientInfo: ACPClientInfo;
-  capabilities: {
-    prompts?: boolean;
-    streaming?: boolean;
-    canvasOperations?: boolean;
-    tools?: boolean;
-  };
-}
-
-export interface ACPServerInfo {
-  name: string;
-  version: string;
-  agentType?: string;
-  authenticated?: boolean;
-  account?: string;
-  models?: string[];
-  capabilities?: {
-    tools?: boolean;
-    streaming?: boolean;
-    approval?: boolean;
-  };
-}
-
-export interface ACPSessionNewParams {
-  sessionId?: string;
-  agentModel?: string;
-  contextMode?: 'code' | 'creative' | 'general';
-}
-
-export interface ACPSessionPromptParams {
-  sessionId: string;
-  prompt: string;
-  images?: string[];
-  systemPrompt?: string;
-}
-
-export interface ACPStreamChunkNotification {
-  sessionId: string;
-  chunkType: 'thought' | 'content' | 'tool_call' | 'usage';
-  text?: string;
-  toolCall?: {
-    id: string;
-    name: string;
-    arguments: Record<string, any>;
-  };
-  usage?: {
-    promptTokens?: number;
-    completionTokens?: number;
-    totalTokens?: number;
-    costUsd?: number;
-    pointsCost?: number;
-    billingType?: 'points' | 'tokens';
-  };
-}
-
-export interface ACPToolDefinition {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
-}
+/** ACP JSON-RPC types used by the stdio client. */
+export interface ACPJsonRpcRequest<T = unknown> { jsonrpc: '2.0'; id: string | number; method: string; params?: T; }
+export interface ACPJsonRpcResponse<T = unknown> { jsonrpc: '2.0'; id: string | number; result?: T; error?: { code: number; message: string; data?: unknown }; }
+export interface ACPJsonRpcNotification<T = unknown> { jsonrpc: '2.0'; method: string; params?: T; }
+export interface ACPClientInfo { name: string; version: string; }
+export interface ACPInitializeParams { protocolVersion: number; clientInfo: ACPClientInfo; clientCapabilities: Record<string, unknown>; }
+export interface ACPServerInfo { name: string; version: string; }
+export interface ACPContentBlock { type: 'text'; text: string; }
+export interface ACPSessionNewParams { cwd: string; mcpServers: Array<{ name: string; command: string; args: string[]; env?: Array<{ name: string; value: string }> }>; }
+export interface ACPSessionPromptParams { sessionId: string; prompt: ACPContentBlock[]; }
+export interface ACPStreamChunkNotification { sessionId: string; update: { sessionUpdate: string; content?: ACPContentBlock; [key: string]: unknown }; }
+export interface ACPToolDefinition { name: string; description: string; inputSchema: Record<string, unknown>; }

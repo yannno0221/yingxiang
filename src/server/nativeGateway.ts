@@ -4,6 +4,7 @@ import { SqliteService } from './sqliteService';
 import { McpProcessManager } from './mcpService';
 import { CollabService } from './collabService';
 import { DesktopAgentBridgeService } from './agentBridgeService';
+import { isLocalRequest } from '../../server/requestSecurity.js';
 
 export class NativeGateway {
   /**
@@ -18,10 +19,11 @@ export class NativeGateway {
     const pathname = url.split('?')[0];
     const searchParams = new URL(url, 'http://localhost').searchParams;
 
-    // CORS headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', '*');
+    if (!isLocalRequest(req)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Native endpoints are available to local clients only' }));
+      return true;
+    }
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
@@ -35,19 +37,19 @@ export class NativeGateway {
     };
 
     const parseBody = async (): Promise<any> => {
-      return new Promise((resolve) => {
-        const chunks: Buffer[] = [];
-        req.on('data', (c) => chunks.push(Buffer.from(c)));
-        req.on('end', () => {
-          try {
-            const raw = Buffer.concat(chunks).toString('utf8');
-            resolve(raw ? JSON.parse(raw) : {});
-          } catch {
-            resolve({});
-          }
-        });
-        req.on('error', () => resolve({}));
-      });
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 64 * 1024 * 1024) throw Object.assign(new Error('Request body exceeds 64 MiB'), { statusCode: 413 });
+        chunks.push(Buffer.from(chunk));
+      }
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        return raw ? JSON.parse(raw) : {};
+      } catch {
+        throw Object.assign(new Error('Malformed JSON request body'), { statusCode: 400 });
+      }
     };
 
     try {
@@ -77,6 +79,7 @@ export class NativeGateway {
       if (pathname === '/api/native/shell/reveal' && req.method === 'POST') {
         const body = await parseBody();
         const targetPath = body.path || body.filePath;
+        if (typeof targetPath !== 'string' || !targetPath.trim()) { sendJson(400, { error: 'Missing path' }); return true; }
         const result = await FileService.revealInExplorer(targetPath);
         sendJson(200, result);
         return true;
@@ -92,7 +95,8 @@ export class NativeGateway {
       }
 
       if (pathname === '/api/native/fs/history-images' && req.method === 'GET') {
-        const limit = Number(searchParams.get('limit') || '60');
+        const requestedLimit = Number(searchParams.get('limit') || '60');
+        const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(500, Math.floor(requestedLimit))) : 60;
         const images = FileService.listGeneratedImages(limit);
         sendJson(200, { success: true, count: images.length, images });
         return true;
@@ -190,7 +194,7 @@ export class NativeGateway {
       return true;
     } catch (err: any) {
       console.error('[NativeGateway Error]', err);
-      sendJson(500, { error: err.message || 'Internal Native Gateway Error' });
+      sendJson(Number(err.statusCode) || 500, { error: err.message || 'Internal Native Gateway Error' });
       return true;
     }
   }

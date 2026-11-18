@@ -15,9 +15,12 @@ export class ImageCacheService {
   static async cacheImage(key: string, urlOrDataUrl: string, mimeType = 'image/png'): Promise<string> {
     if (!urlOrDataUrl) return urlOrDataUrl;
 
-    // 内存命中
-    this.memoryCache.set(key, urlOrDataUrl);
-    this.memoryCache.set(urlOrDataUrl, urlOrDataUrl);
+    // Only cache renderable data locally. Keeping a remote URL in this map would make
+    // a later recovery return the same broken URL instead of the persisted image.
+    if (urlOrDataUrl.startsWith('data:image/')) {
+      this.memoryCache.set(key, urlOrDataUrl);
+      this.memoryCache.set(urlOrDataUrl, urlOrDataUrl);
+    }
 
     try {
       // 若已经是 base64 data URI，直接持久化落库
@@ -26,6 +29,7 @@ export class ImageCacheService {
           id: key,
           dataUrl: urlOrDataUrl,
           mimeType,
+          sourceUrl: undefined,
           createdAt: Date.now(),
         });
         return urlOrDataUrl;
@@ -61,8 +65,9 @@ export class ImageCacheService {
         return record.dataUrl;
       }
 
-      // 2. 根据 dataUrl 反向查找
-      record = await db.cachedImages.where('dataUrl').equals(keyOrUrl).first();
+      // 2. Recover a remote asset by its original source URL.
+      record = await db.cachedImages.where('sourceUrl').equals(keyOrUrl).first();
+      if (!record) record = await db.cachedImages.where('dataUrl').equals(keyOrUrl).first();
       if (record?.dataUrl) {
         this.memoryCache.set(keyOrUrl, record.dataUrl);
         return record.dataUrl;
@@ -99,6 +104,7 @@ export class ImageCacheService {
         id: failingUrl,
         dataUrl: fallback,
         mimeType: 'image/svg+xml',
+        sourceUrl: failingUrl,
         createdAt: Date.now(),
       });
     } catch {}
@@ -126,6 +132,7 @@ export class ImageCacheService {
               id: key,
               dataUrl,
               mimeType: blob.type || mimeType,
+              sourceUrl: url,
               createdAt: Date.now(),
             });
             resolve(dataUrl);

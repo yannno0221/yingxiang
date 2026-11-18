@@ -23,6 +23,23 @@ export interface DesktopAgentCallResult {
   error?: string;
 }
 
+function parseCliCommand(rawCommand: string): string[] {
+  if (/[&|<>^%!;\r\n]/.test(rawCommand)) throw new Error('ACP command contains unsupported shell operators');
+  const tokens: string[] = [];
+  let token = '';
+  let quote: string | null = null;
+  for (const character of rawCommand.trim()) {
+    if (quote) { if (character === quote) quote = null; else token += character; continue; }
+    if (character === '"' || character === "'") { quote = character; continue; }
+    if (/\s/.test(character)) { if (token) { tokens.push(token); token = ''; } continue; }
+    token += character;
+  }
+  if (quote) throw new Error('ACP command has an unmatched quote');
+  if (token) tokens.push(token);
+  if (!tokens.length) throw new Error('ACP command is empty');
+  return tokens;
+}
+
 export class DesktopAgentBridgeService {
   /**
    * Primary entry point for routing chat request to local desktop agent
@@ -99,7 +116,12 @@ export class DesktopAgentBridgeService {
    * Execute local CLI command (e.g. claude, codex, workbuddy CLI) via child_process
    */
   static async callCli(params: DesktopAgentCallParams): Promise<DesktopAgentCallResult> {
-    const cmd = (params.cliCommand || params.agentType).trim();
+    const rawCmd = (params.cliCommand || params.agentType).trim();
+    let command: string[];
+    try { command = parseCliCommand(rawCmd); } catch (error) {
+      return Promise.resolve({ success: false, content: '', agentName: this.getAgentDisplayName(params.agentType), suggestedPrompts: [], error: error instanceof Error ? error.message : String(error) });
+    }
+    const [executable, ...commandArgs] = command;
     const lastUserMsg = params.messages[params.messages.length - 1]?.content || '';
     const agentTitle = this.getAgentDisplayName(params.agentType);
 
@@ -108,18 +130,22 @@ export class DesktopAgentBridgeService {
       let errorOutput = '';
 
       try {
-        const child = spawn(cmd, ['-p', lastUserMsg], {
-          shell: process.platform === 'win32',
+        const child = spawn(executable, [...commandArgs, '-p'], {
+          shell: process.platform === 'win32' && !/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(executable) && !/\.exe$/i.test(executable),
           stdio: ['pipe', 'pipe', 'pipe'],
+          windowsHide: true,
           timeout: 15000,
         });
 
+        child.stdin.end(lastUserMsg);
+
         child.stdout.on('data', (d: Buffer) => {
           output += d.toString('utf8');
+          if (output.length > 2 * 1024 * 1024) child.kill();
         });
 
         child.stderr.on('data', (d: Buffer) => {
-          errorOutput += d.toString('utf8');
+          errorOutput = (errorOutput + d.toString('utf8')).slice(-8000);
         });
 
         child.on('close', (code: number) => {
@@ -127,7 +153,7 @@ export class DesktopAgentBridgeService {
             const suggestedPrompts = this.extractPrompts(output);
             const usage = UsageCalculator.createUsage({
               agentType: params.agentType,
-              model: params.cliCommand || params.agentType,
+              model: rawCmd,
               promptText: lastUserMsg,
               responseText: output.trim(),
             });
@@ -144,7 +170,7 @@ export class DesktopAgentBridgeService {
               content: '',
               agentName: agentTitle,
               suggestedPrompts: [],
-              error: `本地 CLI 命令 (${cmd}) 执行未成功 (退出码: ${code})${errorOutput ? ': ' + errorOutput.trim() : ''}`,
+              error: `本地 CLI 命令 (${rawCmd}) 执行未成功 (退出码: ${code})${errorOutput ? ': ' + errorOutput.trim() : ''}`,
             });
           }
         });
@@ -155,7 +181,7 @@ export class DesktopAgentBridgeService {
             content: '',
             agentName: agentTitle,
             suggestedPrompts: [],
-            error: `本地 CLI 命令 (${cmd}) 启动失败: ${err.message}。请确认已在电脑中安装该 CLI 并加入系统 PATH 环境变量。`,
+            error: `本地 CLI 命令 (${rawCmd}) 启动失败: ${err.message}。请确认已在电脑中安装该 CLI 并加入系统 PATH 环境变量。`,
           });
         });
       } catch (err: any) {
@@ -176,128 +202,117 @@ export class DesktopAgentBridgeService {
   static async callAcpStdio(params: DesktopAgentCallParams): Promise<DesktopAgentCallResult> {
     const defaultCmd = params.agentType === 'workbuddy' ? 'codebuddy --acp' : params.agentType === 'codex-cli' ? 'codex-acp' : 'claude --acp';
     const rawCmd = (params.cliCommand || defaultCmd).trim();
-    const [executable, ...args] = rawCmd.split(/\s+/);
-    const lastUserMsg = params.messages[params.messages.length - 1]?.content || '';
+    let command: string[];
+    try { command = parseCliCommand(rawCmd); } catch (error) {
+      return { success: false, content: '', agentName: this.getAgentDisplayName(params.agentType), suggestedPrompts: [], error: error instanceof Error ? error.message : String(error) };
+    }
+    const [executable, ...args] = command;
     const agentTitle = this.getAgentDisplayName(params.agentType);
+    const promptText = [
+      ...(params.systemPrompt ? ['System context:\n' + params.systemPrompt] : []),
+      ...params.messages.map((message) => (message.role === 'assistant' ? 'Assistant: ' : message.role + ': ') + message.content + (message.imageUrl ? '\n[Reference image: ' + message.imageUrl + ']' : '')),
+    ].join('\n\n').slice(0, 1_000_000);
 
     return new Promise((resolve) => {
       let responseContent = '';
-      let errorOutput = '';
+      let buffer = '';
+      let nextId = 1;
+      let settled = false;
+      let stderr = '';
+      const pending = new Map<number, { resolve: (result: any) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+      const finish = (result: DesktopAgentCallResult) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(globalTimer);
+        for (const request of pending.values()) { clearTimeout(request.timer); request.reject(new Error('ACP process closed')); }
+        pending.clear();
+        if (child && !child.killed) child.kill();
+        resolve(result);
+      };
+      const fail = (error: unknown) => finish({
+        success: false, content: '', agentName: agentTitle, suggestedPrompts: [],
+        error: 'ACP communication failed (' + rawCmd + '): ' + (error instanceof Error ? error.message : String(error)) + (stderr ? '\n' + stderr.slice(-2000) : ''),
+      });
 
+      let child: ReturnType<typeof spawn> | undefined;
+      let globalTimer: NodeJS.Timeout | undefined;
       try {
-        const child = spawn(executable, args.length > 0 ? args : ['--acp'], {
-          shell: process.platform === 'win32',
+        child = spawn(executable, args.length ? args : ['--acp'], {
+          shell: process.platform === 'win32' && !/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(executable) && !/\.exe$/i.test(executable),
           stdio: ['pipe', 'pipe', 'pipe'],
-          timeout: 45000,
+          windowsHide: true,
         });
+      } catch (error) { fail(error); return; }
 
-        // 1. 发送 ACP initialize 握手
-        const initReq = {
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'initialize',
-          params: {
-            protocolVersion: '2024-11-05',
+      if (!child || !child.stdin || !child.stdout || !child.stderr) { fail(new Error('ACP process streams are unavailable')); return; }
+      const childStdin = child.stdin;
+      const childStdout = child.stdout;
+      const childStderr = child.stderr;
+      globalTimer = setTimeout(() => fail(new Error('ACP agent timed out after 120 seconds')), 120_000);
+      childStdout.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString('utf8');
+        if (buffer.length > 2 * 1024 * 1024) { fail(new Error('ACP message buffer exceeded 2 MiB')); return; }
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let message: any;
+          try { message = JSON.parse(line); } catch { fail(new Error('ACP stdout contained invalid JSON-RPC')); return; }
+          if (message.method === 'session/update') {
+            const update = message.params?.update;
+            if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text') responseContent += update.content.text || '';
+            continue;
+          }
+          const request = pending.get(message.id);
+          if (!request) continue;
+          clearTimeout(request.timer);
+          pending.delete(message.id);
+          if (message.error) request.reject(new Error(message.error.message || 'ACP request failed'));
+          else request.resolve(message.result);
+        }
+      });
+      childStderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString('utf8')).slice(-8000); });
+      child.on('error', fail);
+      childStdin.on('error', fail);
+      child.on('close', (code: number | null) => {
+        if (!settled) fail(new Error('ACP process exited before completing the prompt (code ' + code + ')'));
+      });
+
+      const sendRpc = (method: string, requestParams: unknown, timeoutMs: number) => {
+        const id = nextId++;
+        return new Promise<any>((requestResolve, requestReject) => {
+          const timer = setTimeout(() => { pending.delete(id); requestReject(new Error('Timed out waiting for ' + method)); }, timeoutMs);
+          pending.set(id, { resolve: requestResolve, reject: requestReject, timer });
+          childStdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params: requestParams }) + '\n', (error) => { if (error) requestReject(error); });
+        });
+      };
+
+      (async () => {
+        try {
+          const initialized = await sendRpc('initialize', {
+            protocolVersion: 1,
             clientInfo: { name: 'AI-Infinite-Canvas-Workbench', version: '1.3.0' },
-            capabilities: { prompts: true, streaming: true, canvasOperations: true, tools: true },
-          },
-        };
-        child.stdin.write(JSON.stringify(initReq) + '\n');
-
-        // 2. 发送 session/prompt 报文
-        const promptReq = {
-          jsonrpc: '2.0',
-          id: 2,
-          method: 'session/prompt',
-          params: {
-            sessionId: `canvas-session-${Date.now()}`,
-            prompt: lastUserMsg,
-          },
-        };
-        child.stdin.write(JSON.stringify(promptReq) + '\n');
-
-        let buffer = '';
-        child.stdout.on('data', (d: Buffer) => {
-          buffer += d.toString('utf8');
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-            try {
-              const msg = JSON.parse(trimmed);
-              if (msg.result?.content) {
-                responseContent += msg.result.content;
-              } else if (msg.params?.chunkType === 'content' && msg.params.text) {
-                responseContent += msg.params.text;
-              } else if (msg.result?.text) {
-                responseContent += msg.result.text;
-              }
-            } catch {
-              responseContent += trimmed + '\n';
-            }
-          }
-        });
-
-        child.stderr.on('data', (d: Buffer) => {
-          errorOutput += d.toString('utf8');
-        });
-
-        child.on('close', (code: number) => {
-          const finalContent = responseContent.trim() || buffer.trim();
-          if (finalContent) {
-            const suggestedPrompts = this.extractPrompts(finalContent);
-            const usage = UsageCalculator.createUsage({
-              agentType: params.agentType,
-              model: rawCmd,
-              promptText: lastUserMsg,
-              responseText: finalContent,
-            });
-
-            resolve({
-              success: true,
-              content: finalContent,
-              agentName: `${agentTitle} (ACP)`,
-              suggestedPrompts,
-              usage,
-            });
-          } else {
-            resolve({
-              success: false,
-              content: '',
-              agentName: agentTitle,
-              suggestedPrompts: [],
-              error: `本地 ACP Agent (${rawCmd}) 未能正常完成通信 (退出码: ${code})${errorOutput ? ': ' + errorOutput.trim() : ''}`,
-            });
-          }
-        });
-
-        child.on('error', (err: any) => {
-          const isNotFound = err.code === 'ENOENT' || err.message?.includes('ENOENT');
-          const helpMsg = isNotFound
-            ? params.agentType === 'workbuddy'
-              ? `未在系统 PATH 中找到可执行命令 (${executable})。提示：腾讯 WorkBuddy 用户可在命令行运行 'npm i -g @tencent-ai/codebuddy-code' 安装官方 CodeBuddy CLI（与 WorkBuddy 共用同一套账号、额度与模型），或在【系统设置】中切换为【本地端口代理 (http://127.0.0.1:18488)】。`
-              : `未在系统 PATH 中找到本地 CLI 命令 (${executable})。请确认已在电脑中安装该客户端并加入环境变量。`
-            : err.message;
-
-          resolve({
-            success: false,
-            content: '',
-            agentName: agentTitle,
-            suggestedPrompts: [],
-            error: `本地 ACP Agent (${rawCmd}) 启动失败: ${helpMsg}`,
+            clientCapabilities: {},
+          }, 15_000);
+          if (initialized?.protocolVersion !== 1) throw new Error('Agent did not negotiate ACP protocol version 1');
+          const session = await sendRpc('session/new', { cwd: process.cwd(), mcpServers: [] }, 15_000);
+          if (!session?.sessionId) throw new Error('Agent did not return a sessionId');
+          const result = await sendRpc('session/prompt', {
+            sessionId: session.sessionId,
+            prompt: [{ type: 'text', text: promptText }],
+          }, 110_000);
+          const content = responseContent.trim() || result?.content?.filter?.((part: any) => part.type === 'text').map((part: any) => part.text).join('') || '';
+          if (!content) throw new Error('ACP agent completed without a text response (stop reason: ' + (result?.stopReason || 'unknown') + ')');
+          const usage = UsageCalculator.createUsage({
+            agentType: params.agentType,
+            model: rawCmd,
+            rawUsage: result?.usage,
+            promptText,
+            responseText: content,
           });
-        });
-      } catch (err: any) {
-        resolve({
-          success: false,
-          content: '',
-          agentName: agentTitle,
-          suggestedPrompts: [],
-          error: `启动 ACP Agent 异常: ${err.message}`,
-        });
-      }
+          finish({ success: true, content, agentName: agentTitle + ' (ACP)', suggestedPrompts: this.extractPrompts(content), usage });
+        } catch (error) { fail(error); }
+      })();
     });
   }
 

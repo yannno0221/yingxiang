@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import path from 'node:path';
 import { ACPClient } from '../services/acpClient';
 import { DesktopAgentBridgeService } from '../server/agentBridgeService';
 import { useCanvasStore } from '../store/canvasStore';
@@ -18,20 +19,23 @@ describe('ACP Standard Protocol & Full 8-Directional Window Resizing', () => {
 
       expect(initMsg.jsonrpc).toBe('2.0');
       expect(initMsg.method).toBe('initialize');
-      expect(initMsg.params?.protocolVersion).toBe('2024-11-05');
+      expect(initMsg.params?.protocolVersion).toBe(1);
       expect(initMsg.params?.clientInfo.name).toBe('AI-Infinite-Canvas-Workbench');
-      expect(initMsg.params?.capabilities.canvasOperations).toBe(true);
-      expect(initMsg.params?.capabilities.tools).toBe(true);
+      expect(initMsg.params?.clientCapabilities).toEqual({});
     });
 
     it('creates session/prompt request message correctly', () => {
       const client = new ACPClient();
+      const sessionMsg = client.createSessionNewMessage('D:/work');
       const promptMsg = client.createSessionPromptMessage('sess-100', '请在画布生成未来科技城');
 
+      expect(sessionMsg.method).toBe('session/new');
+      expect(sessionMsg.params?.cwd).toBe('D:/work');
+      expect(sessionMsg.params?.mcpServers).toEqual([]);
       expect(promptMsg.jsonrpc).toBe('2.0');
       expect(promptMsg.method).toBe('session/prompt');
       expect(promptMsg.params?.sessionId).toBe('sess-100');
-      expect(promptMsg.params?.prompt).toBe('请在画布生成未来科技城');
+      expect(promptMsg.params?.prompt).toEqual([{ type: 'text', text: '请在画布生成未来科技城' }]);
     });
 
     it('provides reverse canvas tools definition for local Agent', () => {
@@ -90,8 +94,7 @@ describe('ACP Standard Protocol & Full 8-Directional Window Resizing', () => {
           method: 'session/update',
           params: {
             sessionId: 'sess-1',
-            chunkType: 'thought',
-            text: '正在思考构图与光影参数...',
+            update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '正在思考构图与光影参数...' } },
           },
         },
         {
@@ -107,8 +110,7 @@ describe('ACP Standard Protocol & Full 8-Directional Window Resizing', () => {
           method: 'session/update',
           params: {
             sessionId: 'sess-1',
-            chunkType: 'content',
-            text: '已为你构建最适合的提示词。',
+            update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '已为你构建最适合的提示词。' } },
           },
         },
         {
@@ -213,6 +215,21 @@ describe('ACP Standard Protocol & Full 8-Directional Window Resizing', () => {
   });
 
   describe('DesktopAgentBridgeService ACP STDIO Routing', () => {
+    it('completes a real initialize, session/new, and session/prompt exchange', async () => {
+      const fixture = path.resolve(__dirname, 'fixtures/acpAgentFixture.mjs');
+      const cliCommand = JSON.stringify(process.execPath) + ' ' + JSON.stringify(fixture);
+      const result = await DesktopAgentBridgeService.callAcpStdio({
+        agentType: 'custom-local',
+        bridgeType: 'acp-stdio',
+        cliCommand,
+        messages: [{ role: 'user', content: 'fixture prompt' }],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.content).toBe('ACP fixture response');
+      expect(result.agentName).toContain('(ACP)');
+    });
+
     it('defaults to acp-stdio and codebuddy --acp for workbuddy', async () => {
       const spy = vi.spyOn(DesktopAgentBridgeService, 'callAcpStdio').mockResolvedValueOnce({
         success: true,
