@@ -230,6 +230,18 @@ describe('ACP Standard Protocol & Full 8-Directional Window Resizing', () => {
       expect(result.agentName).toContain('(ACP)');
     });
 
+    it('probes ACP initialize, authentication, and session setup instead of just --version', async () => {
+      const fixture = path.resolve(__dirname, 'fixtures/acpAgentFixture.mjs');
+      const command = JSON.stringify(process.execPath) + ' ' + JSON.stringify(fixture);
+      const ready = await DesktopAgentBridgeService.testConnectivity({ agentType: 'custom-local', bridgeType: 'acp-stdio', cliCommand: command });
+      expect(ready.ok).toBe(true);
+      expect(ready.message).toContain('ACP 握手与新会话检查均通过');
+
+      const unauthenticated = await DesktopAgentBridgeService.testConnectivity({ agentType: 'custom-local', bridgeType: 'acp-stdio', cliCommand: command + ' --auth-fail' });
+      expect(unauthenticated.ok).toBe(false);
+      expect(unauthenticated.message).toContain('需要登录认证');
+    });
+
     it('defaults to acp-stdio and codebuddy --acp for workbuddy', async () => {
       const spy = vi.spyOn(DesktopAgentBridgeService, 'callAcpStdio').mockResolvedValueOnce({
         success: true,

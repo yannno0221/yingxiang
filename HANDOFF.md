@@ -573,3 +573,11 @@ d:\image agent\
    - 接入 ComfyUI 本地 WebSocket 管道、FLUX、SDXL 与 Runway/Sora 等视频模型生图/生视频扩展；
 2. **离线 AI 图像高性能本地加速**：
    - 接入 ONNX Runtime Web / 本地 Python 辅助进行发丝级智能抠图与超分辨率加速。
+
+### 2026-11-19 补充：本地 Agent 桥接诊断与认证流程
+
+- 实机确认 WorkBuddy Desktop 监听 127.0.0.1:18488，日志记录的实际端点为 /workbuddy/probe；该端口提供健康探测，不是 OpenAI-compatible chat API。HTTP 模式必须检查 /v1/models，不得以根路径有响应判断为聊天可用。
+- CodeBuddy CLI ACP 初始化会声明 authMethods；选择 iOA 后会通过 _codebuddy.ai/authUrl 通知返回登录 URL。客户端现在仅允许可信腾讯登录域名、打开浏览器并保持 ACP 进程等待认证回调，再创建会话。
+- ACP 连接探测升级为实际执行 initialize、认证（若 Agent 声明）和 session/new；失败时报告认证/握手错误，不再只凭 --version 显示绿色“已就绪”。
+- Settings 将 HTTP 通道标注为 OpenAI-compatible，并说明 18488 的健康探测性质；Codex 原生 CLI 使用 codex exec，ACP 需配置兼容 adapter。
+- 回归测试包括认证通知/认证失败、WorkBuddy 探测端口误用及不兼容 HTTP 404。

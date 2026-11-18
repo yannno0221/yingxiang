@@ -26,6 +26,27 @@ describe('Desktop Host Agent Bridge & Pure Intelligence Dual-Engine', () => {
       expect(result.error).toContain('unsupported shell operators');
     });
 
+    it('reports WorkBuddy 18488 as probe-only, not an OpenAI chat endpoint', async () => {
+      vi.spyOn(DesktopAgentBridgeService as any, 'getJson')
+        .mockRejectedValueOnce(new Error('HTTP 404: Not Found'))
+        .mockResolvedValueOnce({ ok: true, app: 'workbuddy-desktop' });
+      const result = await DesktopAgentBridgeService.testConnectivity({
+        agentType: 'workbuddy', bridgeType: 'http-proxy', endpoint: 'http://127.0.0.1:18488',
+      });
+      expect(result.ok).toBe(false);
+      expect(result.message).toContain('health-probe endpoint only');
+    });
+
+    it('reports an HTTP 404 chat route as incompatible instead of a connection outage', async () => {
+      vi.spyOn(DesktopAgentBridgeService as any, 'postJson').mockRejectedValueOnce(new Error('HTTP 404: Not Found'));
+      const result = await DesktopAgentBridgeService.callAgent({
+        agentType: 'workbuddy', bridgeType: 'http-proxy', endpoint: 'http://127.0.0.1:18488',
+        messages: [{ role: 'user', content: 'hello' }],
+      });
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('没有提供兼容的 OpenAI');
+    });
+
     it('returns error when local host port is unreachable (no fake mock)', async () => {
       const res = await DesktopAgentBridgeService.callAgent({
         agentType: 'workbuddy',
@@ -97,10 +118,10 @@ describe('Desktop Host Agent Bridge & Pure Intelligence Dual-Engine', () => {
       });
 
       expect(offlineTest.ok).toBe(false);
-      expect(offlineTest.message).toContain('无法连接');
+      expect(offlineTest.message).toContain('ECONNREFUSED');
 
       // Online port test with mocked getJson
-      vi.spyOn(DesktopAgentBridgeService as any, 'getJson').mockResolvedValueOnce({ models: [] });
+      vi.spyOn(DesktopAgentBridgeService as any, 'getJson').mockResolvedValueOnce({ data: [{ id: 'test-model' }] });
       const onlineTest = await DesktopAgentBridgeService.testConnectivity({
         agentType: 'workbuddy',
         bridgeType: 'http-proxy',
@@ -108,7 +129,7 @@ describe('Desktop Host Agent Bridge & Pure Intelligence Dual-Engine', () => {
       });
 
       expect(onlineTest.ok).toBe(true);
-      expect(onlineTest.message).toContain('成功连通本地宿主 Agent 服务');
+      expect(onlineTest.message).toContain('OpenAI-compatible /v1/models');
       expect(typeof onlineTest.latencyMs).toBe('number');
     });
   });

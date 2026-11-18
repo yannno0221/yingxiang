@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import http from 'http';
 import https from 'https';
 import { MessageUsage } from '../types';
@@ -12,6 +12,7 @@ export interface DesktopAgentCallParams {
   messages: { role: string; content: string; imageUrl?: string }[];
   model?: string;
   systemPrompt?: string;
+  authMethodId?: string;
 }
 
 export interface DesktopAgentCallResult {
@@ -38,6 +39,22 @@ function parseCliCommand(rawCommand: string): string[] {
   if (token) tokens.push(token);
   if (!tokens.length) throw new Error('ACP command is empty');
   return tokens;
+}
+
+function openCodeBuddyAuthUrl(rawUrl: unknown, onError: (error: Error) => void) {
+  let url: URL;
+  try { url = new URL(String(rawUrl)); } catch { onError(new Error('CodeBuddy returned an invalid login URL')); return; }
+  if (url.protocol !== 'https:' || !['copilot.tencent.com', 'codebuddy.ai'].includes(url.hostname.toLowerCase())) {
+    onError(new Error('CodeBuddy login URL host is not in the trusted sign-in allowlist: ' + url.hostname));
+    return;
+  }
+  if (process.platform === 'win32') {
+    execFile('rundll32.exe', ['url.dll,FileProtocolHandler', url.toString()], { windowsHide: true }, (error) => { if (error) onError(error); });
+  } else if (process.platform === 'darwin') {
+    execFile('open', [url.toString()], (error) => { if (error) onError(error); });
+  } else {
+    execFile('xdg-open', [url.toString()], (error) => { if (error) onError(error); });
+  }
 }
 
 export class DesktopAgentBridgeService {
@@ -107,7 +124,9 @@ export class DesktopAgentBridgeService {
         content: '',
         agentName: agentTitle,
         suggestedPrompts: [],
-        error: `无法连通本地宿主服务 (${agentTitle} @ ${endpoint}): ${err.message || '连接失败'}。请确认该宿主程序已启动并在该端口开放服务。`,
+        error: /HTTP 404/i.test(err.message || '') && params.agentType === 'workbuddy' && /^https?:\/\/(?:127\.0\.0\.1|localhost):18488(?:\/|$)/i.test(endpoint)
+          ? `本地服务在 ${endpoint} 有响应，但没有提供兼容的 OpenAI /v1/chat/completions 接口 (HTTP 404)。WorkBuddy 的 18488 端口是桌面端本地探测服务，不是聊天 API。请改用 ACP CLI，或配置真正的 OpenAI-compatible API.`
+          : `无法连通本地宿主服务 (${agentTitle} @ ${endpoint}): ${err.message || '连接失败'}。请确认该宿主程序已启动并在该端口开放服务。`
       };
     }
   }
@@ -121,7 +140,11 @@ export class DesktopAgentBridgeService {
     try { command = parseCliCommand(rawCmd); } catch (error) {
       return Promise.resolve({ success: false, content: '', agentName: this.getAgentDisplayName(params.agentType), suggestedPrompts: [], error: error instanceof Error ? error.message : String(error) });
     }
-    const [executable, ...commandArgs] = command;
+    const [configuredExecutable, ...configuredArgs] = command;
+    const isCodexExecutable = params.agentType === 'codex-cli' && /(^|[\\/])codex(?:\.exe)?$/i.test(configuredExecutable);
+    const useCodexExec = isCodexExecutable || (params.agentType === 'codex-cli' && configuredArgs[0] === 'exec');
+    const executable = configuredExecutable;
+    const commandArgs = useCodexExec && configuredArgs[0] !== 'exec' ? [...configuredArgs, 'exec'] : configuredArgs;
     const lastUserMsg = params.messages[params.messages.length - 1]?.content || '';
     const agentTitle = this.getAgentDisplayName(params.agentType);
 
@@ -130,7 +153,8 @@ export class DesktopAgentBridgeService {
       let errorOutput = '';
 
       try {
-        const child = spawn(executable, [...commandArgs, '-p'], {
+        const cliArgs = useCodexExec ? commandArgs : [...commandArgs, '-p'];
+        const child = spawn(executable, cliArgs, {
           shell: process.platform === 'win32' && !/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(executable) && !/\.exe$/i.test(executable),
           stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
@@ -200,7 +224,7 @@ export class DesktopAgentBridgeService {
    * Execute local Agent via Agent Client Protocol (ACP) standard JSON-RPC 2.0 over stdio
    */
   static async callAcpStdio(params: DesktopAgentCallParams): Promise<DesktopAgentCallResult> {
-    const defaultCmd = params.agentType === 'workbuddy' ? 'codebuddy --acp' : params.agentType === 'codex-cli' ? 'codex-acp' : 'claude --acp';
+    const defaultCmd = params.agentType === 'workbuddy' ? 'codebuddy --acp' : params.agentType === 'codex-cli' ? 'codex-acp' : 'acp-claude-code';
     const rawCmd = (params.cliCommand || defaultCmd).trim();
     let command: string[];
     try { command = parseCliCommand(rawCmd); } catch (error) {
@@ -219,7 +243,7 @@ export class DesktopAgentBridgeService {
       let nextId = 1;
       let settled = false;
       let stderr = '';
-      const pending = new Map<number, { resolve: (result: any) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+      const pending = new Map<number, { method: string; resolve: (result: any) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
       const finish = (result: DesktopAgentCallResult) => {
         if (settled) return;
         settled = true;
@@ -229,10 +253,18 @@ export class DesktopAgentBridgeService {
         if (child && !child.killed) child.kill();
         resolve(result);
       };
-      const fail = (error: unknown) => finish({
-        success: false, content: '', agentName: agentTitle, suggestedPrompts: [],
-        error: 'ACP communication failed (' + rawCmd + '): ' + (error instanceof Error ? error.message : String(error)) + (stderr ? '\n' + stderr.slice(-2000) : ''),
-      });
+      const fail = (error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        const authRequired = /authentication required|auth_required|not authenticated/i.test(message);
+        finish({
+          success: false, content: '', agentName: agentTitle, suggestedPrompts: [],
+          error: authRequired
+            ? params.agentType === 'workbuddy'
+              ? 'CodeBuddy ACP authentication is required. Complete the browser sign-in opened by the ACP bridge. If no browser opened, run `codebuddy` interactively in this Windows user account, sign in, exit, then retry.'
+              : agentTitle + ' ACP authentication is required. Complete the sign-in flow, then retry.'
+            : 'ACP communication failed (' + rawCmd + '): ' + message + (stderr ? '\n' + stderr.slice(-2000) : ''),
+        });
+      };
 
       let child: ReturnType<typeof spawn> | undefined;
       let globalTimer: NodeJS.Timeout | undefined;
@@ -248,7 +280,7 @@ export class DesktopAgentBridgeService {
       const childStdin = child.stdin;
       const childStdout = child.stdout;
       const childStderr = child.stderr;
-      globalTimer = setTimeout(() => fail(new Error('ACP agent timed out after 120 seconds')), 120_000);
+      globalTimer = setTimeout(() => fail(new Error('ACP agent timed out after 240 seconds')), 240_000);
       childStdout.on('data', (chunk: Buffer) => {
         buffer += chunk.toString('utf8');
         if (buffer.length > 2 * 1024 * 1024) { fail(new Error('ACP message buffer exceeded 2 MiB')); return; }
@@ -258,6 +290,11 @@ export class DesktopAgentBridgeService {
           if (!line.trim()) continue;
           let message: any;
           try { message = JSON.parse(line); } catch { fail(new Error('ACP stdout contained invalid JSON-RPC')); return; }
+          if (message.method === '_codebuddy.ai/authUrl') {
+            const authEntry = [...pending.entries()].find(([, request]) => request.method === 'authenticate');
+            if (authEntry) openCodeBuddyAuthUrl(message.params?.authUrl, (error) => authEntry[1].reject(error));
+            continue;
+          }
           if (message.method === 'session/update') {
             const update = message.params?.update;
             if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text') responseContent += update.content.text || '';
@@ -281,8 +318,9 @@ export class DesktopAgentBridgeService {
       const sendRpc = (method: string, requestParams: unknown, timeoutMs: number) => {
         const id = nextId++;
         return new Promise<any>((requestResolve, requestReject) => {
-          const timer = setTimeout(() => { pending.delete(id); requestReject(new Error('Timed out waiting for ' + method)); }, timeoutMs);
-          pending.set(id, { resolve: requestResolve, reject: requestReject, timer });
+          const effectiveTimeout = method === 'authenticate' ? 120_000 : timeoutMs;
+          const timer = setTimeout(() => { pending.delete(id); requestReject(new Error('Timed out waiting for ' + method)); }, effectiveTimeout);
+          pending.set(id, { method, resolve: requestResolve, reject: requestReject, timer });
           childStdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params: requestParams }) + '\n', (error) => { if (error) requestReject(error); });
         });
       };
@@ -295,6 +333,14 @@ export class DesktopAgentBridgeService {
             clientCapabilities: {},
           }, 15_000);
           if (initialized?.protocolVersion !== 1) throw new Error('Agent did not negotiate ACP protocol version 1');
+          const authMethods = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
+          if (authMethods.length > 0) {
+            const usableMethods = authMethods.filter((method: any) => method?.type !== 'terminal' && typeof method?.id === 'string');
+            const preferred = usableMethods.find((method: any) => method.id === params.authMethodId) ||
+              usableMethods.find((method: any) => method.id === 'iOA') || usableMethods[0];
+            if (!preferred) throw new Error('Agent requires interactive terminal authentication. Run the configured CLI interactively to sign in, then retry.');
+            await sendRpc('authenticate', { methodId: preferred.id }, 120_000);
+          }
           const session = await sendRpc('session/new', { cwd: process.cwd(), mcpServers: [] }, 15_000);
           if (!session?.sessionId) throw new Error('Agent did not return a sessionId');
           const result = await sendRpc('session/prompt', {
@@ -316,6 +362,104 @@ export class DesktopAgentBridgeService {
     });
   }
 
+  private static async probeAcpConnectivity(rawCommand: string, agentType: string, startedAt: number): Promise<{ ok: boolean; message: string; latencyMs: number }> {
+    let command: string[];
+    try { command = parseCliCommand(rawCommand); } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error), latencyMs: Date.now() - startedAt };
+    }
+    const [executable, ...args] = command;
+    return new Promise((resolve) => {
+      let child: ReturnType<typeof spawn> | undefined;
+      let buffer = '';
+      let nextId = 1;
+      let settled = false;
+      const pending = new Map<number, { method: string; resolve: (result: any) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+      const finish = (result: { ok: boolean; message: string; latencyMs: number }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(globalTimer);
+        for (const item of pending.values()) { clearTimeout(item.timer); item.reject(new Error('ACP probe ended')); }
+        pending.clear();
+        if (child && !child.killed) child.kill();
+        resolve({ ...result, latencyMs: Date.now() - startedAt });
+      };
+      const fail = (error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        const authRequired = /authentication required|auth_required|not authenticated/i.test(message);
+        finish({
+          ok: false,
+          message: authRequired
+            ? agentType === 'workbuddy'
+              ? 'CodeBuddy ACP 已完成握手，但认证尚未完成。请完成自动打开的浏览器登录；如果未打开浏览器，请在当前 Windows 用户终端运行 codebuddy 并登录。'
+              : this.getAgentDisplayName(agentType) + ' 需要登录认证；请完成登录后重试。'
+            : 'ACP 握手/会话检查失败: ' + message,
+          latencyMs: Date.now() - startedAt,
+        });
+      };
+      let globalTimer: NodeJS.Timeout | undefined;
+      try {
+        child = spawn(executable, args.length ? args : ['--acp'], {
+          shell: process.platform === 'win32' && !/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(executable) && !/\.exe$/i.test(executable),
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
+      } catch (error) { fail(error); return; }
+      if (!child?.stdin || !child.stdout || !child.stderr) { fail(new Error('ACP process streams unavailable')); return; }
+      const stdin = child.stdin;
+      const stdout = child.stdout;
+      const stderr = child.stderr;
+      let stderrText = '';
+      globalTimer = setTimeout(() => fail(new Error('ACP probe timed out after 130 seconds')), 130_000);
+      stdout.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString('utf8');
+        if (buffer.length > 1024 * 1024) { fail(new Error('ACP response exceeded 1 MiB')); return; }
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let message: any;
+          try { message = JSON.parse(line); } catch { fail(new Error('ACP agent returned invalid JSON-RPC')); return; }
+          if (message.method === '_codebuddy.ai/authUrl') {
+            const authEntry = [...pending.entries()].find(([, request]) => request.method === 'authenticate');
+            if (authEntry) openCodeBuddyAuthUrl(message.params?.authUrl, (error) => authEntry[1].reject(error));
+            continue;
+          }
+          const item = pending.get(message.id);
+          if (!item) continue;
+          clearTimeout(item.timer);
+          pending.delete(message.id);
+          if (message.error) item.reject(new Error(message.error.message || 'ACP request failed'));
+          else item.resolve(message.result);
+        }
+      });
+      stderr.on('data', (chunk: Buffer) => { stderrText = (stderrText + chunk.toString('utf8')).slice(-2000); });
+      child.on('error', fail);
+      stdin.on('error', fail);
+      child.on('close', (code) => { if (!settled) fail(new Error('ACP process exited before session check (code ' + code + ')' + (stderrText ? ': ' + stderrText : ''))); });
+      const send = (method: string, params: unknown) => new Promise<any>((requestResolve, requestReject) => {
+        const id = nextId++;
+        const effectiveTimeout = method === 'authenticate' ? 120_000 : 7000;
+        const timer = setTimeout(() => { pending.delete(id); requestReject(new Error('Timed out waiting for ' + method)); }, effectiveTimeout);
+        pending.set(id, { method, resolve: requestResolve, reject: requestReject, timer });
+        stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n', (error) => { if (error) requestReject(error); });
+      });
+      void (async () => {
+        try {
+          const initialized = await send('initialize', { protocolVersion: 1, clientInfo: { name: 'AI-Infinite-Canvas-Workbench', version: '1.3.0' }, clientCapabilities: {} });
+          if (initialized?.protocolVersion !== 1) throw new Error('ACP protocol version negotiation failed');
+          const authMethods = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
+          if (authMethods.length) {
+            const method = authMethods.find((item: any) => item?.type !== 'terminal' && item?.id === 'iOA') || authMethods.find((item: any) => item?.type !== 'terminal' && typeof item?.id === 'string');
+            if (!method) throw new Error('Agent advertises terminal-only authentication; sign in through the CLI terminal first');
+            await send('authenticate', { methodId: method.id });
+          }
+          await send('session/new', { cwd: process.cwd(), mcpServers: [] });
+          finish({ ok: true, message: 'ACP 握手与新会话检查均通过；本地 Agent 当前可接受会话。', latencyMs: Date.now() - startedAt });
+        } catch (error) { fail(error); }
+      })();
+    });
+  }
+
   /**
    * Health / Connectivity probe for local desktop agent
    */
@@ -328,10 +472,13 @@ export class DesktopAgentBridgeService {
     const start = Date.now();
     const agentTitle = this.getAgentDisplayName(params.agentType as any);
 
-    if (params.bridgeType === 'acp-stdio' || params.bridgeType === 'cli-pipe') {
-      const defaultCmd = params.bridgeType === 'acp-stdio'
-        ? (params.agentType === 'workbuddy' ? 'codebuddy' : params.agentType === 'codex-cli' ? 'codex' : 'claude')
-        : params.agentType;
+    if (params.bridgeType === 'acp-stdio') {
+      const defaultAcpCommand = params.agentType === 'workbuddy' ? 'codebuddy --acp' : params.agentType === 'codex-cli' ? 'codex-acp' : 'acp-claude-code';
+      return this.probeAcpConnectivity(params.cliCommand || defaultAcpCommand, params.agentType, start);
+    }
+
+    if (params.bridgeType === 'cli-pipe') {
+      const defaultCmd = params.agentType === 'workbuddy' ? 'codebuddy' : params.agentType === 'codex-cli' ? 'codex' : params.agentType === 'claude-cli' ? 'claude' : 'custom-local';
       const cmd = (params.cliCommand || defaultCmd).split(/\s+/)[0];
       return new Promise((resolve) => {
         try {
@@ -345,7 +492,7 @@ export class DesktopAgentBridgeService {
             if (code === 0) {
               resolve({
                 ok: true,
-                message: `本地 ${params.bridgeType === 'acp-stdio' ? 'ACP' : 'CLI'} Agent (${agentTitle}) 进程已就绪 (耗时 ${latency}ms)`,
+                message: `本地 CLI (${agentTitle}) 可执行 --version；此项仅确认命令存在，不代表账号已登录或对话服务可用 (耗时 ${latency}ms)`,
                 latencyMs: latency,
               });
             } else {
@@ -378,27 +525,25 @@ export class DesktopAgentBridgeService {
       });
     }
 
-    // HTTP proxy test
+    // HTTP proxy mode is only supported when the endpoint actually implements OpenAI-compatible models/chat routes.
     const defaultEndpoint = params.agentType === 'workbuddy' ? 'http://127.0.0.1:18488' : 'http://127.0.0.1:11434';
     const endpoint = (params.endpoint || defaultEndpoint).replace(/\/+$/, '');
     try {
-      try {
-        await this.getJson(`${endpoint}/v1/models`, 2500);
-      } catch {
-        // Fallback probe to root path / in case the host only exposes custom or ACP endpoints
-        await this.getJson(`${endpoint}/`, 2000);
+      const models = await this.getJson(endpoint + '/v1/models', 2500);
+      if (!Array.isArray(models?.data) && !Array.isArray(models?.models)) {
+        return { ok: false, message: 'HTTP endpoint responded, but /v1/models did not return an OpenAI-compatible model list.', latencyMs: Date.now() - start };
       }
-      return {
-        ok: true,
-        message: `成功连通本地宿主 Agent 服务 (${agentTitle})，端口响应正常 (耗时 ${Date.now() - start}ms)`,
-        latencyMs: Date.now() - start,
-      };
-    } catch (err: any) {
-      return {
-        ok: false,
-        message: `无法连接到本地宿主 Agent (${agentTitle})，地址: ${endpoint} (${err.message || '连接失败'})。请确认宿主服务已启动并开放该端口。`,
-        latencyMs: Date.now() - start,
-      };
+      return { ok: true, message: 'OpenAI-compatible /v1/models endpoint is responding; chat requests can be attempted.', latencyMs: Date.now() - start };
+    } catch (error: any) {
+      if (params.agentType === 'workbuddy') {
+        try {
+          const probe = await this.getJson(endpoint + '/workbuddy/probe', 1500);
+          if (probe?.app === 'workbuddy-desktop') {
+            return { ok: false, message: 'WorkBuddy Desktop is running, but port 18488 is its health-probe endpoint only; it does not expose /v1/chat/completions. Select ACP and sign in to CodeBuddy CLI, or configure a real OpenAI-compatible API endpoint.', latencyMs: Date.now() - start };
+          }
+        } catch {}
+      }
+      return { ok: false, message: 'Endpoint is not a verified OpenAI-compatible chat service (' + (error instanceof Error ? error.message : String(error)) + '). Verify the base URL and that it serves /v1/models and /v1/chat/completions.', latencyMs: Date.now() - start };
     }
   }
 
@@ -453,11 +598,13 @@ export class DesktopAgentBridgeService {
           res.on('data', (d) => chunks.push(Buffer.from(d)));
           res.on('end', () => {
             const raw = Buffer.concat(chunks).toString('utf8');
-            try {
-              resolve(JSON.parse(raw));
-            } catch {
-              resolve({ reply: raw });
+            if ((res.statusCode || 500) < 200 || (res.statusCode || 500) >= 300) {
+              let detail = raw;
+              try { const parsed = JSON.parse(raw); detail = parsed?.error?.message || parsed?.message || raw; } catch {}
+              reject(new Error('HTTP ' + res.statusCode + ': ' + detail.slice(0, 500)));
+              return;
             }
+            try { resolve(JSON.parse(raw)); } catch { resolve({ reply: raw }); }
           });
         }
       );
@@ -491,11 +638,11 @@ export class DesktopAgentBridgeService {
           res.on('data', (d) => chunks.push(Buffer.from(d)));
           res.on('end', () => {
             const raw = Buffer.concat(chunks).toString('utf8');
-            try {
-              resolve(JSON.parse(raw));
-            } catch {
-              resolve({ raw });
+            if ((res.statusCode || 500) < 200 || (res.statusCode || 500) >= 300) {
+              reject(new Error('HTTP ' + res.statusCode + ': ' + raw.slice(0, 500)));
+              return;
             }
+            try { resolve(JSON.parse(raw)); } catch { resolve({ raw }); }
           });
         }
       );

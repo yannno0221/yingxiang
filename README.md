@@ -68,6 +68,13 @@ npm install -g @tauri-apps/cli
 cargo tauri build
 ```
 
+### WorkBuddy / CodeBuddy 本地 Agent 排错
+
+- WorkBuddy 当前桌面端在 Windows 本地探测接口为 http://127.0.0.1:18488/workbuddy/probe；这是健康探测地址，不是聊天 API。不要把 http://127.0.0.1:18488 当成 OpenAI-compatible /v1/chat/completions 服务。
+- 推荐使用 ACP 标准协议 + codebuddy --acp。首次或登录状态过期时，ACP 会打开 CodeBuddy 登录页；完成浏览器登录后回到应用，连接探测会继续等待 ACP 会话初始化。
+- 直接使用【原生 CLI 管道】时，WorkBuddy/CodeBuddy 命令是 codebuddy；Codex CLI 使用 codex exec。CLI 必须已安装、在当前用户 PATH 中可执行，并已完成对应账号登录。
+- 【OpenAI 兼容 HTTP】仅适用于实际提供 GET /v1/models 和 POST /v1/chat/completions 的服务（例如 Ollama 或用户自建兼容网关）；WorkBuddy 的 18488 探测端口不属于此类服务。
+
 ### 公网协同配置
 
 公网协同默认关闭。只有配置以下两个环境变量后才会接受 WebSocket 升级：
