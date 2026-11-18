@@ -7,11 +7,13 @@ import {
   AgentExecutionMode,
   DesktopAgentType,
   DesktopAgentBridgeType,
+  MessageUsage,
 } from '../types';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
 import { PlaceholderGenerator } from './placeholderGenerator';
 import { NativeBackendBridge } from './nativeBackendBridge';
+import { UsageCalculator } from './usageCalculator';
 
 export interface GenerateImageResponse {
   imageUrl: string;
@@ -735,7 +737,7 @@ export class AIService {
       desktopAgentEndpoint?: string;
       desktopAgentCliCommand?: string;
     }
-  ): Promise<{ content: string; reply?: string; suggestedPrompts: string[] }> {
+  ): Promise<{ content: string; reply?: string; suggestedPrompts: string[]; usage?: MessageUsage }> {
     const apiKey = config.apiKey?.trim();
     const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
     const model = config.model || 'gpt-4o';
@@ -766,6 +768,7 @@ export class AIService {
         content: desktopRes.content,
         reply: desktopRes.content,
         suggestedPrompts: desktopRes.suggestedPrompts || [],
+        usage: desktopRes.usage,
       };
     }
 
@@ -871,7 +874,15 @@ export class AIService {
           }
 
           const suggestedPrompts = this.extractPrompts(content);
-          return { content, reply: content, suggestedPrompts };
+          const usage = UsageCalculator.createUsage({
+            agentType: 'claude',
+            model: model || 'claude-3-5-sonnet-20241022',
+            rawUsage: data.usage,
+            promptText: claudeMessages.map((m) => JSON.stringify(m.content)).join('\n'),
+            responseText: content,
+          });
+
+          return { content, reply: content, suggestedPrompts, usage };
         }
 
         // OpenAI-Compatible Protocol: /v1/chat/completions
@@ -952,8 +963,15 @@ export class AIService {
 
         const content = data.choices?.[0]?.message?.content || '';
         const suggestedPrompts = this.extractPrompts(content);
+        const usage = UsageCalculator.createUsage({
+          agentType: 'direct-api',
+          model: model || 'gpt-4o',
+          rawUsage: data.usage,
+          promptText: formattedMessages.map((m) => JSON.stringify(m.content)).join('\n'),
+          responseText: content,
+        });
 
-        return { content, reply: content, suggestedPrompts };
+        return { content, reply: content, suggestedPrompts, usage };
       } catch (err: any) {
         console.warn('Agent Chat API failed:', err);
         throw new Error(err?.message || 'Agent API 调用失败');

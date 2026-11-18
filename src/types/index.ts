@@ -177,12 +177,24 @@ export interface ProjectData extends ProjectMetadata {
   edges: any[];
 }
 
+export interface MessageUsage {
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+  costUsd?: number;
+  pointsCost?: number;
+  billingType: 'points' | 'tokens-usd';
+  model?: string;
+  agentType?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   imageUrl?: string;
   suggestedPrompts?: string[]; // Extracted prompt cards
+  usage?: MessageUsage;
   timestamp: number;
 }
 

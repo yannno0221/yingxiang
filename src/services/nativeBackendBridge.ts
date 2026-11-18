@@ -4,6 +4,8 @@
  * Windows Explorer integration, SQLite database persistence, and local MCP stdio processes.
  */
 
+import { MessageUsage } from '../types';
+
 export interface NativeHealthInfo {
   status: string;
   platform: string;
@@ -269,7 +271,7 @@ export class NativeBackendBridge {
     messages: { role: string; content: string; imageUrl?: string }[];
     model?: string;
     systemPrompt?: string;
-  }): Promise<{ success: boolean; content: string; agentName: string; suggestedPrompts: string[]; error?: string }> {
+  }): Promise<{ success: boolean; content: string; agentName: string; suggestedPrompts: string[]; usage?: MessageUsage; error?: string }> {
     let res: Response;
     try {
       res = await fetch(`${this.getBaseUrl()}/api/native/agent/call`, {

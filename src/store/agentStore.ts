@@ -232,6 +232,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         role: 'assistant',
         content: response.content,
         suggestedPrompts: response.suggestedPrompts,
+        usage: response.usage,
         timestamp: Date.now(),
       };
 

@@ -1,6 +1,8 @@
 import { spawn } from 'child_process';
 import http from 'http';
 import https from 'https';
+import { MessageUsage } from '../types';
+import { UsageCalculator } from '../services/usageCalculator';
 
 export interface DesktopAgentCallParams {
   agentType: 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
@@ -17,6 +19,7 @@ export interface DesktopAgentCallResult {
   content: string;
   agentName: string;
   suggestedPrompts: string[];
+  usage?: MessageUsage;
   error?: string;
 }
 
@@ -62,12 +65,20 @@ export class DesktopAgentBridgeService {
         throw new Error(response.error.message || JSON.stringify(response.error));
       }
       const suggestedPrompts = this.extractPrompts(content);
+      const usage = UsageCalculator.createUsage({
+        agentType: params.agentType,
+        model: params.model,
+        rawUsage: response.usage || response.consumption,
+        promptText: params.messages.map((m) => m.content).join('\n'),
+        responseText: content,
+      });
 
       return {
         success: true,
         content,
         agentName: this.getAgentDisplayName(params.agentType),
         suggestedPrompts,
+        usage,
       };
     } catch (err: any) {
       const agentTitle = this.getAgentDisplayName(params.agentType);
@@ -111,11 +122,18 @@ export class DesktopAgentBridgeService {
         child.on('close', (code: number) => {
           if (code === 0 && output.trim()) {
             const suggestedPrompts = this.extractPrompts(output);
+            const usage = UsageCalculator.createUsage({
+              agentType: params.agentType,
+              model: params.cliCommand || params.agentType,
+              promptText: lastUserMsg,
+              responseText: output.trim(),
+            });
             resolve({
               success: true,
               content: output.trim(),
               agentName: agentTitle,
               suggestedPrompts,
+              usage,
             });
           } else {
             resolve({

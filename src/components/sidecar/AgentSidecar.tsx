@@ -21,6 +21,8 @@ import {
   Settings,
   Laptop,
   Cloud,
+  Zap,
+  Coins,
 } from 'lucide-react';
 import { useAgentStore } from '../../store/agentStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -69,6 +71,31 @@ export const AgentSidecar: React.FC = () => {
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [customModelText, setCustomModelText] = useState('');
   const modelMenuRef = useRef<HTMLDivElement>(null);
+
+  const sessionTotalUsage = React.useMemo(() => {
+    if (!activeSession?.messages) return null;
+    let totalTokens = 0;
+    let totalCostUsd = 0;
+    let totalPoints = 0;
+    let hasPoints = false;
+    let hasTokens = false;
+
+    for (const m of activeSession.messages) {
+      if (m.usage) {
+        if (m.usage.billingType === 'points') {
+          hasPoints = true;
+          totalPoints += m.usage.pointsCost ?? 1;
+        } else {
+          hasTokens = true;
+          totalTokens += m.usage.totalTokens ?? 0;
+          totalCostUsd += m.usage.costUsd ?? 0;
+        }
+      }
+    }
+
+    if (!hasPoints && !hasTokens) return null;
+    return { totalTokens, totalCostUsd, totalPoints, hasPoints, hasTokens };
+  }, [activeSession?.messages]);
 
   // Close model menu when clicked outside
   useEffect(() => {
@@ -611,6 +638,30 @@ export const AgentSidecar: React.FC = () => {
               <span className="truncate">{agentModel}</span>
               <ChevronDown className="w-2.5 h-2.5 text-slate-500 shrink-0" />
             </button>
+          )}
+
+          {/* Session Cumulative Consumption Badge */}
+          {sessionTotalUsage && (
+            <div
+              className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-[10px] font-mono select-none"
+              title="当前会话累计消耗统计"
+            >
+              {sessionTotalUsage.hasPoints && (
+                <span className="text-amber-400 flex items-center gap-1">
+                  <Zap className="w-2.5 h-2.5 fill-amber-400/20" />
+                  <span>累计 {sessionTotalUsage.totalPoints} 算力点</span>
+                </span>
+              )}
+              {sessionTotalUsage.hasPoints && sessionTotalUsage.hasTokens && (
+                <span className="text-slate-600">·</span>
+              )}
+              {sessionTotalUsage.hasTokens && (
+                <span className="text-emerald-400 flex items-center gap-1">
+                  <Coins className="w-2.5 h-2.5" />
+                  <span>{sessionTotalUsage.totalTokens.toLocaleString()} Tok (${sessionTotalUsage.totalCostUsd.toFixed(4)})</span>
+                </span>
+              )}
+            </div>
           )}
 
           {/* Pure Intelligence Status Indicator */}

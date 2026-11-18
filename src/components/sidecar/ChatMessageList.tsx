@@ -1,7 +1,8 @@
 import React, { useRef, useEffect } from 'react';
-import { Bot, User, Loader2 } from 'lucide-react';
+import { Bot, User, Loader2, Zap, Coins } from 'lucide-react';
 import { ChatMessage } from '../../types';
 import { PromptCard } from './PromptCard';
+import { UsageCalculator } from '../../services/usageCalculator';
 
 interface ChatMessageListProps {
   messages: ChatMessage[];
@@ -62,6 +63,47 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
               >
                 {msg.content}
               </div>
+
+              {/* Real Usage Metadata Badge (Points or Token/USD) */}
+              {!isUser && msg.usage && (
+                <div className="flex items-center gap-1.5 pt-0.5 px-0.5 select-none">
+                  {msg.usage.billingType === 'points' ? (
+                    <div
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[10px] font-mono tracking-tight shadow-sm hover:bg-amber-500/20 transition-all cursor-help"
+                      title={`腾讯 WorkBuddy 算力扣减 · 本次消耗: ${msg.usage.pointsCost ?? 1} 算力点 / 积分${msg.usage.totalTokens ? ` · 对应 Token 消耗: ${msg.usage.totalTokens.toLocaleString()}` : ''}`}
+                    >
+                      <Zap className="w-2.5 h-2.5 text-amber-400 fill-amber-400/20 shrink-0" />
+                      <span>
+                        消耗积分: <strong className="font-semibold text-white">{msg.usage.pointsCost ?? 1}</strong> 算力点
+                      </span>
+                      {Boolean(msg.usage.totalTokens) && (
+                        <span className="text-amber-300/60 font-sans text-[9px]">
+                          ({msg.usage.totalTokens?.toLocaleString()} Tok)
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-slate-300 text-[10px] font-mono tracking-tight shadow-sm hover:border-white/20 hover:bg-white/10 transition-all cursor-help"
+                      title={`模型: ${msg.usage.model || '通用'} · 输入: ${msg.usage.promptTokens?.toLocaleString() || 0} Tok · 输出: ${msg.usage.completionTokens?.toLocaleString() || 0} Tok · 总计: ${msg.usage.totalTokens?.toLocaleString() || 0} Tok`}
+                    >
+                      <Coins className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                      <span>
+                        <strong className="font-semibold text-white">{msg.usage.totalTokens?.toLocaleString() || 0}</strong> Tokens
+                      </span>
+                      <span className="text-slate-600">·</span>
+                      <span className="text-emerald-400 font-semibold font-mono">
+                        {UsageCalculator.formatCost(msg.usage.costUsd)}
+                      </span>
+                      {msg.usage.model && (
+                        <span className="text-slate-400 text-[9px] font-sans truncate max-w-[90px]">
+                          ({msg.usage.model})
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Suggested Prompt Cards */}
               {!isUser &&
