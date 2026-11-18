@@ -4,6 +4,7 @@ import path from 'path';
 import { NativeGateway } from './nativeGateway';
 import { CollabService } from './collabService';
 import { FileService } from './fileService';
+import { isLocalRequest, resolvePathWithin } from '../../server/requestSecurity.js';
 
 const PORT = Number(process.env.PORT || 5174);
 
@@ -16,9 +17,9 @@ export function createBackendServer() {
     // 2. Static outputs serving
     const url = req.url || '';
     if (url.startsWith('/outputs/')) {
-      const relative = url.replace(/^\/outputs\//, '').split('?')[0];
-      const filePath = path.join(FileService.getOutputDir(), relative);
-      if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      const relative = new URL(url, 'http://localhost').pathname.replace(/^\/outputs\//, '');
+      const filePath = resolvePathWithin(FileService.getOutputDir(), relative);
+      if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
         const ext = path.extname(filePath).toLowerCase();
         const mimeTypes: Record<string, string> = {
           '.png': 'image/png',
@@ -30,7 +31,6 @@ export function createBackendServer() {
         };
         res.writeHead(200, {
           'Content-Type': mimeTypes[ext] || 'application/octet-stream',
-          'Access-Control-Allow-Origin': '*',
         });
         fs.createReadStream(filePath).pipe(res);
         return;
@@ -43,7 +43,7 @@ export function createBackendServer() {
 
   // Handle WebSocket upgrade for live collaboration
   server.on('upgrade', (req, socket, head) => {
-    if (req.url?.startsWith('/api/collab/ws')) {
+    if (req.url?.startsWith('/api/collab/ws') && isLocalRequest(req)) {
       CollabService.handleUpgrade(req, socket, head);
     } else {
       socket.destroy();

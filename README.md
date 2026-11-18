@@ -60,10 +60,28 @@ npm run build
 ### 3. 公网部署的 API 代理 allowlist
 生产服务器默认只允许 OpenAI、Anthropic、DeepSeek、SiliconFlow 和 OpenRouter 官方 API 域名，目标主机必须解析到公网 IP。若使用自定义供应商，请在部署环境设置 `AI_PROXY_ALLOWED_HOSTS` 为逗号分隔的精确域名（可包含子域名），不要加入环回地址、内网地址或通配符。
 
-桌面开发服务仅绑定 `127.0.0.1`；原生文件、MCP 与本地 Agent 接口只接受本机同源请求。公网生产服务器暂不启用旧版未鉴权协同 WebSocket，避免错误转发或跨房间串流；协同功能应在完成身份认证与房间权限后再恢复。
+桌面开发服务仅绑定 `127.0.0.1`；原生文件、MCP 与本地 Agent 接口只接受本机同源请求。公网生产服务器不会启用旧版未鉴权协同 WebSocket；只有完成下方身份认证与房间令牌配置后才会开放协同。
 
 ### 4. 打包为 Tauri 桌面应用 (.exe)
 ```bash
 npm install -g @tauri-apps/cli
 cargo tauri build
 ```
+
+### 公网协同配置
+
+公网协同默认关闭。只有配置以下两个环境变量后才会接受 WebSocket 升级：
+
+- `COLLAB_SECRET`：用于验证房间能力令牌的服务端密钥；
+- `COLLAB_ADMIN_TOKEN`：用于调用 `POST /api/collab/token` 签发短期房间令牌。
+
+令牌请求示例：
+
+```bash
+curl -X POST http://localhost:8080/api/collab/token ^
+  -H "x-collab-admin-token: %COLLAB_ADMIN_TOKEN%" ^
+  -H "content-type: application/json" ^
+  -d "{\"roomId\":\"project-123\",\"expiresInSec\":3600}"
+```
+
+前端通过 `CollabClient.connect(roomId, user, token)` 连接。生产网关会校验房间、令牌有效期、来源、首条 join 消息、帧大小和 JSON 消息类型；缺少 `COLLAB_SECRET` 时会主动拒绝连接。

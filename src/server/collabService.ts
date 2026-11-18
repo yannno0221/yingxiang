@@ -15,6 +15,9 @@ export interface CollabClient {
   cursor?: { x: number; y: number };
 }
 
+const MAX_FRAME_BYTES = 64 * 1024;
+const ROOM_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+
 export class CollabService {
   private static rooms: Map<string, Set<CollabClient>> = new Map();
   private static clientMap: Map<Duplex, CollabClient> = new Map();
@@ -58,7 +61,7 @@ export class CollabService {
     this.clientMap.set(socket, client);
 
     // Buffer to handle incoming WS frames
-    let buffer = Buffer.alloc(0);
+    let buffer = Buffer.from(head || Buffer.alloc(0));
 
     socket.on('data', (chunk) => {
       buffer = Buffer.concat([buffer, chunk]);
@@ -68,6 +71,7 @@ export class CollabService {
 
         const opcode = firstByte & 0x0f;
         const isMasked = Boolean(secondByte & 0x80);
+        if (!isMasked) { this.removeClient(client); socket.destroy(); return; }
         let payloadLength = secondByte & 0x7f;
 
         let offset = 2;
@@ -75,9 +79,12 @@ export class CollabService {
           if (buffer.length < 4) break;
           payloadLength = buffer.readUInt16BE(2);
           offset = 4;
+          if (payloadLength > MAX_FRAME_BYTES) { this.removeClient(client); socket.destroy(); return; }
         } else if (payloadLength === 127) {
           if (buffer.length < 10) break;
-          payloadLength = Number(buffer.readBigUInt64BE(2));
+          const largeLength = buffer.readBigUInt64BE(2);
+          if (largeLength > BigInt(MAX_FRAME_BYTES)) { this.removeClient(client); socket.destroy(); return; }
+          payloadLength = Number(largeLength);
           offset = 10;
         }
 
@@ -132,6 +139,7 @@ export class CollabService {
     socket.on('error', () => {
       this.removeClient(client);
     });
+    if (head && head.length > 0) socket.emit('data', Buffer.alloc(0));
   }
 
   /**
@@ -139,6 +147,11 @@ export class CollabService {
    */
   private static handleMessage(client: CollabClient, msg: any) {
     if (msg.type === 'join') {
+      if (typeof msg.roomId !== 'string' || !ROOM_ID_PATTERN.test(msg.roomId)) {
+        this.removeClient(client);
+        client.socket.destroy();
+        return;
+      }
       // Leave old room
       this.leaveRoom(client);
 

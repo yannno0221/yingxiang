@@ -31,7 +31,7 @@ export class CollabClient {
   /**
    * Initialize or switch room
    */
-  static connect(roomId = 'default', user?: Partial<RemoteCollaborator>) {
+  static connect(roomId = 'default', user?: Partial<RemoteCollaborator>, accessToken?: string) {
     if (user) {
       this.currentUser = { ...this.currentUser, ...user };
     }
@@ -45,7 +45,11 @@ export class CollabClient {
     try {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const host = window.location.host || 'localhost:5173';
-      const wsUrl = `${protocol}//${host}/api/collab/ws`;
+      const configuredToken = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_COLLAB_TOKEN;
+      const query = new URLSearchParams({ roomId });
+      const token = accessToken || configuredToken;
+      if (token) query.set('token', token);
+      const wsUrl = `${protocol}//${host}/api/collab/ws?${query.toString()}`;
 
       const ws = new WebSocket(wsUrl);
 

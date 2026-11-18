@@ -1,8 +1,15 @@
-import React, { useEffect } from 'react';
-import { ProjectDashboard } from './components/dashboard/ProjectDashboard';
-import { InfiniteCanvas } from './components/canvas/InfiniteCanvas';
-import { AgentSidecar } from './components/sidecar/AgentSidecar';
-import { SettingsModal } from './components/settings/SettingsModal';
+import React, { lazy, Suspense, useEffect } from 'react';
+
+const ProjectDashboard = lazy(() => import('./components/dashboard/ProjectDashboard').then((module) => ({ default: module.ProjectDashboard })));
+const InfiniteCanvas = lazy(() => import('./components/canvas/InfiniteCanvas').then((module) => ({ default: module.InfiniteCanvas })));
+const AgentSidecar = lazy(() => import('./components/sidecar/AgentSidecar').then((module) => ({ default: module.AgentSidecar })));
+const SettingsModal = lazy(() => import('./components/settings/SettingsModal').then((module) => ({ default: module.SettingsModal })));
+
+const ViewportFallback: React.FC = () => (
+  <div className="flex h-full w-full items-center justify-center bg-[var(--color-paper,#0e1117)] text-[11px] uppercase tracking-[0.24em] text-neutral-500">
+    Loading workspace
+  </div>
+);
 import { ToastProvider } from './components/common/Toast';
 import { useProjectStore } from './store/projectStore';
 import { useSettingsStore } from './store/settingsStore';
@@ -26,6 +33,7 @@ export const AppContent: React.FC = () => {
   );
 
   return (
+    <Suspense fallback={<ViewportFallback />}>
     <div className="relative w-screen h-screen overflow-hidden bg-[var(--color-paper,#0e1117)] text-[var(--color-ink,#f1f5f9)] font-sans">
       {/* Background Wallpaper (Live Video or High-res Image) with dynamic blur and glassmorphism overlay */}
       {wallpaperUrl && (
@@ -71,6 +79,7 @@ export const AppContent: React.FC = () => {
       {/* Settings & Theming Modal */}
       <SettingsModal />
     </div>
+    </Suspense>
   );
 };
 
