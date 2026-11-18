@@ -70,7 +70,8 @@
 | `f7dbe60` | 扩图延伸演化与界面极简重塑 | **移除格式模块与硬编码预设、滚动缩放穿透防御、悬浮栏扩图演化重构与连接线流光重塑**：① 移除生图节点中的输出格式选项模块，保持全格式原生管道与词控生图能力稳定；② 彻底解决模型下拉列表滚动穿透导致画布意外缩放的交互缺陷（注入 `nowheel nodrag nopan` 与 `onWheel` 事件拦截）；③ 移除生图模型下拉菜单中的常用模型写死预设，纯净基于在线拉取与自定义输入；④ 移除点击节点与右键菜单中的「一键透明」、「高清放大」、「运镜视频」；⑤ 在悬浮工具栏顶部醒目首置【扩图】按钮，点击后往后延伸生成扩图节点并建立 `↔️ 画幅外扩演化` 连线；⑥ 扩图节点中彻底隐藏「多参考源融合」模块，提供方向（全向/左/右/上/下）与尺寸比例（1.25x/1.5x/2x/16:9/9:16）选择器；⑦ 悬浮工具栏（`ContextToolbar`）按 Hallmark Studio Monochrome 重新设计；⑧ 节点连接线 UI 重新设计并升级高质感白色粒子流动光效；全量 32 个测试套件 237 项测试 100% 绿灯，构建 0 报错。 |
 | `207500f` | 本地宿主代理 | **实现智能体双模运行架构（手动API直连 vs 电脑本地宿主Agent代理托管）、澄清MCP定位、落地WorkBuddy/Claude/Codex原生桥接管道**：① 澄清画布工作台与 MCP 的真实关系，纠偏“用 MCP 承担大模型运算”的认知误区；② 在原生服务端建立 `DesktopAgentBridgeService` 与 `/api/native/agent/call`、`/api/native/agent/test` 路由，支持 HTTP 本地回环代理与 CLI 进程管道双模通信；③ `AIService.chatWithAgent` 与 `agentStore` 集成 `executionMode`，当选择本地宿主代理时，大模型推理算力与 Token 消耗直接由本地运行的 WorkBuddy / Claude / Codex 承担，宿主端切换模型/思考强度/上下文实时同步生效；④ 系统设置 `SettingsModal` 升级双模切换卡片与连通性测试指示器，助手侧边栏实时呈现本地宿主状态药丸；新增专属单元测试套件 `desktopAgentBridge.test.ts`，全量 33 个测试套件 242 项测试 100% 绿灯，构建 0 报错。 |
 | `4391a20` | 纯粹智能体与真实报错 | **彻底拔除伪造模拟回复、移除死板提示词强加与个性化身份/头脑风暴、回归纯粹通用智能体并实现真实错误透明诊断**：① 彻底清除本地桥接与服务层中所有 fake mock / fallback 响应（当本地后台未开启或宿主未监听时真实报错，绝不机械输出固定模版）；② 重构系统提示词，移除强行自称“架构师”与末尾强制塞生图词的套路束缚，支持任意日常问答、技术推理、通用编程与哲学对话；只有用户明确讨论视觉创作时才自然给出生图词卡片；③ 从界面中彻底移除 4 位专家人设切换下拉菜单、顶部“风暴”Tab 以及底部会议快捷条，呈现 Studio 极简纯粹智能体界面；④ 更新相关单测与回归测试，全量 33 个测试套件 244 项测试 100% 绿灯，`npm run build` 0 报错。 |
-| 最新提交 | 真实消耗显示 | **聊天窗口增加真实积分消耗与Token/美元双模统计引擎**：① 数据模型扩展 `MessageUsage`（涵盖 promptTokens、completionTokens、totalTokens、costUsd、pointsCost、billingType 等真实指标）；② 构建 `UsageCalculator` 真实定价换算引擎（涵盖 Claude 3.5、GPT-4o、Codex、DeepSeek 等官方实际定价，以及腾讯 WorkBuddy / 元宝算力点换算规则）；③ 原生服务端、API 调用层与 agentStore 全量捕获真实 usage 载荷；④ 聊天消息气泡渲染高质感消耗微章：腾讯 WorkBuddy 展现【⚡ 消耗积分: 1 算力点】，Claude/Codex/OpenAI/DeepSeek 展现【🎫 1,420 Tokens · $0.0035】，支持 Hover 悬停展示输入/输出明细与模型名；顶部栏实时显示会话累计消耗；编写专属单测 `usageCalculationAndBadge.test.ts`，全量 34 个测试套件 254 项测试 100% 绿灯，`npm run build` 0 报错。 |
+| `c625a9a` | 真实消耗显示 | **聊天窗口增加真实积分消耗与Token/美元双模统计引擎**：① 数据模型扩展 `MessageUsage`；② 构建 `UsageCalculator` 定价换算引擎；③ 原生服务端、API 调用层与 agentStore 全量捕获真实 usage 载荷；④ 渲染 WorkBuddy 算力点与 Token/美元消耗微章；全量 34 个测试套件 254 项测试 100% 绿灯。 |
+| 最新提交 | 离线自愈与交互重塑 | **图片离线持久化与自动自愈、色板UI重构、智能体自由浮窗尺寸拉伸边界、连线发光联动重塑、移除MCP与纯粹智能体标签、端点拉线同频瞬间响应、画布光标强制标准箭头**：① 构建 `ImageCacheService` 高可用持久化与优雅自愈，彻底解决重启网页后生成图片和历史图库显示不出来的问题，`projectStore` 自动保持与恢复上次编辑工程；② 色板（ColorPaletteModal）按照 Hallmark Studio Monochrome 极简黑白灰高对比全新重构；③ 智能体浮窗支持右下角及边缘自由拉伸调节大小，并严格设立安全边界（最小 360x460px，最大 960x90vh），确保在任何尺寸下输入与会话不破版；④ 取消原有连线发光开关，连线常态一律保持不发光的静止正常状态，用户在画布中选中节点时仅相连连线自动高亮发光；⑤ 助手界面彻底拔除 MCP Tab 与“纯粹智能体”状态标签；⑥ 节点 Handle 增设隐形扩展命中热区，内部元素赋予 `pointer-events-none`，实现端点高亮与拉线同频瞬间启动；⑦ 画布与节点全局强制 `cursor: default !important`，常态严格保持标准箭头指针，绝不显示手指；新增专属单测，全量 35 个测试套件 260 项测试 100% 绿灯，生产构建 0 报错。 |
 
 ---
 
@@ -528,7 +529,7 @@ d:\image agent\
 │   │   ├── dashboard/         # 启动大厅
 │   │   ├── sidecar/           # AI 灵感助手相关组件
 │   │   └── settings/          # 设置弹窗 (增设原生后端与桌面服务控制台)
-│   └── test/                  # 自动化测试套件 (32 个测试文件，234 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (35 个测试文件，260 个单元测试 100% 全量覆盖)
 ```
 
 ---
@@ -538,7 +539,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell / Node.js v22.22.2
 - **桌面客户端启动**：`npm.cmd run desktop` 或双击 `start-desktop.bat`（秒级弹开独立原生桌面窗口）
 - **Web 端服务启动**：`npm.cmd run dev` 或双击 `start-web.bat`（后台运行于 `http://localhost:5173/`）
-- **测试运行**：`npm.cmd test` (`vitest run`，**32 个测试文件、234 个测试用例 100% 绿灯全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，**35 个测试文件、260 个测试用例 100% 绿灯全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---

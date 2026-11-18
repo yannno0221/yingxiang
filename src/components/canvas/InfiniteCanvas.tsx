@@ -68,7 +68,50 @@ const CanvasInner: React.FC = () => {
   const [contextMenu, setContextMenu] = useState<Omit<ContextMenuProps, 'onClose'> | null>(null);
 
   const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
-  const canvasEdgeAnimated = useSettingsStore((s) => s.canvasEdgeAnimated ?? true);
+
+  // 连线发光逻辑重构：常态下一直保持不发光的正常状态；在用户选择一个节点之后，与节点连接的所有连线都发光！
+  const renderedEdges = React.useMemo(() => {
+    const activeSelectedSet = new Set<string>();
+    if (selectedNodeId) activeSelectedSet.add(selectedNodeId);
+    if (selectedNodeIds && selectedNodeIds.length > 0) {
+      selectedNodeIds.forEach((id) => activeSelectedSet.add(id));
+    }
+
+    return edges.map((e) => {
+      const isConnectedToSelected =
+        activeSelectedSet.size > 0 &&
+        (activeSelectedSet.has(e.source) || activeSelectedSet.has(e.target));
+
+      if (isConnectedToSelected) {
+        return {
+          ...e,
+          animated: true,
+          className: 'react-flow__edge edge-selected-active animated',
+          style: {
+            ...e.style,
+            stroke: '#ffffff',
+            strokeWidth: 3,
+            filter: 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.45))',
+            opacity: 1,
+          },
+        };
+      }
+
+      // 常态：一直保持不发光的正常静止状态
+      return {
+        ...e,
+        animated: false,
+        className: 'react-flow__edge edge-dormant-normal',
+        style: {
+          ...e.style,
+          stroke: 'rgba(255, 255, 255, 0.25)',
+          strokeWidth: 2,
+          filter: 'none',
+          opacity: 0.65,
+        },
+      };
+    });
+  }, [edges, selectedNodeId, selectedNodeIds]);
 
   // Smart Guides Snapping Handler
   const handleNodeDrag = useCallback((_: any, node: any) => {
@@ -525,7 +568,8 @@ const CanvasInner: React.FC = () => {
 
       <ReactFlow
         nodes={nodes}
-        edges={edges}
+        edges={renderedEdges}
+        connectionRadius={32}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={handleConnect}
@@ -551,8 +595,8 @@ const CanvasInner: React.FC = () => {
         multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
         defaultEdgeOptions={{
           type: canvasEdgeType,
-          animated: canvasEdgeAnimated,
-          style: { stroke: 'rgba(255, 255, 255, 0.5)', strokeWidth: 2.2 },
+          animated: false,
+          style: { stroke: 'rgba(255, 255, 255, 0.25)', strokeWidth: 2 },
         }}
         className="touch-none"
       >

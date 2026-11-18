@@ -47,13 +47,39 @@ body {
   background: rgba(255, 255, 255, 0.35);
 }
 
-/* React Flow styling overrides */
-.react-flow {
-  background: transparent !important;
+/* React Flow styling overrides - Canvas Cursor strictly standard default arrow */
+.react-flow,
+.react-flow__renderer,
+.react-flow__viewport,
+.react-flow__pane,
+.react-flow__nodes,
+.react-flow__node,
+.react-flow__edges,
+.react-flow__edge,
+.react-flow__node-imageNode,
+.react-flow__node-textNode,
+.react-flow__node-groupFrameNode,
+.react-flow__node-stickyNoteNode,
+.react-flow__node-sketchNode {
+  cursor: default !important;
 }
 
-.react-flow__pane {
+/* Allow text selection cursor on inputs & textareas */
+.react-flow input,
+.react-flow textarea,
+.select-text {
+  cursor: text !important;
+}
+
+/* Interactive elements keep default arrow instead of hand pointer as requested */
+.react-flow button,
+.react-flow a {
   cursor: default;
+}
+
+/* Connection Handles keep precision crosshair */
+.react-flow__handle {
+  cursor: crosshair !important;
 }
 
 /* Spacebar pan or middle-click pan mode */
@@ -74,30 +100,25 @@ body {
    React Flow Edge & Flowing Light Pulse Effects (Hallmark Monochrome Studio)
    ========================================================================= */
 
-.react-flow__edge-path {
-  stroke: rgba(255, 255, 255, 0.5) !important;
-  stroke-width: 2.2px !important;
-  transition: stroke 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
-}
-
-.react-flow__edge:hover .react-flow__edge-path,
-.react-flow__edge.selected .react-flow__edge-path {
-  stroke: #ffffff !important;
-  stroke-width: 2.8px !important;
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.85)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.4));
-}
-
-/* Animated flow edge effect - flowing light beam & pulse animation */
-.react-flow__edge.animated .react-flow__edge-path {
-  stroke: rgba(255, 255, 255, 0.9) !important;
-  stroke-dasharray: 8 6 !important;
-  animation: flowEdgePulse 1.2s linear infinite !important;
-  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.7)) drop-shadow(0 0 10px rgba(255, 255, 255, 0.3));
-}
-
-.react-flow__edge:not(.animated) .react-flow__edge-path {
+/* Edge Normal (Dormant) State: strictly no animation, no glow, pure minimal line */
+.react-flow__edge.edge-dormant-normal .react-flow__edge-path {
+  stroke: rgba(255, 255, 255, 0.25) !important;
+  stroke-width: 1.8px !important;
   stroke-dasharray: none !important;
   animation: none !important;
+  filter: none !important;
+  opacity: 0.65;
+  transition: stroke 0.2s ease, stroke-width 0.2s ease, opacity 0.2s ease;
+}
+
+/* Edge Selected (Active Connected) State: bright glow & flowing light pulse */
+.react-flow__edge.edge-selected-active.animated .react-flow__edge-path {
+  stroke: #ffffff !important;
+  stroke-width: 3px !important;
+  stroke-dasharray: 8 6 !important;
+  animation: flowEdgePulse 1.2s linear infinite !important;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.45)) !important;
+  opacity: 1 !important;
 }
 
 @keyframes flowEdgePulse {

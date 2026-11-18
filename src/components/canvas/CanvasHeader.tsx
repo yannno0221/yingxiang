@@ -74,9 +74,7 @@ export const CanvasHeader: React.FC = () => {
   const renameProject = useProjectStore((s) => s.renameProject);
 
   const setEdgeType = useCanvasStore((s) => s.setEdgeType);
-  const setEdgeAnimated = useCanvasStore((s) => s.setEdgeAnimated);
   const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
-  const canvasEdgeAnimated = useSettingsStore((s) => s.canvasEdgeAnimated ?? true);
   const smartGuidesEnabled = useSettingsStore((s) => s.smartGuidesEnabled ?? true);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
@@ -194,12 +192,6 @@ export const CanvasHeader: React.FC = () => {
       straight: '几何直线',
     };
     toast(`连线形态已切换为：${labels[nextType]}`, 'info');
-  };
-
-  const handleToggleEdgeAnimation = () => {
-    const next = !canvasEdgeAnimated;
-    setEdgeAnimated(next);
-    toast(next ? '已开启连线流动光效' : '已暂停连线流动光效', 'info');
   };
 
   return (
@@ -415,18 +407,6 @@ export const CanvasHeader: React.FC = () => {
               <span className="hidden xl:inline text-[10px]">
                 {canvasEdgeType === 'smoothstep' ? '折线' : canvasEdgeType === 'bezier' ? '曲线' : '直线'}
               </span>
-            </button>
-
-            <button
-              onClick={handleToggleEdgeAnimation}
-              className={`p-1 rounded transition-colors ${
-                canvasEdgeAnimated
-                  ? 'text-[var(--color-cool,#38bdf8)] bg-[var(--color-paper-3,#11141c)]'
-                  : 'text-[var(--color-muted,#64748b)] hover:text-white'
-              }`}
-              title={canvasEdgeAnimated ? '连线光效：运行中' : '连线光效：已暂停'}
-            >
-              <Activity className="w-3.5 h-3.5" />
             </button>
           </div>
 

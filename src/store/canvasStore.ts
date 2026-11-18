@@ -40,6 +40,7 @@ import { instantiateWorkflowMacro } from '../services/macroPresets';
 import { PromptMatrixService, MatrixPermutation } from '../services/promptMatrix';
 import { ColorPaletteService } from '../services/colorPalette';
 import { AssetExporter, ExportZipOptions } from '../services/assetExporter';
+import { ImageCacheService } from '../services/imageCache';
 
 export interface CanvasState {
   nodes: Node<any>[];
@@ -2026,6 +2027,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         variations: existingVariations,
         activeVariationIndex: existingVariations.length - 1,
       });
+
+      // 自动写入图片持久化缓存，保障断网和重启后 100% 能够显示
+      ImageCacheService.cacheImage(nodeId, result.imageUrl);
 
       // Automatically save to local physical disk in background
       NativeBackendBridge.saveImageToDisk({

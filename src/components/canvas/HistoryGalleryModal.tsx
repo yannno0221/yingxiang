@@ -15,6 +15,7 @@ import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
 import { PlaceholderGenerator } from '../../services/placeholderGenerator';
+import { ImageCacheService } from '../../services/imageCache';
 
 interface HistoryGalleryModalProps {
   isOpen: boolean;
@@ -240,10 +241,11 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({
                       alt={item.prompt}
                       className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
                       loading="lazy"
-                      onError={(e) => {
+                      onError={async (e) => {
                         const target = e.currentTarget;
                         target.onerror = null;
-                        target.src = PlaceholderGenerator.getFallbackForFormat('png', item.prompt);
+                        const recovered = await ImageCacheService.recoverImage(item.url, item.prompt);
+                        target.src = recovered;
                       }}
                     />
 
@@ -324,10 +326,11 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({
                   src={previewItem.url}
                   alt={previewItem.prompt}
                   className="max-w-full max-h-[75vh] object-contain rounded-lg"
-                  onError={(e) => {
+                  onError={async (e) => {
                     const target = e.currentTarget;
                     target.onerror = null;
-                    target.src = PlaceholderGenerator.getFallbackForFormat('png', previewItem.prompt);
+                    const recovered = await ImageCacheService.recoverImage(previewItem.url, previewItem.prompt);
+                    target.src = recovered;
                   }}
                 />
               </div>

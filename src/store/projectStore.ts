@@ -365,8 +365,19 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         }
       }
 
+      // Auto restore previously opened project from session/localStorage
+      let restoredActive: ProjectData | null = null;
+      try {
+        const lastActiveId = localStorage.getItem('last_active_project_id');
+        if (lastActiveId) {
+          restoredActive = list.find((p) => p.id === lastActiveId) || null;
+        }
+      } catch {}
+
       set({
         projects: list.sort((a, b) => b.updatedAt - a.updatedAt),
+        activeProjectId: restoredActive?.id || get().activeProjectId,
+        activeProject: restoredActive || get().activeProject,
         isLoading: false,
       });
     } catch (e) {
@@ -433,6 +444,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     try {
       const proj = await db.projects.get(id);
       if (proj) {
+        try {
+          localStorage.setItem('last_active_project_id', id);
+        } catch {}
         set({
           activeProjectId: id,
           activeProject: proj,
@@ -446,10 +460,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   closeProject: () => {
+    try {
+      localStorage.removeItem('last_active_project_id');
+    } catch {}
     set({ activeProjectId: null, activeProject: null });
   },
 
   deleteProject: async (id: string) => {
+    try {
+      if (get().activeProjectId === id) {
+        localStorage.removeItem('last_active_project_id');
+      }
+    } catch {}
     await db.projects.delete(id);
     set((state) => {
       const remaining = state.projects.filter((p) => p.id !== id);

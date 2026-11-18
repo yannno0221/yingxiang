@@ -27,7 +27,6 @@ import {
 import { useAgentStore } from '../../store/agentStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { ChatMessageList } from './ChatMessageList';
-import { MCPConfigPanel } from './MCPConfigPanel';
 import { useToast } from '../common/Toast';
 
 export const AgentSidecar: React.FC = () => {
@@ -64,7 +63,6 @@ export const AgentSidecar: React.FC = () => {
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
   const { toast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'chat' | 'mcp'>('chat');
   const [inputText, setInputText] = useState('');
   const [showSessionMenu, setShowSessionMenu] = useState(false);
   const [showModelMenu, setShowModelMenu] = useState(false);
@@ -158,11 +156,13 @@ export const AgentSidecar: React.FC = () => {
     startY: number;
     initialW: number;
     initialH: number;
+    direction: 'se' | 'e' | 's';
   }>({
     startX: 0,
     startY: 0,
     initialW: 0,
     initialH: 0,
+    direction: 'se',
   });
 
   // Load chat sessions on mount
@@ -255,16 +255,29 @@ export const AgentSidecar: React.FC = () => {
     };
   }, [isDraggingWindow, sidecarMode, setSidecarMode, setFloatingPosition, toast]);
 
-  // Handle Floating Window Size Resizing (Bottom-Right corner drag)
+  // Handle Floating Window Size Resizing (Multi-directional with safety bounds)
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isResizingFloating) return;
 
       const deltaW = e.clientX - resizeFloatingRef.current.startX;
       const deltaH = e.clientY - resizeFloatingRef.current.startY;
+      const dir = resizeFloatingRef.current.direction;
 
-      const newWidth = Math.max(320, Math.min(960, resizeFloatingRef.current.initialW + deltaW));
-      const newHeight = Math.max(400, Math.min(1000, resizeFloatingRef.current.initialH + deltaH));
+      const minW = 360;
+      const maxW = Math.max(minW, Math.min(1080, window.innerWidth - 40));
+      const minH = 460;
+      const maxH = Math.max(minH, Math.min(1100, window.innerHeight - 40));
+
+      let newWidth = resizeFloatingRef.current.initialW;
+      let newHeight = resizeFloatingRef.current.initialH;
+
+      if (dir === 'se' || dir === 'e') {
+        newWidth = Math.max(minW, Math.min(maxW, resizeFloatingRef.current.initialW + deltaW));
+      }
+      if (dir === 'se' || dir === 's') {
+        newHeight = Math.max(minH, Math.min(maxH, resizeFloatingRef.current.initialH + deltaH));
+      }
 
       setFloatingSize({ width: newWidth, height: newHeight });
     };
@@ -399,40 +412,15 @@ export const AgentSidecar: React.FC = () => {
         }`}
         title={isFloating ? '按住此处拖拽移动自由窗口' : '按住此处可直接拖拽出来成为自由窗口'}
       >
-        {/* Left: Mode Icon & Tabs */}
-        <div className="flex items-center gap-1.5">
+        {/* Left: Mode Icon & Pure Title */}
+        <div className="flex items-center gap-2">
           <div
-            className="flex items-center justify-center p-1 rounded-md text-white bg-white/10 border border-white/15 shrink-0"
-            title={isFloating ? '自由悬浮模式' : '停靠模式 (按住拖出)'}
+            className="flex items-center justify-center p-1 rounded-md text-white bg-white/10 border border-white/15 shrink-0 shadow-sm"
+            title={isFloating ? '自由悬浮模式 (可拖拽移动)' : '停靠模式 (按住此处可拖拽为自由浮窗)'}
           >
             <Bot className="w-3.5 h-3.5" />
           </div>
-
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-1 bg-black/40 p-0.5 rounded-lg border border-white/5">
-            <button
-              onClick={() => setActiveTab('chat')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
-                activeTab === 'chat'
-                  ? 'bg-white/15 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Bot className="w-3 h-3 text-white" />
-              <span>智能体</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('mcp')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
-                activeTab === 'mcp'
-                  ? 'bg-white/15 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Server className="w-3 h-3 text-slate-400" />
-              <span>MCP</span>
-            </button>
-          </div>
+          <span className="font-semibold text-xs text-slate-100 tracking-tight">灵感智能体</span>
         </div>
 
         {/* Center: Subtle Drag Handle Indicator */}
@@ -571,15 +559,13 @@ export const AgentSidecar: React.FC = () => {
           )}
 
           {/* New Chat Session Button */}
-          {activeTab === 'chat' && (
-            <button
-              onClick={() => createSession()}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-              title="开启新对话"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <button
+            onClick={() => createSession()}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            title="开启新对话"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
 
           {/* Detach / Dock Mode Switcher */}
           <button
@@ -605,9 +591,8 @@ export const AgentSidecar: React.FC = () => {
         </div>
       </div>
 
-      {/* Sessions Bar & Persona Switcher (Chat tab only) */}
-      {activeTab === 'chat' && (
-        <div className="relative px-3.5 py-1.5 border-b border-white/5 flex items-center justify-between text-xs bg-black/20 gap-2 shrink-0">
+      {/* Sessions Bar & Quick Selector */}
+      <div className="relative px-3.5 py-1.5 border-b border-white/5 flex items-center justify-between text-xs bg-black/20 gap-2 shrink-0">
           {/* Session Selector */}
           <button
             onClick={() => setShowSessionMenu(!showSessionMenu)}
@@ -664,12 +649,6 @@ export const AgentSidecar: React.FC = () => {
             </div>
           )}
 
-          {/* Pure Intelligence Status Indicator */}
-          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-slate-300 text-[11px]">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span className="font-mono text-[10px]">纯粹智能体</span>
-          </div>
-
           {/* Session Switcher Popover */}
           {showSessionMenu && (
             <div className="absolute top-9 left-3.5 right-3.5 z-50 bg-[#121622] border border-white/15 rounded-xl shadow-2xl p-2 space-y-1">
@@ -706,16 +685,13 @@ export const AgentSidecar: React.FC = () => {
             </div>
           )}
         </div>
-      )}
 
-      {/* Main Tab Content */}
+      {/* Main Chat Workspace */}
       <div className="flex-1 flex flex-col overflow-hidden min-h-0">
-        {activeTab === 'chat' && (
-          <>
-            {/* Chat Messages */}
-            <div className="flex-1 overflow-y-auto min-h-0">
-              <ChatMessageList
-                messages={activeSession?.messages || []}
+        {/* Chat Messages */}
+        <div className="flex-1 overflow-y-auto min-h-0">
+          <ChatMessageList
+            messages={activeSession?.messages || []}
                 isStreaming={isStreaming}
               />
             </div>
@@ -786,40 +762,73 @@ export const AgentSidecar: React.FC = () => {
                 ENTER 发送 · SHIFT+ENTER 换行
               </p>
             </div>
-          </>
-        )}
-
-        {/* MCP Tab Content */}
-        {activeTab === 'mcp' && (
-          <div className="flex-1 overflow-y-auto p-4 min-h-0">
-            <MCPConfigPanel />
           </div>
-        )}
-      </div>
 
-      {/* Floating Mode Bottom-Right Resize Handle */}
+      {/* Floating Mode Multi-Directional Resize Handles */}
       {isFloating && (
-        <div
-          onMouseDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            resizeFloatingRef.current = {
-              startX: e.clientX,
-              startY: e.clientY,
-              initialW: floatingSize.width,
-              initialH: floatingSize.height,
-            };
-            setIsResizingFloating(true);
-          }}
-          className="absolute bottom-1 right-1 w-4 h-4 cursor-se-resize flex items-end justify-end p-0.5 text-slate-500 hover:text-white transition-colors z-50"
-          title="拖动调整窗口高宽"
-        >
-          <svg className="w-2.5 h-2.5" viewBox="0 0 6 6" fill="currentColor">
-            <circle cx="5" cy="5" r="0.75" />
-            <circle cx="5" cy="2.5" r="0.75" />
-            <circle cx="2.5" cy="5" r="0.75" />
-          </svg>
-        </div>
+        <>
+          {/* Right Edge Resize Handle */}
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              resizeFloatingRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                initialW: floatingSize.width,
+                initialH: floatingSize.height,
+                direction: 'e',
+              };
+              setIsResizingFloating(true);
+            }}
+            className="absolute top-10 right-0 bottom-6 w-2 cursor-e-resize hover:bg-white/10 transition-colors z-40"
+            title="左右拖拽调节窗口宽度"
+          />
+
+          {/* Bottom Edge Resize Handle */}
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              resizeFloatingRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                initialW: floatingSize.width,
+                initialH: floatingSize.height,
+                direction: 's',
+              };
+              setIsResizingFloating(true);
+            }}
+            className="absolute bottom-0 left-6 right-6 h-2 cursor-s-resize hover:bg-white/10 transition-colors z-40"
+            title="上下拖拽调节窗口高度"
+          />
+
+          {/* Bottom-Right Corner Resize Handle */}
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              resizeFloatingRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                initialW: floatingSize.width,
+                initialH: floatingSize.height,
+                direction: 'se',
+              };
+              setIsResizingFloating(true);
+            }}
+            className="absolute bottom-1 right-1 w-6 h-6 cursor-se-resize flex items-end justify-end p-1 text-slate-500 hover:text-white transition-colors z-50 group"
+            title="自由拖拽调节窗口宽高 (支持最小 360x460 至最大自适应尺寸)"
+          >
+            <div className="flex flex-col items-end gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
+              <span className="w-1 h-1 rounded-full bg-current" />
+              <div className="flex items-center gap-0.5">
+                <span className="w-1 h-1 rounded-full bg-current" />
+                <span className="w-1 h-1 rounded-full bg-current" />
+              </div>
+            </div>
+          </div>
+        </>
       )}
     </aside>
   );

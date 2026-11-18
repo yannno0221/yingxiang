@@ -644,25 +644,15 @@ export const SettingsModal: React.FC = () => {
 
                   <div className="flex items-center justify-between p-2.5 rounded-lg bg-white/[0.02] border border-white/10">
                     <div className="flex items-center gap-2">
-                      <Activity className="w-3.5 h-3.5 text-slate-400" />
+                      <Activity className="w-3.5 h-3.5 text-white" />
                       <div>
-                        <div className="text-xs font-medium text-slate-200">动态脉冲流动光效</div>
-                        <div className="text-[10px] text-slate-500">拓扑连线呈现流动微光指示数据流转</div>
+                        <div className="text-xs font-medium text-slate-200">连线发光联动 (智能响应)</div>
+                        <div className="text-[10px] text-slate-400">常态保持静谧冷灰；选中节点时相连连线自动高亮流动光效</div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setEdgeAnimated(!canvasEdgeAnimated)}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        canvasEdgeAnimated ? 'bg-white' : 'bg-slate-700'
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-black shadow ring-0 transition duration-200 ease-in-out ${
-                          canvasEdgeAnimated ? 'translate-x-4' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-white border border-white/15">
+                      选中即点亮
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-between p-2.5 rounded-lg bg-white/[0.02] border border-white/10">

@@ -194,7 +194,7 @@ export const TextNode: React.FC<any> = ({ id, data, selected }) => {
         position={Position.Left}
         id="target"
         title="连接上游生图节点，传入待反推参考图"
-        className="!w-3.5 !h-3.5 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-emerald-400 -ml-2 transition-transform hover:scale-125"
+        className="!w-4 !h-4 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-emerald-400 -ml-2 transition-all hover:scale-125 hover:shadow-[0_0_8px_rgba(52,211,153,0.8)] pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2 before:rounded-full before:pointer-events-auto"
       />
 
       {/* Node Header Strip */}
@@ -431,9 +431,9 @@ export const TextNode: React.FC<any> = ({ id, data, selected }) => {
         position={Position.Right}
         id="source"
         title="拖拽拉线：将反推提示词注入下游生图节点"
-        className="!w-4 !h-4 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-emerald-400 -mr-2 transition-transform hover:scale-125 cursor-crosshair flex items-center justify-center"
+        className="!w-5 !h-5 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-emerald-400 -mr-2.5 transition-all hover:scale-125 hover:shadow-[0_0_10px_rgba(52,211,153,0.9)] cursor-crosshair flex items-center justify-center pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:pointer-events-auto"
       >
-        <span className="w-1 h-1 rounded-full bg-emerald-400" />
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 pointer-events-none" />
       </Handle>
     </div>
   );

@@ -668,7 +668,7 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
         position={Position.Right}
         id="source"
         title="向右拉线至下游生图框：自动作为构图/线稿参考图"
-        className="!w-5 !h-5 !bg-white !border-2 !border-black -mr-2.5 transition-transform hover:scale-125 cursor-crosshair flex items-center justify-center shadow-lg"
+        className="!w-5 !h-5 !bg-white !border-2 !border-black -mr-2.5 transition-all hover:scale-125 hover:shadow-[0_0_10px_rgba(255,255,255,0.9)] cursor-crosshair flex items-center justify-center shadow-lg pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:pointer-events-auto"
       >
         <span className="w-1.5 h-1.5 rounded-full bg-black opacity-90 pointer-events-none" />
       </Handle>

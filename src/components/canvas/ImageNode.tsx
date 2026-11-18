@@ -30,6 +30,7 @@ import { useCanvasStore } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { AIService } from '../../services/api';
 import { PlaceholderGenerator } from '../../services/placeholderGenerator';
+import { ImageCacheService } from '../../services/imageCache';
 import { MotionModal } from './MotionModal';
 import { PromptMatrixService } from '../../services/promptMatrix';
 import { MatrixModal } from './MatrixModal';
@@ -113,6 +114,25 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   useEffect(() => {
     setImageError(false);
   }, [nodeData.resultImageUrl]);
+
+  const handleImageLoadError = async () => {
+    try {
+      const recovered = await ImageCacheService.recoverImage(
+        nodeData.resultImageUrl || '',
+        nodeData.params.prompt,
+        effectiveRatio,
+        effectiveFormat
+      );
+      if (recovered && recovered !== nodeData.resultImageUrl) {
+        useCanvasStore.getState().updateNodeData(id, { resultImageUrl: recovered });
+        setImageError(false);
+        return;
+      }
+    } catch (e) {
+      console.warn('Image recovery failed:', e);
+    }
+    setImageError(true);
+  };
 
   // Close model menu when clicked outside
   useEffect(() => {
@@ -209,7 +229,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         type="target"
         position={Position.Left}
         id="target"
-        className="!w-3.5 !h-3.5 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-white/80 -ml-2 transition-transform hover:scale-125"
+        className="!w-4 !h-4 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-white/80 -ml-2 transition-all hover:scale-125 hover:shadow-[0_0_8px_rgba(255,255,255,0.8)] pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2 before:rounded-full before:pointer-events-auto"
       />
 
       {/* Node Header Strip */}
@@ -547,7 +567,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
                 src={renderedImageUrl}
                 alt={nodeData.params.prompt}
                 className={`w-full object-contain ${aspectStyle}`}
-                onError={() => setImageError(true)}
+                onError={handleImageLoadError}
               />
             )}
 
@@ -926,9 +946,9 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         position={Position.Right}
         id="source"
         title="拖拽拉线：派生演化下一代生图节点"
-        className="!w-4 !h-4 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-white/80 -mr-2 transition-transform hover:scale-125 cursor-crosshair flex items-center justify-center"
+        className="!w-5 !h-5 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-white -mr-2.5 transition-all hover:scale-125 hover:shadow-[0_0_10px_rgba(255,255,255,0.9)] cursor-crosshair flex items-center justify-center pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:pointer-events-auto"
       >
-        <span className="w-1 h-1 rounded-full bg-white" />
+        <span className="w-1.5 h-1.5 rounded-full bg-white pointer-events-none" />
       </Handle>
 
       {/* Motion Modal */}

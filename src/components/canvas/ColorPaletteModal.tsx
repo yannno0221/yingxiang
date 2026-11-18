@@ -7,13 +7,12 @@ import {
   Check,
   StickyNote,
   ArrowUpRight,
-  RefreshCw,
-  Sliders,
   SlidersHorizontal,
 } from 'lucide-react';
 import { ColorPaletteItem, ColorHarmonyType } from '../../types';
 import { ColorPaletteService, ColorHarmonyGroup } from '../../services/colorPalette';
 import { useCanvasStore } from '../../store/canvasStore';
+import { ImageCacheService } from '../../services/imageCache';
 import { useToast } from '../common/Toast';
 
 interface ColorPaletteModalProps {
@@ -44,6 +43,11 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
   const [isExtracting, setIsExtracting] = useState<boolean>(false);
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
+  const [displayImageUrl, setDisplayImageUrl] = useState<string>(imageUrl);
+
+  useEffect(() => {
+    setDisplayImageUrl(imageUrl);
+  }, [imageUrl]);
 
   // Extract colors when modal opens or colorCount changes
   useEffect(() => {
@@ -96,7 +100,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
       await navigator.clipboard.writeText(hex);
       setCopiedHex(hex);
       setTimeout(() => setCopiedHex(null), 1800);
-      toast(`📋 已复制色彩代码: ${hex}`, 'success');
+      toast(`📋 已复制色值代码: ${hex}`, 'success');
     } catch {
       toast('复制失败', 'error');
     }
@@ -117,7 +121,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
     const noteId = createPaletteStickyNote(
       sourceNodeId,
       activeColors,
-      `🎨 ${currentGroup?.title || '提取色板'}: ${nodeTitle.slice(0, 12)}`
+      `🎨 ${currentGroup?.title || '色板'}: ${nodeTitle.slice(0, 12)}`
     );
     if (noteId) {
       toast('📝 已在画布中生成色彩标尺便签节点！', 'success');
@@ -133,9 +137,14 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
     }
   };
 
+  const handleImageError = async () => {
+    const recovered = await ImageCacheService.recoverImage(imageUrl, originalPrompt);
+    setDisplayImageUrl(recovered);
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 select-none animate-fade-in text-xs">
-      <div className="w-full max-w-4xl max-h-[90vh] rounded-3xl bg-slate-900 border border-white/15 shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 select-none animate-in fade-in-0 duration-150 text-xs">
+      <div className="w-full max-w-4xl max-h-[90vh] rounded-3xl bg-[#090c13]/98 border border-white/15 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
           <div className="flex items-center gap-2.5">
@@ -144,13 +153,13 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
             </div>
             <div>
               <h3 className="font-semibold text-sm text-slate-100 flex items-center gap-2">
-                <span>视觉调色板与色彩和弦生成器</span>
+                <span>视觉调色板与色彩和弦</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white border border-white/10 font-mono">
                   Color Harmony Studio
                 </span>
               </h3>
               <p className="text-[11px] text-slate-400">
-                从画面智能量化采样主导色彩，推导电影级色彩和弦并一键注入画布生图
+                从画面智能量化提取主导基色，推导色彩和弦并一键注入画布生图
               </p>
             </div>
           </div>
@@ -167,13 +176,14 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
           {/* Left Column: Source Image & Palette Ribbon (5 cols) */}
           <div className="md:col-span-5 space-y-4 flex flex-col">
             {/* Image Preview Container */}
-            <div className="relative rounded-2xl overflow-hidden border border-white/10 shadow-xl bg-black/40 flex items-center justify-center min-h-[220px]">
+            <div className="relative rounded-2xl overflow-hidden border border-white/10 shadow-xl bg-black/60 flex items-center justify-center min-h-[220px]">
               <img
-                src={imageUrl}
+                src={displayImageUrl}
                 alt={nodeTitle}
                 className="max-h-[240px] w-full object-contain"
+                onError={handleImageError}
               />
-              <div className="absolute top-2 left-2 px-2 py-1 rounded-lg bg-black/70 backdrop-blur-md text-[10px] text-slate-200 border border-white/10 truncate max-w-[200px]">
+              <div className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md text-[10px] text-slate-200 border border-white/15 truncate max-w-[200px]">
                 {nodeTitle}
               </div>
             </div>
@@ -184,29 +194,29 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
                 <span className="font-medium">色彩能量分布条 (Spectrum Ribbon)</span>
                 <span className="text-slate-500 font-mono">{dominantColors.length} 阶色谱</span>
               </div>
-              <div className="h-6 rounded-xl overflow-hidden flex shadow-inner border border-white/10">
+              <div className="h-6 rounded-xl overflow-hidden flex shadow-inner border border-white/15 gap-0.5 bg-black/40 p-0.5">
                 {dominantColors.map((color, idx) => (
                   <div
                     key={idx}
                     onClick={() => setSelectedBaseIndex(idx)}
                     style={{
                       backgroundColor: color.hex,
-                      width: `${Math.max(12, color.percentage)}%`,
+                      flex: Math.max(1, color.percentage),
                     }}
-                    className={`h-full cursor-pointer transition-transform hover:scale-110 relative group ${
-                      selectedBaseIndex === idx ? 'ring-2 ring-white z-10' : ''
+                    className={`h-full rounded-lg cursor-pointer transition-transform hover:scale-105 relative group ${
+                      selectedBaseIndex === idx ? 'ring-2 ring-white z-10 scale-105 shadow-md' : 'opacity-90 hover:opacity-100'
                     }`}
-                    title={`${color.name} (${color.hex}): ${color.percentage}% - 点击设为基调`}
+                    title={`${color.name} (${color.hex}): ${color.percentage}% - 点击设为基调色`}
                   />
                 ))}
               </div>
             </div>
 
             {/* Extraction Controls */}
-            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/5 space-y-3">
+            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-slate-300 font-medium text-[11px] flex items-center gap-1.5">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-300" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-white" />
                   <span>采样色彩深度</span>
                 </span>
                 <span className="font-mono text-white text-xs font-semibold">
@@ -220,7 +230,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
                 step={1}
                 value={colorCount}
                 onChange={(e) => setColorCount(Number(e.target.value))}
-                className="w-full accent-white cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+                className="w-full accent-white cursor-pointer h-1.5 bg-slate-800 rounded-lg appearance-none"
               />
 
               <div className="pt-1 flex items-center justify-between text-[11px] text-slate-400">
@@ -228,7 +238,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
                 {baseColor && (
                   <div className="flex items-center gap-1.5">
                     <span
-                      className="w-3 h-3 rounded-full border border-white/20"
+                      className="w-3 h-3 rounded-full border border-white/30 shadow-sm"
                       style={{ backgroundColor: baseColor.hex }}
                     />
                     <span className="font-medium text-slate-200">{baseColor.name}</span>
@@ -241,15 +251,15 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
           {/* Right Column: Harmony Tabs & Interactive Cards (7 cols) */}
           <div className="md:col-span-7 flex flex-col space-y-4">
             {/* Harmony Tabs */}
-            <div className="flex items-center gap-1 bg-white/5 p-1 rounded-2xl overflow-x-auto">
+            <div className="flex items-center gap-1.5 bg-black/40 p-1.5 rounded-2xl border border-white/10 overflow-x-auto">
               {harmonyGroups.map((g) => (
                 <button
                   key={g.type}
                   onClick={() => setActiveTab(g.type)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all ${
                     activeTab === g.type
-                      ? 'bg-white text-black font-semibold shadow-sm'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-white text-black font-semibold shadow-md'
+                      : 'text-slate-400 hover:text-white hover:bg-white/5'
                   }`}
                 >
                   <span>{g.title}</span>
@@ -266,12 +276,12 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
             )}
 
             {/* Color Cards Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 flex-1 min-h-0 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 flex-1 min-h-0 overflow-y-auto pr-1">
               {activeColors.map((color, idx) => (
                 <div
                   key={idx}
                   onClick={() => handleCopyHex(color.hex)}
-                  className="rounded-2xl border border-white/10 bg-slate-900/90 overflow-hidden shadow-lg hover:border-white/30 transition-all cursor-pointer group flex flex-col"
+                  className="rounded-2xl border border-white/10 bg-[#0d1017] overflow-hidden shadow-lg hover:border-white/40 transition-all cursor-pointer group flex flex-col"
                 >
                   {/* Swatch Header */}
                   <div
@@ -280,7 +290,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
                   >
                     <div
                       className={`text-[10px] font-mono px-2 py-0.5 rounded-full backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity ${
-                        color.isDark ? 'bg-white/20 text-white' : 'bg-black/30 text-slate-900'
+                        color.isDark ? 'bg-white/20 text-white' : 'bg-black/40 text-white'
                       }`}
                     >
                       {copiedHex === color.hex ? '✓ 已复制' : '点击复制'}
@@ -288,7 +298,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
                   </div>
 
                   {/* Swatch Info */}
-                  <div className="p-2.5 space-y-1">
+                  <div className="p-2.5 space-y-1 bg-white/[0.02] border-t border-white/5">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-100 text-xs truncate">
                         {color.name}
@@ -299,9 +309,9 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-mono text-white">
+                    <div className="flex items-center justify-between text-[11px] font-mono font-bold text-white">
                       <span>{color.hex}</span>
-                      <Copy className="w-3 h-3 text-slate-500 group-hover:text-white" />
+                      <Copy className="w-3 h-3 text-slate-400 group-hover:text-white" />
                     </div>
                     <div className="text-[9px] text-slate-500 font-mono">
                       RGB({color.rgb.r}, {color.rgb.g}, {color.rgb.b})
