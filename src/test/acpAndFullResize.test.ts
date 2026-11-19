@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import path from 'node:path';
 import { ACPClient } from '../services/acpClient';
-import { DesktopAgentBridgeService } from '../server/agentBridgeService';
+import { DesktopAgentBridgeService, isTrustedCodeBuddyAuthUrl } from '../server/agentBridgeService';
 import { useCanvasStore } from '../store/canvasStore';
 import { useSettingsStore } from '../store/settingsStore';
 
@@ -240,6 +240,55 @@ describe('ACP Standard Protocol & Full 8-Directional Window Resizing', () => {
       const unauthenticated = await DesktopAgentBridgeService.testConnectivity({ agentType: 'custom-local', bridgeType: 'acp-stdio', cliCommand: command + ' --auth-fail' });
       expect(unauthenticated.ok).toBe(false);
       expect(unauthenticated.message).toContain('需要登录认证');
+    });
+
+    it('uses domestic CodeBuddy WeChat login instead of staff or international sign-in', async () => {
+      const fixture = path.resolve(__dirname, 'fixtures/acpAgentFixture.mjs');
+      const command = JSON.stringify(process.execPath) + ' ' + JSON.stringify(fixture) + ' --multi-auth --echo-auth';
+      const result = await DesktopAgentBridgeService.callAcpStdio({
+        agentType: 'workbuddy',
+        bridgeType: 'acp-stdio',
+        cliCommand: command,
+        authMethodId: 'external',
+        messages: [{ role: 'user', content: 'domestic login fixture' }],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.content).toBe('ACP fixture response (internal)');
+    });
+
+    it('does not fall back to staff or international login when domestic WeChat is unavailable', async () => {
+      const fixture = path.resolve(__dirname, 'fixtures/acpAgentFixture.mjs');
+      const command = JSON.stringify(process.execPath) + ' ' + JSON.stringify(fixture);
+      const result = await DesktopAgentBridgeService.callAcpStdio({
+        agentType: 'workbuddy',
+        bridgeType: 'acp-stdio',
+        cliCommand: command,
+        messages: [{ role: 'user', content: 'public login fixture' }],
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('does not advertise its domestic WeChat login method');
+    });
+
+    it('uses domestic CodeBuddy WeChat login during ACP connectivity probes', async () => {
+      const fixture = path.resolve(__dirname, 'fixtures/acpAgentFixture.mjs');
+      const command = JSON.stringify(process.execPath) + ' ' + JSON.stringify(fixture) + ' --multi-auth --expect-auth=internal';
+      const result = await DesktopAgentBridgeService.testConnectivity({
+        agentType: 'workbuddy',
+        bridgeType: 'acp-stdio',
+        cliCommand: command,
+      });
+
+      expect(result.ok).toBe(true);
+    });
+
+    it('trusts only the domestic CodeBuddy auth host and rejects international URLs', () => {
+      expect(isTrustedCodeBuddyAuthUrl('https://copilot.tencent.com/login')).toBe(true);
+      expect(isTrustedCodeBuddyAuthUrl('https://www.codebuddy.ai/login')).toBe(false);
+      expect(isTrustedCodeBuddyAuthUrl('https://codebuddy.ai/login')).toBe(false);
+      expect(isTrustedCodeBuddyAuthUrl('http://copilot.tencent.com/login')).toBe(false);
+      expect(isTrustedCodeBuddyAuthUrl('https://example.com/login')).toBe(false);
     });
 
     it('defaults to acp-stdio and codebuddy --acp for workbuddy', async () => {

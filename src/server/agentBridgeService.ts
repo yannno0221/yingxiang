@@ -41,10 +41,40 @@ function parseCliCommand(rawCommand: string): string[] {
   return tokens;
 }
 
+export function isTrustedCodeBuddyAuthUrl(rawUrl: unknown): boolean {
+  let url: URL;
+  try { url = new URL(String(rawUrl)); } catch { return false; }
+  return url.protocol === 'https:' && url.hostname.toLowerCase() === 'copilot.tencent.com';
+}
+
+interface ACPAuthMethod {
+  id: string;
+  type?: string;
+  name?: string;
+}
+
+function selectAuthMethod(authMethods: unknown[], requestedId: string | undefined, agentType: string): ACPAuthMethod | undefined {
+  const usableMethods = authMethods.filter((method): method is ACPAuthMethod => {
+    if (!method || typeof method !== 'object') return false;
+    const candidate = method as Partial<ACPAuthMethod>;
+    return candidate.type !== 'terminal' && typeof candidate.id === 'string';
+  });
+
+  // CodeBuddy's domestic consumer sign-in is the WeChat method. Do not choose
+  // iOA (staff-only) or external (the international Google/GitHub portal),
+  // even if a stale caller passes one of those method IDs.
+  if (agentType === 'workbuddy') {
+    return usableMethods.find((method) => method.id === 'internal');
+  }
+
+  const requested = requestedId ? usableMethods.find((method) => method.id === requestedId) : undefined;
+  return requested || usableMethods[0];
+}
+
 function openCodeBuddyAuthUrl(rawUrl: unknown, onError: (error: Error) => void) {
   let url: URL;
   try { url = new URL(String(rawUrl)); } catch { onError(new Error('CodeBuddy returned an invalid login URL')); return; }
-  if (url.protocol !== 'https:' || !['copilot.tencent.com', 'codebuddy.ai'].includes(url.hostname.toLowerCase())) {
+  if (!isTrustedCodeBuddyAuthUrl(rawUrl)) {
     onError(new Error('CodeBuddy login URL host is not in the trusted sign-in allowlist: ' + url.hostname));
     return;
   }
@@ -335,9 +365,10 @@ export class DesktopAgentBridgeService {
           if (initialized?.protocolVersion !== 1) throw new Error('Agent did not negotiate ACP protocol version 1');
           const authMethods = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
           if (authMethods.length > 0) {
-            const usableMethods = authMethods.filter((method: any) => method?.type !== 'terminal' && typeof method?.id === 'string');
-            const preferred = usableMethods.find((method: any) => method.id === params.authMethodId) ||
-              usableMethods.find((method: any) => method.id === 'iOA') || usableMethods[0];
+            const preferred = selectAuthMethod(authMethods, params.authMethodId, params.agentType);
+            if (!preferred && params.agentType === 'workbuddy') {
+              throw new Error('CodeBuddy does not advertise its domestic WeChat login method. To avoid the staff-only iOA or international login, no alternate method was selected. Update the CLI or choose the China-site account in CodeBuddy first.');
+            }
             if (!preferred) throw new Error('Agent requires interactive terminal authentication. Run the configured CLI interactively to sign in, then retry.');
             await sendRpc('authenticate', { methodId: preferred.id }, 120_000);
           }
@@ -449,7 +480,10 @@ export class DesktopAgentBridgeService {
           if (initialized?.protocolVersion !== 1) throw new Error('ACP protocol version negotiation failed');
           const authMethods = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
           if (authMethods.length) {
-            const method = authMethods.find((item: any) => item?.type !== 'terminal' && item?.id === 'iOA') || authMethods.find((item: any) => item?.type !== 'terminal' && typeof item?.id === 'string');
+            const method = selectAuthMethod(authMethods, undefined, agentType);
+            if (!method && agentType === 'workbuddy') {
+              throw new Error('CodeBuddy does not advertise its domestic WeChat login method. To avoid the staff-only iOA or international login, no alternate method was selected. Update the CLI or choose the China-site account in CodeBuddy first.');
+            }
             if (!method) throw new Error('Agent advertises terminal-only authentication; sign in through the CLI terminal first');
             await send('authenticate', { methodId: method.id });
           }

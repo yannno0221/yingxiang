@@ -1202,7 +1202,7 @@ export const SettingsModal: React.FC = () => {
                           <span>ACP (Agent Client Protocol) 行业标准协议与反向 MCP 工具注入</span>
                         </div>
                         <p className="text-[11px] text-slate-400 leading-relaxed">
-                          ACP 会先向 Agent 请求其支持的登录方式，再创建会话。首次使用 CodeBuddy 时，ACP 探测/对话会按 CLI 提供的认证方式打开登录页；请在浏览器完成登录并等待检查返回。WorkBuddy 桌面端的 18488 端口只是健康探测，不是 OpenAI 聊天接口。
+                          CodeBuddy ACP 默认使用国内微信登录，不会跳到国际版 Google/GitHub 或腾讯内部 iOA 员工入口。请在浏览器完成登录并等待检查返回；若之前已在 CLI 登录但这里仍提示认证，请重新打开 CLI 检查其账号状态。WorkBuddy 桌面端的 18488 端口只是健康探测，不是 OpenAI 聊天接口。
                         </p>
                       </div>
 
