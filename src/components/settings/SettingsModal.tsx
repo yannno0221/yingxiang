@@ -1828,37 +1828,7 @@ export const SettingsModal: React.FC = () => {
                   </p>
                 </div>
 
-                {/* 3. MCP & Collab Gateway Status */}
-                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Server className="w-4 h-4 text-white" />
-                    <h3 className="text-xs font-semibold text-white">原生 MCP stdio 与实时协同网关</h3>
-                    <span className="text-[10px] font-mono text-emerald-400">ONLINE</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <div className="p-2 rounded-lg bg-black/40 border border-white/5 flex items-center justify-between">
-                      <div>
-                        <div className="text-xs font-medium text-slate-200">标准 MCP stdio 子进程通道</div>
-                        <div className="text-[10px] text-slate-500">支持腾讯 WorkBuddy 与本地工具</div>
-                      </div>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                        {nativeInfo?.mcpProcesses?.length ? `${nativeInfo.mcpProcesses.length} 个运行中` : '进程宿主就绪'}
-                      </span>
-                    </div>
-
-                    <div className="p-2 rounded-lg bg-black/40 border border-white/5 flex items-center justify-between">
-                      <div>
-                        <div className="text-xs font-medium text-slate-200">WebSocket 实时协同服务</div>
-                        <div className="text-[10px] text-slate-500">多窗口/多端同屏光标与节点广播</div>
-                      </div>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                        信令监听开启
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4. Hotkeys */}
+                {/* 3. Hotkeys */}
                 <div className="space-y-1.5 pt-1">
                   <label className="text-white font-medium text-xs block">Agent 灵感助手快捷唤起组合键</label>
                   <div className="flex items-center gap-2">

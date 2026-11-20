@@ -19,8 +19,6 @@ export interface NativeHealthInfo {
     nodesCount: number;
     edgesCount: number;
   };
-  mcpProcesses: Array<{ id: string; pid?: number; toolsCount: number; tools: string[] }>;
-  collabRooms: number;
 }
 
 export interface SaveImageResponse {

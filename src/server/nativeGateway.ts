@@ -62,8 +62,6 @@ export class NativeGateway {
           nodeVersion: process.version,
           outputDir: FileService.getOutputDir(),
           database: stats,
-          mcpProcesses: McpProcessManager.getRunningStatus(),
-          collabRooms: CollabService.getActiveRoomsCount(),
         });
         return true;
       }
