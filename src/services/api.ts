@@ -755,12 +755,12 @@ export class AIService {
     // Mode B: Local Desktop Host Agent Bridge (WorkBuddy / Claude / Codex)
     if (config.executionMode === 'desktop-agent') {
       const desktopRes = await NativeBackendBridge.callDesktopAgent({
-        agentType: config.desktopAgentType || 'workbuddy',
-        bridgeType: config.desktopAgentBridgeType || 'acp-stdio',
+        agentType: config.desktopAgentType || 'codebuddy-cli',
+        bridgeType: config.desktopAgentBridgeType || 'cli-pipe',
         endpoint: config.desktopAgentEndpoint || 'http://127.0.0.1:18488',
-        cliCommand: config.desktopAgentCliCommand || 'codebuddy --acp',
+        cliCommand: config.desktopAgentCliCommand || 'codebuddy',
         messages,
-        model: config.model,
+        model: config.desktopAgentType === 'codebuddy-cli' ? undefined : config.model,
         systemPrompt,
       });
 

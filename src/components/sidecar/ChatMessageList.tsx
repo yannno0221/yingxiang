@@ -1,5 +1,5 @@
 import React, { useRef, useEffect } from 'react';
-import { Bot, User, Loader2, Zap, Coins } from 'lucide-react';
+import { Bot, User, Loader2, Zap, Coins, Laptop } from 'lucide-react';
 import { ChatMessage } from '../../types';
 import { PromptCard } from './PromptCard';
 import { UsageCalculator } from '../../services/usageCalculator';
@@ -81,6 +81,13 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
                           ({msg.usage.totalTokens?.toLocaleString()} Tok)
                         </span>
                       )}
+                    </div>
+                  ) : msg.usage.billingType === 'provider-managed' ? (
+                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-slate-300 text-[10px] font-mono tracking-tight" title="实际扣费与模型由 CodeBuddy 中国站账号和 CLI 配置决定，画布不估算积分或美元">
+                      <Laptop className="w-2.5 h-2.5 text-white shrink-0" />
+                      <span>CodeBuddy 账号额度</span>
+                      {Boolean(msg.usage.totalTokens) && <span className="text-slate-500">({msg.usage.totalTokens?.toLocaleString()} Tok)</span>}
+                      {Number.isFinite(msg.usage.providerCredits) && <span className="text-white">· CLI 报告 {msg.usage.providerCredits} Credits</span>}
                     </div>
                   ) : (
                     <div

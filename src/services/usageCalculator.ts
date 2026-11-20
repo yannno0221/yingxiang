@@ -72,10 +72,19 @@ export class UsageCalculator {
     promptTokens?: number;
     completionTokens?: number;
     totalTokens?: number;
+    providerCredits?: number;
     rawUsage?: any;
     promptText?: string;
     responseText?: string;
   }): MessageUsage {
+    if (params.agentType === 'codebuddy-cli') {
+      const raw = params.rawUsage || {};
+      const promptTokens = raw.prompt_tokens ?? raw.input_tokens;
+      const completionTokens = raw.completion_tokens ?? raw.output_tokens;
+      const totalTokens = raw.total_tokens ?? (Number.isFinite(promptTokens) && Number.isFinite(completionTokens) ? promptTokens + completionTokens : undefined);
+      const providerCredits = raw.credits ?? params.providerCredits;
+      return { promptTokens, completionTokens, totalTokens, providerCredits: Number.isFinite(providerCredits) ? providerCredits : undefined, billingType: 'provider-managed', model: params.model || 'CodeBuddy CLI', agentType: 'codebuddy-cli' };
+    }
     const isWorkBuddy = params.agentType === 'workbuddy';
     const raw = params.rawUsage || {};
 

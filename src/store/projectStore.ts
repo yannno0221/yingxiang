@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { ProjectData, ProjectMetadata } from '../types';
 import { db } from '../db';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
+import { ImageCacheService } from '../services/imageCache';
 
 interface ProjectState {
   projects: ProjectMetadata[];
@@ -365,19 +366,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         }
       }
 
-      // Auto restore previously opened project from session/localStorage
-      let restoredActive: ProjectData | null = null;
-      try {
-        const lastActiveId = localStorage.getItem('last_active_project_id');
-        if (lastActiveId) {
-          restoredActive = list.find((p) => p.id === lastActiveId) || null;
-        }
-      } catch {}
+      // Every fresh launch starts in the project hall. The last project is never
+      // silently reopened; users choose a project explicitly from the dashboard.
+      try { localStorage.removeItem('last_active_project_id'); } catch {}
 
       set({
         projects: list.sort((a, b) => b.updatedAt - a.updatedAt),
-        activeProjectId: restoredActive?.id || get().activeProjectId,
-        activeProject: restoredActive || get().activeProject,
+        activeProjectId: null,
+        activeProject: null,
         isLoading: false,
       });
     } catch (e) {
@@ -442,16 +438,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   openProject: async (id: string) => {
     set({ isLoading: true });
     try {
-      const proj = await db.projects.get(id);
-      if (proj) {
-        try {
-          localStorage.setItem('last_active_project_id', id);
-        } catch {}
-        set({
-          activeProjectId: id,
-          activeProject: proj,
-          isLoading: false,
-        });
+      const storedProject = await db.projects.get(id);
+      if (storedProject) {
+        // Resolve cached generated/reference/variation assets before mounting the canvas.
+        const proj = { ...storedProject, nodes: await ImageCacheService.restoreProjectNodes(storedProject.nodes || []) };
+        try { localStorage.setItem('last_active_project_id', id); } catch {}
+        set({ activeProjectId: id, activeProject: proj, isLoading: false });
+
+
       }
     } catch (e) {
       console.error('Failed to open project:', e);

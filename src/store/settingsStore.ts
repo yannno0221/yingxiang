@@ -53,10 +53,10 @@ const DEFAULT_SETTINGS: AppSettings = {
 
   // 2. Sidecar Agent & Prompt Architect (/v1/chat/completions, /v1/messages, or Local Host Agent)
   agentExecutionMode: 'direct-api',
-  desktopAgentType: 'workbuddy',
-  desktopAgentBridgeType: 'acp-stdio',
+  desktopAgentType: 'codebuddy-cli',
+  desktopAgentBridgeType: 'cli-pipe',
   desktopAgentEndpoint: 'http://127.0.0.1:18488',
-  desktopAgentCliCommand: 'codebuddy --acp',
+  desktopAgentCliCommand: 'codebuddy',
   agentProtocol: 'openai-compatible',
   agentApiKey: '',
   agentBaseUrl: 'https://api.openai.com/v1',
@@ -82,7 +82,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   customApiKey: '',
 
   sidecarShortcut: 'Control+j',
-  saveDirectory: 'D:\\image agent\\output',
+  saveDirectory: 'D:\\image agent\\outputs',
 
   canvasEdgeType: 'smoothstep',
   canvasEdgeAnimated: true,
@@ -117,34 +117,60 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   loadSettings: async () => {
     try {
       const items = await db.settings.toArray();
-      if (items.length > 0) {
-        const loaded: Record<string, any> = {};
-        for (const item of items) {
-          loaded[item.key] = item.value;
+      const loaded: Record<string, any> = {};
+      for (const item of items) loaded[item.key] = item.value;
+
+      // Auto migrate legacy keys if new separated keys are not set
+      if (!loaded.imageApiKey && (loaded.openaiApiKey || loaded.customApiKey)) {
+        loaded.imageApiKey = loaded.openaiApiKey || loaded.customApiKey;
+      }
+      if (!loaded.imageBaseUrl && (loaded.openaiBaseUrl || loaded.customBaseUrl)) {
+        loaded.imageBaseUrl = loaded.openaiBaseUrl || loaded.customBaseUrl;
+      }
+      if (!loaded.agentApiKey && (loaded.deepseekApiKey || loaded.openaiApiKey || loaded.customApiKey)) {
+        loaded.agentApiKey = loaded.deepseekApiKey || loaded.openaiApiKey || loaded.customApiKey;
+        if (loaded.deepseekApiKey) {
+          loaded.agentProvider = 'deepseek';
+          loaded.agentBaseUrl = loaded.deepseekBaseUrl || 'https://api.deepseek.com';
+          loaded.agentModel = 'deepseek-chat';
         }
-        // Auto migrate legacy keys if new separated keys are not set
-        if (!loaded.imageApiKey && (loaded.openaiApiKey || loaded.customApiKey)) {
-          loaded.imageApiKey = loaded.openaiApiKey || loaded.customApiKey;
+      }
+      // Migrate the old WorkBuddy label when its configured command is CodeBuddy.
+      const migrateCodeBuddy = (loaded.desktopAgentType === 'workbuddy' || !loaded.desktopAgentType) &&
+        (!loaded.desktopAgentCliCommand || /(^|\s)codebuddy(?:\.exe)?(?:\s|$)/i.test(loaded.desktopAgentCliCommand));
+      if (migrateCodeBuddy) {
+        loaded.desktopAgentType = 'codebuddy-cli';
+        loaded.desktopAgentCliCommand = String(loaded.desktopAgentCliCommand || 'codebuddy').replace(/\s+--acp\b/i, '').trim() || 'codebuddy';
+        if (loaded.desktopAgentBridgeType !== 'cli-pipe') loaded.desktopAgentBridgeType = 'cli-pipe';
+        await db.settings.put({ key: 'desktopAgentType', value: 'codebuddy-cli' });
+        await db.settings.put({ key: 'desktopAgentBridgeType', value: 'cli-pipe' });
+        await db.settings.put({ key: 'desktopAgentCliCommand', value: loaded.desktopAgentCliCommand });
+      }
+      const configuredDir = String(loaded.saveDirectory || DEFAULT_SETTINGS.saveDirectory).trim();
+      const normalizedDir = configuredDir.replace(/\\/g, '/').toLowerCase();
+      const shouldResetTemporaryDirectory = /\/test_outputs\/?$/.test(normalizedDir);
+      const shouldMigrateOldDefault = normalizedDir === 'd:/image agent/output';
+      if (shouldResetTemporaryDirectory || shouldMigrateOldDefault) loaded.saveDirectory = DEFAULT_SETTINGS.saveDirectory;
+
+      const native = await NativeBackendBridge.checkHealth();
+      if (native.available && native.info?.outputDir) {
+        const applied = await NativeBackendBridge.setOutputDir(loaded.saveDirectory || native.info.outputDir);
+        loaded.saveDirectory = applied.success ? applied.outputDir : native.info.outputDir;
+      }
+      if (shouldResetTemporaryDirectory || shouldMigrateOldDefault) {
+        await db.settings.put({ key: 'saveDirectory', value: loaded.saveDirectory });
+      }
+      if (!loaded.agentProtocol) {
+        if (loaded.agentBaseUrl?.includes('anthropic') || loaded.claudeApiKey) {
+          loaded.agentProtocol = 'anthropic-claude';
+        } else {
+          loaded.agentProtocol = 'openai-compatible';
         }
-        if (!loaded.imageBaseUrl && (loaded.openaiBaseUrl || loaded.customBaseUrl)) {
-          loaded.imageBaseUrl = loaded.openaiBaseUrl || loaded.customBaseUrl;
-        }
-        if (!loaded.agentApiKey && (loaded.deepseekApiKey || loaded.openaiApiKey || loaded.customApiKey)) {
-          loaded.agentApiKey = loaded.deepseekApiKey || loaded.openaiApiKey || loaded.customApiKey;
-          if (loaded.deepseekApiKey) {
-            loaded.agentProvider = 'deepseek';
-            loaded.agentBaseUrl = loaded.deepseekBaseUrl || 'https://api.deepseek.com';
-            loaded.agentModel = 'deepseek-chat';
-          }
-        }
-        if (!loaded.agentProtocol) {
-          if (loaded.agentBaseUrl?.includes('anthropic') || loaded.claudeApiKey) {
-            loaded.agentProtocol = 'anthropic-claude';
-          } else {
-            loaded.agentProtocol = 'openai-compatible';
-          }
-        }
-        set((state) => ({ ...state, ...loaded }));
+      }
+      if (!loaded.saveDirectory) loaded.saveDirectory = DEFAULT_SETTINGS.saveDirectory;
+      set((state) => ({ ...state, ...loaded }));
+      if (!items.some((item) => item.key === 'saveDirectory')) {
+        await db.settings.put({ key: 'saveDirectory', value: loaded.saveDirectory });
       }
     } catch (e) {
       console.warn('Failed to load settings from DB:', e);
@@ -210,10 +236,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   testDesktopAgentConnection: async () => {
     const s = get();
     return NativeBackendBridge.testDesktopAgent({
-      agentType: s.desktopAgentType || 'workbuddy',
-      bridgeType: s.desktopAgentBridgeType || 'http-proxy',
-      endpoint: s.desktopAgentEndpoint || 'http://127.0.0.1:11434',
-      cliCommand: s.desktopAgentCliCommand || 'workbuddy',
+      agentType: s.desktopAgentType || 'codebuddy-cli',
+      bridgeType: s.desktopAgentBridgeType || 'cli-pipe',
+      endpoint: s.desktopAgentEndpoint || 'http://127.0.0.1:18488',
+      cliCommand: s.desktopAgentCliCommand || 'codebuddy',
     });
   },
 

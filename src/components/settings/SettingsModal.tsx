@@ -112,10 +112,10 @@ export const SettingsModal: React.FC = () => {
 
   // 2. Sidecar Agent credentials & Local Desktop Host Agent
   const agentExecutionMode = useSettingsStore((s) => s.agentExecutionMode || 'direct-api');
-  const desktopAgentType = useSettingsStore((s) => s.desktopAgentType || 'workbuddy');
-  const desktopAgentBridgeType = useSettingsStore((s) => s.desktopAgentBridgeType || 'http-proxy');
+  const desktopAgentType = useSettingsStore((s) => s.desktopAgentType || 'codebuddy-cli');
+  const desktopAgentBridgeType = useSettingsStore((s) => s.desktopAgentBridgeType || 'cli-pipe');
   const desktopAgentEndpoint = useSettingsStore((s) => s.desktopAgentEndpoint || 'http://127.0.0.1:11434');
-  const desktopAgentCliCommand = useSettingsStore((s) => s.desktopAgentCliCommand || 'workbuddy');
+  const desktopAgentCliCommand = useSettingsStore((s) => s.desktopAgentCliCommand || 'codebuddy');
   const testDesktopAgentConnection = useSettingsStore((s) => s.testDesktopAgentConnection);
   const agentProtocol = useSettingsStore((s) => s.agentProtocol);
   const agentApiKey = useSettingsStore((s) => s.agentApiKey);
@@ -1040,7 +1040,7 @@ export const SettingsModal: React.FC = () => {
                         }`}
                       >
                         <Laptop className="w-3.5 h-3.5" />
-                        <span>模式 B：本地宿主 Agent 代理 (WorkBuddy/Claude/Codex)</span>
+                        <span>模式 B：本机 CLI / Agent 账号托管</span>
                       </button>
                     </div>
                   </div>
@@ -1052,10 +1052,10 @@ export const SettingsModal: React.FC = () => {
                     <div className="space-y-4 pt-1 animate-in fade-in-0 duration-150">
                       {/* Host Agent Preset Selection */}
                       <div className="space-y-1.5">
-                        <label className="text-slate-300 font-medium text-xs block">选择电脑上的本地 Agent 宿主</label>
+                        <label className="text-slate-300 font-medium text-xs block">选择本机对话服务</label>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           {[
-                            { id: 'workbuddy', name: '腾讯 WorkBuddy / CodeBuddy', desc: 'ACP 推荐 · codebuddy --acp' },
+                            { id: 'codebuddy-cli', name: '腾讯 CodeBuddy CLI', desc: '中国站账号 · 本机 CLI' },
                             { id: 'claude-cli', name: 'Claude Code', desc: 'ACP 推荐 · acp-claude-code' },
                             { id: 'codex-cli', name: 'Codex CLI', desc: 'Native: codex exec · ACP adapter required' },
                             { id: 'custom-local', name: '自定义本地服务', desc: 'OpenAI-compatible / 自定义 CLI' },
@@ -1068,16 +1068,16 @@ export const SettingsModal: React.FC = () => {
                                 onClick={() => {
                                   updateSettings({
                                     desktopAgentType: item.id as any,
-                                    desktopAgentBridgeType: 'acp-stdio',
+                                    desktopAgentBridgeType: item.id === 'codebuddy-cli' ? 'cli-pipe' : item.id === 'custom-local' ? 'http-proxy' : 'acp-stdio',
                                     desktopAgentEndpoint: item.id === 'workbuddy' ? 'http://127.0.0.1:18488' : 'http://127.0.0.1:11434',
                                     desktopAgentCliCommand:
-                                      item.id === 'workbuddy'
-                                        ? 'codebuddy --acp'
+                                      item.id === 'codebuddy-cli'
+                                        ? 'codebuddy'
                                         : item.id === 'claude-cli'
                                         ? 'acp-claude-code'
                                         : item.id === 'codex-cli'
                                         ? 'codex-acp'
-                                        : 'codebuddy --acp',
+                                        : desktopAgentCliCommand,
                                   });
                                 }}
                                 className={`p-2.5 rounded-lg border text-left transition-all ${
@@ -1098,65 +1098,26 @@ export const SettingsModal: React.FC = () => {
                       </div>
 
                       {/* Communication Channel (Bridge Type) */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-slate-300 font-medium text-xs block">本地通信协议与管道方式</label>
-                          <span className="text-[10px] font-mono text-emerald-400">优先推荐 ACP 开放标准</span>
+                      {desktopAgentType === 'codebuddy-cli' ? (
+                        <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-slate-300">
+                          固定调用本机 <span className="font-mono text-white">codebuddy --print</span>，复用当前 Windows 用户的中国站 CLI 登录和模型配置。这个 CLI 版本的 ACP authenticate 会卡住，所以不把 ACP 暴露为可选路径。
                         </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateSettings({
-                                desktopAgentBridgeType: 'acp-stdio',
-                                desktopAgentCliCommand:
-                                  desktopAgentType === 'workbuddy'
-                                    ? 'codebuddy --acp'
-                                    : desktopAgentType === 'claude-cli'
-                                    ? 'acp-claude-code'
-                                    : desktopAgentType === 'codex-cli'
-                                    ? 'codex-acp'
-                                    : desktopAgentCliCommand,
-                              })
-                            }
-                            className={`py-2 px-2.5 rounded-lg text-xs font-medium border text-center transition-all flex flex-col items-center justify-center gap-0.5 ${
-                              desktopAgentBridgeType === 'acp-stdio'
-                                ? 'bg-white text-black font-semibold border-white shadow-sm'
-                                : 'bg-black/30 text-slate-400 border-white/10 hover:text-white'
-                            }`}
-                          >
-                            <span className="font-bold">⚡ ACP 标准协议</span>
-                            <span className="text-[9px] opacity-70">JSON-RPC / stdio 推荐</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ desktopAgentBridgeType: 'http-proxy' })}
-                            className={`py-2 px-2.5 rounded-lg text-xs font-medium border text-center transition-all flex flex-col items-center justify-center gap-0.5 ${
-                              desktopAgentBridgeType === 'http-proxy'
-                                ? 'bg-white text-black font-semibold border-white shadow-sm'
-                                : 'bg-black/30 text-slate-400 border-white/10 hover:text-white'
-                            }`}
-                          >
-                            <span>OpenAI 兼容 HTTP</span>
-                            <span className="text-[9px] opacity-70">需 /v1/chat/completions</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ desktopAgentBridgeType: 'cli-pipe', desktopAgentCliCommand: desktopAgentType === 'workbuddy' ? 'codebuddy' : desktopAgentType === 'codex-cli' ? 'codex exec' : desktopAgentType === 'claude-cli' ? 'claude' : desktopAgentCliCommand })}
-                            className={`py-2 px-2.5 rounded-lg text-xs font-medium border text-center transition-all flex flex-col items-center justify-center gap-0.5 ${
-                              desktopAgentBridgeType === 'cli-pipe'
-                                ? 'bg-white text-black font-semibold border-white shadow-sm'
-                                : 'bg-black/30 text-slate-400 border-white/10 hover:text-white'
-                            }`}
-                          >
-                            <span>原生 CLI 管道</span>
-                            <span className="text-[9px] opacity-70">直接调用本机 CLI</span>
-                          </button>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-slate-300 font-medium text-xs block">本地连接方式</label>
+                            <span className="text-[10px] font-mono text-slate-400">按所选服务能力配置</span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            {desktopAgentType !== 'custom-local' && <button type="button" onClick={() => updateSettings({ desktopAgentBridgeType: 'acp-stdio', desktopAgentCliCommand: desktopAgentType === 'claude-cli' ? 'acp-claude-code' : 'codex-acp' })} className={`py-2 px-2.5 rounded-lg text-xs font-medium border text-center ${desktopAgentBridgeType === 'acp-stdio' ? 'bg-white text-black' : 'bg-black/30 text-slate-400 border-white/10'}`}>ACP 适配器</button>}
+                            <button type="button" onClick={() => updateSettings({ desktopAgentBridgeType: 'cli-pipe', desktopAgentCliCommand: desktopAgentType === 'codex-cli' ? 'codex exec' : desktopAgentType === 'claude-cli' ? 'claude' : desktopAgentCliCommand })} className={`py-2 px-2.5 rounded-lg text-xs font-medium border text-center ${desktopAgentBridgeType === 'cli-pipe' ? 'bg-white text-black' : 'bg-black/30 text-slate-400 border-white/10'}`}>本机 CLI</button>
+                            {desktopAgentType === 'custom-local' && <button type="button" onClick={() => updateSettings({ desktopAgentBridgeType: 'http-proxy' })} className={`py-2 px-2.5 rounded-lg text-xs font-medium border text-center ${desktopAgentBridgeType === 'http-proxy' ? 'bg-white text-black' : 'bg-black/30 text-slate-400 border-white/10'}`}>兼容 HTTP</button>}
+                          </div>
                         </div>
-                      </div>
+                      )}
 
                       {/* Bridge Configuration Input */}
-                      {desktopAgentBridgeType === 'http-proxy' ? (
+                      {desktopAgentType === 'codebuddy-cli' ? null : desktopAgentBridgeType === 'http-proxy' ? (
                         <div className="space-y-1">
                           <label className="text-slate-300 font-medium text-xs block">本地 Agent 服务监听地址 (必须为回环 127.0.0.1)</label>
                           <input
@@ -1175,7 +1136,7 @@ export const SettingsModal: React.FC = () => {
                             </label>
                             {desktopAgentBridgeType === 'acp-stdio' && (
                               <span className="text-[10px] text-slate-400 font-mono">
-                                CodeBuddy: codebuddy --acp | Codex ACP: codex-acp adapter
+                                ACP adapters: acp-claude-code / codex-acp (CodeBuddy uses its CLI)
                               </span>
                             )}
                           </div>
@@ -1183,7 +1144,7 @@ export const SettingsModal: React.FC = () => {
                             type="text"
                             value={desktopAgentCliCommand}
                             onChange={(e) => updateSettings({ desktopAgentCliCommand: e.target.value })}
-                            placeholder={desktopAgentBridgeType === 'acp-stdio' ? 'codebuddy --acp' : 'workbuddy / claude'}
+                            placeholder={desktopAgentBridgeType === 'acp-stdio' ? 'ACP adapter command' : 'CLI command or executable path'}
                             className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
                           />
                         </div>
@@ -1191,7 +1152,7 @@ export const SettingsModal: React.FC = () => {
 
                       {desktopAgentBridgeType === 'http-proxy' && desktopAgentType === 'workbuddy' && (
                         <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">
-                          WorkBuddy 的 <span className="font-mono">127.0.0.1:18488</span> 仅提供桌面端健康探测，不是聊天 API；要发送对话请用 CodeBuddy ACP 并完成登录，或配置真正提供 <span className="font-mono">/v1/chat/completions</span> 的服务。
+                          WorkBuddy 的 <span className="font-mono">127.0.0.1:18488</span> 仅提供桌面端健康探测，不是聊天 API。请改选 CodeBuddy CLI，或配置真正提供 <span className="font-mono">/v1/chat/completions</span> 的自定义服务。
                         </div>
                       )}
 
@@ -1199,10 +1160,16 @@ export const SettingsModal: React.FC = () => {
                       <div className="p-3 rounded-lg bg-white/5 border border-white/10 text-xs text-slate-300 space-y-1.5">
                         <div className="flex items-center gap-1.5 text-white font-semibold">
                           <Sparkles className="w-3.5 h-3.5 text-white" />
-                          <span>ACP (Agent Client Protocol) 行业标准协议与反向 MCP 工具注入</span>
+                          <span>{desktopAgentType === 'codebuddy-cli' ? 'CodeBuddy CLI 本机账号连接' : '本机 Agent 连接与协议'}</span>
                         </div>
                         <p className="text-[11px] text-slate-400 leading-relaxed">
-                          CodeBuddy ACP 默认使用国内微信登录，不会跳到国际版 Google/GitHub 或腾讯内部 iOA 员工入口。请在浏览器完成登录并等待检查返回；若之前已在 CLI 登录但这里仍提示认证，请重新打开 CLI 检查其账号状态。WorkBuddy 桌面端的 18488 端口只是健康探测，不是 OpenAI 聊天接口。
+                          {desktopAgentType === 'codebuddy-cli'
+                            ? '当前接入是 CodeBuddy CLI，不是 WorkBuddy。它使用当前 Windows 用户的中国站 CLI 登录；模型由 CodeBuddy CLI 配置，实际额度由 CodeBuddy 账号管理。由于 ACP authenticate 在当前 CLI 版本会超时，CodeBuddy 固定走本机 CLI 管道。'
+                            : desktopAgentType === 'workbuddy'
+                            ? 'WorkBuddy 127.0.0.1:18488 仅提供桌面端健康探测，不提供聊天接口；此旧连接不能作为聊天服务。'
+                            : desktopAgentType === 'custom-local'
+                            ? '自定义服务可使用本机 CLI 或真正兼容 OpenAI 的 HTTP。HTTP 必须实际支持 /v1/models 与 /v1/chat/completions。'
+                            : '选择 ACP 适配器或本机 CLI；模型、登录和扣费由相应 Agent 服务商管理。'}
                         </p>
                       </div>
 
@@ -1215,7 +1182,7 @@ export const SettingsModal: React.FC = () => {
                           className="px-3 py-1.5 rounded-lg bg-white text-black font-semibold text-xs hover:bg-neutral-200 transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
                         >
                           <Activity className={`w-3.5 h-3.5 ${isTestingDesktopAgent ? 'animate-spin' : ''}`} />
-                          <span>{isTestingDesktopAgent ? '探测中...' : '探测本地宿主 Agent 状态'}</span>
+                          <span>{isTestingDesktopAgent ? '探测中...' : desktopAgentType === 'codebuddy-cli' ? '检查 CodeBuddy CLI' : '探测本地 Agent 状态'}</span>
                         </button>
 
                         {desktopAgentTestResult && (
@@ -1795,8 +1762,8 @@ export const SettingsModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={async () => {
-                        await NativeBackendBridge.setOutputDir(saveDirectory);
-                        toast('已更新本地落盘物理目录', 'success');
+                        const result = await NativeBackendBridge.setOutputDir(saveDirectory);
+                        toast(result.success ? '已更新本地落盘物理目录' : '本地后端不可用，目录尚未应用', result.success ? 'success' : 'error');
                       }}
                       className="px-3 py-2 rounded-lg bg-white text-black hover:bg-neutral-200 text-xs font-semibold transition-colors shrink-0"
                     >

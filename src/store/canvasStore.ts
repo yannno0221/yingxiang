@@ -654,6 +654,20 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
 
     get().triggerAutoSave();
+    if (resultImageUrl || sourceImageUrl) {
+      const snapshot = get().nodes.find((node) => node.id === id);
+      if (snapshot) void ImageCacheService.persistNodeImages(snapshot).then((persisted) => {
+        const current = get().nodes.find((node) => node.id === id);
+        if (!current || current.data.resultImageUrl !== snapshot.data.resultImageUrl) return;
+        const patch: any = {};
+        if (persisted.data.resultImageUrl !== snapshot.data.resultImageUrl) patch.resultImageUrl = persisted.data.resultImageUrl;
+        const oldRefs = snapshot.data.params?.referenceImages || [];
+        const durableRefs = persisted.data.params?.referenceImages || [];
+        const refsChanged = oldRefs.length === durableRefs.length && durableRefs.some((ref: any, index: number) => ref.imageUrl !== oldRefs[index]?.imageUrl);
+        if (persisted.data.params?.sourceImageUrl !== snapshot.data.params?.sourceImageUrl || refsChanged) patch.params = persisted.data.params;
+        if (Object.keys(patch).length) get().updateNodeData(id, patch);
+      }).catch((error) => console.warn('Failed to persist newly added image node:', error));
+    }
     return id;
   },
 
@@ -800,6 +814,54 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       ),
     }));
     get().triggerAutoSave();
+
+    const hasImageAssets = Object.prototype.hasOwnProperty.call(partial, 'resultImageUrl') ||
+      Object.prototype.hasOwnProperty.call(partial, 'originalImageUrl') ||
+      Object.prototype.hasOwnProperty.call(partial, 'variations') ||
+      Boolean((partial as any).params?.sourceImageUrl) ||
+      Array.isArray((partial as any).params?.referenceImages);
+    if (!hasImageAssets) return;
+    const snapshot = get().nodes.find((node) => node.id === id);
+    if (!snapshot) return;
+    void ImageCacheService.persistNodeImages(snapshot).then((persisted) => {
+      let changed = false;
+      set((state) => ({
+        nodes: state.nodes.map((node) => {
+          if (node.id !== id) return node;
+          const data: any = { ...node.data };
+          const sameVersion = node.data.resultImageUrl === snapshot.data.resultImageUrl;
+          if (sameVersion && persisted.data.resultImageUrl !== snapshot.data.resultImageUrl) {
+            data.resultImageUrl = persisted.data.resultImageUrl; changed = true;
+          }
+          if (node.data.originalImageUrl === snapshot.data.originalImageUrl && persisted.data.originalImageUrl !== snapshot.data.originalImageUrl) {
+            data.originalImageUrl = persisted.data.originalImageUrl; changed = true;
+          }
+          const currentVariations = node.data.variations as any[] | undefined;
+          const sourceVariations = snapshot.data.variations as any[] | undefined;
+          const durableVariations = persisted.data.variations as any[] | undefined;
+          if (currentVariations && sourceVariations && durableVariations && currentVariations.length === sourceVariations.length &&
+              currentVariations.every((item, index) => item.id === sourceVariations[index]?.id && item.imageUrl === sourceVariations[index]?.imageUrl) &&
+              durableVariations.some((item, index) => item.imageUrl !== currentVariations[index]?.imageUrl)) {
+            data.variations = durableVariations; changed = true;
+          }
+          const currentParams: any = node.data.params;
+          const sourceParams: any = snapshot.data.params;
+          const durableParams: any = persisted.data.params;
+          if (currentParams && sourceParams && durableParams && currentParams === sourceParams) {
+            const sourceChanged = currentParams.sourceImageUrl === sourceParams.sourceImageUrl && durableParams.sourceImageUrl !== sourceParams.sourceImageUrl;
+            const sourceRefs = sourceParams.referenceImages as any[] | undefined;
+            const currentRefs = currentParams.referenceImages as any[] | undefined;
+            const durableRefs = durableParams.referenceImages as any[] | undefined;
+            const refsChanged = Boolean(sourceRefs && currentRefs && durableRefs && currentRefs.length === sourceRefs.length &&
+              currentRefs.every((item, index) => item.id === sourceRefs[index]?.id && item.imageUrl === sourceRefs[index]?.imageUrl) &&
+              durableRefs.some((item, index) => item.imageUrl !== currentRefs[index]?.imageUrl));
+            if (sourceChanged || refsChanged) { data.params = durableParams; changed = true; }
+          }
+          return changed ? { ...node, data } : node;
+        }),
+      }));
+      if (changed) get().triggerAutoSave();
+    }).catch((error) => console.warn('Failed to persist node image assets:', error));
   },
 
   updateNodeParams: (id, partial) => {
@@ -1997,6 +2059,18 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         }
       );
 
+      const [cachedImageUrl, savedImage] = await Promise.all([
+        ImageCacheService.cacheImage(nodeId, result.imageUrl),
+        NativeBackendBridge.saveImageToDisk({
+          dataUrlOrBase64: result.imageUrl,
+          projectId: useProjectStore.getState().activeProject?.id,
+          nodeId,
+          format: (result.format as any) || 'png',
+        }),
+      ]);
+      // Prefer a stable same-origin disk URL; otherwise keep the durable IndexedDB copy.
+      const durableImageUrl = savedImage?.url || cachedImageUrl;
+
       const existingVariations: ImageVariation[] = node.data.variations ? [...node.data.variations] : [];
 
       if (node.data.resultImageUrl && !existingVariations.some((v) => v.imageUrl === node.data.resultImageUrl)) {
@@ -2011,7 +2085,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
       const newVar: ImageVariation = {
         id: `var-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        imageUrl: result.imageUrl,
+        imageUrl: durableImageUrl,
         prompt: node.data.params.prompt,
         createdAt: Date.now(),
         aspectRatio: result.effectiveRatio,
@@ -2022,31 +2096,19 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         status: 'success',
         progress: 100,
         statusText: undefined,
-        resultImageUrl: result.imageUrl,
+        resultImageUrl: durableImageUrl,
         completedAt: Date.now(),
         variations: existingVariations,
         activeVariationIndex: existingVariations.length - 1,
       });
 
-      // 自动写入图片持久化缓存，保障断网和重启后 100% 能够显示
-      ImageCacheService.cacheImage(nodeId, result.imageUrl);
-
-      // Automatically save to local physical disk in background
-      NativeBackendBridge.saveImageToDisk({
-        dataUrlOrBase64: result.imageUrl,
-        nodeId,
-        format: (result.format as any) || 'png',
-      }).then((saved) => {
-        if (saved?.absolutePath) {
-          get().updateNodeData(nodeId, { localPath: saved.absolutePath });
-        }
-      }).catch(() => {});
+      if (savedImage?.absolutePath) get().updateNodeData(nodeId, { localPath: savedImage.absolutePath });
 
       // Update project thumbnail if not set
       const activeProject = useProjectStore.getState().activeProject;
       if (activeProject && (!activeProject.thumbnailUrl || activeProject.thumbnailUrl.length < 5)) {
         useProjectStore.getState().updateProjectMeta(activeProject.id, {
-          thumbnailUrl: result.imageUrl,
+          thumbnailUrl: durableImageUrl,
         });
       }
     } catch (err: any) {
@@ -2503,7 +2565,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           updatedAt: Date.now(),
         });
 
-        // Mirror sync to native SQLite physical database in background
         NativeBackendBridge.syncToSqlite({
           project: {
             id: activeProject.id,
@@ -2517,9 +2578,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           edges: state.edges,
         }).catch(() => {});
 
-        set({ isSaving: false, saveStatusText: '已自愈保存至本地' });
-      } catch (e) {
-        console.error('Auto save error:', e);
+        set({ isSaving: false, saveStatusText: '已保存到本地' });
+      } catch (error) {
+        console.error('Auto save error:', error);
         set({ isSaving: false, saveStatusText: '本地保存异常' });
       }
     }, 400);

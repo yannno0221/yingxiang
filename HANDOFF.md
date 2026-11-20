@@ -574,10 +574,12 @@ d:\image agent\
 2. **离线 AI 图像高性能本地加速**：
    - 接入 ONNX Runtime Web / 本地 Python 辅助进行发丝级智能抠图与超分辨率加速。
 
-### 2026-11-19 补充：本地 Agent 桥接诊断与认证流程
+### 2026-11-20 补充：CodeBuddy 接入、持久化与启动行为
 
-- 实机确认 WorkBuddy Desktop 监听 127.0.0.1:18488，日志记录的实际端点为 /workbuddy/probe；该端口提供健康探测，不是 OpenAI-compatible chat API。HTTP 模式必须检查 /v1/models，不得以根路径有响应判断为聊天可用。
-- CodeBuddy CLI ACP 初始化会声明 authMethods；国内用户应选择 internal（微信）而不是 iOA 员工入口或 external 国际入口。客户端仅信任 copilot.tencent.com 国内登录域名，打开浏览器并等待认证回调后再创建会话。
-- ACP 连接探测升级为实际执行 initialize、认证（若 Agent 声明）和 session/new；失败时报告认证/握手错误，不再只凭 --version 显示绿色“已就绪”。
-- Settings 将 HTTP 通道标注为 OpenAI-compatible，并说明 18488 的健康探测性质；Codex 原生 CLI 使用 codex exec，ACP 需配置兼容 adapter。
-- 回归测试包括认证通知/认证失败、WorkBuddy 探测端口误用及不兼容 HTTP 404。
+- CodeBuddy 在画布中明确标注为 **CodeBuddy CLI**，固定使用本机非交互 CLI 管道（codebuddy --print + stream-json）；模型由 CodeBuddy CLI 配置，额度由 CodeBuddy 账号管理。画布不再把 CodeBuddy 显示为 WorkBuddy，也不估算 WorkBuddy 积分或美元费用。只有 CLI 明确返回并确认的 Credits 才显示为“CLI 实报”。
+- 已确认 CodeBuddy CLI 2.185.0 的本机 --help 提供 --print、--input-format stream-json、--output-format stream-json、--tools、--model 与 --append-system-prompt。画布限制 CodeBuddy 工具为空并强制默认权限模式；不会使用危险跳过权限开关。
+- CodeBuddy ACP authenticate 在当前 CLI 环境曾超时，因此 CodeBuddy ACP 路径被关闭；不再自动打开 ACP 登录浏览器。WorkBuddy Desktop 的 127.0.0.1:18488 只作健康探测，不是聊天 API。ACP 仅保留给配置了真实 ACP adapter 的其他 Agent；兼容 HTTP 仅用于确实提供 /v1/models 与聊天端点的服务。
+- --version 仅验证 CLI 可执行，不代表已登录。CodeBuddy 登录状态需在同一 Windows 用户的交互终端使用 /login 完成中国站登录；实际对话未认证时会返回明确错误。
+- 旧的 workbuddy + codebuddy --acp 设置自动迁移到 codebuddy-cli + cli-pipe；遗留 test_outputs 临时保存目录会迁移至项目 outputs 目录。
+- 每次启动从工程大厅进入；返回大厅会关闭助手浮窗。图片缓存覆盖节点结果、原图、参考图与历史变体，并校验缓存源 URL，避免节点复用后错误显示旧图。
+- 本次验证基准：40 个测试文件、305 项测试通过；npm.cmd run build 成功，手动分块后无 chunk 体积警告。

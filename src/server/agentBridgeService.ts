@@ -5,7 +5,7 @@ import { MessageUsage } from '../types';
 import { UsageCalculator } from '../services/usageCalculator';
 
 export interface DesktopAgentCallParams {
-  agentType: 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
+  agentType: 'codebuddy-cli' | 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
   bridgeType: 'http-proxy' | 'cli-pipe' | 'acp-stdio';
   endpoint?: string;
   cliCommand?: string;
@@ -22,6 +22,78 @@ export interface DesktopAgentCallResult {
   suggestedPrompts: string[];
   usage?: MessageUsage;
   error?: string;
+}
+
+function isCodeBuddyAgentType(agentType: string): boolean {
+  return agentType === 'codebuddy-cli';
+}
+
+function isCodeBuddyExecutable(executable: string): boolean {
+  const normalized = executable.replace(/\\/g, '/').toLowerCase();
+  const basename = normalized.slice(normalized.lastIndexOf('/') + 1);
+  return basename === 'codebuddy' || basename === 'codebuddy.exe';
+}
+
+export interface CodeBuddyStreamResult {
+  content: string;
+  rawUsage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number; credits?: number };
+  model?: string;
+  error?: string;
+}
+
+export function parseCodeBuddyStreamJson(output: string): CodeBuddyStreamResult {
+  let finalResult: any;
+  let latestTurnUsage: any;
+  const assistantParts: string[] = [];
+  let streamError: string | undefined;
+  const seenMessages = new Set<string>();
+  for (const line of output.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let event: any;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event.type === 'result') finalResult = event;
+    if (event.type === 'error') streamError = String(event.error?.message || event.message || event.error || 'CodeBuddy request failed');
+    const turnUsage = event?._meta?.['codebuddy.ai/turnUsage'];
+    if (turnUsage?.kind === 'snapshot' || turnUsage?.total) latestTurnUsage = turnUsage;
+    if (event.type === 'assistant' && event.message) {
+      const id = String(event.message.id || event.uuid || '');
+      if (!id || !seenMessages.has(id)) {
+        if (id) seenMessages.add(id);
+        const text = Array.isArray(event.message.content)
+          ? event.message.content.filter((item: any) => item?.type === 'text').map((item: any) => item.text || '').join('')
+          : typeof event.message.content === 'string' ? event.message.content : '';
+        if (text) assistantParts.push(text);
+      }
+    }
+  }
+  const content = typeof finalResult?.result === 'string' ? finalResult.result : assistantParts.join('');
+  const usage = finalResult?.usage || {};
+  const turn = finalResult?._meta?.['codebuddy.ai/turnUsage'] || latestTurnUsage;
+  const total = turn?.total || {};
+  const inputTokens = usage.input_tokens;
+  const outputTokens = usage.output_tokens;
+  const totalTokens = Number.isFinite(inputTokens) && Number.isFinite(outputTokens) ? inputTokens + outputTokens : undefined;
+  const credits = total.creditStatus === 'confirmed' && Number.isFinite(total.credits) ? total.credits : undefined;
+  return {
+    content,
+    rawUsage: { input_tokens: inputTokens, output_tokens: outputTokens, total_tokens: totalTokens, credits },
+    model: Array.isArray(turn?.stages) ? [...turn.stages].reverse().find((stage: any) => stage?.model)?.model : undefined,
+    error: finalResult?.is_error || finalResult?.subtype === 'error' ? String(finalResult.result || finalResult.error || 'CodeBuddy request failed') : streamError,
+  };
+}
+
+
+export function buildCodeBuddyCliArgs(configuredArgs: string[], systemPrompt?: string): string[] {
+  const retained: string[] = [];
+  for (let index = 0; index < configuredArgs.length; index++) {
+    const arg = configuredArgs[index];
+    if (['--input-format', '--output-format', '--tools', '--permission-mode'].includes(arg)) { index++; continue; }
+    if (/^--(?:input-format|output-format|tools|permission-mode)=/.test(arg) || ['-p', '--print', '--acp', '-y', '--dangerously-skip-permissions'].includes(arg)) continue;
+    retained.push(arg);
+  }
+  const args = [...retained, '--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--tools', '', '--permission-mode', 'default'];
+  if (systemPrompt?.trim()) args.push('--append-system-prompt', systemPrompt.trim());
+  return args;
 }
 
 function parseCliCommand(rawCommand: string): string[] {
@@ -63,7 +135,7 @@ function selectAuthMethod(authMethods: unknown[], requestedId: string | undefine
   // CodeBuddy's domestic consumer sign-in is the WeChat method. Do not choose
   // iOA (staff-only) or external (the international Google/GitHub portal),
   // even if a stale caller passes one of those method IDs.
-  if (agentType === 'workbuddy') {
+  if (agentType === 'codebuddy-cli') {
     return usableMethods.find((method) => method.id === 'internal');
   }
 
@@ -93,6 +165,11 @@ export class DesktopAgentBridgeService {
    */
   static async callAgent(params: DesktopAgentCallParams): Promise<DesktopAgentCallResult> {
     const bridgeType = params.bridgeType || 'acp-stdio';
+    const legacyCodeBuddyCommand = params.agentType === 'workbuddy' && isCodeBuddyExecutable((params.cliCommand || '').trim().split(/\s+/)[0] || '');
+    if (params.agentType === 'codebuddy-cli' || (legacyCodeBuddyCommand && bridgeType !== 'http-proxy')) {
+      const cliCommand = (params.cliCommand || 'codebuddy').replace(/\s+--acp\b/i, '').trim() || 'codebuddy';
+      return this.callCli({ ...params, bridgeType: 'cli-pipe', cliCommand });
+    }
 
     if (bridgeType === 'acp-stdio') {
       return this.callAcpStdio(params);
@@ -107,6 +184,9 @@ export class DesktopAgentBridgeService {
    * Forward chat request to local loopback HTTP endpoint (e.g. WorkBuddy local proxy or local daemon)
    */
   static async callHttpProxy(params: DesktopAgentCallParams): Promise<DesktopAgentCallResult> {
+    if (params.agentType === 'codebuddy-cli') {
+      return { success: false, content: '', agentName: this.getAgentDisplayName(params.agentType), suggestedPrompts: [], error: 'CodeBuddy CLI 不提供 OpenAI-compatible HTTP 聊天端点；请选择 CodeBuddy CLI 管道。WorkBuddy 的 18488 端口也只是健康探测。' };
+    }
     const defaultEndpoint = params.agentType === 'workbuddy' ? 'http://127.0.0.1:18488' : 'http://127.0.0.1:11434';
     const endpoint = (params.endpoint || defaultEndpoint).trim();
     const targetUrl = endpoint.endsWith('/chat/completions')
@@ -171,27 +251,46 @@ export class DesktopAgentBridgeService {
       return Promise.resolve({ success: false, content: '', agentName: this.getAgentDisplayName(params.agentType), suggestedPrompts: [], error: error instanceof Error ? error.message : String(error) });
     }
     const [configuredExecutable, ...configuredArgs] = command;
+    const isCodeBuddyCli = params.agentType === 'codebuddy-cli' || (params.agentType === 'workbuddy' && isCodeBuddyExecutable(configuredExecutable));
     const isCodexExecutable = params.agentType === 'codex-cli' && /(^|[\\/])codex(?:\.exe)?$/i.test(configuredExecutable);
     const useCodexExec = isCodexExecutable || (params.agentType === 'codex-cli' && configuredArgs[0] === 'exec');
     const executable = configuredExecutable;
     const commandArgs = useCodexExec && configuredArgs[0] !== 'exec' ? [...configuredArgs, 'exec'] : configuredArgs;
     const lastUserMsg = params.messages[params.messages.length - 1]?.content || '';
-    const agentTitle = this.getAgentDisplayName(params.agentType);
+    const fullCodeBuddyPrompt = [
+      ...params.messages.slice(-12).map((message) => message.role + ': ' + message.content + (message.imageUrl && !message.imageUrl.startsWith('data:image/') ? '\n[Reference image URL is not embedded by the CLI bridge.]' : '')),
+    ].join('\n\n');
+    const codeBuddyPrompt = fullCodeBuddyPrompt.length > 24_000
+      ? '[Earlier context truncated to fit the Windows CLI command limit.]\n' + fullCodeBuddyPrompt.slice(-24_000)
+      : fullCodeBuddyPrompt;
+    const codeBuddyImageParts = params.messages.flatMap((message) => {
+      const match = message.imageUrl?.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
+      if (!match || match[2].length > 32 * 1024 * 1024) return [];
+      return [{ type: 'image', source: { type: 'base64', media_type: match[1], data: match[2] } }];
+    });
+    const codeBuddyInput = JSON.stringify({
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'text', text: codeBuddyPrompt }, ...codeBuddyImageParts] },
+    }) + '\n';
+    const agentTitle = isCodeBuddyCli ? this.getAgentDisplayName('codebuddy-cli') : this.getAgentDisplayName(params.agentType);
+    const usageAgentType = isCodeBuddyCli ? 'codebuddy-cli' : params.agentType;
 
     return new Promise((resolve) => {
       let output = '';
       let errorOutput = '';
 
       try {
-        const cliArgs = useCodexExec ? commandArgs : [...commandArgs, '-p'];
+        const cliArgs = isCodeBuddyCli
+          ? buildCodeBuddyCliArgs(configuredArgs, params.systemPrompt)
+          : useCodexExec ? commandArgs : [...commandArgs, '-p'];
         const child = spawn(executable, cliArgs, {
-          shell: process.platform === 'win32' && !/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(executable) && !/\.exe$/i.test(executable),
+          shell: process.platform === 'win32' && !isCodeBuddyCli && !/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(executable) && !/\.exe$/i.test(executable),
           stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
-          timeout: 15000,
+          timeout: isCodeBuddyCli ? 120000 : 15000,
         });
 
-        child.stdin.end(lastUserMsg);
+        child.stdin.end(isCodeBuddyCli ? codeBuddyInput : lastUserMsg);
 
         child.stdout.on('data', (d: Buffer) => {
           output += d.toString('utf8');
@@ -204,27 +303,40 @@ export class DesktopAgentBridgeService {
 
         child.on('close', (code: number) => {
           if (code === 0 && output.trim()) {
-            const suggestedPrompts = this.extractPrompts(output);
+            const parsedCodeBuddy = isCodeBuddyCli ? parseCodeBuddyStreamJson(output) : null;
+            if (parsedCodeBuddy?.error) {
+              const authFailure = /authentication required|please use \/login|not logged in/i.test(parsedCodeBuddy.error + errorOutput);
+              resolve({ success: false, content: '', agentName: agentTitle, suggestedPrompts: [], error: authFailure
+                ? 'CodeBuddy CLI 当前未认证。请在同一 Windows 用户终端运行 codebuddy，执行 /login 并选择“中国站登录”，完成后再回画布重试。'
+                : parsedCodeBuddy.error });
+              return;
+            }
+            const responseText = parsedCodeBuddy?.content || output.trim();
             const usage = UsageCalculator.createUsage({
-              agentType: params.agentType,
-              model: rawCmd,
-              promptText: lastUserMsg,
-              responseText: output.trim(),
+              agentType: usageAgentType,
+              model: parsedCodeBuddy?.model || rawCmd,
+              rawUsage: parsedCodeBuddy?.rawUsage,
+              promptText: isCodeBuddyCli ? codeBuddyPrompt : lastUserMsg,
+              responseText,
             });
             resolve({
               success: true,
-              content: output.trim(),
+              content: responseText,
               agentName: agentTitle,
-              suggestedPrompts,
+              suggestedPrompts: this.extractPrompts(responseText),
               usage,
             });
           } else {
+            const detail = errorOutput.trim();
+            const needsLogin = isCodeBuddyCli && /authentication required|please use \/login|not logged in/i.test(detail);
             resolve({
               success: false,
               content: '',
               agentName: agentTitle,
               suggestedPrompts: [],
-              error: `本地 CLI 命令 (${rawCmd}) 执行未成功 (退出码: ${code})${errorOutput ? ': ' + errorOutput.trim() : ''}`,
+              error: needsLogin
+                ? 'CodeBuddy CLI 当前未认证（CLI 返回 Authentication required）。请在同一 Windows 用户终端运行 codebuddy，执行 /login 并选择“中国站登录”，完成后再回画布重试。登录前这条路径无法调用模型。'
+                : `本地 CLI 命令 (${rawCmd}) 执行未成功 (退出码: ${code})${detail ? ': ' + detail : ''}`,
             });
           }
         });
@@ -254,13 +366,16 @@ export class DesktopAgentBridgeService {
    * Execute local Agent via Agent Client Protocol (ACP) standard JSON-RPC 2.0 over stdio
    */
   static async callAcpStdio(params: DesktopAgentCallParams): Promise<DesktopAgentCallResult> {
-    const defaultCmd = params.agentType === 'workbuddy' ? 'codebuddy --acp' : params.agentType === 'codex-cli' ? 'codex-acp' : 'acp-claude-code';
+    const defaultCmd = params.agentType === 'workbuddy' ? 'workbuddy' : params.agentType === 'codex-cli' ? 'codex-acp' : 'acp-claude-code';
     const rawCmd = (params.cliCommand || defaultCmd).trim();
     let command: string[];
     try { command = parseCliCommand(rawCmd); } catch (error) {
       return { success: false, content: '', agentName: this.getAgentDisplayName(params.agentType), suggestedPrompts: [], error: error instanceof Error ? error.message : String(error) };
     }
     const [executable, ...args] = command;
+    if (params.agentType === 'codebuddy-cli' || params.agentType === 'workbuddy' || isCodeBuddyExecutable(executable)) {
+      return { success: false, content: '', agentName: this.getAgentDisplayName(params.agentType), suggestedPrompts: [], error: params.agentType === 'workbuddy' ? 'WorkBuddy 当前未提供可用的 ACP 聊天连接；127.0.0.1:18488 是健康探测地址。CodeBuddy CLI 请切换到本机 CLI 管道。' : 'CodeBuddy CLI 的 ACP 认证路径在当前版本无法完成；请使用本机 CodeBuddy CLI 管道，不会打开 ACP 登录窗口。' };
+    }
     const agentTitle = this.getAgentDisplayName(params.agentType);
     const promptText = [
       ...(params.systemPrompt ? ['System context:\n' + params.systemPrompt] : []),
@@ -506,13 +621,19 @@ export class DesktopAgentBridgeService {
     const start = Date.now();
     const agentTitle = this.getAgentDisplayName(params.agentType as any);
 
+    const legacyCodeBuddyCommand = params.agentType === 'workbuddy' && isCodeBuddyExecutable((params.cliCommand || '').trim().split(/\s+/)[0] || '');
+    if ((isCodeBuddyAgentType(params.agentType) || legacyCodeBuddyCommand) && params.bridgeType !== 'cli-pipe' && params.bridgeType !== 'http-proxy') {
+      const cliCommand = (params.cliCommand || 'codebuddy').replace(/\s+--acp\b/i, '').trim() || 'codebuddy';
+      return this.testConnectivity({ ...params, bridgeType: 'cli-pipe', cliCommand });
+    }
+
     if (params.bridgeType === 'acp-stdio') {
-      const defaultAcpCommand = params.agentType === 'workbuddy' ? 'codebuddy --acp' : params.agentType === 'codex-cli' ? 'codex-acp' : 'acp-claude-code';
+      const defaultAcpCommand = params.agentType === 'codex-cli' ? 'codex-acp' : 'acp-claude-code';
       return this.probeAcpConnectivity(params.cliCommand || defaultAcpCommand, params.agentType, start);
     }
 
     if (params.bridgeType === 'cli-pipe') {
-      const defaultCmd = params.agentType === 'workbuddy' ? 'codebuddy' : params.agentType === 'codex-cli' ? 'codex' : params.agentType === 'claude-cli' ? 'claude' : 'custom-local';
+      const defaultCmd = (isCodeBuddyAgentType(params.agentType) || params.agentType === 'workbuddy') ? 'codebuddy' : params.agentType === 'codex-cli' ? 'codex' : params.agentType === 'claude-cli' ? 'claude' : 'custom-local';
       const cmd = (params.cliCommand || defaultCmd).split(/\s+/)[0];
       return new Promise((resolve) => {
         try {
@@ -526,7 +647,9 @@ export class DesktopAgentBridgeService {
             if (code === 0) {
               resolve({
                 ok: true,
-                message: `本地 CLI (${agentTitle}) 可执行 --version；此项仅确认命令存在，不代表账号已登录或对话服务可用 (耗时 ${latency}ms)`,
+                message: isCodeBuddyAgentType(params.agentType) || params.agentType === 'workbuddy'
+                  ? `CodeBuddy CLI 可执行 (${latency}ms)，但 --version 不验证登录状态。若对话提示未认证，请在同一 Windows 用户终端运行 codebuddy，执行 /login 并选择“中国站登录”。`
+                  : `本地 CLI (${agentTitle}) 可执行 --version；此项仅确认命令存在，不代表账号已登录或对话服务可用 (耗时 ${latency}ms)`,
                 latencyMs: latency,
               });
             } else {
@@ -560,6 +683,9 @@ export class DesktopAgentBridgeService {
     }
 
     // HTTP proxy mode is only supported when the endpoint actually implements OpenAI-compatible models/chat routes.
+    if (params.agentType === 'codebuddy-cli') {
+      return { ok: false, message: 'CodeBuddy CLI 不提供 OpenAI-compatible HTTP 接口；请选择 CodeBuddy CLI 管道。', latencyMs: Date.now() - start };
+    }
     const defaultEndpoint = params.agentType === 'workbuddy' ? 'http://127.0.0.1:18488' : 'http://127.0.0.1:11434';
     const endpoint = (params.endpoint || defaultEndpoint).replace(/\/+$/, '');
     try {
@@ -597,8 +723,10 @@ export class DesktopAgentBridgeService {
 
   private static getAgentDisplayName(type: string): string {
     switch (type) {
+      case 'codebuddy-cli':
+        return '腾讯 CodeBuddy CLI（中国站账号）';
       case 'workbuddy':
-        return '腾讯 WorkBuddy (桌面客户端)';
+        return 'WorkBuddy Desktop (HTTP only)';
       case 'claude-cli':
         return 'Claude Desktop / CLI';
       case 'codex-cli':

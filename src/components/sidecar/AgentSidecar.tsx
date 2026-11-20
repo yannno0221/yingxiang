@@ -77,12 +77,19 @@ export const AgentSidecar: React.FC = () => {
     let totalPoints = 0;
     let hasPoints = false;
     let hasTokens = false;
+    let hasProviderManaged = false;
+    let totalProviderCredits = 0;
+    let hasProviderCredits = false;
 
     for (const m of activeSession.messages) {
       if (m.usage) {
         if (m.usage.billingType === 'points') {
           hasPoints = true;
           totalPoints += m.usage.pointsCost ?? 1;
+        } else if (m.usage.billingType === 'provider-managed') {
+          hasProviderManaged = true;
+          totalTokens += m.usage.totalTokens ?? 0;
+          if (Number.isFinite(m.usage.providerCredits)) { totalProviderCredits += m.usage.providerCredits!; hasProviderCredits = true; }
         } else {
           hasTokens = true;
           totalTokens += m.usage.totalTokens ?? 0;
@@ -91,8 +98,8 @@ export const AgentSidecar: React.FC = () => {
       }
     }
 
-    if (!hasPoints && !hasTokens) return null;
-    return { totalTokens, totalCostUsd, totalPoints, hasPoints, hasTokens };
+    if (!hasPoints && !hasTokens && !hasProviderManaged) return null;
+    return { totalTokens, totalCostUsd, totalPoints, hasPoints, hasTokens, hasProviderManaged, totalProviderCredits, hasProviderCredits };
   }, [activeSession?.messages]);
 
   // Close model menu when clicked outside
@@ -461,11 +468,11 @@ export const AgentSidecar: React.FC = () => {
               type="button"
               onClick={() => setSettingsOpen(true, 'api')}
               className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[10px] font-mono transition-all max-w-[140px] truncate shadow-sm group"
-              title="当前助手由本地宿主 Agent (如 WorkBuddy) 代理托管，推理完全由本地电脑承担。点击前往设置调试"
+              title={desktopAgentType === 'codebuddy-cli' ? '由本机 CodeBuddy CLI 中国站账号和 CLI 模型配置处理；点击查看接入设置' : '当前由本地宿主 Agent 代理托管；点击前往设置调试'}
             >
               <Laptop className="w-3 h-3 text-white shrink-0" />
               <span className="truncate font-semibold">
-                {desktopAgentType === 'workbuddy' ? 'WorkBuddy 代理' : desktopAgentType === 'claude-cli' ? 'Claude 代理' : '本地 Agent'}
+                {desktopAgentType === 'codebuddy-cli' ? 'CodeBuddy CLI' : desktopAgentType === 'workbuddy' ? 'WorkBuddy HTTP' : desktopAgentType === 'claude-cli' ? 'Claude 代理' : '本地 Agent'}
               </span>
             </button>
           ) : (
@@ -632,10 +639,10 @@ export const AgentSidecar: React.FC = () => {
             <button
               onClick={() => setSettingsOpen(true, 'api')}
               className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-white text-[10px] font-mono truncate max-w-[140px] transition-all"
-              title="当前由本地宿主 Agent (如 WorkBuddy) 代理托管，点击前往设置"
+              title={desktopAgentType === 'codebuddy-cli' ? 'CodeBuddy CLI 使用其中国站账号、模型配置与额度；点击查看连接状态' : '当前由所选本地 Agent 处理；点击前往连接设置'}
             >
               <Laptop className="w-3 h-3 text-white shrink-0" />
-              <span className="truncate">{desktopAgentType === 'workbuddy' ? 'WorkBuddy' : desktopAgentType}</span>
+              <span className="truncate">{desktopAgentType === 'codebuddy-cli' ? 'CodeBuddy CLI' : desktopAgentType === 'workbuddy' ? 'WorkBuddy' : desktopAgentType}</span>
             </button>
           ) : (
             <button
@@ -655,6 +662,8 @@ export const AgentSidecar: React.FC = () => {
               className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/10 text-[10px] font-mono select-none"
               title="当前会话累计消耗统计"
             >
+              {sessionTotalUsage.hasProviderManaged && <span className="text-slate-300">CodeBuddy 账号额度{sessionTotalUsage.totalTokens ? ` · ${sessionTotalUsage.totalTokens.toLocaleString()} Tok` : ''}</span>}
+              {sessionTotalUsage.hasProviderManaged && sessionTotalUsage.hasTokens && <span className="text-slate-600">·</span>}
               {sessionTotalUsage.hasPoints && (
                 <span className="text-amber-400 flex items-center gap-1">
                   <Zap className="w-2.5 h-2.5 fill-amber-400/20" />

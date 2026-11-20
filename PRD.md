@@ -13,7 +13,7 @@
 打造一款**本地优先、隐私掌控、专业级**的 AI 视觉创作桌面工作台。
 - **告别 SaaS 束缚**：不强制注册账号或订阅，全部数据与图片保存在本地，走用户自备 API Key 与 MCP 协议。
 - **空间化创作**：从传统表单模式升级为类似 Figma / Recraft 的**二维无限画布（Infinite Canvas）**，文生图与图生图在同一空间坐标系内直观对比与连线演化。
-- **多模态 Agent 协同**：右侧抽屉式集成 AI 灵感助手，专注于提示词打磨与卡片化流转，支持 MCP 协议无缝接入腾讯 WorkBuddy、Claude、Codex 等。
+- **多模态 Agent 协同**：右侧抽屉式集成 AI 灵感助手，专注于提示词打磨与卡片化流转，支持通过本机 Agent 适配器接入 CodeBuddy CLI、Claude、Codex 等。
 
 ---
 
@@ -81,7 +81,7 @@
 2. **ACP 标准协议架构 (Agent Client Protocol) 与本地宿主代理**：
    - 画布定位为 **Agent Client（编排器/交互前端宿主）**，不再是直接调用大模型 API 的客户端，由本地 Agent 进程全权负责鉴权、计费额度、模型路由和上下文压缩；
    - 协议收敛至业界标准 **ACP (JSON-RPC 2.0 over stdio)**：
-     - **腾讯 WorkBuddy / CodeBuddy**：对接独立 CLI `codebuddy --acp` 模式（共用同一套账号、额度与模型）；
+     - **腾讯 CodeBuddy**：通过本机 CodeBuddy CLI 的非交互管道接入；账号、模型配置与额度由该 CLI/账号管理。WorkBuddy 桌面端的 `127.0.0.1:18488` 仅健康探测，不作为聊天 API；
      - **Codex**：对接 `@agentclientprotocol/codex-acp` 或 `codex --acp`；
      - **Claude Code**：对接 `acp-claude-code` 或 `claude --acp`；
    - **反向 MCP 工具注入 (Reverse Canvas MCP Tools)**：画布向本地 Agent 注入 `canvas_create_image_node`, `canvas_create_sticky_note`, `canvas_tidy_layout` 反向工具，实现智能体自主向画布生图与批注。
@@ -102,7 +102,7 @@
 6. **多会话管理与真实消耗统计**：
    - 支持创建新对话、会话历史列表切换、删除；
    - 聊天会话全量保存在本地 SQLite 中，永久持久化；
-   - 会话中实时统计并展示 WorkBuddy 算力点与 Token/美元真实消耗量。
+   - 按实际服务商返回的 usage 展示用量：CodeBuddy CLI 使用其账号额度，不由画布伪造 WorkBuddy 积分或美元扣费；自定义 API 仅在返回真实 Token 用量时显示相应统计。
 
 ### 模块四：个性化外观换肤与系统设置
 1. **自定义背景换肤**：

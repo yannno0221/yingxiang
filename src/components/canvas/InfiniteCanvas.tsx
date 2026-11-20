@@ -25,6 +25,8 @@ import { CanvasContextMenu, ContextMenuProps } from './CanvasContextMenu';
 import { SmartGuideOverlay } from './SmartGuideOverlay';
 import { SmartGuidesEngine } from '../../services/smartGuides';
 import { useCanvasStore } from '../../store/canvasStore';
+import { db } from '../../db';
+import { ImageCacheService } from '../../services/imageCache';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useToast } from '../common/Toast';
@@ -167,16 +169,29 @@ const CanvasInner: React.FC = () => {
 
   // Initialize canvas from active project data
   useEffect(() => {
-    if (activeProject) {
-      initCanvas(
-        activeProject.nodes || [],
-        activeProject.edges || [],
-        activeProject.viewport
-      );
-      if (activeProject.viewport) {
-        flow.setViewport(activeProject.viewport);
-      }
-    }
+    if (!activeProject) return;
+    let cancelled = false;
+    const projectId = activeProject.id;
+    void ImageCacheService.restoreProjectNodes(activeProject.nodes || []).then((nodes) => {
+      if (cancelled) return;
+      initCanvas(nodes, activeProject.edges || [], activeProject.viewport);
+      if (activeProject.viewport) flow.setViewport(activeProject.viewport);
+      // Background warm-up writes older remote assets to IndexedDB so the next reload is offline-safe.
+      void Promise.all(nodes.map((node) => ImageCacheService.persistNodeImages(node)))
+        .then(async (durableNodes) => {
+          if (cancelled || useProjectStore.getState().activeProjectId !== projectId) return;
+          await db.projects.update(projectId, { nodes: durableNodes, nodeCount: durableNodes.length });
+          useProjectStore.setState((state) => ({
+            activeProject: state.activeProject?.id === projectId ? { ...state.activeProject, nodes: durableNodes } : state.activeProject,
+            projects: state.projects.map((project) => project.id === projectId ? { ...project, nodeCount: durableNodes.length } : project),
+          }));
+        })
+        .catch((error) => console.warn('Canvas image persistence warm-up failed:', error));
+    }).catch((error) => {
+      console.warn('Canvas image restoration failed:', error);
+      if (!cancelled) initCanvas(activeProject.nodes || [], activeProject.edges || [], activeProject.viewport);
+    });
+    return () => { cancelled = true; };
   }, [activeProject?.id]);
 
   // Handle double-click on empty canvas to create a new frame

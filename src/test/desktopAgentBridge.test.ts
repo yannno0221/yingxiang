@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { DesktopAgentBridgeService } from '../server/agentBridgeService';
+import path from 'node:path';
+import { buildCodeBuddyCliArgs, DesktopAgentBridgeService, parseCodeBuddyStreamJson } from '../server/agentBridgeService';
 import { AIService } from '../services/api';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { useSettingsStore } from '../store/settingsStore';
@@ -24,6 +25,74 @@ describe('Desktop Host Agent Bridge & Pure Intelligence Dual-Engine', () => {
       });
       expect(result.success).toBe(false);
       expect(result.error).toContain('unsupported shell operators');
+    });
+
+    it('routes the explicit CodeBuddy CLI provider to the installed CLI instead of WorkBuddy or ACP HTTP', async () => {
+      const spy = vi.spyOn(DesktopAgentBridgeService, 'callCli').mockResolvedValueOnce({
+        success: true, content: 'CodeBuddy fixture', agentName: '腾讯 CodeBuddy CLI', suggestedPrompts: [],
+      });
+      const result = await DesktopAgentBridgeService.callAgent({
+        agentType: 'codebuddy-cli', bridgeType: 'acp-stdio', cliCommand: 'codebuddy --acp',
+        messages: [{ role: 'user', content: 'hello' }],
+      });
+      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ agentType: 'codebuddy-cli', bridgeType: 'cli-pipe', cliCommand: 'codebuddy' }));
+      expect(result.content).toBe('CodeBuddy fixture');
+    });
+
+
+    it('normalizes CodeBuddy headless arguments, preserves model selection, and keeps the CLI permission-safe', () => {
+      const args = buildCodeBuddyCliArgs(['--model', 'hy3', '--input-format', 'text', '--output-format=json', '--tools', 'default', '--permission-mode', 'bypassPermissions', '--dangerously-skip-permissions', '-y', '--acp'], 'extra system rules');
+      expect(args).toContain('--model');
+      expect(args[args.indexOf('--model') + 1]).toBe('hy3');
+      expect(args.filter((arg) => arg === '--input-format')).toHaveLength(1);
+      expect(args[args.indexOf('--input-format') + 1]).toBe('stream-json');
+      expect(args[args.indexOf('--output-format') + 1]).toBe('stream-json');
+      expect(args[args.indexOf('--tools') + 1]).toBe('');
+      expect(args).toContain('--append-system-prompt');
+      expect(args).not.toContain('--acp');
+      expect(args).not.toContain('-y');
+      expect(args.some((arg) => arg.includes('dangerously-skip-permissions'))).toBe(false);
+      expect(args[args.indexOf('--permission-mode') + 1]).toBe('default');
+    });
+
+    it('accepts CodeBuddy credits only when the stream explicitly confirms them', () => {
+      const confirmed = parseCodeBuddyStreamJson(JSON.stringify({ type: 'result', result: 'ok', usage: { input_tokens: 3, output_tokens: 2 }, _meta: { 'codebuddy.ai/turnUsage': { total: { credits: 1.25, creditStatus: 'confirmed' }, stages: [{ model: 'hy3' }] } } }));
+      const unconfirmed = parseCodeBuddyStreamJson(JSON.stringify({ type: 'result', result: 'ok', _meta: { 'codebuddy.ai/turnUsage': { total: { credits: 8 } } } }));
+      expect(confirmed.rawUsage?.credits).toBe(1.25);
+      expect(confirmed.model).toBe('hy3');
+      expect(unconfirmed.rawUsage?.credits).toBeUndefined();
+    });
+
+    it('uses CodeBuddy stream-json CLI mode and reports actual provider credits without bypassing tools permissions', async () => {
+      const fixture = path.resolve(__dirname, 'fixtures/codebuddyStreamFixture.mjs');
+      const cliCommand = JSON.stringify(process.execPath) + ' ' + JSON.stringify(fixture) + ' --model hy3 --input-format text --output-format json --tools default';
+      const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const result = await DesktopAgentBridgeService.callCli({
+        agentType: 'codebuddy-cli', bridgeType: 'cli-pipe', cliCommand,
+        systemPrompt: 'system context',
+        messages: [{ role: 'user', content: 'inspect image', imageUrl: png }],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.content).toBe('CodeBuddy fixture response with image');
+      expect(result.usage?.billingType).toBe('provider-managed');
+      expect(result.usage?.providerCredits).toBe(2.5);
+      expect(result.usage?.model).toBe('fixture-model');
+    });
+
+
+    it('refuses to start CodeBuddy through ACP and leaves the browser sign-in path unused', async () => {
+      const result = await DesktopAgentBridgeService.callAcpStdio({
+        agentType: 'codebuddy-cli', bridgeType: 'acp-stdio', cliCommand: 'codebuddy --acp', messages: [{ role: 'user', content: 'test' }],
+      });
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('CodeBuddy CLI 管道');
+    });
+
+    it('does not treat WorkBuddy health-probe HTTP as CodeBuddy chat HTTP', async () => {
+      const result = await DesktopAgentBridgeService.testConnectivity({ agentType: 'codebuddy-cli', bridgeType: 'http-proxy', endpoint: 'http://127.0.0.1:18488' });
+      expect(result.ok).toBe(false);
+      expect(result.message).toContain('CodeBuddy CLI 不提供 OpenAI-compatible HTTP');
     });
 
     it('reports WorkBuddy 18488 as probe-only, not an OpenAI chat endpoint', async () => {

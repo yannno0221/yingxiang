@@ -183,7 +183,8 @@ export interface MessageUsage {
   totalTokens?: number;
   costUsd?: number;
   pointsCost?: number;
-  billingType: 'points' | 'tokens-usd';
+  providerCredits?: number;
+  billingType: 'points' | 'tokens-usd' | 'provider-managed';
   model?: string;
   agentType?: string;
 }
@@ -218,7 +219,7 @@ export interface MCPServerConfig {
 }
 
 export type AgentExecutionMode = 'direct-api' | 'desktop-agent';
-export type DesktopAgentType = 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
+export type DesktopAgentType = 'codebuddy-cli' | 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
 export type DesktopAgentBridgeType = 'acp-stdio' | 'http-proxy' | 'cli-pipe';
 
 export type AgentProtocol = 'openai-compatible' | 'anthropic-claude';

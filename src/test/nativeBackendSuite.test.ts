@@ -7,12 +7,25 @@ import { McpProcessManager } from '../server/mcpService';
 import { CollabService } from '../server/collabService';
 import { DesktopAdapter } from '../services/desktopAdapter';
 
+const { execFileMock } = vi.hoisted(() => ({ execFileMock: vi.fn() }));
+vi.mock('child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  return { ...actual, execFile: execFileMock };
+});
+
+
 describe('Native Backend Suite & Full-Stack Engine', () => {
   const testOutputDir = path.resolve(__dirname, '../../test_outputs');
   const testDbDir = path.resolve(__dirname, '../../test_data');
   const testDbPath = path.join(testDbDir, 'test_workspace.sqlite');
 
   beforeEach(() => {
+    execFileMock.mockReset();
+    execFileMock.mockImplementation((_file: string, _args: unknown, optionsOrCallback: unknown, callback?: (error: Error | null) => void) => {
+      const done = typeof optionsOrCallback === 'function' ? optionsOrCallback as (error: Error | null) => void : callback;
+      done?.(null);
+      return {} as any;
+    });
     FileService.setOutputDir(testOutputDir);
     SqliteService.setDatabasePath(testDbPath);
   });
@@ -30,6 +43,7 @@ describe('Native Backend Suite & Full-Stack Engine', () => {
     } catch {
       // ignore
     }
+    FileService.setOutputDir(path.resolve(__dirname, '../../outputs'));
   });
 
   describe('FileService & Local Physical Disk Storage', () => {

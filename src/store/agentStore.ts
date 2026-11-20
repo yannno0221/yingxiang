@@ -220,10 +220,10 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           model: settings.agentModel || 'gpt-4o',
           protocol: settings.agentProtocol || 'openai-compatible',
           executionMode: settings.agentExecutionMode || 'direct-api',
-          desktopAgentType: settings.desktopAgentType || 'workbuddy',
-          desktopAgentBridgeType: settings.desktopAgentBridgeType || 'acp-stdio',
+          desktopAgentType: settings.desktopAgentType || 'codebuddy-cli',
+          desktopAgentBridgeType: settings.desktopAgentBridgeType || 'cli-pipe',
           desktopAgentEndpoint: settings.desktopAgentEndpoint || 'http://127.0.0.1:18488',
-          desktopAgentCliCommand: settings.desktopAgentCliCommand || 'codebuddy --acp',
+          desktopAgentCliCommand: settings.desktopAgentCliCommand || 'codebuddy',
         }
       );
 
@@ -253,7 +253,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       console.error('Agent chat error:', e);
       const isDesktop = settings.agentExecutionMode === 'desktop-agent';
       const hint = isDesktop
-        ? '请检查电脑上的宿主程序（如 WorkBuddy）是否已在后台启动并在对应端口提供服务，或检查后台网关服务是否运行。'
+        ? settings.desktopAgentType === 'codebuddy-cli'
+          ? '当前接入的是 CodeBuddy CLI，而不是 WorkBuddy。请在同一 Windows 用户终端运行 codebuddy，执行 /login 并选择中国站登录；模型和额度由 CodeBuddy 账号管理。'
+          : '请检查所选本地 Agent CLI 的安装、登录和连接配置。'
         : '请点击顶部栏【系统设置】->【模型与 API Key】，使用【测试 Agent 连通性】功能检查服务配置与密钥有效性。';
       const errorMsg: ChatMessage = {
         id: `msg-err-${Date.now()}`,

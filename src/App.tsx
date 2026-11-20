@@ -13,6 +13,7 @@ const ViewportFallback: React.FC = () => (
 import { ToastProvider } from './components/common/Toast';
 import { useProjectStore } from './store/projectStore';
 import { useSettingsStore } from './store/settingsStore';
+import { useAgentStore } from './store/agentStore';
 
 export const AppContent: React.FC = () => {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
@@ -26,6 +27,10 @@ export const AppContent: React.FC = () => {
   useEffect(() => {
     loadSettings();
   }, []);
+
+  useEffect(() => {
+    if (!activeProjectId) useAgentStore.getState().setSidecarOpen(false);
+  }, [activeProjectId]);
 
   const isVideoWallpaper = Boolean(
     wallpaperType === 'video' ||
@@ -73,7 +78,7 @@ export const AppContent: React.FC = () => {
         {activeProjectId ? <InfiniteCanvas /> : <ProjectDashboard />}
       </div>
 
-      {/* Persistent Multimodal Agent Sidecar (Collapsible / Resizable) */}
+      {/* The sidecar stays mounted for session continuity, but is forcibly closed in the project hall. */}
       <AgentSidecar />
 
       {/* Settings & Theming Modal */}

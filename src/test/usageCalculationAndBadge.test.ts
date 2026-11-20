@@ -40,6 +40,15 @@ describe('Real Usage Calculation & Consumption Badges (Points vs Token/USD)', ()
       expect(UsageCalculator.calculatePoints(5000)).toBe(3);
     });
 
+    it('does not invent WorkBuddy point or USD billing for CodeBuddy CLI', () => {
+      const usage = UsageCalculator.createUsage({ agentType: 'codebuddy-cli', model: 'codebuddy', promptText: 'hello', responseText: 'world' });
+      expect(usage.billingType).toBe('provider-managed');
+      expect(usage.pointsCost).toBeUndefined();
+      expect(usage.costUsd).toBeUndefined();
+      expect(usage.totalTokens).toBeUndefined();
+      expect(usage.agentType).toBe('codebuddy-cli');
+    });
+
     it('creates points usage metadata for WorkBuddy agent', () => {
       const usage = UsageCalculator.createUsage({
         agentType: 'workbuddy',

@@ -24,17 +24,92 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       expect(retrieved).toBe(mockSvgDataUrl);
     });
 
-    it('does not cache an unverified remote URL as if it were a recoverable image', async () => {
+    it('fetches and stores remote image bytes before considering a URL recoverable', async () => {
       (ImageCacheService as any).memoryCache.clear();
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['cached-pixel'], { type: 'image/png' }) }));
+      const blob = new (window as any).Blob(['cached-pixel'], { type: 'image/png' });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => blob }));
       const url = 'https://expired-storage.example.test/image.png';
-      await ImageCacheService.cacheImage('remote-image', url);
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      const durable = await ImageCacheService.cacheImage('remote-image', url);
+      expect(durable).toMatch(/^data:image\/png;base64,/);
       (ImageCacheService as any).memoryCache.clear();
       const recovered = await ImageCacheService.recoverImage(url, 'offline recovery');
-      expect(recovered).not.toBe(url);
-      expect(recovered.startsWith('data:image/')).toBe(true);
+      expect(recovered).toBe(durable);
       vi.unstubAllGlobals();
+    });
+
+
+    it('does not reuse a cached image for another source when a node id is recycled', async () => {
+      (ImageCacheService as any).memoryCache.clear();
+      const previous = PlaceholderGenerator.createSvg('previous image', '1:1');
+      const nextBlob = new (window as any).Blob(['new-image-bytes'], { type: 'image/png' });
+      await db.cachedImages.put({ id: 'reused-node', dataUrl: previous, mimeType: 'image/svg+xml', sourceUrl: 'https://old.example/image.png', createdAt: 1 });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => nextBlob }));
+
+      const result = await ImageCacheService.cacheImage('reused-node', 'https://new.example/image.png');
+      expect(result).toMatch(/^data:image\/png;base64,/);
+      expect(result).not.toBe(previous);
+      expect((await db.cachedImages.get('reused-node'))?.sourceUrl).toBe('https://new.example/image.png');
+      vi.unstubAllGlobals();
+    });
+
+    it('keeps a previous valid cached image when fetching its replacement fails', async () => {
+      (ImageCacheService as any).memoryCache.clear();
+      const previous = PlaceholderGenerator.createSvg('previous image', '1:1');
+      await db.cachedImages.put({ id: 'offline-node', dataUrl: previous, mimeType: 'image/svg+xml', sourceUrl: 'https://old.example/image.png', createdAt: 1 });
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+
+      const result = await ImageCacheService.cacheImage('offline-node', 'https://new.example/image.png');
+      expect(result).toBe('https://new.example/image.png');
+      expect(await db.cachedImages.get('offline-node')).toMatchObject({ dataUrl: previous, sourceUrl: 'https://old.example/image.png' });
+      vi.unstubAllGlobals();
+    });
+
+    it('does not restore a legacy key-only image over a newer project image URL', async () => {
+      (ImageCacheService as any).memoryCache.clear();
+      const previous = PlaceholderGenerator.createSvg('previous generation', '1:1');
+      const currentUrl = 'https://new.example/current.png';
+      await db.cachedImages.put({ id: 'legacy-node', dataUrl: previous, mimeType: 'image/svg+xml', createdAt: 1 });
+      const restored = await ImageCacheService.restoreProjectNodes([{ id: 'legacy-node', data: { resultImageUrl: currentUrl } }]);
+      expect(restored[0].data.resultImageUrl).toBe(currentUrl);
+    });
+
+    it('persists all node and gallery image variants and restores them after memory cache loss', async () => {
+      const result = PlaceholderGenerator.createSvg('Result', '1:1');
+      const original = PlaceholderGenerator.createSvg('Original', '1:1');
+      const variation = PlaceholderGenerator.createSvg('Variation', '16:9');
+      const reference = PlaceholderGenerator.createSvg('Reference', '4:3');
+      const node: any = {
+        id: 'persist-node',
+        data: {
+          resultImageUrl: result,
+          originalImageUrl: original,
+          params: { prompt: 'test', sourceImageUrl: original, referenceImages: [{ id: 'ref-1', sourceNodeId: 'upstream', imageUrl: reference }] },
+          variations: [{ id: 'var-1', imageUrl: variation, prompt: 'variation', createdAt: 1 }],
+        },
+      };
+
+      const persisted = await ImageCacheService.persistNodeImages(node);
+      expect(await ImageCacheService.getCachedDataUrl('persist-node')).toBe(result);
+      expect(await ImageCacheService.getCachedDataUrl('persist-node::original')).toBe(original);
+      expect(await ImageCacheService.getCachedDataUrl('persist-node::variation::var-1')).toBe(variation);
+      expect(await ImageCacheService.getCachedDataUrl('persist-node::ref::ref-1')).toBe(reference);
+
+      (ImageCacheService as any).memoryCache.clear();
+      const restored = await ImageCacheService.restoreProjectNodes([{
+        ...node,
+        data: {
+          ...node.data,
+          resultImageUrl: result,
+          originalImageUrl: original,
+          params: { ...node.data.params, sourceImageUrl: original, referenceImages: [{ id: 'ref-1', sourceNodeId: 'upstream', imageUrl: reference }] },
+          variations: [{ ...node.data.variations[0], imageUrl: variation }],
+        },
+      }]);
+      expect(restored[0].data.resultImageUrl).toBe(result);
+      expect(restored[0].data.originalImageUrl).toBe(original);
+      expect(restored[0].data.variations[0].imageUrl).toBe(variation);
+      expect(restored[0].data.params.sourceImageUrl).toBe(original);
+      expect(restored[0].data.params.referenceImages[0].imageUrl).toBe(reference);
     });
 
     it('should gracefully self-heal when an image URL fails to load', async () => {
@@ -49,9 +124,9 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       expect(recovered).toBeDefined();
       expect(recovered.startsWith('data:image/')).toBe(true);
 
-      // Verify it was cached so subsequent lookups return instantly
+      // Do not cache placeholders under a broken URL, so a later recovery can still win.
       const cached = await ImageCacheService.getCachedDataUrl(brokenUrl);
-      expect(cached).toBe(recovered);
+      expect(cached).toBeNull();
     });
   });
 

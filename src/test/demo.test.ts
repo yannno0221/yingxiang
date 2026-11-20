@@ -89,6 +89,18 @@ describe('Interactive Demo Suite & Starter Canvas Topology', () => {
     expect(demo?.name).toContain('全功能示范');
   });
 
+  it('always starts in the project hall instead of restoring a previously open canvas', async () => {
+    const project: any = { id: 'proj-previous', name: 'Previous canvas', nodeCount: 0, createdAt: 1, updatedAt: 2, nodes: [], edges: [] };
+    vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce([project]);
+    localStorage.setItem('last_active_project_id', project.id);
+
+    await useProjectStore.getState().loadProjects();
+
+    expect(useProjectStore.getState().activeProjectId).toBeNull();
+    expect(useProjectStore.getState().activeProject).toBeNull();
+    expect(localStorage.getItem('last_active_project_id')).toBeNull();
+  });
+
   it('should open and close projects cleanly', async () => {
     const mockProj: any = {
       id: 'proj-test',

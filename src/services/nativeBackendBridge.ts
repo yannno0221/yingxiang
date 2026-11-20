@@ -264,7 +264,7 @@ export class NativeBackendBridge {
    * Call local desktop agent (WorkBuddy / Claude / Codex)
    */
   static async callDesktopAgent(params: {
-    agentType: 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
+    agentType: 'codebuddy-cli' | 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
     bridgeType: 'http-proxy' | 'cli-pipe' | 'acp-stdio';
     endpoint?: string;
     cliCommand?: string;

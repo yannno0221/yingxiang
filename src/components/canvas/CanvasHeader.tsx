@@ -201,7 +201,7 @@ export const CanvasHeader: React.FC = () => {
         <div className="flex items-center gap-2 pointer-events-auto">
           {/* Back Button */}
           <button
-            onClick={closeProject}
+            onClick={() => { useAgentStore.getState().setSidecarOpen(false); closeProject(); }}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus,#f59e0b)]"
             title="返回项目大厅"
           >

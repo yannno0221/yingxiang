@@ -14,44 +14,122 @@ export class ImageCacheService {
    */
   static async cacheImage(key: string, urlOrDataUrl: string, mimeType = 'image/png'): Promise<string> {
     if (!urlOrDataUrl) return urlOrDataUrl;
+    if (!db.cachedImages) {
+      if (urlOrDataUrl.startsWith('data:image/')) this.memoryCache.set(key, urlOrDataUrl);
+      return urlOrDataUrl;
+    }
 
-    // Only cache renderable data locally. Keeping a remote URL in this map would make
-    // a later recovery return the same broken URL instead of the persisted image.
     if (urlOrDataUrl.startsWith('data:image/')) {
+      if (this.memoryCache.get(key) === urlOrDataUrl) return urlOrDataUrl;
+      try {
+        const existing = await db.cachedImages.get(key);
+        if (existing?.dataUrl === urlOrDataUrl) {
+          this.memoryCache.set(key, urlOrDataUrl);
+          return urlOrDataUrl;
+        }
+      } catch {}
       this.memoryCache.set(key, urlOrDataUrl);
       this.memoryCache.set(urlOrDataUrl, urlOrDataUrl);
+      try {
+        await db.cachedImages.put({ id: key, dataUrl: urlOrDataUrl, mimeType, sourceUrl: undefined, createdAt: Date.now() });
+      } catch (error) { console.warn('ImageCacheService.cacheImage failed:', error); }
+      return urlOrDataUrl;
     }
 
-    try {
-      // 若已经是 base64 data URI，直接持久化落库
-      if (urlOrDataUrl.startsWith('data:image/')) {
-        await db.cachedImages.put({
-          id: key,
-          dataUrl: urlOrDataUrl,
-          mimeType,
-          sourceUrl: undefined,
-          createdAt: Date.now(),
-        });
+    if (urlOrDataUrl.startsWith('http://') || urlOrDataUrl.startsWith('https://') || urlOrDataUrl.startsWith('/outputs/')) {
+      try {
+        // A node key is reused when an image changes. Only reuse a keyed record
+        // when it belongs to this exact source URL; otherwise the gallery can
+        // silently show the previous generation after a refresh.
+        const keyedRecord = await db.cachedImages.get(key);
+        const keyedMatch = keyedRecord?.dataUrl && (keyedRecord.sourceUrl === urlOrDataUrl || keyedRecord.dataUrl === urlOrDataUrl)
+          ? keyedRecord.dataUrl
+          : null;
+        const existing = keyedMatch || await this.getCachedDataUrl(urlOrDataUrl);
+        if (existing) {
+          this.memoryCache.set(key, existing);
+          return existing;
+        }
+        const stored = await this.fetchAndStoreAsBase64(key, urlOrDataUrl, mimeType);
+        if (stored) return stored;
+        // A failed refresh must not destroy an older valid cached asset for this key.
+        if (keyedRecord?.dataUrl) this.memoryCache.set(key, keyedRecord.dataUrl);
         return urlOrDataUrl;
-      }
-
-      // 若为 http/https 远程直链，在后台转换为 base64 存入 IndexedDB
-      if (urlOrDataUrl.startsWith('http://') || urlOrDataUrl.startsWith('https://')) {
-        // 先异步拉取并存入
-        this.fetchAndStoreAsBase64(key, urlOrDataUrl, mimeType).catch(() => {});
-      }
-    } catch (e) {
-      console.warn('ImageCacheService.cacheImage failed:', e);
+      } catch (error) { console.warn('ImageCacheService.cacheImage failed:', error); }
     }
-
     return urlOrDataUrl;
+  }
+
+  static async persistNodeImages<T extends { id: string; data: any }>(node: T): Promise<T> {
+    const data = node.data || {};
+    const persist = async (key: string, url?: string): Promise<string | undefined> =>
+      url ? await this.cacheImage(key, url) : url;
+    const [resultImageUrl, originalImageUrl] = await Promise.all([
+      persist(node.id, data.resultImageUrl),
+      persist(node.id + '::original', data.originalImageUrl),
+    ]);
+    const params = data.params ? { ...data.params } : data.params;
+    if (params) {
+      params.sourceImageUrl = await persist(node.id + '::source', params.sourceImageUrl);
+      if (Array.isArray(params.referenceImages)) {
+        params.referenceImages = await Promise.all(params.referenceImages.map(async (ref: any) => ({
+          ...ref,
+          imageUrl: await persist(node.id + '::ref::' + String(ref.id || ref.sourceNodeId || 'asset'), ref.imageUrl),
+        })));
+      }
+    }
+    const variations = Array.isArray(data.variations)
+      ? await Promise.all(data.variations.map(async (variation: any, index: number) => ({
+          ...variation,
+          imageUrl: await persist(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
+        })))
+      : data.variations;
+    return { ...node, data: { ...data, resultImageUrl, originalImageUrl, params, variations } };
+  }
+
+  static async restoreProjectNodes<T extends Array<{ id: string; data: any }>>(nodes: T): Promise<T> {
+    const restored = await Promise.all(nodes.map(async (node) => {
+      const data = node.data || {};
+      const restore = async (key: string, current?: string) => {
+        let keyed: string | null = null;
+        if (current) {
+          try {
+            const record = await db.cachedImages.get(key);
+            if (record?.dataUrl && (record.sourceUrl === current || record.dataUrl === current)) keyed = record.dataUrl;
+          } catch {}
+        }
+        return keyed || (current ? await this.getCachedDataUrl(current) : null) || current;
+      };
+      const [resultImageUrl, originalImageUrl] = await Promise.all([
+        restore(node.id, data.resultImageUrl),
+        restore(node.id + '::original', data.originalImageUrl),
+      ]);
+      const params = data.params ? { ...data.params } : data.params;
+      if (params) {
+        params.sourceImageUrl = await restore(node.id + '::source', params.sourceImageUrl);
+        if (Array.isArray(params.referenceImages)) {
+          params.referenceImages = await Promise.all(params.referenceImages.map(async (ref: any) => ({
+            ...ref,
+            imageUrl: await restore(node.id + '::ref::' + String(ref.id || ref.sourceNodeId || 'asset'), ref.imageUrl),
+          })));
+        }
+      }
+      const variations = Array.isArray(data.variations)
+        ? await Promise.all(data.variations.map(async (variation: any, index: number) => ({
+            ...variation,
+            imageUrl: await restore(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
+          })))
+        : data.variations;
+      return { ...node, data: { ...data, resultImageUrl, originalImageUrl, params, variations } };
+    }));
+    return restored as unknown as T;
   }
 
   /**
    * 从缓存中获取图片的 Data URI
    */
   static async getCachedDataUrl(keyOrUrl: string): Promise<string | null> {
-    if (!keyOrUrl) return null;
+    if (!keyOrUrl || !db.cachedImages) return this.memoryCache.get(keyOrUrl) || null;
 
     if (this.memoryCache.has(keyOrUrl)) {
       return this.memoryCache.get(keyOrUrl)!;
@@ -97,18 +175,8 @@ export class ImageCacheService {
     // 2. 无缝自愈为离线高质感矢量/动图
     const fallback = PlaceholderGenerator.getFallbackForFormat(format, prompt, ratio);
     
-    // 写入缓存避免后续重复尝试失败
-    this.memoryCache.set(failingUrl, fallback);
-    try {
-      await db.cachedImages.put({
-        id: failingUrl,
-        dataUrl: fallback,
-        mimeType: 'image/svg+xml',
-        sourceUrl: failingUrl,
-        createdAt: Date.now(),
-      });
-    } catch {}
-
+    // A placeholder is a temporary UI fallback, not the original asset. Do not
+    // persist it under the broken URL or future retries would hide a recovered image.
     return fallback;
   }
 
@@ -117,31 +185,26 @@ export class ImageCacheService {
    */
   private static async fetchAndStoreAsBase64(key: string, url: string, mimeType: string): Promise<string | null> {
     try {
-      const resp = await fetch(url, { mode: 'cors' });
+      const resp = await fetch(url, { mode: 'cors', signal: AbortSignal.timeout(10000) });
       if (!resp.ok) return null;
       const blob = await resp.blob();
 
-      return new Promise((resolve) => {
+      return await new Promise((resolve) => {
         const reader = new FileReader();
-        reader.onloadend = async () => {
-          const dataUrl = reader.result as string;
-          if (dataUrl && dataUrl.startsWith('data:image/')) {
-            ImageCacheService.memoryCache.set(key, dataUrl);
-            ImageCacheService.memoryCache.set(url, dataUrl);
-            await db.cachedImages.put({
-              id: key,
-              dataUrl,
-              mimeType: blob.type || mimeType,
-              sourceUrl: url,
-              createdAt: Date.now(),
-            });
-            resolve(dataUrl);
-          } else {
-            resolve(null);
-          }
+        reader.onloadend = () => {
+          void (async () => {
+            try {
+              const dataUrl = reader.result as string;
+              if (!dataUrl || !dataUrl.startsWith('data:image/')) { resolve(null); return; }
+              ImageCacheService.memoryCache.set(key, dataUrl);
+              ImageCacheService.memoryCache.set(url, dataUrl);
+              await db.cachedImages.put({ id: key, dataUrl, mimeType: blob.type || mimeType, sourceUrl: url, createdAt: Date.now() });
+              resolve(dataUrl);
+            } catch { resolve(null); }
+          })();
         };
         reader.onerror = () => resolve(null);
-        reader.readAsDataURL(blob);
+        try { reader.readAsDataURL(blob); } catch { resolve(null); }
       });
     } catch {
       return null;
