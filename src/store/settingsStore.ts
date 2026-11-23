@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import { AppSettings, AspectRatio, Quality } from '../types';
-import { WALLPAPER_PRESETS } from '../assets/presets';
 import { db } from '../db';
 import { AIService, ConnectionTestResult } from '../services/api';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
+import { applyThemeMode, getStoredThemeMode, normalizeThemeMode } from '../services/themeMode';
 
 interface SettingsState extends AppSettings {
   isSettingsOpen: boolean;
@@ -11,6 +11,7 @@ interface SettingsState extends AppSettings {
   setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'defaults' | 'system') => void;
   setSettingsTab: (tab: 'appearance' | 'api' | 'defaults' | 'system') => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
+  toggleThemeMode: () => void;
   loadSettings: () => Promise<void>;
   resetSettings: () => void;
   testLocalConnection: () => Promise<{ ok: boolean; message: string }>;
@@ -24,12 +25,13 @@ interface SettingsState extends AppSettings {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  wallpaperUrl: WALLPAPER_PRESETS[0].url,
-  wallpaperPreset: WALLPAPER_PRESETS[0].id,
+  themeMode: getStoredThemeMode(),
+  wallpaperUrl: '',
+  wallpaperPreset: 'dot-grid',
   wallpaperType: 'image',
   videoMuted: true,
-  backgroundBlur: 16,
-  overlayOpacity: 72,
+  backgroundBlur: 0,
+  overlayOpacity: 0,
 
   defaultModel: 'gpt-image-2',
   defaultRatio: '1:1',
@@ -104,8 +106,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setSettingsTab: (tab) => set({ settingsTab: tab }),
 
+  toggleThemeMode: () => {
+    const next = get().themeMode === 'light' ? 'dark' : 'light';
+    void get().updateSettings({ themeMode: next });
+  },
+
   updateSettings: async (partial) => {
     set((state) => ({ ...state, ...partial }));
+    if (partial.themeMode) applyThemeMode(partial.themeMode);
     try {
       for (const [key, value] of Object.entries(partial)) {
         await db.settings.put({ key, value });
@@ -122,6 +130,21 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       for (const item of items) loaded[item.key] = item.value;
 
       if (!Array.isArray(loaded.agentSkills)) loaded.agentSkills = [];
+      if (!loaded.themeMode) loaded.themeMode = typeof localStorage !== 'undefined' ? localStorage.getItem('studio-mode') || 'dark' : 'dark';
+      loaded.themeMode = normalizeThemeMode(loaded.themeMode);
+      const retiredWallpaperIds = ['cyberpunk-dark', 'cosmic-nebula', 'abstract-fluid', 'aurora-borealis', 'golden-cyber', 'deep-forest-mist', 'glass-geometry', 'pure-dark'];
+      if (retiredWallpaperIds.includes(loaded.wallpaperPreset)) {
+        loaded.wallpaperPreset = 'dot-grid';
+        loaded.wallpaperUrl = '';
+        loaded.wallpaperType = 'image';
+        loaded.backgroundBlur = 0;
+        loaded.overlayOpacity = 0;
+        await db.settings.put({ key: 'wallpaperPreset', value: 'dot-grid' });
+        await db.settings.put({ key: 'wallpaperUrl', value: '' });
+        await db.settings.put({ key: 'wallpaperType', value: 'image' });
+        await db.settings.put({ key: 'backgroundBlur', value: 0 });
+        await db.settings.put({ key: 'overlayOpacity', value: 0 });
+      }
 
       // Auto migrate legacy keys if new separated keys are not set
       if (!loaded.imageApiKey && (loaded.openaiApiKey || loaded.customApiKey)) {
@@ -172,6 +195,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       }
       if (!loaded.saveDirectory) loaded.saveDirectory = DEFAULT_SETTINGS.saveDirectory;
       set((state) => ({ ...state, ...loaded }));
+      applyThemeMode(loaded.themeMode);
       if (!items.some((item) => item.key === 'saveDirectory')) {
         await db.settings.put({ key: 'saveDirectory', value: loaded.saveDirectory });
       }
@@ -182,6 +206,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   resetSettings: () => {
     set({ ...DEFAULT_SETTINGS });
+    applyThemeMode(DEFAULT_SETTINGS.themeMode);
   },
 
   testLocalConnection: async () => {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ToastProvider } from '../components/common/Toast';
 import { AgentSkillsModal } from '../components/sidecar/AgentSkillsModal';
-import { buildAgentSystemPrompt, exportAgentSkillZip, importAgentSkillFiles, importAgentSkillZip, MAX_AGENT_SKILL_CONTEXT_CHARS, parseAgentSkillMarkdown, serializeAgentSkillMarkdown } from '../services/agentSkills';
+import { buildAgentSystemPrompt, exportAgentSkillZip, importAgentSkillFiles, importAgentSkillZip, MAX_AGENT_SKILL_CONTEXT_CHARS, parseAgentSkillMarkdown, serializeAgentSkillMarkdown, matchAgentSkillCommand } from '../services/agentSkills';
 import { AgentSkill } from '../types';
 import { AIService } from '../services/api';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
@@ -69,6 +69,15 @@ describe('Agent skills', () => {
     const roundTrip = await importAgentSkillZip(zip, 789);
     expect(roundTrip).toMatchObject({ name: 'image-review', description: 'Inspect visual hierarchy', instructions: 'Describe the subject first.' });
     expect(roundTrip.resources).toHaveLength(3);
+  });
+
+  it('resolves explicit slash skill commands only for enabled skills', () => {
+    const enabled = { ...sampleSkill, name: 'composition-review', enabled: true };
+    const disabled = { ...sampleSkill, id: 'skill-off', name: 'lighting-notes', enabled: false };
+    expect(matchAgentSkillCommand('/composition-review build a rim-lit portrait', [enabled, disabled])).toEqual({ skill: enabled, prompt: 'build a rim-lit portrait' });
+    expect(matchAgentSkillCommand('/composition-review', [enabled])).toEqual({ skill: enabled, prompt: '' });
+    expect(matchAgentSkillCommand('/lighting-notes revise this', [disabled])).toBeNull();
+    expect(matchAgentSkillCommand('/unknown revise this', [enabled])).toBeNull();
   });
 
   it('adds only enabled skills to the assistant context and caps the injected text', () => {

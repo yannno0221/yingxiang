@@ -91,6 +91,40 @@ Minimalist botanical illustration in gold foil, pastel background
     expect(spawnedNode.data.parentId).toBeUndefined();
   });
 
+  it('starts a fresh conversation when the final historical session is deleted', async () => {
+    const finalSession = {
+      id: 'session-only', title: 'Only conversation', messages: [], createdAt: 1, updatedAt: 2,
+    } as any;
+    useAgentStore.setState({ sessions: [finalSession], activeSessionId: finalSession.id, activeSession: finalSession });
+    await useAgentStore.getState().deleteSession(finalSession.id);
+    const state = useAgentStore.getState();
+    expect(state.sessions).toHaveLength(1);
+    expect(state.activeSession?.title).toBe('新对话');
+    expect(state.activeSessionId).toBe(state.sessions[0].id);
+  });
+
+  it('keeps a newly selected session active when an older request finishes later', async () => {
+    const original = {
+      id: 'session-inflight', title: 'Original', messages: [], createdAt: 1, updatedAt: 1,
+    } as any;
+    useAgentStore.setState({ sessions: [original], activeSessionId: original.id, activeSession: original, isStreaming: false });
+    let resolveResponse!: (value: { content: string; suggestedPrompts: string[] }) => void;
+    const requestSpy = vi.spyOn(AIService, 'chatWithAgent').mockImplementation(() => new Promise((resolve) => { resolveResponse = resolve; }));
+    const pending = useAgentStore.getState().sendMessage('old conversation prompt');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(requestSpy).toHaveBeenCalled();
+
+    await useAgentStore.getState().createSession('Fresh conversation');
+    const freshId = useAgentStore.getState().activeSessionId;
+    resolveResponse({ content: 'late response', suggestedPrompts: [] });
+    await pending;
+
+    expect(useAgentStore.getState().activeSessionId).toBe(freshId);
+    expect(useAgentStore.getState().activeSession?.title).toBe('Fresh conversation');
+    expect(useAgentStore.getState().sessions.find((session) => session.id === original.id)?.messages.at(-1)?.content).toBe('late response');
+    requestSpy.mockRestore();
+  });
+
   it('should support switching between docked and floating window modes with positioning and sizing', () => {
     // 1. Initial default state
     expect(useAgentStore.getState().sidecarMode).toBe('docked');

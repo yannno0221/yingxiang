@@ -637,7 +637,7 @@ const CanvasInner: React.FC = () => {
           variant={BackgroundVariant.Dots}
           gap={24}
           size={1.5}
-          color="rgba(255, 255, 255, 0.08)"
+          color="var(--wallpaper-dot)"
         />
 
         <div className="absolute bottom-6 left-6 z-30 flex items-center gap-2">

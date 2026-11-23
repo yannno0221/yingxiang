@@ -225,6 +225,7 @@ export type DesktopAgentBridgeType = 'acp-stdio' | 'http-proxy' | 'cli-pipe';
 
 export type AgentProtocol = 'openai-compatible' | 'anthropic-claude';
 export type AgentProvider = 'openai' | 'deepseek' | 'claude' | 'custom';
+export type ThemeMode = 'dark' | 'light';
 
 export interface AgentSkillResource {
   path: string;
@@ -255,6 +256,7 @@ export interface AgentSkill {
 
 export interface AppSettings {
   // Theme & Appearance
+  themeMode?: ThemeMode;
   wallpaperUrl: string;
   wallpaperPreset: string;
   wallpaperType?: 'image' | 'video';

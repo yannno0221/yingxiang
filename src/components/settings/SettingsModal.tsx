@@ -10,10 +10,6 @@ import {
   RotateCcw,
   RefreshCw,
   SlidersHorizontal,
-  Video,
-  Volume2,
-  VolumeX,
-  Link,
   Cpu,
   Server,
   Activity,
@@ -39,18 +35,16 @@ import { DesktopAdapter } from '../../services/desktopAdapter';
 import { NativeBackendBridge, NativeHealthInfo } from '../../services/nativeBackendBridge';
 import { AspectRatio, Quality, ImageFormat } from '../../types';
 import { ConnectionTestResult } from '../../services/api';
+import { ThemeToggleButton } from '../common/ThemeToggleButton';
+import { WallpaperField } from '../common/WallpaperField';
 
 export const SettingsModal: React.FC = () => {
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
 
   // Appearance settings
-  const wallpaperUrl = useSettingsStore((s) => s.wallpaperUrl);
+  const themeMode = useSettingsStore((s) => s.themeMode || 'dark');
   const wallpaperPreset = useSettingsStore((s) => s.wallpaperPreset);
-  const wallpaperType = useSettingsStore((s) => s.wallpaperType);
-  const videoMuted = useSettingsStore((s) => s.videoMuted ?? true);
-  const backgroundBlur = useSettingsStore((s) => s.backgroundBlur);
-  const overlayOpacity = useSettingsStore((s) => s.overlayOpacity);
   const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
   const canvasEdgeAnimated = useSettingsStore((s) => s.canvasEdgeAnimated ?? true);
   const smartGuidesEnabled = useSettingsStore((s) => s.smartGuidesEnabled ?? true);
@@ -59,8 +53,6 @@ export const SettingsModal: React.FC = () => {
   const setEdgeType = useCanvasStore((s) => s.setEdgeType);
   const setEdgeAnimated = useCanvasStore((s) => s.setEdgeAnimated);
 
-  const [urlInput, setUrlInput] = useState('');
-  const [showUrlInput, setShowUrlInput] = useState(false);
   const [showImageKey, setShowImageKey] = useState(false);
   const [showAgentKey, setShowAgentKey] = useState(false);
   const [showTextKey, setShowTextKey] = useState(false);
@@ -196,25 +188,7 @@ export const SettingsModal: React.FC = () => {
     }
   };
 
-  const handleApplyUrl = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = urlInput.trim();
-    if (!trimmed) return;
 
-    const isVideo = /\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(trimmed);
-    updateSettings({
-      wallpaperUrl: trimmed,
-      wallpaperPreset: isVideo ? 'custom-video' : 'custom-upload',
-      wallpaperType: isVideo ? 'video' : 'image',
-      videoMuted: true,
-    });
-    setUrlInput('');
-    setShowUrlInput(false);
-    toast(
-      isVideo ? '在线动态视频壁纸已成功应用' : '在线背景壁纸已成功应用',
-      'success'
-    );
-  };
 
   const handleTestConnection = async () => {
     setIsTestingLocal(true);
@@ -337,9 +311,9 @@ export const SettingsModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 select-none animate-fade-in font-sans">
+    <div className="fixed inset-0 z-50 studio-modal-scrim flex items-center justify-center p-4 select-none motion-safe:animate-fade-in motion-reduce:animate-none font-sans">
       {/* Modal Dialog Window */}
-      <div className="w-full max-w-3xl h-[620px] max-h-[88vh] rounded-2xl bg-[#0f1219] border border-white/10 shadow-2xl flex flex-col overflow-hidden text-xs text-slate-200">
+      <div className="w-full max-w-3xl h-[620px] max-h-[88vh] rounded-2xl bg-[var(--color-paper-2)] border border-white/10 shadow-md flex flex-col overflow-hidden text-xs text-slate-200">
         
         {/* Window Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-white/[0.02] shrink-0">
@@ -368,10 +342,10 @@ export const SettingsModal: React.FC = () => {
         <div className="flex-1 flex overflow-hidden">
           
           {/* Left Sidebar Navigation */}
-          <nav className="w-48 border-r border-white/10 p-2.5 space-y-1 bg-[#0a0d13]/70 shrink-0">
+          <nav className="w-48 border-r border-white/10 p-2.5 space-y-1 bg-[var(--color-paper-3)]/70 shrink-0">
             <button
               onClick={() => setActiveTab('appearance')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
                 activeTab === 'appearance'
                   ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
@@ -383,7 +357,7 @@ export const SettingsModal: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('api')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
                 activeTab === 'api'
                   ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
@@ -393,14 +367,14 @@ export const SettingsModal: React.FC = () => {
                 <KeyRound className="w-3.5 h-3.5 text-slate-300" />
                 <span>模型与 API</span>
               </div>
-              <span className="font-mono text-[9px] px-1 py-0.2 rounded bg-white/10 text-slate-400 border border-white/10">
+              <span className="font-mono text-[10px] px-1 py-0.2 rounded bg-white/10 text-slate-400 border border-white/10">
                 PROT
               </span>
             </button>
 
             <button
               onClick={() => setActiveTab('defaults')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
                 activeTab === 'defaults'
                   ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
@@ -412,7 +386,7 @@ export const SettingsModal: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('system')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
                 activeTab === 'system'
                   ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
                   : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
@@ -432,184 +406,65 @@ export const SettingsModal: React.FC = () => {
             {activeTab === 'appearance' && (
               <div className="space-y-6">
                 
-                {/* Wallpaper Section */}
-                <div className="space-y-3">
-                  <div>
-                    <h3 className="text-xs font-semibold text-white">画布环境背景壁纸</h3>
-                    <p className="text-[11px] text-slate-400">选择高质感静态壁纸或上传本地动态视频背景</p>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-2.5">
-                    {WALLPAPER_PRESETS.map((preset) => (
-                      <div
-                        key={preset.id}
-                        onClick={() =>
-                          updateSettings({
-                            wallpaperUrl: preset.url,
-                            wallpaperPreset: preset.id,
-                            wallpaperType: preset.type || 'image',
-                          })
-                        }
-                        className={`group relative h-20 rounded-lg overflow-hidden cursor-pointer border transition-all ${
-                          wallpaperPreset === preset.id
-                            ? 'border-white ring-1 ring-white/50 shadow-md'
-                            : 'border-white/10 hover:border-white/25 bg-black/40'
-                        }`}
-                      >
-                        <div className={`w-full h-full bg-gradient-to-br ${preset.gradient || 'from-slate-900 to-slate-950'} flex items-center justify-center`}>
-                          {preset.url ? (
-                            <img
-                              src={preset.url}
-                              alt={preset.name}
-                              loading="lazy"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLElement).style.display = 'none';
-                              }}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
-                          ) : (
-                            <div className="w-full h-full bg-slate-950 flex items-center justify-center text-slate-500 text-[10px] font-mono">
-                              DARK-BASE
-                            </div>
-                          )}
-                        </div>
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-1.5">
-                          <span className="text-[10px] text-white truncate font-medium">
-                            {preset.name.split(' ')[0]}
-                          </span>
-                        </div>
-                        {wallpaperPreset === preset.id && (
-                          <div className="absolute top-1 right-1 p-0.5 rounded-full bg-white text-black shadow">
-                            <Check className="w-2.5 h-2.5 stroke-[3]" />
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Upload & Link Row */}
-                  <div className="space-y-2">
+                <section className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] px-4 py-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[var(--color-ink)]">工作台主题</h3>
+                      <p className="mt-1 text-[11px] text-[var(--color-muted)]">浅色与深色各自使用匹配的表面和对比度。</p>
+                    </div>
                     <div className="flex items-center gap-2">
-                      <label className="flex-1 flex items-center justify-center gap-2 p-2 rounded-lg border border-dashed border-white/20 hover:border-white/50 bg-white/[0.02] hover:bg-white/[0.04] cursor-pointer text-slate-300 transition-all text-xs">
-                        {wallpaperType === 'video' ? (
-                          <Video className="w-3.5 h-3.5 text-white" />
-                        ) : (
-                          <Upload className="w-3.5 h-3.5 text-slate-400" />
-                        )}
-                        <span>上传本地壁纸或动态视频 (JPG / PNG / MP4 / WEBM)</span>
-                        <input
-                          type="file"
-                          accept="image/png, image/jpeg, image/webp, video/mp4, video/webm, video/quicktime, video/ogg"
-                          onChange={handleCustomWallpaperUpload}
-                          className="hidden"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setShowUrlInput(!showUrlInput)}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/10 hover:border-white/20 bg-white/[0.02] hover:bg-white/[0.05] text-slate-300 text-xs transition-all"
-                      >
-                        <Link className="w-3.5 h-3.5 text-slate-400" />
-                        <span>网络直链</span>
-                      </button>
+                      <span className="text-[11px] text-[var(--color-muted)]">{themeMode === 'dark' ? '深色' : '浅色'}模式</span>
+                      <ThemeToggleButton />
                     </div>
+                  </div>
 
-                    {showUrlInput && (
-                      <form
-                        onSubmit={handleApplyUrl}
-                        className="flex items-center gap-2 p-1.5 rounded-lg bg-black/60 border border-white/10"
-                      >
-                        <input
-                          type="url"
-                          value={urlInput}
-                          onChange={(e) => setUrlInput(e.target.value)}
-                          placeholder="粘贴在线图片或视频 MP4/WebM 链接..."
-                          className="flex-1 bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none px-2 py-1 font-mono"
-                        />
-                        <button
-                          type="submit"
-                          className="px-3 py-1 rounded bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors"
-                        >
-                          应用
-                        </button>
-                      </form>
-                    )}
-
-                    {(wallpaperPreset === 'custom-upload' || wallpaperPreset === 'custom-video') && (
-                      <div className="flex items-center justify-between p-2 rounded-lg bg-white/[0.03] border border-white/10 text-slate-300">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-10 h-7 rounded overflow-hidden bg-black/80 border border-white/10 shrink-0">
-                            {wallpaperType === 'video' ? (
-                              <video src={wallpaperUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
-                            ) : (
-                              <img src={wallpaperUrl} alt="Custom" className="w-full h-full object-cover" />
-                            )}
-                          </div>
-                          <span className="text-[11px] truncate">
-                            {wallpaperType === 'video' ? '动态视频壁纸已启用' : '自定义图片已应用'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {wallpaperType === 'video' && (
-                            <button
-                              type="button"
-                              onClick={() => updateSettings({ videoMuted: !videoMuted })}
-                              className="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-[11px] text-slate-200 transition-colors"
-                            >
-                              {videoMuted ? '已静音' : '原声开启'}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateSettings({
-                                wallpaperPreset: WALLPAPER_PRESETS[0].id,
-                                wallpaperUrl: WALLPAPER_PRESETS[0].url,
-                                wallpaperType: 'image',
-                              })
-                            }
-                            className="text-[11px] text-slate-400 hover:text-white px-2 py-1 transition-colors"
-                          >
-                            重置
-                          </button>
-                        </div>
+                  <div className="space-y-3">
+                    <div className="flex items-end justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-[var(--color-ink)]">动效壁纸</h3>
+                        <p className="mt-1 text-[11px] text-[var(--color-muted)]">低对比、缓慢运作；画布内容始终优先。</p>
                       </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Viewport Filter Sliders */}
-                <div className="space-y-4 pt-4 border-t border-white/10">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-300">背景模糊度 (Background Blur)</span>
-                      <span className="font-mono text-white">{backgroundBlur} px</span>
+                      <span className="rounded border border-[var(--color-rule)] px-2 py-1 text-[10px] text-[var(--color-muted)]">CSS 动效 · 无外部图片</span>
                     </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={40}
-                      value={backgroundBlur}
-                      onChange={(e) => updateSettings({ backgroundBlur: Number(e.target.value) })}
-                      className="w-full accent-white bg-slate-800 rounded cursor-pointer h-1.5"
-                    />
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      {WALLPAPER_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={wallpaperPreset === preset.id}
+                          onClick={() => void updateSettings({ wallpaperUrl: '', wallpaperPreset: preset.id, wallpaperType: 'image', overlayOpacity: 0, backgroundBlur: 0 })}
+                          className={"group relative flex min-w-0 flex-col overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] " + (wallpaperPreset === preset.id ? 'border-[var(--color-ink-2)] ring-1 ring-[var(--color-ink-2)]' : 'border-[var(--color-rule)] hover:border-[var(--color-rule-2)]')}
+                        >
+                          <div className="relative h-24 w-full overflow-hidden bg-[var(--color-paper)]">
+                            <WallpaperField presetId={preset.id} />
+                            <span className="absolute bottom-2 left-2 rounded border border-[var(--color-rule)] bg-[var(--color-paper-2)]/90 px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-muted)]">{preset.pattern}</span>
+                            {wallpaperPreset === preset.id && <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded border border-[var(--color-rule)] bg-[var(--color-paper-2)] text-[var(--color-ink)]"><Check className="h-3 w-3" /></span>}
+                          </div>
+                          <div className="border-t border-[var(--color-rule)] bg-[var(--color-paper-2)] px-3 py-2.5">
+                            <span className="block text-xs font-medium text-[var(--color-ink)]">{preset.name}</span>
+                            <span className="mt-1 block text-[10px] text-[var(--color-muted)]">{preset.description}</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-300">暗色蒙版遮罩浓度 (Overlay Opacity)</span>
-                      <span className="font-mono text-white">{overlayOpacity} %</span>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-rule)] pt-4">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-[var(--color-ink-2)]">自定义动态背景</p>
+                      <p className="mt-1 text-[10px] text-[var(--color-muted)]">可选 PNG、JPG、WebP 或 MP4 / WebM；默认不会加载旧壁纸。</p>
                     </div>
-                    <input
-                      type="range"
-                      min={20}
-                      max={95}
-                      value={overlayOpacity}
-                      onChange={(e) => updateSettings({ overlayOpacity: Number(e.target.value) })}
-                      className="w-full accent-white bg-slate-800 rounded cursor-pointer h-1.5"
-                    />
+                    <div className="flex items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--color-rule)] px-2.5 py-1.5 text-[11px] text-[var(--color-ink-2)] hover:bg-[var(--color-paper-3)] focus-within:outline focus-within:outline-2 focus-within:outline-[var(--color-focus)]">
+                        <Upload className="h-3.5 w-3.5" />选择文件
+                        <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,video/ogg" onChange={handleCustomWallpaperUpload} className="sr-only" />
+                      </label>
+                      {wallpaperPreset === 'custom-upload' || wallpaperPreset === 'custom-video' ? (
+                        <button type="button" onClick={() => void updateSettings({ wallpaperUrl: '', wallpaperPreset: 'dot-grid', wallpaperType: 'image', backgroundBlur: 0, overlayOpacity: 0 })} className="rounded-md px-2 py-1.5 text-[11px] text-[var(--color-muted)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">恢复点阵</button>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
+                </section>
 
                 {/* Edge Routing & Magnet Guides */}
                 <div className="space-y-4 pt-4 border-t border-white/10">
@@ -630,7 +485,7 @@ export const SettingsModal: React.FC = () => {
                         key={item.id}
                         type="button"
                         onClick={() => setEdgeType(item.id)}
-                        className={`p-2.5 rounded-lg border text-left transition-all text-xs ${
+                        className={`p-2.5 rounded-lg border text-left transition-colors text-xs ${
                           canvasEdgeType === item.id
                             ? 'bg-white/10 border-white text-white ring-1 ring-white/30'
                             : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
@@ -690,7 +545,7 @@ export const SettingsModal: React.FC = () => {
                 {/* Architecture Architecture Banner */}
                 <div className="px-3.5 py-2.5 rounded-lg bg-white/[0.02] border border-white/10 text-slate-300 text-xs leading-relaxed flex items-center justify-between gap-3 font-mono">
                   <div className="flex items-center gap-2 text-[11px]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-white motion-safe:animate-pulse motion-reduce:animate-none" />
                     <span>TRIPLE PIPELINE ARCHITECTURE</span>
                     <span className="text-slate-500">|</span>
                     <span className="text-slate-400">视觉生成 (/images) + 架构师 Agent + 视觉反推 (/chat 或 /messages)</span>
@@ -721,7 +576,7 @@ export const SettingsModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => updateSettings({ engineMode: 'cloud' })}
-                        className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 ${
+                        className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 ${
                           engineMode === 'cloud'
                             ? 'bg-white text-black font-medium shadow-sm'
                             : 'text-slate-400 hover:text-white'
@@ -733,7 +588,7 @@ export const SettingsModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => updateSettings({ engineMode: 'local' })}
-                        className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1.5 ${
+                        className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 ${
                           engineMode === 'local'
                             ? 'bg-white text-black font-medium shadow-sm'
                             : 'text-slate-400 hover:text-white'
@@ -831,7 +686,7 @@ export const SettingsModal: React.FC = () => {
                                 ))}
                               </optgroup>
                               <optgroup label="自定义">
-                                <option value="custom">✏️ 手动输入其他模型代号...</option>
+                                <option value="custom">手动输入其他模型代号</option>
                               </optgroup>
                             </select>
                           ) : null}
@@ -881,7 +736,7 @@ export const SettingsModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => updateSettings({ localEngineType: 'comfyui', localEndpoint: 'http://127.0.0.1:8188' })}
-                          className={`p-2.5 rounded-lg border text-left transition-all ${
+                          className={`p-2.5 rounded-lg border text-left transition-colors ${
                             localEngineType === 'comfyui'
                               ? 'bg-white/10 border-white text-white'
                               : 'bg-black/40 border-white/10 text-slate-400 hover:text-white'
@@ -893,7 +748,7 @@ export const SettingsModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => updateSettings({ localEngineType: 'sd-webui', localEndpoint: 'http://127.0.0.1:7860' })}
-                          className={`p-2.5 rounded-lg border text-left transition-all ${
+                          className={`p-2.5 rounded-lg border text-left transition-colors ${
                             localEngineType === 'sd-webui'
                               ? 'bg-white/10 border-white text-white'
                               : 'bg-black/40 border-white/10 text-slate-400 hover:text-white'
@@ -999,7 +854,7 @@ export const SettingsModal: React.FC = () => {
                         });
                         toast('已将生图 API 凭据快速同步至灵感助手', 'info');
                       }}
-                      className="px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition-all text-[11px] flex items-center gap-1.5"
+                      className="px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition-colors text-[11px] flex items-center gap-1.5"
                       title="一键拷贝生图凭据"
                     >
                       <RotateCcw className="w-3 h-3 text-slate-400" />
@@ -1020,7 +875,7 @@ export const SettingsModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => updateSettings({ agentExecutionMode: 'direct-api' })}
-                        className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                        className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
                           agentExecutionMode === 'direct-api'
                             ? 'bg-white text-black shadow-sm'
                             : 'text-neutral-400 hover:text-white'
@@ -1033,7 +888,7 @@ export const SettingsModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => updateSettings({ agentExecutionMode: 'desktop-agent' })}
-                        className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                        className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
                           agentExecutionMode === 'desktop-agent'
                             ? 'bg-white text-black shadow-sm'
                             : 'text-neutral-400 hover:text-white'
@@ -1080,7 +935,7 @@ export const SettingsModal: React.FC = () => {
                                         : desktopAgentCliCommand,
                                   });
                                 }}
-                                className={`p-2.5 rounded-lg border text-left transition-all ${
+                                className={`p-2.5 rounded-lg border text-left transition-colors ${
                                   isSelected
                                     ? 'bg-white/10 border-white text-white shadow-sm'
                                     : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
@@ -1189,7 +1044,7 @@ export const SettingsModal: React.FC = () => {
                           <div className="flex items-center gap-2 text-xs">
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 ${
-                                desktopAgentTestResult.ok ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'
+                                desktopAgentTestResult.ok ? 'bg-emerald-400 motion-safe:animate-pulse motion-reduce:animate-none' : 'bg-rose-400'
                               }`}
                             />
                             <span className="text-slate-300 text-[11px] font-mono">{desktopAgentTestResult.message}</span>
@@ -1224,7 +1079,7 @@ export const SettingsModal: React.FC = () => {
                                 agentModel: agentModel.includes('claude') ? 'gpt-4o' : agentModel,
                               })
                             }
-                            className={`p-2.5 rounded-lg border text-left transition-all ${
+                            className={`p-2.5 rounded-lg border text-left transition-colors ${
                               agentProtocol === 'openai-compatible'
                                 ? 'bg-white/10 border-white text-white shadow-sm'
                                 : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
@@ -1256,7 +1111,7 @@ export const SettingsModal: React.FC = () => {
                                     : agentModel,
                               })
                             }
-                            className={`p-2.5 rounded-lg border text-left transition-all ${
+                            className={`p-2.5 rounded-lg border text-left transition-colors ${
                               agentProtocol === 'anthropic-claude'
                                 ? 'bg-white/10 border-white text-white shadow-sm'
                                 : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
@@ -1367,7 +1222,7 @@ export const SettingsModal: React.FC = () => {
                                   ))}
                                 </optgroup>
                                 <optgroup label="自定义">
-                                  <option value="custom">✏️ 手动输入其他模型代号...</option>
+                                  <option value="custom">手动输入其他模型代号</option>
                                 </optgroup>
                               </select>
                             ) : null}
@@ -1440,7 +1295,7 @@ export const SettingsModal: React.FC = () => {
                         });
                         toast('已将助手模型凭据快速同步至文本节点', 'info');
                       }}
-                      className="px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition-all text-[11px] flex items-center gap-1.5"
+                      className="px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition-colors text-[11px] flex items-center gap-1.5"
                       title="一键拷贝助手模型凭据"
                     >
                       <RotateCcw className="w-3 h-3 text-slate-400" />
@@ -1470,7 +1325,7 @@ export const SettingsModal: React.FC = () => {
                             textModel: textModel.includes('claude') ? 'gpt-4o' : textModel,
                           })
                         }
-                        className={`p-2.5 rounded-lg border text-left transition-all ${
+                        className={`p-2.5 rounded-lg border text-left transition-colors ${
                           textModelProtocol === 'openai-compatible'
                             ? 'bg-white/10 border-white text-white shadow-sm'
                             : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
@@ -1502,7 +1357,7 @@ export const SettingsModal: React.FC = () => {
                                 : textModel,
                           })
                         }
-                        className={`p-2.5 rounded-lg border text-left transition-all ${
+                        className={`p-2.5 rounded-lg border text-left transition-colors ${
                           textModelProtocol === 'anthropic-claude'
                             ? 'bg-white/10 border-white text-white shadow-sm'
                             : 'bg-black/30 border-white/10 text-slate-400 hover:text-white'
@@ -1613,7 +1468,7 @@ export const SettingsModal: React.FC = () => {
                               ))}
                             </optgroup>
                             <optgroup label="自定义">
-                              <option value="custom">✏️ 手动输入其他视觉模型代号...</option>
+                              <option value="custom">手动输入其他视觉模型代号</option>
                             </optgroup>
                           </select>
                         ) : null}
@@ -1675,7 +1530,7 @@ export const SettingsModal: React.FC = () => {
                       <button
                         key={r}
                         onClick={() => updateSettings({ defaultRatio: r })}
-                        className={`py-2 rounded-lg border text-center transition-all text-xs font-mono ${
+                        className={`py-2 rounded-lg border text-center transition-colors text-xs font-mono ${
                           defaultRatio === r
                             ? 'bg-white/15 border-white text-white font-medium'
                             : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
@@ -1695,7 +1550,7 @@ export const SettingsModal: React.FC = () => {
                       <button
                         key={q}
                         onClick={() => updateSettings({ defaultQuality: q })}
-                        className={`py-2 rounded-lg border text-center transition-all text-xs ${
+                        className={`py-2 rounded-lg border text-center transition-colors text-xs ${
                           defaultQuality === q
                             ? 'bg-white/15 border-white text-white font-medium'
                             : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
@@ -1876,7 +1731,7 @@ export const SettingsModal: React.FC = () => {
               setSettingsOpen(false);
               toast('系统偏好设置已保存', 'success');
             }}
-            className="px-5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-black font-semibold text-xs transition-all active:scale-95 shadow-sm"
+            className="px-5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-black font-semibold text-xs transition-colors active:scale-95 shadow-sm"
           >
             完成
           </button>

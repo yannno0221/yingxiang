@@ -23,6 +23,23 @@ describe('Agent provider and output-directory migrations', () => {
     expect(useSettingsStore.getState().agentSkills).toEqual(skills);
   });
 
+  it('replaces retired wallpaper presets with the local animated dot-grid wallpaper', async () => {
+    await db.settings.bulkPut([
+      { key: 'wallpaperPreset', value: 'cosmic-nebula' },
+      { key: 'wallpaperUrl', value: 'https://legacy.example/nebula.jpg' },
+      { key: 'wallpaperType', value: 'image' },
+      { key: 'backgroundBlur', value: 18 },
+      { key: 'overlayOpacity', value: 72 },
+    ]);
+    await useSettingsStore.getState().loadSettings();
+    const settings = useSettingsStore.getState();
+    expect(settings.wallpaperPreset).toBe('dot-grid');
+    expect(settings.wallpaperUrl).toBe('');
+    expect(settings.backgroundBlur).toBe(0);
+    expect(settings.overlayOpacity).toBe(0);
+    expect((await db.settings.get('wallpaperPreset'))?.value).toBe('dot-grid');
+  });
+
   it('migrates the old CodeBuddy ACP label to CodeBuddy CLI and resets a temporary output folder', async () => {
     await db.settings.bulkPut([
       { key: 'desktopAgentType', value: 'workbuddy' },

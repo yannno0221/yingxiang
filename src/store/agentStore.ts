@@ -42,7 +42,7 @@ interface AgentState {
   selectSession: (id: string) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
 
-  sendMessage: (content: string) => Promise<void>;
+  sendMessage: (content: string, skillId?: string) => Promise<void>;
   fillPromptIntoCanvas: (prompt: string) => { nodeId: string; evolved: boolean };
 
   runMultiAgentBrainstorm: (
@@ -134,11 +134,11 @@ export const useAgentStore = create<AgentState>((set, get) => ({
 
   createSession: async (title = '新对话') => {
     const newSession: ChatSession = {
-      id: `sess-${Date.now()}`,
+      id: `sess-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       title,
       messages: [
         {
-          id: `msg-${Date.now()}`,
+          id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           role: 'assistant',
           content: '新会话已开启。请描述你的生图需求，或者发送画布图片让我解析。',
           timestamp: Date.now(),
@@ -166,15 +166,22 @@ export const useAgentStore = create<AgentState>((set, get) => ({
 
   deleteSession: async (id) => {
     await db.chatSessions.delete(id);
-    const remaining = get().sessions.filter((s) => s.id !== id);
+    const remaining = get().sessions.filter((session) => session.id !== id);
+    if (!remaining.length) {
+      set({ sessions: [], activeSessionId: null, activeSession: null });
+      await get().createSession();
+      return;
+    }
+    const activeStillExists = remaining.some((session) => session.id === get().activeSessionId);
+    const nextActive = activeStillExists ? get().activeSession : remaining[0];
     set({
       sessions: remaining,
-      activeSessionId: remaining[0]?.id || null,
-      activeSession: remaining[0] || null,
+      activeSessionId: nextActive?.id || null,
+      activeSession: nextActive || null,
     });
   },
 
-  sendMessage: async (content: string) => {
+  sendMessage: async (content: string, skillId?: string) => {
     const state = get();
     const active = state.activeSession;
     if (!active) return;
@@ -224,7 +231,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           desktopAgentBridgeType: settings.desktopAgentBridgeType || 'cli-pipe',
           desktopAgentEndpoint: settings.desktopAgentEndpoint || 'http://127.0.0.1:18488',
           desktopAgentCliCommand: settings.desktopAgentCliCommand || 'codebuddy',
-          skills: settings.agentSkills || [],
+          skills: skillId
+            ? (settings.agentSkills || []).filter((skill) => skill.id === skillId && skill.enabled)
+            : settings.agentSkills || [],
         }
       );
 
@@ -243,10 +252,11 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         updatedAt: Date.now(),
       };
 
+      const latestState = get();
       set({
-        activeSession: finalSession,
+        activeSession: latestState.activeSessionId === active.id ? finalSession : latestState.activeSession,
         isStreaming: false,
-        sessions: get().sessions.map((s) => (s.id === active.id ? finalSession : s)),
+        sessions: latestState.sessions.map((session) => (session.id === active.id ? finalSession : session)),
       });
 
       await db.chatSessions.put(finalSession);
@@ -271,10 +281,11 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         updatedAt: Date.now(),
       };
 
+      const latestState = get();
       set({
-        activeSession: errorSession,
+        activeSession: latestState.activeSessionId === active.id ? errorSession : latestState.activeSession,
         isStreaming: false,
-        sessions: get().sessions.map((s) => (s.id === active.id ? errorSession : s)),
+        sessions: latestState.sessions.map((session) => (session.id === active.id ? errorSession : session)),
       });
 
       await db.chatSessions.put(errorSession);

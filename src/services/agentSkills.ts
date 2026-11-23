@@ -198,3 +198,11 @@ export function buildAgentSystemPrompt(basePrompt: string, skills: AgentSkill[] 
   }
   return `${basePrompt}${heading}${sections.join('\n')}`;
 }
+
+
+export function matchAgentSkillCommand(input: string, skills: AgentSkill[]): { skill: AgentSkill; prompt: string } | null {
+  const match = input.trim().match(/^\/([a-z0-9-]+)(?:\s+([\s\S]*))?$/i);
+  if (!match) return null;
+  const skill = skills.find((candidate) => candidate.enabled && candidate.name.toLowerCase() === match[1].toLowerCase());
+  return skill ? { skill, prompt: (match[2] || '').trim() } : null;
+}

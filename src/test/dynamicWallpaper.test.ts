@@ -1,16 +1,37 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useSettingsStore } from '../store/settingsStore';
+import { WALLPAPER_PRESETS } from '../assets/presets';
+import { normalizeThemeMode, applyThemeMode } from '../services/themeMode';
 
 describe('Dynamic Video Wallpaper & Appearance Settings', () => {
   beforeEach(() => {
     useSettingsStore.setState({
       wallpaperUrl: '',
-      wallpaperPreset: 'pure-dark',
+      wallpaperPreset: 'dot-grid',
       wallpaperType: 'image',
       videoMuted: true,
       backgroundBlur: 16,
       overlayOpacity: 72,
     });
+  });
+
+  it('offers three local studio wallpaper patterns including the required dot grid', () => {
+    expect(WALLPAPER_PRESETS).toHaveLength(3);
+    expect(WALLPAPER_PRESETS.map((preset) => preset.pattern)).toContain('dot-grid');
+    expect(WALLPAPER_PRESETS.every((preset) => !('url' in preset))).toBe(true);
+    expect(useSettingsStore.getState().wallpaperPreset).toBe('dot-grid');
+    expect(useSettingsStore.getState().wallpaperUrl).toBe('');
+  });
+
+  it('applies and normalizes explicit light and dark theme modes', () => {
+    expect(normalizeThemeMode('light')).toBe('light');
+    expect(normalizeThemeMode('system')).toBe('dark');
+    expect(applyThemeMode('light')).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.style.colorScheme).toBe('light');
+    expect(applyThemeMode('dark')).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.style.colorScheme).toBe('dark');
   });
 
   it('should support dynamic video wallpaper settings', () => {
