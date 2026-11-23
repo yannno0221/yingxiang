@@ -17,7 +17,7 @@
 
 ## 2. 窗口历史演进与 Git 提交里程碑
 
-截至目前，本项目已历经多轮迭代推进，累计完成 15 次原子 Git 提交，所有功能均已就绪且经过自动化测试：
+本表记录项目早期的 15 个关键原子提交；后续提交和当前状态见本文末尾的增补记录：
 
 | Commit ID | 类型 | 说明与完成特性 |
 | :--- | :---: | :--- |
@@ -495,7 +495,7 @@
   - 设立严谨的安全极值范围（最小 `360px × 460px`，最大 `1280px × 1200px`），确保在任何拉伸尺寸下内部输入框、会话流与工具条正常自适应，绝不破版。
 - **ACP 协议标准收敛 (Agent Client Protocol - JSON-RPC 2.0 over stdio)**：
   - 画布定位为 **Agent Client（编排器/交互前端宿主）**，不再是直接调用大模型 API 的客户端，由本地 Agent 进程全权负责鉴权、计费额度、模型路由和上下文压缩；
-  - **腾讯 WorkBuddy / CodeBuddy**：对接独立的 `codebuddy --acp` CLI 模式（共享同一套账号、额度与模型，彻底避免 hook 易损私有客户端文件）；
+  - **腾讯 CodeBuddy**：当前使用本机 CodeBuddy CLI 非交互管道，不走 ACP；WorkBuddy Desktop 的本地端口仅用于健康探测；
   - **Codex**：对接 `@agentclientprotocol/codex-acp` 或 `codex --acp`；
   - **Claude Code**：对接 `acp-claude-code` 或 `claude --acp`；
   - 构建 `src/types/acp.ts` 与 `src/services/acpClient.ts` 标准协议引擎；
@@ -552,7 +552,7 @@ d:\image agent\
 │   │   ├── dashboard/         # 启动大厅
 │   │   ├── sidecar/           # AI 灵感助手相关组件 (8 向拉伸浮窗)
 │   │   └── settings/          # 设置弹窗 (ACP 标准协议与本地宿主配置)
-│   └── test/                  # 自动化测试套件 (36 个测试文件，273 个单元测试 100% 全量覆盖)
+│   └── test/                  # 自动化测试套件 (当前 41 个测试文件，306 个单元测试)
 ```
 
 ---
@@ -562,7 +562,7 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell / Node.js v22.22.2
 - **桌面客户端启动**：`npm.cmd run desktop` 或双击 `start-desktop.bat`（秒级弹开独立原生桌面窗口）
 - **Web 端服务启动**：`npm.cmd run dev` 或双击 `start-web.bat`（后台运行于 `http://localhost:5173/`）
-- **测试运行**：`npm.cmd test` (`vitest run`，**36 个测试文件、273 个测试用例 100% 绿灯全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，当前验证为 **41 个测试文件、306 个测试用例全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
 
 ---
@@ -583,3 +583,11 @@ d:\image agent\
 - 旧的 workbuddy + codebuddy --acp 设置自动迁移到 codebuddy-cli + cli-pipe；遗留 test_outputs 临时保存目录会迁移至项目 outputs 目录。
 - 每次启动从工程大厅进入；返回大厅会关闭助手浮窗。图片缓存覆盖节点结果、原图、参考图与历史变体，并校验缓存源 URL，避免节点复用后错误显示旧图。
 - 本次验证基准：40 个测试文件、305 项测试通过；npm.cmd run build 成功，手动分块后无 chunk 体积警告。
+
+### 2026-11-23 补充：CLI 路由、图片缓存与状态面板清理
+
+- `36552fd` 将 CodeBuddy 对话固定到本机 CLI 管道，并完善启动/回大厅行为、节点图片与历史图库缓存持久化及相关修复；CodeBuddy 的 ACP 登录流程不再作为当前接入路径。
+- `cfc5470` 移除了设置界面中过时的 MCP/协同状态卡及其专用探测路由；底层 MCP 与协同服务模块保留，不代表服务已被删除。
+- CodeBuddy CLI 连通性检查只验证命令可执行，不代表账号已登录；未认证时应在同一 Windows 用户的交互终端完成 CLI 登录。WorkBuddy Desktop `127.0.0.1:18488` 仍仅作健康探测。
+- 当前启动从工程大厅进入；返回大厅会关闭助手浮窗。图片缓存覆盖节点结果、原图、参考图和历史变体，并校验缓存源 URL，避免节点复用后误显示旧图。
+- 本次复核：`npm.cmd test` 为 **41 个测试文件、306 项测试全部通过**；`npm.cmd run build` 成功（TypeScript 与 Vite 生产构建通过）。

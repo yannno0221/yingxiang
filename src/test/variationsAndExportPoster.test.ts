@@ -2,9 +2,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useCanvasStore } from '../store/canvasStore';
 import { AIService } from '../services/api';
 import { ImageProcessor } from '../services/imageProcessor';
+import { ImageCacheService } from '../services/imageCache';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
 
 describe('Node Variations History, Favorites & Canvas Poster Export', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     useCanvasStore.setState({
       nodes: [],
       edges: [],
@@ -21,6 +24,10 @@ describe('Node Variations History, Favorites & Canvas Poster Export', () => {
         prompt: 'Concept car initial version',
         title: '概念车',
       });
+
+      // Keep this state-machine test offline; persistence has dedicated coverage elsewhere.
+      vi.spyOn(ImageCacheService, 'cacheImage').mockImplementation(async (_key, url) => url);
+      vi.spyOn(NativeBackendBridge, 'saveImageToDisk').mockResolvedValue(null);
 
       // 1st Generation
       vi.spyOn(AIService, 'generateImage').mockResolvedValueOnce({

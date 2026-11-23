@@ -8,7 +8,7 @@
 
 ### 1. 启动大厅与多工程管理 (Project Dashboard)
 - **多工程网格**：支持历史画布卡片、修改时间排序、节点数量统计与新建画布弹窗。
-- **像素级坐标与视口自愈**：所有节点的 `(x, y)` 空间坐标、参数、连线拓扑、相机缩放与位置通过 Dexie (IndexedDB/SQLite 架构) 500ms 防抖自动入库，无缝自愈恢复。
+- **像素级坐标与视口自愈**：所有节点的 `(x, y)` 空间坐标、参数、连线拓扑、相机缩放与位置通过 Dexie/IndexedDB 500ms 防抖自动入库；桌面后端另行镜像到 SQLite。
 
 ### 2. 主交互界面 —— 无限画布 (Infinite Canvas)
 - **视口自由漫游**：基于 `@xyflow/react`，支持空格/中键拖拽漫游平移、滚轮平滑缩放（10% ~ 500%）、自适应居中（Fit View）。
@@ -22,16 +22,16 @@
   - 📋 **复制/保存**：一键写入系统剪贴板或另存为本地 PNG。
 
 ### 3. 多模态 Agent 协同侧边栏 (Agent Sidecar)
-- **唤起与自由拖拽**：右侧抽屉式面板，支持鼠标边缘自由调节宽度（300px ~ 650px），全局快捷键 **`Ctrl + J`**。
+- **唤起与自由拖拽**：右侧助手支持停靠与自由浮动、拖拽及四边四角 8 向缩放（约束范围 360×460 ~ 1280×1200），全局快捷键 **`Ctrl + J`**。
 - **多模态看图**：支持本地拖拽/粘贴或从画布节点发送图片，Agent 具备逆向画风解析与光影推演能力。
 - **格式化【提示词卡片】**：
   - 📋 **复制词条**：快速复制优化后的提示词；
   - 🚀 **填入画布联动**：
     - *情况 A（画布有选中图）*：自动从该图拉出贝塞尔连线并生成子节点填入提示词；
     - *情况 B（画布未选图）*：在当前画布相机正中央生成独立生图框并填入提示词。
-- **MCP 宿主协议桥接 (MCP Host)**：
-  - 支持连接外部 MCP Server（如腾讯 WorkBuddy、Claude、本地开发工具等）；
-  - 支持可视化添加服务与直接粘贴 `mcp.json` 批量解析导入。
+- **MCP 原生服务**：
+  - 本地 MCP stdio 服务与桥接模块保留在底层；当前侧边栏/设置界面不提供旧版 MCP 状态卡或配置面板。
+  - 不要将保留底层服务误解为当前界面提供了 MCP 管理入口。
 - **多会话管理**：多历史会话无缝切换与持久化存储。
 
 ### 4. 个性化换肤与系统设置 (Theming & Settings)
@@ -48,13 +48,13 @@
 
 ### 1. 启动 Web 开发预览服务
 ```bash
-npm run dev
+npm.cmd run dev
 ```
 打开浏览器访问 [http://localhost:5173](http://localhost:5173) 即可体验完整无限画布、Agent 联动与换肤。
 
 ### 2. 生产构建打包
 ```bash
-npm run build
+npm.cmd run build
 ```
 
 ### 3. 公网部署的 API 代理 allowlist
@@ -64,15 +64,15 @@ npm run build
 
 ### 4. 打包为 Tauri 桌面应用 (.exe)
 ```bash
-npm install -g @tauri-apps/cli
+npm.cmd install -g @tauri-apps/cli
 cargo tauri build
 ```
 
 ### WorkBuddy / CodeBuddy 本地 Agent 排错
 
 - WorkBuddy 当前桌面端在 Windows 本地探测接口为 http://127.0.0.1:18488/workbuddy/probe；这是健康探测地址，不是聊天 API。不要把 http://127.0.0.1:18488 当成 OpenAI-compatible /v1/chat/completions 服务。
-- 推荐使用 ACP 标准协议 + codebuddy --acp。首次或登录状态过期时，ACP 会打开 CodeBuddy 登录页；完成浏览器登录后回到应用，连接探测会继续等待 ACP 会话初始化。
-- 直接使用【原生 CLI 管道】时，WorkBuddy/CodeBuddy 命令是 codebuddy；Codex CLI 使用 codex exec。CLI 必须已安装、在当前用户 PATH 中可执行，并已完成对应账号登录。
+- **CodeBuddy 使用本机 CLI 管道**：在设置中选择「CodeBuddy CLI」。应用通过 `codebuddy` CLI 的非交互 stream-json 管道发送请求；模型配置与账号额度由 CodeBuddy CLI/账号管理。CodeBuddy 当前不走 ACP，应用不会自动打开 ACP 登录页。
+- 连通性测试的 `--version` 只确认 CLI 可执行，不代表已登录。若实际对话提示未认证，请在同一 Windows 用户的交互终端运行 `codebuddy`，执行 `/login` 并选择“中国站登录”，然后回到应用重试。Codex CLI 使用 `codex exec`；CLI 必须已安装并在当前用户 `PATH` 中可执行。
 - 【OpenAI 兼容 HTTP】仅适用于实际提供 GET /v1/models 和 POST /v1/chat/completions 的服务（例如 Ollama 或用户自建兼容网关）；WorkBuddy 的 18488 探测端口不属于此类服务。
 
 ### 公网协同配置
