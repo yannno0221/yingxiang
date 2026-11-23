@@ -100,6 +100,13 @@ export class NativeGateway {
         return true;
       }
 
+      if (pathname === '/api/native/fs/history-images' && req.method === 'DELETE') {
+        const body = await parseBody();
+        const result = FileService.deleteGeneratedImages(body.relativePaths);
+        sendJson(200, { success: result.failedRelativePaths.length === 0, ...result });
+        return true;
+      }
+
       if (pathname === '/api/native/fs/output-dir') {
         if (req.method === 'POST') {
           const body = await parseBody();

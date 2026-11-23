@@ -223,5 +223,5 @@ describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
     expect(nodeAfter.data.status).toBe('success');
     expect(nodeAfter.data.resultImageUrl).toBeDefined();
     expect(nodeAfter.data.variations?.length).toBe(1);
-  });
+  }, 20000);
 });

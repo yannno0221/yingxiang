@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   agentModel: 'gpt-4o',
   availableAgentModels: [],
   agentProvider: 'custom',
+  agentSkills: [],
 
   // 3. Vision Prompt Reversal / Text Node Engine
   textModelProtocol: 'openai-compatible',
@@ -119,6 +120,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const items = await db.settings.toArray();
       const loaded: Record<string, any> = {};
       for (const item of items) loaded[item.key] = item.value;
+
+      if (!Array.isArray(loaded.agentSkills)) loaded.agentSkills = [];
 
       // Auto migrate legacy keys if new separated keys are not set
       if (!loaded.imageApiKey && (loaded.openaiApiKey || loaded.customApiKey)) {

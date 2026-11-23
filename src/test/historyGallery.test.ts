@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectHistoryGalleryAssets, parseHistoryGalleryDragPayload, removeHistoryAssetsFromNodes } from '../services/historyGallery';
+import { collectHistoryGalleryAssets, mergeHistoryGalleryAssets, parseHistoryGalleryDragPayload, removeHistoryAssetsFromNodes } from '../services/historyGallery';
 
 describe('History gallery assets', () => {
   it('collects unique result, variation, and source images with stable drag-safe identity', () => {
@@ -31,6 +31,7 @@ describe('History gallery assets', () => {
       data: {
         status: 'success',
         resultImageUrl: 'result-2',
+        localPath: 'D:/outputs/result-2.png',
         activeVariationIndex: 1,
         variations: [
           { id: 'v1', imageUrl: 'result-1' },
@@ -45,10 +46,22 @@ describe('History gallery assets', () => {
     expect(result.nodes[0].data).toMatchObject({
       status: 'success',
       resultImageUrl: 'result-1',
+      localPath: undefined,
       activeVariationIndex: 0,
       variations: [{ id: 'v1', imageUrl: 'result-1' }],
       params: { sourceImageUrl: undefined, referenceImages: [] },
     });
+  });
+
+  it('merges disk outputs with project history and deduplicates images already referenced by nodes', () => {
+    const project = collectHistoryGalleryAssets([{ id: 'node-a', data: { title: 'Saved in canvas', resultImageUrl: 'https://cdn.example/saved.png', localPath: 'D:/outputs/saved.png', params: { prompt: 'A saved prompt' } } }]);
+    const merged = mergeHistoryGalleryAssets(project, [
+      { filename: 'saved.png', relativePath: 'saved.png', absolutePath: 'd:\\outputs\\saved.png', url: '/outputs/saved.png', mtime: 5, size: 10 },
+      { filename: 'disk-only.png', relativePath: 'nested/disk-only.png', url: '/outputs/nested/disk-only.png', mtime: 20, size: 12 },
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]).toMatchObject({ kind: 'output', nodeTitle: 'disk-only.png', outputRelativePath: 'nested/disk-only.png' });
+    expect(merged[1]).toMatchObject({ kind: 'result', prompt: 'A saved prompt', outputRelativePath: 'saved.png' });
   });
 
   it('parses gallery drag payloads and rejects malformed or empty values', () => {

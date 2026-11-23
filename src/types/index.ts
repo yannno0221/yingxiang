@@ -226,6 +226,33 @@ export type DesktopAgentBridgeType = 'acp-stdio' | 'http-proxy' | 'cli-pipe';
 export type AgentProtocol = 'openai-compatible' | 'anthropic-claude';
 export type AgentProvider = 'openai' | 'deepseek' | 'claude' | 'custom';
 
+export interface AgentSkillResource {
+  path: string;
+  mediaType: string;
+  encoding: 'utf8' | 'base64';
+  content: string;
+}
+
+export interface AgentSkillFrontmatter {
+  license?: string;
+  compatibility?: string;
+  allowedTools?: string;
+  metadata?: Record<string, unknown>;
+  custom?: Record<string, unknown>;
+}
+
+export interface AgentSkill {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  frontmatter?: AgentSkillFrontmatter;
+  resources?: AgentSkillResource[];
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface AppSettings {
   // Theme & Appearance
   wallpaperUrl: string;
@@ -268,6 +295,7 @@ export interface AppSettings {
   agentModel: string; // e.g. 'gpt-4o', 'claude-3-5-sonnet-20241022', 'deepseek-chat', etc.
   availableAgentModels?: string[];
   agentProvider?: AgentProvider;
+  agentSkills?: AgentSkill[];
   
   // 3. Vision Prompt Reversal & Text Node Model (Custom Multi-Protocol)
   textModelProtocol?: AgentProtocol;

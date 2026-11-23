@@ -208,25 +208,24 @@ export class FileService {
   /**
    * Scan generated images from local output directory
    */
-  static listGeneratedImages(limit = 100): Array<{ filename: string; absolutePath: string; mtime: number; size: number }> {
+  static listGeneratedImages(limit = 100): Array<{ filename: string; absolutePath: string; relativePath: string; url: string; mtime: number; size: number }> {
     const outputDir = this.getOutputDir();
-    const results: Array<{ filename: string; absolutePath: string; mtime: number; size: number }> = [];
+    const results: Array<{ filename: string; absolutePath: string; relativePath: string; url: string; mtime: number; size: number }> = [];
 
     const walk = (dir: string) => {
-      if (!fs.existsSync(dir)) return;
-      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      let entries: fs.Dirent[];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
       for (const entry of entries) {
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
           walk(fullPath);
-        } else if (/\.(png|jpe?g|webp|svg|gif)$/i.test(entry.name)) {
-          const stat = fs.statSync(fullPath);
-          results.push({
-            filename: entry.name,
-            absolutePath: fullPath,
-            mtime: stat.mtimeMs,
-            size: stat.size,
-          });
+        } else if (entry.isFile() && /\.(png|jpe?g|webp|svg|gif)$/i.test(entry.name)) {
+          try {
+            const stat = fs.statSync(fullPath);
+            const relativePath = path.relative(outputDir, fullPath).split(path.sep).join('/');
+            const encodedPath = relativePath.split('/').map(encodeURIComponent).join('/');
+            results.push({ filename: entry.name, absolutePath: fullPath, relativePath, url: `/outputs/${encodedPath}`, mtime: stat.mtimeMs, size: stat.size });
+          } catch { /* A file may disappear while the gallery is being scanned. */ }
         }
       }
     };
@@ -234,5 +233,66 @@ export class FileService {
     walk(outputDir);
     const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.floor(limit))) : 100;
     return results.sort((a, b) => b.mtime - a.mtime).slice(0, safeLimit);
+  }
+
+  /** Delete only image files explicitly selected from the configured output directory. */
+  static deleteGeneratedImages(relativePaths: unknown): { deletedRelativePaths: string[]; failedRelativePaths: string[] } {
+    const requested = Array.isArray(relativePaths) ? relativePaths.slice(0, 500) : [];
+    const outputDir = path.resolve(this.getOutputDir());
+    const deletedRelativePaths: string[] = [];
+    const failedRelativePaths: string[] = [];
+    const seen = new Set<string>();
+
+    for (const candidate of requested) {
+      if (typeof candidate !== 'string') continue;
+      const normalized = candidate.trim().replace(/\\/g, '/');
+      const parts = normalized.split('/');
+      if (!normalized || normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized) || parts.some((part) => !part || part === '.' || part === '..' || /[:<>"|?*]/.test(part))) {
+        failedRelativePaths.push(candidate);
+        continue;
+      }
+      const relativePath = parts.join('/');
+      if (seen.has(relativePath)) continue;
+      seen.add(relativePath);
+
+      const extension = path.extname(relativePath).toLowerCase();
+      if (!/\.(png|jpe?g|webp|svg|gif)$/.test(extension)) {
+        failedRelativePaths.push(candidate);
+        continue;
+      }
+      const targetPath = path.resolve(outputDir, ...parts);
+      const lexicalRelative = path.relative(outputDir, targetPath);
+      if (!lexicalRelative || (lexicalRelative === '..' || lexicalRelative.startsWith('..' + path.sep)) || path.isAbsolute(lexicalRelative) || !fs.existsSync(targetPath)) {
+        failedRelativePaths.push(candidate);
+        continue;
+      }
+
+      try {
+        let parentPath = outputDir;
+        for (const part of parts.slice(0, -1)) {
+          parentPath = path.join(parentPath, part);
+          const parentStat = fs.lstatSync(parentPath);
+          if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) throw new Error('Image parent path is not a regular directory');
+        }
+        const targetStat = fs.lstatSync(targetPath);
+        if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
+          failedRelativePaths.push(candidate);
+          continue;
+        }
+        const outputRootRealPath = fs.realpathSync(outputDir);
+        const targetRealPath = fs.realpathSync(targetPath);
+        const realRelative = path.relative(outputRootRealPath, targetRealPath);
+        if (!realRelative || realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)) {
+          failedRelativePaths.push(candidate);
+          continue;
+        }
+        fs.unlinkSync(targetPath);
+        deletedRelativePaths.push(relativePath);
+      } catch {
+        failedRelativePaths.push(candidate);
+      }
+    }
+
+    return { deletedRelativePaths, failedRelativePaths };
   }
 }

@@ -224,6 +224,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           desktopAgentBridgeType: settings.desktopAgentBridgeType || 'cli-pipe',
           desktopAgentEndpoint: settings.desktopAgentEndpoint || 'http://127.0.0.1:18488',
           desktopAgentCliCommand: settings.desktopAgentCliCommand || 'codebuddy',
+          skills: settings.agentSkills || [],
         }
       );
 

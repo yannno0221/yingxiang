@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, Images, Search, Star, Trash2, X } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
 import { ImageCacheService } from '../../services/imageCache';
-import { collectHistoryGalleryAssets, HistoryGalleryAsset, HISTORY_GALLERY_DRAG_TYPE } from '../../services/historyGallery';
+import { NativeBackendBridge } from '../../services/nativeBackendBridge';
+import { collectHistoryGalleryAssets, GeneratedOutputImage, HistoryGalleryAsset, HISTORY_GALLERY_DRAG_TYPE, mergeHistoryGalleryAssets } from '../../services/historyGallery';
 
 interface HistoryGalleryModalProps {
   isOpen: boolean;
@@ -22,8 +23,24 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const [previewItem, setPreviewItem] = useState<HistoryGalleryAsset | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteConfirmAssets, setDeleteConfirmAssets] = useState<HistoryGalleryAsset[] | null>(null);
+  const [outputImages, setOutputImages] = useState<GeneratedOutputImage[]>([]);
+  const [isLoadingOutputs, setIsLoadingOutputs] = useState(false);
 
-  const allAssets = useMemo(() => collectHistoryGalleryAssets(nodes), [nodes]);
+  const refreshOutputImages = useCallback(async () => {
+    setIsLoadingOutputs(true);
+    try {
+      setOutputImages(await NativeBackendBridge.getHistoryImages(500));
+    } finally {
+      setIsLoadingOutputs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) void refreshOutputImages();
+  }, [isOpen, refreshOutputImages]);
+
+  const projectAssets = useMemo(() => collectHistoryGalleryAssets(nodes), [nodes]);
+  const allAssets = useMemo(() => mergeHistoryGalleryAssets(projectAssets, outputImages), [projectAssets, outputImages]);
   const filteredAssets = useMemo(() => allAssets.filter((item) => {
     if (onlyFavorites && !item.isFavorite) return false;
     if (!searchQuery.trim()) return true;
@@ -68,14 +85,31 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
     if (assets.length) setDeleteConfirmAssets(assets);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const assets = deleteConfirmAssets || [];
-    const count = deleteGalleryAssets(assets.map((asset) => asset.url));
-    const ids = new Set(assets.map((asset) => asset.id));
-    setSelectedIds((current) => current.filter((id) => !ids.has(id)));
-    if (previewItem && ids.has(previewItem.id)) setPreviewItem(null);
+    const outputAssets = assets.filter((asset) => asset.outputRelativePath);
+    const deletion = outputAssets.length
+      ? await NativeBackendBridge.deleteHistoryImages([...new Set(outputAssets.map((asset) => asset.outputRelativePath!))])
+      : { success: true, deletedRelativePaths: [], failedRelativePaths: [] };
+    const deletedPaths = new Set(deletion.deletedRelativePaths);
+    const deletableAssets = assets.filter((asset) => !asset.outputRelativePath || deletedPaths.has(asset.outputRelativePath));
+    const removedReferences = deletableAssets.length
+      ? deleteGalleryAssets(deletableAssets.map((asset) => asset.url))
+      : 0;
+    const removedIds = new Set(deletableAssets.map((asset) => asset.id));
+    setSelectedIds((current) => current.filter((id) => !removedIds.has(id)));
+    if (previewItem && removedIds.has(previewItem.id)) setPreviewItem(null);
+    setOutputImages((current) => current.filter((image) => !deletedPaths.has(image.relativePath)));
     setDeleteConfirmAssets(null);
-    toast(count ? `已从工程历史中删除 ${count} 张图片` : '没有可删除的图片', count ? 'success' : 'info');
+
+    const removedCount = Math.max(removedReferences, deletableAssets.length);
+    if (deletion.failedRelativePaths.length) {
+      toast(removedCount
+        ? `已删除 ${removedCount} 张，另有 ${deletion.failedRelativePaths.length} 张无法从输出文件夹删除`
+        : '无法访问输出文件夹删除图片', 'error');
+    } else {
+      toast(removedCount ? `已删除 ${removedCount} 张历史图片` : '没有可删除的图片', removedCount ? 'success' : 'info');
+    }
   };
 
   const handleToggleSelection = (item: HistoryGalleryAsset, event?: React.MouseEvent) => {
@@ -120,15 +154,20 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
             <Images className="h-4 w-4 shrink-0 text-neutral-300" />
             <div className="min-w-0">
               <h2 className="truncate text-[13px] font-semibold">历史图库</h2>
-              <p className="mt-0.5 text-[10px] text-neutral-500">拖拽图片到画布，或选择后批量删除</p>
+              <p className="mt-0.5 text-[10px] text-neutral-500">读取输出文件夹与当前画布；拖拽图片可放回画布</p>
             </div>
             <span className="shrink-0 rounded border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
               {filteredAssets.length}/{allAssets.length}
             </span>
           </div>
-          <button type="button" onClick={onClose} aria-label="关闭" className="rounded-md p-1.5 text-neutral-400 hover:bg-white/10 hover:text-white">
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button type="button" onClick={() => void refreshOutputImages()} aria-label="刷新图库" title="重新扫描输出文件夹" className="rounded-md px-2 py-1.5 text-[10px] text-neutral-400 hover:bg-white/10 hover:text-white">
+              {isLoadingOutputs ? '扫描中…' : '刷新'}
+            </button>
+            <button type="button" onClick={onClose} aria-label="关闭" className="rounded-md p-1.5 text-neutral-400 hover:bg-white/10 hover:text-white">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="space-y-2 border-b border-white/10 px-3 py-2.5">
@@ -228,7 +267,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
               })}
             </div>
           ) : (
-            <div className="flex h-full min-h-40 items-center justify-center text-[11px] text-neutral-500">没有匹配的历史图片</div>
+            <div className="flex h-full min-h-40 items-center justify-center text-[11px] text-neutral-500">{isLoadingOutputs ? '正在扫描输出文件夹…' : '没有匹配的历史图片'}</div>
           )}
         </div>
       </aside>
@@ -237,7 +276,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
         <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/65 p-4" onClick={() => setDeleteConfirmAssets(null)}>
           <div role="alertdialog" aria-modal="true" className="w-full max-w-sm rounded-lg border border-white/15 bg-[#0b0d13] p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <h3 className="text-sm font-semibold">删除所选历史图片？</h3>
-            <p className="mt-2 text-[11px] leading-relaxed text-neutral-400">将从当前工程的节点结果、变体和参考图中移除所选图片。此操作会影响画布中引用这些图片的节点。</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-neutral-400">{deleteConfirmAssets.some((asset) => asset.outputRelativePath) ? '将从输出文件夹永久删除所选物理图片，并移除当前画布中的相关引用。' : '将从当前画布的节点结果、变体和参考图中移除所选图片引用。'}</p>
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={() => setDeleteConfirmAssets(null)} className="rounded border border-white/15 px-3 py-1.5 text-[10px] text-neutral-300 hover:bg-white/10">取消</button>
               <button type="button" onClick={confirmDelete} className="rounded bg-white px-3 py-1.5 text-[10px] font-semibold text-black">确认删除</button>

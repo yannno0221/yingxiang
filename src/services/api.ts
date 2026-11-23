@@ -8,6 +8,7 @@ import {
   DesktopAgentType,
   DesktopAgentBridgeType,
   MessageUsage,
+  AgentSkill,
 } from '../types';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
@@ -15,6 +16,7 @@ import { PlaceholderGenerator } from './placeholderGenerator';
 import { ImageCacheService } from './imageCache';
 import { NativeBackendBridge } from './nativeBackendBridge';
 import { UsageCalculator } from './usageCalculator';
+import { buildAgentSystemPrompt } from './agentSkills';
 
 export interface GenerateImageResponse {
   imageUrl: string;
@@ -804,6 +806,7 @@ export class AIService {
       desktopAgentBridgeType?: DesktopAgentBridgeType;
       desktopAgentEndpoint?: string;
       desktopAgentCliCommand?: string;
+      skills?: AgentSkill[];
     }
   ): Promise<{ content: string; reply?: string; suggestedPrompts: string[]; usage?: MessageUsage }> {
     const apiKey = config.apiKey?.trim();
@@ -818,7 +821,7 @@ export class AIService {
 2. 只有当用户的提问明确涉及图像生成、视觉创作或主动要求提示词时，你才在回答中附带建议的生图提示词；在普通的问答、代码交流或日常对话中，直接纯粹地解答用户问题，不要在末尾强行塞入任何生图提示词。
 3. 若确实提供了可用于生图的高质量提示词，请使用独立的 \`\`\`prompt ... \`\`\` 代码块包裹，以便用户一键填入画布。`;
 
-    const systemPrompt = config.systemPrompt?.trim() || defaultSystemPrompt;
+    const systemPrompt = buildAgentSystemPrompt(config.systemPrompt?.trim() || defaultSystemPrompt, config.skills || []);
 
     // Mode B: Local Desktop Host Agent Bridge (WorkBuddy / Claude / Codex)
     if (config.executionMode === 'desktop-agent') {

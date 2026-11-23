@@ -12,6 +12,7 @@ import {
   Minimize2,
   GripHorizontal,
   Bot,
+  BookOpen,
   PanelRightClose,
   PanelRight,
   Cpu,
@@ -27,6 +28,7 @@ import {
 import { useAgentStore } from '../../store/agentStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { ChatMessageList } from './ChatMessageList';
+import { AgentSkillsModal } from './AgentSkillsModal';
 import { useToast } from '../common/Toast';
 
 export const AgentSidecar: React.FC = () => {
@@ -65,6 +67,7 @@ export const AgentSidecar: React.FC = () => {
 
   const [inputText, setInputText] = useState('');
   const [showSessionMenu, setShowSessionMenu] = useState(false);
+  const [showSkillsManager, setShowSkillsManager] = useState(false);
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [customModelText, setCustomModelText] = useState('');
@@ -418,6 +421,7 @@ export const AgentSidecar: React.FC = () => {
       };
 
   return (
+    <>
     <aside
       style={containerStyle}
       className={`z-40 flex flex-col bg-[#0b0e16]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl transition-shadow select-none text-xs text-slate-200 overflow-hidden ${
@@ -452,6 +456,16 @@ export const AgentSidecar: React.FC = () => {
             <Bot className="w-3.5 h-3.5" />
           </div>
           <span className="font-semibold text-xs text-slate-100 tracking-tight">灵感智能体</span>
+          <button
+            type="button"
+            aria-label="管理助手技能"
+            title="管理助手技能"
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => { event.stopPropagation(); setShowSkillsManager(true); }}
+            className="inline-flex items-center gap-1 rounded-md border border-white/10 px-1.5 py-1 text-[9px] text-neutral-400 hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
+          >
+            <BookOpen className="h-3 w-3" />Skills
+          </button>
         </div>
 
         {/* Center: Subtle Drag Handle Indicator */}
@@ -970,5 +984,7 @@ export const AgentSidecar: React.FC = () => {
         </>
       )}
     </aside>
+    {showSkillsManager && <AgentSkillsModal onClose={() => setShowSkillsManager(false)} />}
+    </>
   );
 };

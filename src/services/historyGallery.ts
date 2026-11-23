@@ -17,7 +17,16 @@ export function parseHistoryGalleryDragPayload(value: string): HistoryGalleryDra
   }
 }
 
-export type HistoryAssetKind = 'result' | 'variation' | 'source';
+export type HistoryAssetKind = 'result' | 'variation' | 'source' | 'output';
+
+export interface GeneratedOutputImage {
+  filename: string;
+  relativePath: string;
+  url: string;
+  mtime: number;
+  size: number;
+  absolutePath?: string;
+}
 
 export interface HistoryGalleryAsset {
   id: string;
@@ -30,6 +39,8 @@ export interface HistoryGalleryAsset {
   isFavorite?: boolean;
   kind: HistoryAssetKind;
   variationId?: string;
+  outputRelativePath?: string;
+  localPath?: string;
 }
 
 type GalleryNode = { id: string; data?: Record<string, any> };
@@ -67,6 +78,7 @@ export function collectHistoryGalleryAssets(nodes: GalleryNode[]): HistoryGaller
       timestamp: data.completedAt || data.createdAt || 0,
       isFavorite: Boolean(data.isFavorite),
       kind: 'result',
+      localPath: data.localPath,
     });
 
     if (Array.isArray(data.variations)) {
@@ -99,6 +111,37 @@ export function collectHistoryGalleryAssets(nodes: GalleryNode[]): HistoryGaller
   return assets.sort((left, right) => right.timestamp - left.timestamp);
 }
 
+export function mergeHistoryGalleryAssets(projectAssets: HistoryGalleryAsset[], outputImages: GeneratedOutputImage[]): HistoryGalleryAsset[] {
+  const merged = [...projectAssets];
+  const indexesByUrl = new Map(merged.map((asset, index) => [asset.url, index]));
+  const normalizePath = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '').toLocaleLowerCase();
+  const indexesByLocalPath = new Map(merged.flatMap((asset, index) => asset.localPath ? [[normalizePath(asset.localPath), index] as const] : []));
+
+  outputImages.forEach((image) => {
+    if (!image.url || !image.relativePath) return;
+    const existingIndex = indexesByUrl.get(image.url) ?? (image.absolutePath ? indexesByLocalPath.get(normalizePath(image.absolutePath)) : undefined);
+    if (existingIndex !== undefined) {
+      merged[existingIndex] = { ...merged[existingIndex], outputRelativePath: image.relativePath, localPath: image.absolutePath || merged[existingIndex].localPath };
+      indexesByUrl.set(image.url, existingIndex);
+      return;
+    }
+    indexesByUrl.set(image.url, merged.length);
+    merged.push({
+      id: 'output:' + stableHash(image.relativePath),
+      url: image.url,
+      prompt: '',
+      nodeTitle: image.filename,
+      nodeId: 'output:' + image.relativePath,
+      timestamp: image.mtime,
+      kind: 'output',
+      outputRelativePath: image.relativePath,
+      localPath: image.absolutePath,
+    });
+  });
+
+  return merged.sort((left, right) => right.timestamp - left.timestamp);
+}
+
 export function removeHistoryAssetsFromNodes<T extends GalleryNode>(
   nodes: T[],
   assetUrls: string[]
@@ -120,6 +163,7 @@ export function removeHistoryAssetsFromNodes<T extends GalleryNode>(
     if (removedResult) {
       removedUrls.add(displayedImageUrl);
       if (data.resultImageUrl === displayedImageUrl) data.resultImageUrl = undefined;
+      data.localPath = undefined;
       const removedAnnotationPreview = data.annotationPreviewUrl === displayedImageUrl;
       if (removedAnnotationPreview) {
         data.annotationPreviewUrl = undefined;

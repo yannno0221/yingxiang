@@ -339,16 +339,37 @@ export class NativeBackendBridge {
   /**
    * List generated physical history images
    */
-  static async getHistoryImages(limit = 60): Promise<Array<{ filename: string; absolutePath: string; mtime: number; size: number }>> {
+  static async getHistoryImages(limit = 100): Promise<Array<{ filename: string; absolutePath: string; relativePath: string; url: string; mtime: number; size: number }>> {
     try {
       const res = await fetch(`${this.getBaseUrl()}/api/native/fs/history-images?limit=${limit}`);
       if (res.ok) {
         const data = await res.json();
-        return data.images || [];
+        return Array.isArray(data.images) ? data.images : [];
       }
     } catch {
-      // ignore
+      // Output folder access is optional on Web hosts and while the native bridge is offline.
     }
     return [];
+  }
+
+  static async deleteHistoryImages(relativePaths: string[]): Promise<{ success: boolean; deletedRelativePaths: string[]; failedRelativePaths: string[] }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/fs/history-images`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ relativePaths }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return {
+          success: Boolean(data.success),
+          deletedRelativePaths: Array.isArray(data.deletedRelativePaths) ? data.deletedRelativePaths : [],
+          failedRelativePaths: Array.isArray(data.failedRelativePaths) ? data.failedRelativePaths : [],
+        };
+      }
+    } catch {
+      // Deletion is only available through the same-origin local file gateway.
+    }
+    return { success: false, deletedRelativePaths: [], failedRelativePaths: relativePaths };
   }
 }

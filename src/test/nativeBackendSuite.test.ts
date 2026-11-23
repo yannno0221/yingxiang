@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import { Readable } from 'stream';
+import { NativeGateway } from '../server/nativeGateway';
 import { FileService } from '../server/fileService';
 import { SqliteService } from '../server/sqliteService';
 import { McpProcessManager } from '../server/mcpService';
@@ -94,6 +96,76 @@ describe('Native Backend Suite & Full-Stack Engine', () => {
       expect(list.length).toBeGreaterThanOrEqual(2);
       expect(list.some((item) => item.filename.includes('node-list-1'))).toBe(true);
       expect(list.some((item) => item.filename.includes('node-list-2'))).toBe(true);
+    });
+
+    it('lists nested output images with URLs and safely deletes only requested image files', () => {
+      const nestedDir = path.join(testOutputDir, 'nested');
+      fs.mkdirSync(nestedDir, { recursive: true });
+      fs.writeFileSync(path.join(nestedDir, 'render final.png'), 'image-bytes');
+      const outsideFile = path.join(testDbDir, 'keep.png');
+      fs.mkdirSync(testDbDir, { recursive: true });
+      fs.writeFileSync(outsideFile, 'must-remain');
+
+      const listed = FileService.listGeneratedImages();
+      expect(listed[0]).toMatchObject({
+        filename: 'render final.png',
+        relativePath: 'nested/render final.png',
+        url: '/outputs/nested/render%20final.png',
+      });
+
+      const result = FileService.deleteGeneratedImages(['nested/render final.png', '../test_data/keep.png', 'nested/../render.png', 'nested/render.txt']);
+      expect(result.deletedRelativePaths).toEqual(['nested/render final.png']);
+      expect(result.failedRelativePaths).toEqual(['../test_data/keep.png', 'nested/../render.png', 'nested/render.txt']);
+      expect(fs.existsSync(path.join(nestedDir, 'render final.png'))).toBe(false);
+      expect(fs.existsSync(outsideFile)).toBe(true);
+    });
+
+    it('serves history image metadata and deletes selected output files through the local gateway', async () => {
+      const imagePath = path.join(FileService.getOutputDir(), 'gateway-image.png');
+      fs.writeFileSync(imagePath, 'image-content');
+      const request = (method: string, url: string, body = '') => {
+        const req = Readable.from(body ? [body] : []) as any;
+        req.method = method;
+        req.url = url;
+        req.headers = { host: 'localhost' };
+        req.socket = { remoteAddress: '127.0.0.1' };
+        return req;
+      };
+      const response = () => {
+        const output = { statusCode: 0, body: '', writeHead(statusCode: number) { this.statusCode = statusCode; }, end(body = '') { this.body = body; } };
+        return output;
+      };
+
+      const listResponse = response();
+      await NativeGateway.handleRequest(request('GET', '/api/native/fs/history-images?limit=10'), listResponse as any);
+      expect(listResponse.statusCode).toBe(200);
+      expect(JSON.parse(listResponse.body).images).toEqual(expect.arrayContaining([
+        expect.objectContaining({ relativePath: 'gateway-image.png', url: '/outputs/gateway-image.png' }),
+      ]));
+
+      const deleteResponse = response();
+      await NativeGateway.handleRequest(request('DELETE', '/api/native/fs/history-images', JSON.stringify({ relativePaths: ['gateway-image.png'] })), deleteResponse as any);
+      expect(deleteResponse.statusCode).toBe(200);
+      expect(JSON.parse(deleteResponse.body)).toMatchObject({ success: true, deletedRelativePaths: ['gateway-image.png'] });
+      expect(fs.existsSync(imagePath)).toBe(false);
+    });
+
+    it('does not follow output-folder junctions when scanning or deleting images', () => {
+      const nestedDir = path.join(testOutputDir, 'nested-link');
+      const outsideFile = path.join(testDbDir, 'outside.png');
+      fs.mkdirSync(testDbDir, { recursive: true });
+      fs.writeFileSync(outsideFile, 'keep');
+      try {
+        fs.symlinkSync(testDbDir, nestedDir, 'junction');
+      } catch {
+        return; // Junction creation is restricted on some Windows configurations.
+      }
+
+      expect(FileService.listGeneratedImages().some((image) => image.relativePath.startsWith('nested-link/'))).toBe(false);
+      const result = FileService.deleteGeneratedImages(['nested-link/outside.png']);
+      expect(result.deletedRelativePaths).toEqual([]);
+      expect(result.failedRelativePaths).toEqual(['nested-link/outside.png']);
+      expect(fs.existsSync(outsideFile)).toBe(true);
     });
 
     it('handles revealInExplorer gracefully without crashing', async () => {
