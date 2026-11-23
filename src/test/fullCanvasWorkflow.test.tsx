@@ -1,10 +1,11 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, fireEvent, act } from '@testing-library/react';
+import { render, fireEvent, act, screen } from '@testing-library/react';
 import { InfiniteCanvas } from '../components/canvas/InfiniteCanvas';
 import { useCanvasStore } from '../store/canvasStore';
 import { useProjectStore } from '../store/projectStore';
 import { ToastProvider } from '../components/common/Toast';
+import { HISTORY_GALLERY_DRAG_TYPE } from '../services/historyGallery';
 
 class ResizeObserverMock {
   observe() {}
@@ -15,6 +16,7 @@ vi.stubGlobal('ResizeObserver', ResizeObserverMock);
 
 describe('InfiniteCanvas Full Render & Multi-Select', () => {
   beforeEach(async () => {
+    useCanvasStore.setState({ activeAnnotationNodeId: null, annotationDrafts: {}, isSpacePanning: false });
     // Load starter project
     await useProjectStore.getState().loadProjects();
     const proj = useProjectStore.getState().projects[0];
@@ -30,6 +32,56 @@ describe('InfiniteCanvas Full Render & Multi-Select', () => {
       </ToastProvider>
     );
     expect(container).toBeDefined();
+  });
+
+  it('drops a history gallery image onto the canvas as a new node', async () => {
+    const { container } = render(
+      <ToastProvider>
+        <InfiniteCanvas />
+      </ToastProvider>
+    );
+    const canvas = container.querySelector('.relative.w-full.h-full');
+    expect(canvas).toBeTruthy();
+    const dataTransfer = {
+      getData: (type: string) => type === HISTORY_GALLERY_DRAG_TYPE
+        ? JSON.stringify({ url: 'data:image/png;base64,dragged', prompt: 'Dragged prompt', title: 'Dragged asset' })
+        : '',
+      files: [],
+      dropEffect: 'none',
+    };
+    fireEvent.drop(canvas!, { clientX: 640, clientY: 380, dataTransfer });
+    const dropped = useCanvasStore.getState().nodes.find((node) => node.data.resultImageUrl === 'data:image/png;base64,dragged');
+    expect(dropped).toBeDefined();
+    expect(dropped?.data.params.prompt).toBe('Dragged prompt');
+    expect(dropped?.data.title).toContain('Dragged asset');
+  });
+
+  it('opens the enlarged annotation dialog and isolates brush controls from canvas shortcuts', () => {
+    const nodeId = useCanvasStore.getState().addNode({
+      x: 140, y: 160, title: '待标注图片', resultImageUrl: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22/%3E',
+    });
+    act(() => useCanvasStore.getState().setSelectedNodeId(nodeId));
+    render(<ToastProvider><InfiniteCanvas /></ToastProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '标注' }));
+
+    expect(useCanvasStore.getState().activeAnnotationNodeId).toBe(nodeId);
+    const dialog = screen.getByRole('dialog', { name: '标注需要修改的区域' });
+    expect(dialog.className).toContain('max-w-[1500px]');
+    expect(screen.getByRole('button', { name: '标注颜色：琥珀' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '撤回上一笔' })).toBeDisabled();
+
+    const brushSize = screen.getByRole('slider', { name: '笔刷大小' }) as HTMLInputElement;
+    fireEvent.pointerDown(brushSize, { button: 0, pointerId: 1, clientX: 240 });
+    fireEvent.pointerMove(brushSize, { pointerId: 1, clientX: 260 });
+    fireEvent.change(brushSize, { target: { value: '84' } });
+    fireEvent.pointerUp(brushSize, { pointerId: 1, clientX: 260 });
+    expect(screen.getByText('84 px')).toBeTruthy();
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
+    });
+    expect(useCanvasStore.getState().isSpacePanning).toBe(false);
+    expect(useCanvasStore.getState().activeAnnotationNodeId).toBe(nodeId);
   });
 
   it('handles multi-node selection and Ctrl+G grouping without throwing', () => {

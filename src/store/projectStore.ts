@@ -139,13 +139,13 @@ export const STARTER_PROJECT_TEMPLATE: ProjectData = {
         },
       },
     },
-    // 5. 局部重绘节点 (Inpainted)
+    // 5. 区域标注节点
     {
       id: 'node-inpaint-3',
       type: 'imageNode',
       position: { x: 1220, y: 100 },
       data: {
-        title: '局部重绘分支 (Inpainted)',
+        title: '区域标注分支',
         status: 'success',
         resultImageUrl: SAMPLE_ARTWORKS[3].url,
         width: 420,
@@ -231,7 +231,7 @@ export const STARTER_PROJECT_TEMPLATE: ProjectData = {
       type: 'smoothstep',
       animated: true,
       style: { stroke: '#6366f1', strokeWidth: 3 },
-      label: '🖌️ 局部重绘',
+      label: '🖍️ 区域标注',
       labelStyle: { fill: '#c7d2fe', fontSize: 11, fontWeight: 600 },
       labelBgStyle: { fill: '#1e1b4b', fillOpacity: 0.95, rx: 6, ry: 6 },
       labelBgPadding: [8, 4],

@@ -209,6 +209,16 @@ export const CanvasHeader: React.FC = () => {
             <span>大厅</span>
           </button>
 
+          {/* History Gallery Modal Toggle */}
+          <button
+            onClick={() => setShowGalleryModal((open) => !open)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] transition-colors focus-visible:outline-2 focus-visible:outline-white"
+            title={showGalleryModal ? '关闭历史图库侧栏' : '打开左侧历史图库侧栏'}
+          >
+            <Images className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
+            <span className="hidden sm:inline font-medium">历史图库</span>
+          </button>
+
           {/* Project Breadcrumb & Status */}
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)]">
             {isEditingTitle ? (
@@ -444,15 +454,6 @@ export const CanvasHeader: React.FC = () => {
             />
           </label>
 
-          {/* History Gallery Modal Toggle */}
-          <button
-            onClick={() => setShowGalleryModal(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2,#161a24)] hover:bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.12))] text-[var(--color-ink,#f1f5f9)] transition-colors focus-visible:outline-2 focus-visible:outline-white"
-            title="查看画布生成资产与历史图库"
-          >
-            <Images className="w-3.5 h-3.5 text-[var(--color-muted,#94a3b8)]" />
-            <span className="hidden sm:inline font-medium">历史图库</span>
-          </button>
 
           {/* Local Physical Outputs Folder Direct Open */}
           <button

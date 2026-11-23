@@ -64,9 +64,12 @@ export class ImageCacheService {
     const data = node.data || {};
     const persist = async (key: string, url?: string): Promise<string | undefined> =>
       url ? await this.cacheImage(key, url) : url;
-    const [resultImageUrl, originalImageUrl] = await Promise.all([
+    const [resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl] = await Promise.all([
       persist(node.id, data.resultImageUrl),
       persist(node.id + '::original', data.originalImageUrl),
+      persist(node.id + '::annotation-mask', data.annotationMaskDataUrl),
+      persist(node.id + '::annotation-source', data.annotationSourceImageUrl),
+      persist(node.id + '::annotation-preview', data.annotationPreviewUrl),
     ]);
     const params = data.params ? { ...data.params } : data.params;
     if (params) {
@@ -84,7 +87,7 @@ export class ImageCacheService {
           imageUrl: await persist(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
         })))
       : data.variations;
-    return { ...node, data: { ...data, resultImageUrl, originalImageUrl, params, variations } };
+    return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, params, variations } };
   }
 
   static async restoreProjectNodes<T extends Array<{ id: string; data: any }>>(nodes: T): Promise<T> {
@@ -100,9 +103,12 @@ export class ImageCacheService {
         }
         return keyed || (current ? await this.getCachedDataUrl(current) : null) || current;
       };
-      const [resultImageUrl, originalImageUrl] = await Promise.all([
+      const [resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl] = await Promise.all([
         restore(node.id, data.resultImageUrl),
         restore(node.id + '::original', data.originalImageUrl),
+        restore(node.id + '::annotation-mask', data.annotationMaskDataUrl),
+        restore(node.id + '::annotation-source', data.annotationSourceImageUrl),
+        restore(node.id + '::annotation-preview', data.annotationPreviewUrl),
       ]);
       const params = data.params ? { ...data.params } : data.params;
       if (params) {
@@ -120,7 +126,7 @@ export class ImageCacheService {
             imageUrl: await restore(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
           })))
         : data.variations;
-      return { ...node, data: { ...data, resultImageUrl, originalImageUrl, params, variations } };
+      return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, params, variations } };
     }));
     return restored as unknown as T;
   }

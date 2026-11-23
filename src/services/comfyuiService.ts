@@ -16,6 +16,7 @@ export interface ComfyUIExecuteOptions {
   cfg?: number;
   sampler?: string;
   scheduler?: string;
+  signal?: AbortSignal;
 }
 
 export interface ComfyUIResult {
@@ -397,12 +398,47 @@ export class ComfyUIService {
     };
   }
 
+  static buildImageInpaintWorkflow(params: {
+    prompt: string;
+    negativePrompt?: string;
+    sourceImageName: string;
+    maskImageName: string;
+    ratio: AspectRatio;
+    checkpoint?: string;
+    steps?: number;
+    cfg?: number;
+    sampler?: string;
+    scheduler?: string;
+    denoisingStrength?: number;
+    seed?: number;
+  }): ComfyUIWorkflowPrompt {
+    const workflow = this.buildImageToImageWorkflow({ ...params, sourceImageName: params.sourceImageName });
+    workflow['12'] = {
+      class_type: 'LoadImage',
+      inputs: { image: params.maskImageName },
+      _meta: { title: 'Load Annotation Mask' },
+    };
+    workflow['13'] = {
+      class_type: 'ImageToMask',
+      inputs: { image: ['12', 0], channel: 'red' },
+      _meta: { title: 'Read Annotated Region' },
+    };
+    workflow['11'] = {
+      class_type: 'VAEEncodeForInpaint',
+      inputs: { pixels: ['10', 0], vae: ['4', 2], mask: ['13', 0], grow_mask_by: 6 },
+      _meta: { title: 'Encode Annotated Region' },
+    };
+    workflow['3'].inputs.denoise = params.denoisingStrength ?? 0.75;
+    return workflow;
+  }
+
   /**
    * Uploads reference image to ComfyUI /upload/image.
    */
-  static async uploadImage(endpoint: string, sourceImageUrl: string): Promise<string> {
+  static async uploadImage(endpoint: string, sourceImageUrl: string, signal?: AbortSignal, strict = false): Promise<string> {
     try {
-      const blob = await fetch(sourceImageUrl).then((r) => r.blob());
+      if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
+      const blob = await fetch(sourceImageUrl, { signal }).then((r) => { if (!r.ok) throw new Error('Source image fetch failed'); return r.blob(); });
       const formData = new FormData();
       formData.append('image', blob, `canvas_ref_${Date.now()}.png`);
       formData.append('overwrite', 'true');
@@ -410,7 +446,7 @@ export class ComfyUIService {
       const res = await fetch(`${endpoint.replace(/\/+$/, '')}/upload/image`, {
         method: 'POST',
         body: formData,
-        signal: AbortSignal.timeout(5000),
+        signal: signal || AbortSignal.timeout(5000),
       });
 
       if (res.ok) {
@@ -418,6 +454,7 @@ export class ComfyUIService {
         return data.name || data.filename || 'input.png';
       }
     } catch (e) {
+      if (signal?.aborted || strict) throw e;
       console.warn('[ComfyUIService] Upload image failed, using fallback filename:', e);
     }
     return 'input.png';
@@ -433,13 +470,14 @@ export class ComfyUIService {
   ): Promise<ComfyUIResult> {
     const endpoint = (options.endpoint || 'http://127.0.0.1:8188').replace(/\/+$/, '');
     const ratio = params.aspectRatio || '1:1';
+    if (options.signal?.aborted) throw options.signal.reason || new DOMException('The operation was aborted', 'AbortError');
 
     // 1. Probe if local ComfyUI service is truly reachable
     let isLive = false;
     try {
       const probe = await fetch(`${endpoint}/system_stats`, {
         method: 'GET',
-        signal: AbortSignal.timeout(1200),
+        signal: options.signal || AbortSignal.timeout(1200),
       }).catch(() => null);
       if (probe && probe.ok) {
         isLive = true;
@@ -448,6 +486,7 @@ export class ComfyUIService {
       isLive = false;
     }
 
+    if (options.signal?.aborted) throw options.signal.reason || new DOMException('The operation was aborted', 'AbortError');
     if (isLive) {
       // A reachable local engine must report its real error. Returning a simulated
       // image after a live failure would falsely mark a failed generation as success.
@@ -455,7 +494,7 @@ export class ComfyUIService {
     }
 
     // 2. High-Fidelity Simulation Mode (when local service is offline or in test suite)
-    return await this.simulateExecution(params, ratio, onProgress);
+    return await this.simulateExecution(params, ratio, onProgress, options.signal);
   }
 
   /**
@@ -471,11 +510,29 @@ export class ComfyUIService {
     const ratio = params.aspectRatio || '1:1';
 
     let workflow: ComfyUIWorkflowPrompt;
-    if (params.referenceImages && params.referenceImages.length > 1) {
+    if (params.maskDataUrl && params.sourceImageUrl) {
+      onProgress?.(10, '[ComfyUI] 正在上传原图与区域标注蒙版...');
+      const sourceImageName = await this.uploadImage(endpoint, params.sourceImageUrl, options.signal, true);
+      const maskImageName = await this.uploadImage(endpoint, params.maskDataUrl, options.signal, true);
+      workflow = this.buildImageInpaintWorkflow({
+        prompt: params.prompt,
+        negativePrompt: params.negativePrompt,
+        sourceImageName,
+        maskImageName,
+        ratio,
+        checkpoint: options.checkpoint,
+        steps: params.comfyuiSteps || options.steps,
+        cfg: params.comfyuiCfg || options.cfg,
+        sampler: params.comfyuiSampler || options.sampler,
+        scheduler: params.comfyuiScheduler || options.scheduler,
+        denoisingStrength: params.denoisingStrength,
+        seed: params.seed,
+      });
+    } else if (params.referenceImages && params.referenceImages.length > 1) {
       onProgress?.(10, `[ComfyUI] 正在上传 ${params.referenceImages.length} 个多源参考图像至本地服务...`);
       const refItems: Array<{ fileName: string; role: string; weight: number }> = [];
       for (const ref of params.referenceImages) {
-        const uploadedName = await this.uploadImage(endpoint, ref.imageUrl);
+        const uploadedName = await this.uploadImage(endpoint, ref.imageUrl, options.signal);
         refItems.push({
           fileName: uploadedName,
           role: ref.role,
@@ -496,7 +553,7 @@ export class ComfyUIService {
       });
     } else if (params.sourceImageUrl) {
       onProgress?.(10, '[ComfyUI] 正在上传上游参考图像至本地服务...');
-      const imageName = await this.uploadImage(endpoint, params.sourceImageUrl);
+      const imageName = await this.uploadImage(endpoint, params.sourceImageUrl, options.signal);
       workflow = this.buildImageToImageWorkflow({
         prompt: params.prompt,
         negativePrompt: params.negativePrompt,
@@ -531,14 +588,30 @@ export class ComfyUIService {
       let ws: WebSocket | null = null;
       let timeoutTimer: any = null;
 
+      let settled = false;
+      const signal = options.signal;
+      let abortHandler: (() => void) | undefined;
       const cleanup = () => {
         if (timeoutTimer) clearTimeout(timeoutTimer);
         if (ws) {
-          try {
-            ws.close();
-          } catch {}
+          try { ws.close(); } catch {}
         }
+        if (abortHandler) signal?.removeEventListener('abort', abortHandler);
       };
+      abortHandler = () => {
+        if (settled) return;
+        cleanup();
+        const abortError = signal?.reason || new DOMException('The operation was aborted', 'AbortError');
+        if (promptId) {
+          const body = JSON.stringify({ prompt_id: promptId });
+          void fetch(`${endpoint}/interrupt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => {});
+          void fetch(`${endpoint}/queue`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ delete: [promptId] }) }).catch(() => {});
+        }
+        settled = true;
+        reject(abortError);
+      };
+      if (signal?.aborted) { abortHandler(); return; }
+      signal?.addEventListener('abort', abortHandler, { once: true });
 
       try {
         const wsUrl = endpoint.replace(/^http/, 'ws') + `/ws?clientId=${clientId}`;
@@ -546,6 +619,7 @@ export class ComfyUIService {
           ws = new WebSocket(wsUrl);
 
           ws.onmessage = (event) => {
+            if (settled) return;
             try {
               if (typeof event.data !== 'string') return;
               const msg = JSON.parse(event.data);
@@ -568,6 +642,7 @@ export class ComfyUIService {
                   const finalUrl = `${endpoint}/view?filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || '')}&type=${encodeURIComponent(img.type || 'output')}`;
                   onProgress?.(100, '[ComfyUI] 图像生成完成');
                   cleanup();
+                  settled = true;
                   resolve({
                     imageUrl: finalUrl,
                     promptId,
@@ -589,6 +664,7 @@ export class ComfyUIService {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ prompt: workflow, client_id: clientId }),
+          signal: options.signal,
         });
 
         if (!promptRes.ok) {
@@ -601,13 +677,15 @@ export class ComfyUIService {
         // Fallback polling in case WebSocket doesn't deliver or closes
         let pollCount = 0;
         const pollHistory = async () => {
+          if (settled || signal?.aborted) return;
           if (pollCount++ > 60) {
             cleanup();
+            settled = true;
             reject(new Error('ComfyUI 任务执行超时 (60s)'));
             return;
           }
           try {
-            const histRes = await fetch(`${endpoint}/history/${promptId}`);
+            const histRes = await fetch(`${endpoint}/history/${promptId}`, { signal: options.signal });
             if (histRes.ok) {
               const histData = await histRes.json();
               if (histData[promptId]?.outputs) {
@@ -618,6 +696,7 @@ export class ComfyUIService {
                     const finalUrl = `${endpoint}/view?filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || '')}&type=${encodeURIComponent(img.type || 'output')}`;
                     onProgress?.(100, '[ComfyUI] 图像生成完成');
                     cleanup();
+                    settled = true;
                     resolve({
                       imageUrl: finalUrl,
                       promptId,
@@ -631,12 +710,13 @@ export class ComfyUIService {
               }
             }
           } catch {}
-          timeoutTimer = setTimeout(pollHistory, 1000);
+          if (!settled && !signal?.aborted) timeoutTimer = setTimeout(pollHistory, 1000);
         };
 
         timeoutTimer = setTimeout(pollHistory, 2000);
       } catch (err) {
         cleanup();
+        settled = true;
         reject(err);
       }
     });
@@ -648,7 +728,8 @@ export class ComfyUIService {
   private static async simulateExecution(
     params: ImageGenerationParams,
     ratio: AspectRatio,
-    onProgress?: (progress: number, statusText: string) => void
+    onProgress?: (progress: number, statusText: string) => void,
+    signal?: AbortSignal
   ): Promise<ComfyUIResult> {
     const isMultiRef = Boolean(params.referenceImages && params.referenceImages.length > 1);
     const steps = isMultiRef
@@ -674,8 +755,13 @@ export class ComfyUIService {
         ];
 
     for (const step of steps) {
+      if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
       onProgress?.(step.progress, step.text);
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, 200);
+        const abort = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(signal?.reason || new DOMException('The operation was aborted', 'AbortError')); };
+        signal?.addEventListener('abort', abort, { once: true });
+      });
     }
 
     const matched =

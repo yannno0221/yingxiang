@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Handle, Position } from '@xyflow/react';
 import {
   Sparkles,
@@ -24,6 +25,11 @@ import {
   Check,
   DownloadCloud,
   Maximize2,
+  X,
+  Square,
+  Eraser,
+  Undo2,
+  RotateCcw,
 } from 'lucide-react';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -64,10 +70,441 @@ const OUTPAINT_SCALES: { label: string; value: '1.25x' | '1.5x' | '2x' | '16:9' 
   { label: '9:16 (竖版)', value: '9:16' },
 ];
 
-export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
+interface AnnotationStroke {
+  mode: 'mark' | 'erase';
+  color: string;
+  size: number;
+  points: Array<{ x: number; y: number }>;
+}
+
+const ANNOTATION_COLORS = [
+  { label: '白色', value: '#ffffff' },
+  { label: '冷灰', value: '#aeb8c6' },
+  { label: '银灰', value: '#748194' },
+  { label: '琥珀', value: '#f59e0b' },
+] as const;
+
+export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = ({ nodeId, imageUrl }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+  const maskCanvasRef = useRef<HTMLCanvasElement>(null);
+  const sourceImageRef = useRef<HTMLImageElement | null>(null);
+  const isDrawingRef = useRef(false);
+  const strokesRef = useRef<AnnotationStroke[]>([]);
+  const redoStrokesRef = useRef<AnnotationStroke[]>([]);
+  const currentStrokeRef = useRef<AnnotationStroke | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [hasMarks, setHasMarks] = useState(false);
+  const [brushSize, setBrushSize] = useState(30);
+  const [brushMode, setBrushMode] = useState<'mark' | 'erase'>('mark');
+  const [brushColor, setBrushColor] = useState<string>(ANNOTATION_COLORS[0].value);
+  const [strokeCount, setStrokeCount] = useState(0);
+  const [redoCount, setRedoCount] = useState(0);
+  const { toast } = useToast();
+  const cancelAnnotation = useCanvasStore((state) => state.cancelNodeAnnotation);
+  const setDraft = useCanvasStore((state) => state.setAnnotationDraft);
+  const clearDraft = useCanvasStore((state) => state.clearAnnotationDraft);
+  const completeAnnotation = useCanvasStore((state) => state.completeNodeAnnotation);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const animationFrame = window.requestAnimationFrame(() => dialogRef.current?.focus());
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        cancelAnnotation();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      window.cancelAnimationFrame(animationFrame);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [cancelAnnotation]);
+
+  useEffect(() => {
+    strokesRef.current = [];
+    redoStrokesRef.current = [];
+    currentStrokeRef.current = null;
+    isDrawingRef.current = false;
+    setRedoCount(0);
+    setLoaded(false);
+    setHasMarks(false);
+    setStrokeCount(0);
+  }, [imageUrl]);
+
+  const getPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return null;
+    const bounds = canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return null;
+    return {
+      x: (event.clientX - bounds.left) * canvas.width / bounds.width,
+      y: (event.clientY - bounds.top) * canvas.height / bounds.height,
+    };
+  };
+
+  const paintStroke = (context: CanvasRenderingContext2D, stroke: AnnotationStroke, isMask: boolean) => {
+    if (!stroke.points.length) return;
+    context.save();
+    context.globalCompositeOperation = !isMask && stroke.mode === 'erase' ? 'destination-out' : 'source-over';
+    context.strokeStyle = isMask ? (stroke.mode === 'erase' ? '#000000' : '#ffffff') : stroke.color;
+    context.fillStyle = context.strokeStyle;
+    context.lineWidth = stroke.size;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    const first = stroke.points[0];
+    context.beginPath();
+    context.moveTo(first.x, first.y);
+    if (stroke.points.length === 1) {
+      context.arc(first.x, first.y, stroke.size / 2, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      stroke.points.slice(1).forEach((point) => context.lineTo(point.x, point.y));
+      context.stroke();
+    }
+    context.restore();
+  };
+
+  const drawSegment = (from: { x: number; y: number }, to: { x: number; y: number }, stroke: AnnotationStroke) => {
+    const previewContext = previewCanvasRef.current?.getContext('2d');
+    const maskContext = maskCanvasRef.current?.getContext('2d');
+    if (!previewContext || !maskContext) return;
+    const paintSegment = (context: CanvasRenderingContext2D, isMask: boolean) => {
+      context.save();
+      context.globalCompositeOperation = !isMask && stroke.mode === 'erase' ? 'destination-out' : 'source-over';
+      context.strokeStyle = isMask ? (stroke.mode === 'erase' ? '#000000' : '#ffffff') : stroke.color;
+      context.fillStyle = context.strokeStyle;
+      context.lineWidth = stroke.size;
+      context.lineCap = context.lineJoin = 'round';
+      context.beginPath();
+      context.moveTo(from.x, from.y);
+      context.lineTo(to.x, to.y);
+      context.stroke();
+      if (from.x === to.x && from.y === to.y) {
+        context.beginPath();
+        context.arc(to.x, to.y, stroke.size / 2, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
+    };
+    paintSegment(previewContext, false);
+    paintSegment(maskContext, true);
+  };
+
+  const repaint = (strokes: AnnotationStroke[] = strokesRef.current) => {
+    const preview = previewCanvasRef.current;
+    const mask = maskCanvasRef.current;
+    const previewContext = preview?.getContext('2d');
+    const maskContext = mask?.getContext('2d');
+    if (!preview || !mask || !previewContext || !maskContext) return;
+    previewContext.clearRect(0, 0, preview.width, preview.height);
+    maskContext.clearRect(0, 0, mask.width, mask.height);
+    maskContext.fillStyle = '#000000';
+    maskContext.fillRect(0, 0, mask.width, mask.height);
+    strokes.forEach((stroke) => {
+      paintStroke(previewContext, stroke, false);
+      paintStroke(maskContext, stroke, true);
+    });
+    if (!strokes.length) {
+      setHasMarks(false);
+    } else {
+      const pixels = maskContext.getImageData(0, 0, mask.width, mask.height).data;
+      let marked = false;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index] > 200) { marked = true; break; }
+      }
+      setHasMarks(marked);
+    }
+    setStrokeCount(strokes.length);
+  };
+
+  const handleImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    const image = event.currentTarget;
+    const preview = previewCanvasRef.current;
+    const mask = maskCanvasRef.current;
+    if (!preview || !mask) return;
+    preview.width = mask.width = image.naturalWidth || image.width;
+    preview.height = mask.height = image.naturalHeight || image.height;
+    strokesRef.current = [];
+    redoStrokesRef.current = [];
+    repaint([]);
+    setRedoCount(0);
+    setLoaded(true);
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!loaded || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const point = getPoint(event);
+    if (!point) return;
+    const stroke: AnnotationStroke = { mode: brushMode, color: brushColor, size: brushSize, points: [point] };
+    strokesRef.current = [...strokesRef.current, stroke];
+    redoStrokesRef.current = [];
+    setRedoCount(0);
+    currentStrokeRef.current = stroke;
+    isDrawingRef.current = true;
+    setStrokeCount(strokesRef.current.length);
+    if (stroke.mode === 'mark') setHasMarks(true);
+    drawSegment(point, point, stroke);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current || !currentStrokeRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const point = getPoint(event);
+    if (!point) return;
+    const previous = currentStrokeRef.current.points[currentStrokeRef.current.points.length - 1];
+    currentStrokeRef.current.points.push(point);
+    drawSegment(previous, point, currentStrokeRef.current);
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    event.stopPropagation();
+    const completedStroke = currentStrokeRef.current;
+    isDrawingRef.current = false;
+    currentStrokeRef.current = null;
+    if (completedStroke?.mode === 'erase') {
+      const mask = maskCanvasRef.current;
+      const maskContext = mask?.getContext('2d');
+      if (mask && maskContext) {
+        const pixels = maskContext.getImageData(0, 0, mask.width, mask.height).data;
+        let marked = false;
+        for (let index = 0; index < pixels.length; index += 4) {
+          if (pixels[index] > 200) { marked = true; break; }
+        }
+        setHasMarks(marked);
+      }
+    }
+  };
+
+  const handleUndo = () => {
+    if (!strokesRef.current.length) return;
+    const strokes = [...strokesRef.current];
+    const undone = strokes.pop();
+    if (undone) redoStrokesRef.current = [...redoStrokesRef.current, undone];
+    strokesRef.current = strokes;
+    currentStrokeRef.current = null;
+    isDrawingRef.current = false;
+    repaint(strokes);
+    setRedoCount(redoStrokesRef.current.length);
+    clearDraft(nodeId);
+  };
+
+  const handleRedo = () => {
+    if (!redoStrokesRef.current.length) return;
+    const redoStrokes = [...redoStrokesRef.current];
+    const restored = redoStrokes.pop();
+    if (restored) strokesRef.current = [...strokesRef.current, restored];
+    redoStrokesRef.current = redoStrokes;
+    repaint();
+    setRedoCount(redoStrokes.length);
+  };
+
+  const handleClear = () => {
+    strokesRef.current = [];
+    redoStrokesRef.current = [];
+    currentStrokeRef.current = null;
+    isDrawingRef.current = false;
+    setRedoCount(0);
+    repaint([]);
+    clearDraft(nodeId);
+  };
+
+  const handleCreateNode = () => {
+    const mask = maskCanvasRef.current;
+    const maskContext = mask?.getContext('2d');
+    const preview = previewCanvasRef.current;
+    const sourceImage = sourceImageRef.current;
+    if (!mask || !maskContext || !preview || !sourceImage || !hasMarks) return;
+    try {
+      const pixels = maskContext.getImageData(0, 0, mask.width, mask.height).data;
+      let selected = false;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index] > 200 && pixels[index + 1] > 200 && pixels[index + 2] > 200) {
+          selected = true;
+          break;
+        }
+      }
+      if (!selected) {
+        toast('请至少保留一处标注区域', 'info');
+        return;
+      }
+
+      const composite = document.createElement('canvas');
+      composite.width = preview.width;
+      composite.height = preview.height;
+      const context = composite.getContext('2d');
+      if (!context) throw new Error('canvas unavailable');
+      context.drawImage(sourceImage, 0, 0, composite.width, composite.height);
+      context.globalAlpha = 0.78;
+      context.drawImage(preview, 0, 0);
+      context.globalAlpha = 1;
+      const draft = { maskDataUrl: mask.toDataURL('image/png'), previewImageUrl: composite.toDataURL('image/png') };
+      setDraft(nodeId, draft);
+      const childId = completeAnnotation(nodeId, draft.previewImageUrl);
+      if (childId) toast('区域标注节点已创建。填写提示词后点击生成。', 'success');
+    } catch {
+      toast('无法导出标注图片；请确认原图已载入并可访问', 'error');
+    }
+  };
+
+  const isolatePointer = (event: React.SyntheticEvent) => event.stopPropagation();
+  const isolateWheel = (event: React.WheelEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const isolateKeyboard = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Tab') {
+      const focusable = event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])');
+      const first = focusable.item(0);
+      const last = focusable.item(focusable.length - 1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      event.shiftKey ? handleRedo() : handleUndo();
+    } else if (event.ctrlKey && event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      handleRedo();
+    }
+    event.stopPropagation();
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6" onPointerDown={isolatePointer} onPointerMove={isolatePointer} onPointerUp={isolatePointer} onClick={isolatePointer} onWheel={isolateWheel} onKeyDown={isolateKeyboard}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="annotation-dialog-title"
+        tabIndex={-1}
+        className="flex h-[94dvh] max-h-[1100px] w-[96vw] max-w-[1500px] flex-col overflow-hidden rounded-xl border border-white/15 bg-[var(--color-paper,#0b0d13)] shadow-2xl outline-none"
+      >
+        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-4 py-3 sm:px-6">
+          <div className="min-w-0">
+            <h2 id="annotation-dialog-title" className="truncate text-sm font-semibold text-white sm:text-base">标注需要修改的区域</h2>
+            <p className="mt-1 text-[10px] text-neutral-400 sm:text-xs">在图上涂画；每一笔都可撤回。确认后会创建节点，不会自动生成。</p>
+          </div>
+          <button type="button" onClick={cancelAnnotation} aria-label="关闭标注弹窗" title="关闭（Esc）" className="shrink-0 rounded-md border border-white/10 p-2 text-neutral-400 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <section aria-label="标注工具" className="flex shrink-0 flex-wrap items-center gap-3 border-b border-white/10 bg-white/[0.025] px-4 py-3 sm:gap-5 sm:px-6">
+          <fieldset className="flex items-center gap-2">
+            <legend className="sr-only">标注颜色</legend>
+            <span className="text-[10px] text-neutral-400">颜色</span>
+            <div className="flex items-center gap-1.5">
+              {ANNOTATION_COLORS.map((color) => (
+                <button
+                  key={color.value}
+                  type="button"
+                  aria-label={'标注颜色：' + color.label}
+                  aria-pressed={brushColor === color.value}
+                  title={color.label}
+                  onClick={() => setBrushColor(color.value)}
+                  className={`flex h-7 items-center gap-1.5 rounded-md border px-2 text-[10px] focus-visible:outline-2 focus-visible:outline-white ${brushColor === color.value ? 'border-white/60 bg-white/10 text-white' : 'border-white/10 text-neutral-400 hover:border-white/30 hover:text-white'}`}
+                >
+                  <span className="h-3 w-3 rounded-full border border-white/30" style={{ backgroundColor: color.value }} />
+                  <span className="hidden sm:inline">{color.label}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="h-6 w-px bg-white/10" />
+
+          <label htmlFor="annotation-brush-size" className="flex min-w-[220px] flex-1 items-center gap-3 text-[10px] text-neutral-300 sm:flex-none">
+            <span className="shrink-0 text-neutral-400">笔刷大小</span>
+            <input
+              id="annotation-brush-size"
+              aria-label="笔刷大小"
+              type="range"
+              min={4}
+              max={160}
+              step={1}
+              value={brushSize}
+              onChange={(event) => setBrushSize(Number(event.target.value))}
+              onPointerDown={isolatePointer}
+              onPointerMove={isolatePointer}
+              onPointerUp={isolatePointer}
+              className="min-w-[100px] flex-1 cursor-ew-resize accent-white sm:w-40 sm:flex-none"
+            />
+            <output htmlFor="annotation-brush-size" className="w-10 text-right font-mono text-neutral-200">{brushSize} px</output>
+          </label>
+
+          <div className="ml-auto flex items-center gap-1.5">
+            <button type="button" onClick={handleUndo} disabled={!strokeCount} aria-label="撤回上一笔" title="撤回上一笔" className="flex h-8 items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[10px] text-neutral-300 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-white">
+              <Undo2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">撤回</span>
+            </button>
+            <button type="button" onClick={handleRedo} disabled={!redoCount} aria-label="重做已撤回笔画" title="重做已撤回笔画" className="flex h-8 items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[10px] text-neutral-300 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-white">
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">重做</span>
+            </button>
+            <button type="button" onClick={() => setBrushMode((mode) => mode === 'mark' ? 'erase' : 'mark')} aria-pressed={brushMode === 'erase'} className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[10px] focus-visible:outline-2 focus-visible:outline-white ${brushMode === 'erase' ? 'border-white/60 bg-white text-black' : 'border-white/10 text-neutral-300 hover:bg-white/10 hover:text-white'}`}>
+              <Eraser className="h-3.5 w-3.5" />
+              <span>{brushMode === 'erase' ? '橡皮已启用' : '橡皮擦'}</span>
+            </button>
+            <button type="button" onClick={handleClear} disabled={!strokeCount} aria-label="清空全部标注" title="清空全部标注" className="flex h-8 items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[10px] text-neutral-300 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-white">
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">清空</span>
+            </button>
+          </div>
+        </section>
+
+        <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[var(--color-paper-2,#11141c)] p-3 sm:p-6">
+          <div className="relative inline-flex max-h-full max-w-full items-center justify-center">
+            <img
+              ref={sourceImageRef}
+              src={imageUrl}
+              alt="正在标注的原图"
+              draggable={false}
+              onLoad={handleImageLoad}
+              onError={() => toast('原图加载失败，无法进行区域标注', 'error')}
+              className={`block h-auto w-auto select-none object-contain ${loaded ? 'opacity-100' : 'opacity-0'}`}
+              style={{ maxHeight: 'calc(94dvh - 255px)', maxWidth: 'calc(96vw - 80px)' }}
+            />
+            <canvas
+              ref={previewCanvasRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              className="absolute inset-0 h-full w-full touch-none cursor-crosshair"
+              aria-label="绘制需要修改的标注区域"
+            />
+            <canvas ref={maskCanvasRef} className="hidden" aria-hidden="true" />
+            {!loaded && <div className="absolute inset-0 flex items-center justify-center text-xs text-neutral-500">正在载入原图…</div>}
+          </div>
+        </main>
+
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-3 sm:px-6">
+          <div aria-live="polite" className="text-[10px] text-neutral-400 sm:text-xs">
+            {loaded ? hasMarks ? `已标注 ${strokeCount} 笔；选中颜色以半透明笔迹显示` : '在图片上拖动鼠标或手指以标出修改范围' : '等待图片载入'}
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={cancelAnnotation} className="h-9 rounded-md border border-white/15 px-4 text-xs text-neutral-300 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white">取消</button>
+            <button type="button" disabled={!loaded || !hasMarks} onClick={handleCreateNode} className="h-9 rounded-md bg-white px-4 text-xs font-semibold text-black hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white">确认标注并新建节点</button>
+          </div>
+        </footer>
+      </div>
+    </div>,
+    document.body
+  );
+};export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const nodeData = data as CanvasNodeData;
   const updateParams = useCanvasStore((s) => s.updateNodeParams);
   const triggerGen = useCanvasStore((s) => s.triggerGeneration);
+  const cancelGeneration = useCanvasStore((s) => s.cancelGeneration);
+  const activeAnnotationNodeId = useCanvasStore((s) => s.activeAnnotationNodeId);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const switchNodeVariation = useCanvasStore((s) => s.switchNodeVariation);
   const toggleNodeFavorite = useCanvasStore((s) => s.toggleNodeFavorite);
@@ -100,7 +537,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
   const [imageError, setImageError] = useState(false);
 
   const renderedImageUrl = useMemo(() => {
-    const raw = nodeData.resultImageUrl;
+    const raw = (nodeData.resultImageUrl || nodeData.annotationPreviewUrl) as string | undefined;
     if (!raw) return '';
     // If raw string is an SVG XML or markdown block, automatically normalize to safe Base64 data URI
     if (!raw.startsWith('http://') && !raw.startsWith('https://') && !raw.startsWith('data:image/')) {
@@ -109,22 +546,23 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
       }
     }
     return raw;
-  }, [nodeData.resultImageUrl]);
+  }, [nodeData.resultImageUrl, nodeData.annotationPreviewUrl]);
 
   useEffect(() => {
     setImageError(false);
-  }, [nodeData.resultImageUrl]);
+  }, [nodeData.resultImageUrl, nodeData.annotationPreviewUrl]);
 
   const handleImageLoadError = async () => {
     try {
+      const currentImageUrl = (nodeData.resultImageUrl || nodeData.annotationPreviewUrl || '') as string;
       const recovered = await ImageCacheService.recoverImage(
-        nodeData.resultImageUrl || '',
+        currentImageUrl,
         nodeData.params.prompt,
         effectiveRatio,
         effectiveFormat
       );
-      if (recovered && recovered !== nodeData.resultImageUrl) {
-        useCanvasStore.getState().updateNodeData(id, { resultImageUrl: recovered });
+      if (recovered && recovered !== currentImageUrl) {
+        useCanvasStore.getState().updateNodeData(id, nodeData.resultImageUrl ? { resultImageUrl: recovered } : { annotationPreviewUrl: recovered });
         setImageError(false);
         return;
       }
@@ -501,7 +939,7 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
         )}
 
         {/* Display Image, Video, or Status Placeholder */}
-        {nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl) ? (
+        {(nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl)) || (nodeData.status === 'idle' && nodeData.annotationPreviewUrl) ? (
           <div className="relative rounded-lg overflow-hidden border border-[var(--color-rule,rgba(255,255,255,0.1))] group/img bg-[var(--color-paper-3,#11141c)]">
             {nodeData.mediaType === 'video' && nodeData.resultVideoUrl ? (
               <div className="relative w-full overflow-hidden flex items-center justify-center">
@@ -917,14 +1355,14 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
 
         {/* Primary Action Button */}
         <button
-          onClick={handleGenerate}
-          disabled={nodeData.status === 'generating'}
+          onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
+          disabled={false}
           className="w-full py-2.5 px-4 rounded-lg bg-white text-black hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-50 disabled:hover:bg-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm focus-visible:outline-2 focus-visible:outline-white"
         >
           {nodeData.status === 'generating' ? (
             <>
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              <span>计算中...</span>
+              <Square className="w-3 h-3 fill-current" />
+              <span>中断生成</span>
             </>
           ) : nodeData.status === 'success' ? (
             <>
@@ -950,6 +1388,10 @@ export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
       >
         <span className="w-1.5 h-1.5 rounded-full bg-white pointer-events-none" />
       </Handle>
+
+      {activeAnnotationNodeId === id && nodeData.resultImageUrl && (
+        <AnnotationCanvas nodeId={id} imageUrl={(nodeData.annotationSourceImageUrl || nodeData.resultImageUrl) as string} />
+      )}
 
       {/* Motion Modal */}
       {showMotionModal && (

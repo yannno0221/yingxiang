@@ -112,6 +112,28 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       expect(restored[0].data.params.referenceImages[0].imageUrl).toBe(reference);
     });
 
+    it('persists and restores annotated previews, source images, and masks', async () => {
+      const preview = PlaceholderGenerator.createSvg('Annotated preview', '1:1');
+      const source = PlaceholderGenerator.createSvg('Annotation source', '1:1');
+      const mask = PlaceholderGenerator.createSvg('Annotation mask', '1:1');
+      const node: any = {
+        id: 'annotated-node',
+        data: { resultImageUrl: undefined, annotationPreviewUrl: preview, annotationSourceImageUrl: source, annotationMaskDataUrl: mask },
+      };
+
+      const persisted = await ImageCacheService.persistNodeImages(node);
+      expect(persisted.data.annotationPreviewUrl).toBe(preview);
+      expect(await ImageCacheService.getCachedDataUrl('annotated-node::annotation-preview')).toBe(preview);
+      expect(await ImageCacheService.getCachedDataUrl('annotated-node::annotation-source')).toBe(source);
+      expect(await ImageCacheService.getCachedDataUrl('annotated-node::annotation-mask')).toBe(mask);
+
+      (ImageCacheService as any).memoryCache.clear();
+      const restored = await ImageCacheService.restoreProjectNodes([{ id: node.id, data: persisted.data }]);
+      expect(restored[0].data.annotationPreviewUrl).toBe(preview);
+      expect(restored[0].data.annotationSourceImageUrl).toBe(source);
+      expect(restored[0].data.annotationMaskDataUrl).toBe(mask);
+    });
+
     it('should gracefully self-heal when an image URL fails to load', async () => {
       const brokenUrl = 'https://expired-storage.com/broken-photo-123.jpg';
       const recovered = await ImageCacheService.recoverImage(

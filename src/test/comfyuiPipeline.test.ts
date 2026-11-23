@@ -95,6 +95,35 @@ describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
     expect(workflow['3'].inputs.denoise).toBe(0.65);
   });
 
+  it('builds a masked inpaint workflow that targets the white annotated region', () => {
+    const workflow = ComfyUIService.buildImageInpaintWorkflow({
+      prompt: 'Replace the marked region with a silver emblem',
+      sourceImageName: 'source.png',
+      maskImageName: 'mask.png',
+      ratio: '1:1',
+      denoisingStrength: 0.6,
+    });
+
+    expect(workflow['12'].class_type).toBe('LoadImage');
+    expect(workflow['12'].inputs.image).toBe('mask.png');
+    expect(workflow['13']).toMatchObject({ class_type: 'ImageToMask', inputs: { image: ['12', 0], channel: 'red' } });
+    expect(workflow['11']).toMatchObject({ class_type: 'VAEEncodeForInpaint', inputs: { pixels: ['10', 0], mask: ['13', 0], grow_mask_by: 6 } });
+    expect(workflow['3'].inputs.latent_image).toEqual(['11', 0]);
+    expect(workflow['3'].inputs.denoise).toBe(0.6);
+  });
+
+  it('aborts the local simulation promptly when generation is cancelled', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('local service offline')));
+    const controller = new AbortController();
+    const execution = ComfyUIService.execute(
+      { prompt: 'cancel me', aspectRatio: '1:1', quality: 'high', outputFormat: 'png', model: 'comfyui' },
+      { endpoint: 'http://127.0.0.1:8188', signal: controller.signal }
+    );
+    setTimeout(() => controller.abort(), 25);
+    await expect(execution).rejects.toMatchObject({ name: 'AbortError' });
+    vi.unstubAllGlobals();
+  });
+
   it('should report realistic progress stages and return generated image via ComfyUIService.execute', async () => {
     const progressLog: Array<{ progress: number; text: string }> = [];
 

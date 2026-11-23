@@ -15,7 +15,6 @@ import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
-import { InpaintModal } from './InpaintModal';
 import { CompareModal } from './CompareModal';
 import { ColorPaletteModal } from './ColorPaletteModal';
 
@@ -26,12 +25,14 @@ export const ContextToolbar: React.FC = () => {
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const outpaintFromNode = useCanvasStore((s) => s.outpaintFromNode);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
+  const startNodeAnnotation = useCanvasStore((s) => s.startNodeAnnotation);
+  const cancelNodeAnnotation = useCanvasStore((s) => s.cancelNodeAnnotation);
+  const activeAnnotationNodeId = useCanvasStore((s) => s.activeAnnotationNodeId);
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
   const flow = useReactFlow();
   const { toast } = useToast();
 
   const [hasCopied, setHasCopied] = useState(false);
-  const [showInpaint, setShowInpaint] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
 
@@ -119,14 +120,21 @@ export const ContextToolbar: React.FC = () => {
 
         <div className="w-[1px] h-4 bg-white/15 mx-0.5" />
 
-        {/* 🖌️ 局部重绘 */}
+        {/* 区域标注 */}
         <button
-          onClick={() => setShowInpaint(true)}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
-          title="涂抹蒙版并针对局部进行重绘"
+          onClick={() => {
+            if (activeAnnotationNodeId === selectedNode.id) {
+              cancelNodeAnnotation();
+              return;
+            }
+            const ok = startNodeAnnotation(selectedNode.id);
+            if (ok) toast('直接在节点图片上涂画需要修改的区域', 'info');
+          }}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg active:scale-[0.97] transition-all group ${activeAnnotationNodeId === selectedNode.id ? 'bg-white text-black' : 'hover:bg-white/10 text-neutral-300 hover:text-white'}`}
+          title="在所选节点中直接标注要修改的区域；确认后只建立节点，不自动生成"
         >
-          <Paintbrush className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
-          <span>局部重绘</span>
+          <Paintbrush className={`w-3.5 h-3.5 ${activeAnnotationNodeId === selectedNode.id ? 'text-black' : 'text-neutral-400 group-hover:text-white'}`} />
+          <span>{activeAnnotationNodeId === selectedNode.id ? '退出标注' : '标注'}</span>
         </button>
 
         {/* 🌿 拉出演化节点 */}
@@ -196,15 +204,6 @@ export const ContextToolbar: React.FC = () => {
           <span>{hasCopied ? '已复制' : '保存'}</span>
         </button>
       </div>
-
-      {/* Inpaint Mask Editor Modal */}
-      <InpaintModal
-        isOpen={showInpaint}
-        onClose={() => setShowInpaint(false)}
-        nodeId={selectedNode.id}
-        imageUrl={selectedNode.data.resultImageUrl}
-        originalPrompt={selectedNode.data.params.prompt}
-      />
 
       {/* Before / After Diff Comparison Modal */}
       {compareSourceUrl && (

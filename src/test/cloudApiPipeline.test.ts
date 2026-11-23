@@ -12,6 +12,34 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     vi.unstubAllGlobals();
   });
 
+  it('routes region annotations through multipart image edits with source image and mask', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: [{ url: 'https://example.test/edited.png' }] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValue(new Blob(['source']));
+    vi.spyOn(AIService as any, 'createOpaqueInpaintMask').mockResolvedValue(new Blob(['mask']));
+
+    const result = await AIService.generateImage(
+      {
+        prompt: 'Add a small silver emblem in the marked area',
+        aspectRatio: '1:1', quality: 'high', outputFormat: 'png', model: 'custom-edit-model',
+        sourceImageUrl: 'data:image/png;base64,c291cmNl', maskDataUrl: 'data:image/png;base64,bWFzaw==',
+      },
+      { apiKey: 'test-key', baseUrl: 'https://api.example.test/v1' }
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith('https://api.example.test/v1/images/edits', expect.objectContaining({ method: 'POST' }));
+    const body = fetchMock.mock.calls[0][1].body as FormData;
+    expect(body.get('model')).toBe('custom-edit-model');
+    expect(body.get('prompt')).toContain('silver emblem');
+    expect(body.get('image')).toBeInstanceOf(Blob);
+    expect(body.get('mask')).toBeInstanceOf(Blob);
+    expect(result.imageUrl).toBe('https://example.test/edited.png');
+  });
+
   describe('testImageApiConnection', () => {
     it('should return error when apiKey is empty', async () => {
       const res = await AIService.testImageApiConnection({ apiKey: '' });

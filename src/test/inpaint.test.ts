@@ -1,31 +1,25 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useCanvasStore } from '../store/canvasStore';
 import { ImageProcessor } from '../services/imageProcessor';
+import { AIService } from '../services/api';
 
 vi.mock('../db', () => ({
   db: {
-    projects: {
-      update: vi.fn().mockResolvedValue(1),
-    },
-    chatSessions: {
-      toArray: vi.fn().mockResolvedValue([]),
-      add: vi.fn().mockResolvedValue('id'),
-      put: vi.fn().mockResolvedValue('id'),
-    },
-    settings: {
-      toArray: vi.fn().mockResolvedValue([]),
-      put: vi.fn().mockResolvedValue('key'),
-    },
+    projects: { update: vi.fn().mockResolvedValue(1) },
+    chatSessions: { toArray: vi.fn().mockResolvedValue([]), add: vi.fn().mockResolvedValue('id'), put: vi.fn().mockResolvedValue('id') },
+    settings: { toArray: vi.fn().mockResolvedValue([]), put: vi.fn().mockResolvedValue('key') },
   },
 }));
 
-describe('Inpainting & Outpainting Workflow', () => {
+describe('Region Annotation & Outpainting Workflow', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
+    useCanvasStore.setState({ annotationDrafts: {}, activeAnnotationNodeId: null });
     useCanvasStore.getState().initCanvas([], [], { x: 0, y: 0, zoom: 1 });
   });
 
-  it('should trigger inpaint and create child node linked to parent with prompt and source', async () => {
-    // 1. Add parent node with image
+  it('creates a prompt-ready annotated image child without automatically generating', () => {
+    const generate = vi.spyOn(AIService, 'generateImage');
     const parentId = useCanvasStore.getState().addNode({
       x: 100,
       y: 100,
@@ -33,34 +27,30 @@ describe('Inpainting & Outpainting Workflow', () => {
       resultImageUrl: 'data:image/png;base64,original',
     });
 
-    // 2. Trigger inpaint
-    const childId = await useCanvasStore.getState().triggerInpaint(
-      parentId,
-      'data:image/png;base64,mask',
-      'Wearing glowing cyber visor goggles',
-      0.8
-    );
+    expect(useCanvasStore.getState().startNodeAnnotation(parentId)).toBe(true);
+    useCanvasStore.getState().setAnnotationDraft(parentId, {
+      maskDataUrl: 'data:image/png;base64,mask',
+      previewImageUrl: 'data:image/png;base64,marked-preview',
+    });
+    const childId = useCanvasStore.getState().completeNodeAnnotation(parentId, 'data:image/png;base64,marked-preview');
 
-    expect(childId).toBeDefined();
-
-    const { nodes, edges } = useCanvasStore.getState();
-    expect(nodes.length).toBe(2);
-
-    const childNode = nodes.find((n) => n.id === childId);
-    expect(childNode).toBeDefined();
-    expect(childNode?.data.parentId).toBe(parentId);
-    expect(childNode?.data.title).toContain('局部重绘');
-    expect(childNode?.data.params.prompt).toBe('Wearing glowing cyber visor goggles');
-    expect(childNode?.data.params.sourceImageUrl).toBe('data:image/png;base64,original');
-
-    // Verify lineage edge
-    expect(edges.length).toBe(1);
-    expect(edges[0].source).toBe(parentId);
-    expect(edges[0].target).toBe(childId);
+    expect(childId).toBeTruthy();
+    const { nodes, edges, activeAnnotationNodeId } = useCanvasStore.getState();
+    expect(nodes).toHaveLength(2);
+    const child = nodes.find((node) => node.id === childId)!;
+    expect(child.data.title).toContain('区域标注');
+    expect(child.data.params.prompt).toBe('');
+    expect(child.data.params.sourceImageUrl).toBe('data:image/png;base64,original');
+    expect(child.data.annotationSourceImageUrl).toBe('data:image/png;base64,original');
+    expect(child.data.annotationMaskDataUrl).toBe('data:image/png;base64,mask');
+    expect(child.data.annotationPreviewUrl).toBe('data:image/png;base64,marked-preview');
+    expect(child.data.status).toBe('idle');
+    expect(activeAnnotationNodeId).toBeNull();
+    expect(edges[0]).toMatchObject({ source: parentId, target: childId, label: '🖍️ 区域标注' });
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it('should trigger outpaint and generate extended canvas child branch', async () => {
-    // Mock ImageProcessor.createOutpaintCanvas
     vi.spyOn(ImageProcessor, 'createOutpaintCanvas').mockResolvedValue({
       dataUrl: 'data:image/png;base64,outpainted',
       width: 1280,
@@ -74,24 +64,15 @@ describe('Inpainting & Outpainting Workflow', () => {
       resultImageUrl: 'data:image/png;base64,landscape',
     });
 
-    const childId = await useCanvasStore.getState().triggerOutpaint(
-      parentId,
-      'right',
-      'Wide cyberpunk city horizon'
-    );
+    const childId = await useCanvasStore.getState().triggerOutpaint(parentId, 'right', 'Wide cyberpunk city horizon');
 
     expect(childId).toBeDefined();
-
     const { nodes, edges } = useCanvasStore.getState();
-    expect(nodes.length).toBe(2);
-
-    const childNode = nodes.find((n) => n.id === childId);
+    expect(nodes).toHaveLength(2);
+    const childNode = nodes.find((node) => node.id === childId);
     expect(childNode?.data.title).toContain('画幅外扩');
     expect(childNode?.data.params.prompt).toBe('Wide cyberpunk city horizon');
     expect(childNode?.data.params.sourceImageUrl).toBe('data:image/png;base64,outpainted');
-
-    expect(edges.length).toBe(1);
-    expect(edges[0].source).toBe(parentId);
-    expect(edges[0].target).toBe(childId);
+    expect(edges[0]).toMatchObject({ source: parentId, target: childId });
   });
 });

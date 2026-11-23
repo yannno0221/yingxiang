@@ -27,6 +27,7 @@ import { SmartGuidesEngine } from '../../services/smartGuides';
 import { useCanvasStore } from '../../store/canvasStore';
 import { db } from '../../db';
 import { ImageCacheService } from '../../services/imageCache';
+import { HISTORY_GALLERY_DRAG_TYPE, parseHistoryGalleryDragPayload } from '../../services/historyGallery';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useToast } from '../common/Toast';
@@ -373,6 +374,7 @@ const CanvasInner: React.FC = () => {
   // Space key listener for unified pan / select: Hold Space to pan, release to box-select
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (useCanvasStore.getState().activeAnnotationNodeId) return;
       // Don't trigger space pan if user is typing in input, textarea or contentEditable
       const target = e.target as HTMLElement | null;
       const isInput =
@@ -396,6 +398,7 @@ const CanvasInner: React.FC = () => {
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
+      if (useCanvasStore.getState().activeAnnotationNodeId) return;
       if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
         if (useCanvasStore.getState().isSpacePanning) {
           setIsSpacePanning(false);
@@ -423,6 +426,7 @@ const CanvasInner: React.FC = () => {
   // Global Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (useCanvasStore.getState().activeAnnotationNodeId) return;
       // Don't trigger shortcuts if user is typing in input or textarea
       const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || (e.target as HTMLElement)?.isContentEditable) {
@@ -537,6 +541,19 @@ const CanvasInner: React.FC = () => {
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
+    const historyAsset = parseHistoryGalleryDragPayload(e.dataTransfer.getData(HISTORY_GALLERY_DRAG_TYPE));
+    if (historyAsset) {
+      const position = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      addNode({
+        x: position.x - 210,
+        y: position.y - 150,
+        prompt: historyAsset.prompt,
+        title: historyAsset.title + ' (图库引入)',
+        resultImageUrl: historyAsset.url,
+      });
+      toast('已将历史图库图片放入画布', 'success');
+      return;
+    }
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
       const file = files[0];

@@ -40,6 +40,7 @@ import { instantiateWorkflowMacro } from '../services/macroPresets';
 import { PromptMatrixService, MatrixPermutation } from '../services/promptMatrix';
 import { ColorPaletteService } from '../services/colorPalette';
 import { AssetExporter, ExportZipOptions } from '../services/assetExporter';
+import { removeHistoryAssetsFromNodes } from '../services/historyGallery';
 import { ImageCacheService } from '../services/imageCache';
 
 export interface CanvasState {
@@ -57,7 +58,15 @@ export interface CanvasState {
   canUndo: boolean;
   canRedo: boolean;
   activeGuideLines: SmartGuideLine[];
+  activeAnnotationNodeId: string | null;
+  annotationDrafts: Record<string, { maskDataUrl: string; previewImageUrl: string }>;
   setActiveGuideLines: (guides: SmartGuideLine[]) => void;
+  setAnnotationDraft: (nodeId: string, draft: { maskDataUrl: string; previewImageUrl: string }) => void;
+  clearAnnotationDraft: (nodeId: string) => void;
+  startNodeAnnotation: (nodeId: string) => boolean;
+  cancelNodeAnnotation: () => void;
+  completeNodeAnnotation: (sourceNodeId: string, annotatedImageUrl: string) => string | null;
+  deleteGalleryAssets: (assetUrls: string[]) => number;
   setEdgeType: (type: CanvasEdgeType) => void;
   setEdgeAnimated: (animated: boolean) => void;
 
@@ -151,8 +160,8 @@ export interface CanvasState {
   downloadFrameImages: (frameId: string) => Promise<{ count: number }>;
 
   triggerGeneration: (nodeId: string) => Promise<void>;
+  cancelGeneration: (nodeId: string) => boolean;
   triggerUpscale: (sourceNodeId: string, scale?: 2 | 4) => Promise<string | null>;
-  triggerInpaint: (sourceNodeId: string, maskDataUrl: string, prompt: string, strength?: number) => Promise<string | null>;
   triggerOutpaint: (sourceNodeId: string, direction: 'left' | 'right' | 'top' | 'bottom' | 'all', prompt?: string) => Promise<string | null>;
   performCutout: (nodeId: string) => Promise<{ success: boolean; message: string }>;
   revealInExplorer: (nodeId: string) => Promise<{ success: boolean; message: string }>;
@@ -193,6 +202,7 @@ export interface CanvasState {
 }
 
 let saveDebounceTimer: any = null;
+const generationTasks = new Map<string, { controller: AbortController; previousStatus: CanvasNodeData['status']; previousError?: string }>();
 let historyPast: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 let historyFuture: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 
@@ -211,9 +221,51 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   canUndo: false,
   canRedo: false,
   activeGuideLines: [],
+  activeAnnotationNodeId: null,
+  annotationDrafts: {},
 
   setActiveGuideLines: (guides) => set({ activeGuideLines: guides }),
-
+  setAnnotationDraft: (nodeId, draft) => set((state) => ({ annotationDrafts: { ...state.annotationDrafts, [nodeId]: draft } })),
+  clearAnnotationDraft: (nodeId) => set((state) => { const annotationDrafts = { ...state.annotationDrafts }; delete annotationDrafts[nodeId]; return { annotationDrafts }; }),
+  startNodeAnnotation: (nodeId) => {
+    const node = get().nodes.find((item) => item.id === nodeId);
+    if (!node?.data.resultImageUrl || node.data.status === 'generating' || node.data.mediaType === 'video') return false;
+    set({ activeAnnotationNodeId: nodeId, annotationDrafts: {} });
+    return true;
+  },
+  cancelNodeAnnotation: () => set({ activeAnnotationNodeId: null, annotationDrafts: {} }),
+  completeNodeAnnotation: (sourceNodeId, annotatedImageUrl) => {
+    const sourceNode = get().nodes.find((item) => item.id === sourceNodeId);
+    const draft = get().annotationDrafts[sourceNodeId];
+    if (!sourceNode?.data.resultImageUrl || !draft?.maskDataUrl || !annotatedImageUrl) return null;
+    const childId = get().addNode({
+      x: sourceNode.position.x + (sourceNode.data.width || 420) + 120,
+      y: sourceNode.position.y,
+      prompt: '',
+      parentId: sourceNodeId,
+      sourceImageUrl: sourceNode.data.resultImageUrl,
+      title: '区域标注 - ' + sourceNode.data.title.replace(/ \(Root\)| \(Child\)/g, '').slice(0, 10),
+      edgeLabel: '🖍️ 区域标注',
+    });
+    get().updateNodeData(childId, {
+      annotationMaskDataUrl: draft.maskDataUrl,
+      annotationSourceImageUrl: sourceNode.data.resultImageUrl,
+      annotationPreviewUrl: annotatedImageUrl,
+      originalImageUrl: sourceNode.data.resultImageUrl,
+      status: 'idle',
+    });
+    set({ activeAnnotationNodeId: null, annotationDrafts: {} });
+    get().setSelectedNodeIds([childId]);
+    return childId;
+  },
+  deleteGalleryAssets: (assetUrls) => {
+    const result = removeHistoryAssetsFromNodes(get().nodes, assetUrls);
+    if (result.removedCount === 0) return 0;
+    get().takeSnapshot();
+    set({ nodes: result.nodes });
+    get().triggerAutoSave();
+    return result.removedCount;
+  },
   setEdgeType: (type) => {
     const updatedEdges = get().edges.map((e) => ({
       ...e,
@@ -245,7 +297,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       animated: activeAnimated,
       type: e.type || activeType,
     }));
+    generationTasks.forEach((task) => task.controller.abort());
+    generationTasks.clear();
     set({
+      activeAnnotationNodeId: null,
+      annotationDrafts: {},
       nodes: nodes || [],
       edges: normalizedEdges,
       viewport: viewport || { x: 0, y: 0, zoom: 1 },
@@ -817,6 +873,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
     const hasImageAssets = Object.prototype.hasOwnProperty.call(partial, 'resultImageUrl') ||
       Object.prototype.hasOwnProperty.call(partial, 'originalImageUrl') ||
+      Object.prototype.hasOwnProperty.call(partial, 'annotationPreviewUrl') ||
+      Object.prototype.hasOwnProperty.call(partial, 'annotationMaskDataUrl') ||
+      Object.prototype.hasOwnProperty.call(partial, 'annotationSourceImageUrl') ||
       Object.prototype.hasOwnProperty.call(partial, 'variations') ||
       Boolean((partial as any).params?.sourceImageUrl) ||
       Array.isArray((partial as any).params?.referenceImages);
@@ -835,6 +894,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           }
           if (node.data.originalImageUrl === snapshot.data.originalImageUrl && persisted.data.originalImageUrl !== snapshot.data.originalImageUrl) {
             data.originalImageUrl = persisted.data.originalImageUrl; changed = true;
+          }
+          for (const key of ['annotationPreviewUrl', 'annotationMaskDataUrl', 'annotationSourceImageUrl'] as const) {
+            if (node.data[key] === snapshot.data[key] && persisted.data[key] !== snapshot.data[key]) {
+              data[key] = persisted.data[key];
+              changed = true;
+            }
           }
           const currentVariations = node.data.variations as any[] | undefined;
           const sourceVariations = snapshot.data.variations as any[] | undefined;
@@ -1313,6 +1378,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const state = get();
     const toDelete = new Set(state.selectedNodeIds);
     if (toDelete.size === 0) return;
+    toDelete.forEach((nodeId) => get().cancelGeneration(nodeId));
     get().takeSnapshot();
 
     set((s) => ({
@@ -2021,12 +2087,31 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     return { count };
   },
 
+  cancelGeneration: (nodeId) => {
+    const task = generationTasks.get(nodeId);
+    if (!task) return false;
+    task.controller.abort();
+    generationTasks.delete(nodeId);
+    const current = get().nodes.find((item) => item.id === nodeId);
+    if (current?.data.status === 'generating') {
+      get().updateNodeData(nodeId, {
+        status: task.previousStatus,
+        progress: undefined,
+        statusText: undefined,
+        error: task.previousError,
+      });
+    }
+    get().triggerAutoSave();
+    return true;
+  },
+
   triggerGeneration: async (nodeId) => {
     const node = get().nodes.find((n) => n.id === nodeId);
-    if (!node) return;
+    if (!node || generationTasks.has(nodeId)) return;
 
+    const controller = new AbortController();
+    generationTasks.set(nodeId, { controller, previousStatus: node.data.status, previousError: node.data.error });
     const settings = useSettingsStore.getState();
-
     get().updateNodeData(nodeId, {
       status: 'generating',
       progress: 10,
@@ -2038,8 +2123,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       const effectiveParams = {
         ...node.data.params,
         model: node.data.params.model || settings.imageModel || settings.defaultModel || 'dall-e-3',
+        sourceImageUrl: node.data.annotationSourceImageUrl || node.data.params.sourceImageUrl,
+        maskDataUrl: node.data.annotationMaskDataUrl || node.data.params.maskDataUrl,
       };
-
       const result = await AIService.generateImage(
         effectiveParams,
         {
@@ -2055,9 +2141,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           comfyuiScheduler: node.data.params.comfyuiScheduler || settings.comfyuiScheduler,
         },
         (progress, statusText) => {
-          get().updateNodeData(nodeId, { progress, statusText });
-        }
+          if (!controller.signal.aborted && generationTasks.get(nodeId)?.controller === controller) {
+            get().updateNodeData(nodeId, { progress, statusText });
+          }
+        },
+        controller.signal
       );
+      if (controller.signal.aborted || generationTasks.get(nodeId)?.controller !== controller) return;
 
       const [cachedImageUrl, savedImage] = await Promise.all([
         ImageCacheService.cacheImage(nodeId, result.imageUrl),
@@ -2068,29 +2158,26 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           format: (result.format as any) || 'png',
         }),
       ]);
-      // Prefer a stable same-origin disk URL; otherwise keep the durable IndexedDB copy.
+      if (controller.signal.aborted || generationTasks.get(nodeId)?.controller !== controller) return;
       const durableImageUrl = savedImage?.url || cachedImageUrl;
 
       const existingVariations: ImageVariation[] = node.data.variations ? [...node.data.variations] : [];
-
-      if (node.data.resultImageUrl && !existingVariations.some((v) => v.imageUrl === node.data.resultImageUrl)) {
+      if (node.data.resultImageUrl && !node.data.annotationMaskDataUrl && !existingVariations.some((v) => v.imageUrl === node.data.resultImageUrl)) {
         existingVariations.push({
-          id: `var-prev-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          id: 'var-prev-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
           imageUrl: node.data.resultImageUrl,
           prompt: node.data.params.prompt,
           createdAt: node.data.completedAt || node.data.createdAt,
           aspectRatio: node.data.params.aspectRatio,
         });
       }
-
-      const newVar: ImageVariation = {
-        id: `var-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      existingVariations.push({
+        id: 'var-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
         imageUrl: durableImageUrl,
         prompt: node.data.params.prompt,
         createdAt: Date.now(),
         aspectRatio: result.effectiveRatio,
-      };
-      existingVariations.push(newVar);
+      });
 
       get().updateNodeData(nodeId, {
         status: 'success',
@@ -2101,24 +2188,23 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         variations: existingVariations,
         activeVariationIndex: existingVariations.length - 1,
       });
-
       if (savedImage?.absolutePath) get().updateNodeData(nodeId, { localPath: savedImage.absolutePath });
 
-      // Update project thumbnail if not set
       const activeProject = useProjectStore.getState().activeProject;
       if (activeProject && (!activeProject.thumbnailUrl || activeProject.thumbnailUrl.length < 5)) {
-        useProjectStore.getState().updateProjectMeta(activeProject.id, {
-          thumbnailUrl: durableImageUrl,
-        });
+        useProjectStore.getState().updateProjectMeta(activeProject.id, { thumbnailUrl: durableImageUrl });
       }
     } catch (err: any) {
-      get().updateNodeData(nodeId, {
-        status: 'error',
-        error: err?.message || '图像生成失败，请检查网络或配置',
-      });
+      if (!controller.signal.aborted && err?.name !== 'AbortError') {
+        get().updateNodeData(nodeId, {
+          status: 'error',
+          error: err?.message || '图像生成失败，请检查网络或配置',
+        });
+      }
+    } finally {
+      if (generationTasks.get(nodeId)?.controller === controller) generationTasks.delete(nodeId);
+      get().triggerAutoSave();
     }
-
-    get().triggerAutoSave();
   },
 
   switchNodeVariation: (nodeId: string, index: number) => {
@@ -2436,29 +2522,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }
   },
 
-  triggerInpaint: async (sourceNodeId: string, maskDataUrl: string, prompt: string, strength = 0.75) => {
-    const state = get();
-    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
-    if (!sourceNode || !sourceNode.data.resultImageUrl) return null;
-
-    const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 120;
-    const newY = sourceNode.position.y;
-
-    const childId = get().addNode({
-      x: newX,
-      y: newY,
-      prompt,
-      parentId: sourceNodeId,
-      sourceImageUrl: sourceNode.data.resultImageUrl,
-      title: `局部重绘 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 8)})`,
-      edgeLabel: '🖌️ 局部重绘',
-    });
-
-    // Automatically trigger generation for child
-    get().triggerGeneration(childId);
-    return childId;
-  },
-
   triggerOutpaint: async (sourceNodeId: string, direction = 'right', prompt = '') => {
     const state = get();
     const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
@@ -2537,6 +2600,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   deleteNode: (nodeId) => {
+    get().cancelGeneration(nodeId);
     get().takeSnapshot();
     set((state) => ({
       nodes: state.nodes.filter((n) => n.id !== nodeId),

@@ -22,6 +22,7 @@ export interface ImageGenerationParams {
   outputFormat: ImageFormat;
   model: string;
   sourceImageUrl?: string; // For img2img evolution
+  maskDataUrl?: string; // White annotated region for targeted image edits
   referenceImages?: ReferenceImageItem[]; // Multi-reference condition array
   denoisingStrength?: number; // 0.1 to 1.0
   seed?: number;

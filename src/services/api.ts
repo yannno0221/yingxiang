@@ -12,6 +12,7 @@ import {
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
 import { PlaceholderGenerator } from './placeholderGenerator';
+import { ImageCacheService } from './imageCache';
 import { NativeBackendBridge } from './nativeBackendBridge';
 import { UsageCalculator } from './usageCalculator';
 
@@ -228,12 +229,43 @@ export class AIService {
           return fetch(targetUrl, init);
         }
         return proxyResp;
-      } catch {
+      } catch (error) {
+        if (init?.signal?.aborted) throw error;
         return fetch(targetUrl, init);
       }
     }
 
     return fetch(targetUrl, init);
+  }
+
+  private static async imageUrlToBlob(imageUrl: string, signal?: AbortSignal): Promise<Blob> {
+    if (signal?.aborted) throw new DOMException('The operation was aborted', 'AbortError');
+    const cached = await ImageCacheService.getCachedDataUrl(imageUrl);
+    const response = await fetch(cached || imageUrl, { signal });
+    if (!response.ok) throw new Error(`无法读取标注源图 (HTTP ${response.status})`);
+    return response.blob();
+  }
+
+  private static async createOpaqueInpaintMask(maskDataUrl: string, signal?: AbortSignal): Promise<Blob> {
+    if (typeof document === 'undefined') throw new Error('当前环境无法创建图像蒙版');
+    const response = await fetch(maskDataUrl, { signal });
+    if (!response.ok) throw new Error('无法读取区域标注蒙版');
+    const bitmap = await createImageBitmap(await response.blob());
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('无法处理区域标注蒙版');
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    for (let index = 0; index < pixels.data.length; index += 4) {
+      const selected = pixels.data[index + 3] > 0 && pixels.data[index] + pixels.data[index + 1] + pixels.data[index + 2] > 384;
+      pixels.data[index] = pixels.data[index + 1] = pixels.data[index + 2] = 255;
+      pixels.data[index + 3] = selected ? 0 : 255;
+    }
+    context.putImageData(pixels, 0, 0);
+    return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('蒙版编码失败')), 'image/png'));
   }
 
   /**
@@ -483,8 +515,10 @@ export class AIService {
       comfyuiCfg?: number;
       comfyuiSampler?: string;
       comfyuiScheduler?: string;
+      signal?: AbortSignal;
     } = {},
-    onProgress?: (progress: number, statusText: string) => void
+    onProgress?: (progress: number, statusText: string) => void,
+    signal?: AbortSignal
   ): Promise<GenerateImageResponse> {
     const { prompt, model, sourceImageUrl } = params;
     const apiKey = config.apiKey?.trim();
@@ -516,6 +550,7 @@ export class AIService {
             cfg: params.comfyuiCfg || config.comfyuiCfg,
             sampler: params.comfyuiSampler || config.comfyuiSampler,
             scheduler: params.comfyuiScheduler || config.comfyuiScheduler,
+            signal: signal || config.signal,
           },
           onProgress
         );
@@ -575,6 +610,7 @@ export class AIService {
           promptForApi = `${prompt} (Referencing image style and visual elements)`;
         }
 
+        if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
         const requestBody: Record<string, any> = {
           model: model || 'dall-e-3',
           prompt: promptForApi,
@@ -598,14 +634,35 @@ export class AIService {
           requestBody.image_size = size;
         }
 
-        const response = await this.robustFetch(`${baseUrl}/images/generations`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify(requestBody),
-        });
+        const isMaskedEdit = Boolean(params.maskDataUrl && sourceImageUrl);
+        let requestUrl = `${baseUrl}/images/generations`;
+        let requestInit: RequestInit;
+        if (isMaskedEdit) {
+          onProgress?.(35, '正在准备原图与标注蒙版...');
+          const [sourceBlob, maskBlob] = await Promise.all([
+            this.imageUrlToBlob(sourceImageUrl!, signal),
+            this.createOpaqueInpaintMask(params.maskDataUrl!, signal),
+          ]);
+          const formData = new FormData();
+          formData.append('image', sourceBlob, 'canvas-source.png');
+          formData.append('mask', maskBlob, 'canvas-mask.png');
+          formData.append('model', model || 'dall-e-3');
+          formData.append('prompt', promptForApi);
+          formData.append('n', '1');
+          formData.append('size', size);
+          formData.append('quality', qualityParam);
+          formData.append('response_format', 'url');
+          requestUrl = `${baseUrl}/images/edits`;
+          requestInit = { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: formData, signal };
+        } else {
+          requestInit = {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+            body: JSON.stringify(requestBody),
+            signal,
+          };
+        }
+        const response = await this.robustFetch(requestUrl, requestInit);
 
         if (!response.ok) {
           const errData = await response.json().catch(() => ({}));
@@ -672,8 +729,18 @@ export class AIService {
     }
 
     // High fidelity simulation mode (No key configured)
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) { reject(signal.reason || new DOMException('The operation was aborted', 'AbortError')); return; }
       let progress = 10;
+      let timer: ReturnType<typeof setInterval> | undefined;
+      let finishTimer: ReturnType<typeof setTimeout> | undefined;
+      const cleanup = () => {
+        if (timer) clearInterval(timer);
+        if (finishTimer) clearTimeout(finishTimer);
+        signal?.removeEventListener('abort', abort);
+      };
+      const abort = () => { cleanup(); reject(signal?.reason || new DOMException('The operation was aborted', 'AbortError')); };
+      signal?.addEventListener('abort', abort, { once: true });
       const isMultiRef = Boolean(params.referenceImages && params.referenceImages.length > 1);
       const initialText = isMultiRef
         ? `[多源条件融合] 解析 ${params.referenceImages!.length} 路输入条件 (构图: ${effectiveRatio}, 画质: ${effectiveQuality})...`
@@ -681,7 +748,7 @@ export class AIService {
 
       onProgress?.(progress, initialText);
 
-      const interval = setInterval(() => {
+      timer = setInterval(() => {
         progress += Math.floor(Math.random() * 20) + 15;
         if (progress < 90) {
           const stepText = isMultiRef
@@ -689,9 +756,9 @@ export class AIService {
             : `扩散采样第 ${Math.round(progress / 3)} 步 (质量: ${effectiveQuality})...`;
           onProgress?.(progress, stepText);
         } else {
-          clearInterval(interval);
+          if (timer) clearInterval(timer);
           onProgress?.(95, `生成 ${effectiveFormat.toUpperCase()} 图像流与元数据...`);
-          setTimeout(() => {
+          finishTimer = setTimeout(() => {
             onProgress?.(100, isMultiRef ? '多源融合渲染完成' : '渲染完成');
             
             let generatedUrl = '';
@@ -705,6 +772,7 @@ export class AIService {
               generatedUrl = matched?.url || PlaceholderGenerator.createSvg(prompt, effectiveRatio);
             }
 
+            cleanup();
             resolve({
               imageUrl: generatedUrl,
               revisedPrompt: `Rendered with ${effectiveRatio} aspect ratio, ${effectiveQuality} quality, format: ${effectiveFormat.toUpperCase()}.${isMultiRef ? ` Blended from ${params.referenceImages!.length} references.` : ''} Detailed: ${prompt}.`,

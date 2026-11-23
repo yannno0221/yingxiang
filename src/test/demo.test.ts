@@ -55,7 +55,7 @@ describe('Interactive Demo Suite & Starter Canvas Topology', () => {
 
     // Verify edge relationship labels
     expect(cyberProject.edges[0].label).toBe('🌿 图生图衍生');
-    expect(cyberProject.edges[1].label).toBe('🖌️ 局部重绘');
+    expect(cyberProject.edges[1].label).toBe('🖍️ 区域标注');
     expect(cyberProject.edges[2].label).toBe('↔️ 画幅外扩');
     expect(cyberProject.edges[3].label).toBe('🔍 2x 细节放大');
 

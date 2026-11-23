@@ -35,6 +35,49 @@ describe('request and native endpoint security', () => {
     }
   });
 
+  it('aborts the upstream provider request when the browser cancels a proxied generation', async () => {
+    let markUpstreamStarted!: () => void;
+    const upstreamStarted = new Promise<void>((resolve) => { markUpstreamStarted = resolve; });
+    let upstreamWasCancelled = false;
+    const upstream = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.write('{\"data\":');
+      markUpstreamStarted();
+      res.on('close', () => { upstreamWasCancelled = !res.writableEnded; });
+    });
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    const upstreamAddress = upstream.address();
+    if (!upstreamAddress || typeof upstreamAddress === 'string') throw new Error('No upstream test server address');
+
+    const proxy = http.createServer((req, res) => {
+      void proxyRequest(req, res, String(req.headers['x-target-url']), { allowLocalTargets: true });
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const proxyAddress = proxy.address();
+    if (!proxyAddress || typeof proxyAddress === 'string') throw new Error('No proxy test server address');
+
+    const controller = new AbortController();
+    const proxiedFetch = fetch('http://127.0.0.1:' + proxyAddress.port + '/', {
+      headers: { 'x-target-url': 'http://127.0.0.1:' + upstreamAddress.port + '/generation' },
+      signal: controller.signal,
+    });
+    await upstreamStarted;
+    controller.abort();
+    await expect(proxiedFetch).rejects.toMatchObject({ name: 'AbortError' });
+
+    try {
+      for (let attempt = 0; attempt < 20 && !upstreamWasCancelled; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(upstreamWasCancelled).toBe(true);
+    } finally {
+      await Promise.all([
+        new Promise<void>((resolve) => proxy.close(() => resolve())),
+        new Promise<void>((resolve) => upstream.close(() => resolve())),
+      ]);
+    }
+  });
+
   it('requires same-origin browser metadata for the public proxy', async () => {
     const server = http.createServer((req, res) => {
       void proxyRequest(req, res, 'https://api.openai.com/v1/models', { requireSameOrigin: true });

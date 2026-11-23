@@ -108,17 +108,26 @@ export async function proxyRequest(req, res, rawUrl, options = {}) {
     for (const [key,value] of Object.entries(req.headers)) if (!excluded.has(key.toLowerCase()) && value !== undefined) headers[key] = value;
     const bodyAllowed = !['GET','HEAD'].includes((req.method || 'GET').toUpperCase());
     if (bodyAllowed && body.length) headers['content-length'] = String(body.length);
+    let cancelUpstream = () => {};
     const upstream = await new Promise((resolve,reject) => {
-      const request = transport.request({protocol:target.url.protocol,hostname:target.host,port:target.url.port || undefined,method:req.method || 'GET',path:target.url.pathname + target.url.search,headers,servername:target.url.protocol === 'https:' && !net.isIP(target.host) ? target.host : undefined,lookup:(_host,opts,cb) => opts?.all ? cb(null,[target]) : cb(null,target.address,target.family)},resolve);
-      request.setTimeout(options.timeoutMs || 180000,() => request.destroy(new Error('Upstream timed out')));
-      request.on('error',reject);
-      request.end(bodyAllowed ? body : undefined);
+      const upstreamRequest = transport.request({protocol:target.url.protocol,hostname:target.host,port:target.url.port || undefined,method:req.method || 'GET',path:target.url.pathname + target.url.search,headers,servername:target.url.protocol === 'https:' && !net.isIP(target.host) ? target.host : undefined,lookup:(_host,opts,cb) => opts?.all ? cb(null,[target]) : cb(null,target.address,target.family)},resolve);
+      cancelUpstream = () => {
+        if (!res.writableEnded && !upstreamRequest.destroyed) upstreamRequest.destroy(new Error('Client cancelled the proxy request'));
+      };
+      req.once('aborted', cancelUpstream);
+      res.once('close', cancelUpstream);
+      if (req.aborted || res.destroyed) cancelUpstream();
+      upstreamRequest.setTimeout(options.timeoutMs || 180000,() => upstreamRequest.destroy(new Error('Upstream timed out')));
+      upstreamRequest.on('error',reject);
+      upstreamRequest.end(bodyAllowed ? body : undefined);
     });
     const responseChunks = [];
     let responseSize = 0;
     for await (const chunk of upstream) { responseSize += chunk.length; if (responseSize > MAX_RESPONSE_BYTES) { upstream.destroy(); res.writeHead(502,{'Content-Type':'application/json'}); res.end(JSON.stringify({error:{message:'Upstream response exceeds 128 MiB'}})); return; } responseChunks.push(chunk); }
     const responseHeaders = {};
     for (const name of ['content-type','content-length','content-encoding','cache-control','etag','last-modified','retry-after']) if (upstream.headers[name] !== undefined) responseHeaders[name] = upstream.headers[name];
+    req.off('aborted', cancelUpstream);
+    res.off('close', cancelUpstream);
     res.writeHead(upstream.statusCode || 502,responseHeaders);
     res.end(Buffer.concat(responseChunks));
   } catch (error) {
