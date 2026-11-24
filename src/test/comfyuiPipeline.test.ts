@@ -31,6 +31,8 @@ describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
     expect(ComfyUIService.getResolutionForRatio('4:3')).toEqual({ width: 1152, height: 864 });
     expect(ComfyUIService.getResolutionForRatio('21:9')).toEqual({ width: 1536, height: 640 });
     expect(ComfyUIService.getResolutionForRatio('auto')).toEqual({ width: 1024, height: 1024 });
+    expect(ComfyUIService.getResolutionForRatio('1:1', '4K')).toEqual({ width: 2880, height: 2880 });
+    expect(ComfyUIService.getResolutionForRatio('16:9', '4K')).toEqual({ width: 3840, height: 2160 });
   });
 
   it('should construct valid Text-to-Image ComfyUI API Prompt workflow graph', () => {

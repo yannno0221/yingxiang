@@ -671,7 +671,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           prompt,
           aspectRatio: settings.defaultRatio || '1:1',
           quality: settings.defaultQuality || 'high',
-          outputFormat: settings.defaultFormat || 'png',
+          outputFormat: settings.defaultFormat || 'auto',
+          resolution: settings.defaultResolution || '1K',
           model: settings.defaultModel || 'dall-e-3',
           sourceImageUrl,
           referenceImages: initialReferenceImages,
@@ -2139,6 +2140,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           comfyuiCfg: node.data.params.comfyuiCfg || settings.comfyuiCfg,
           comfyuiSampler: node.data.params.comfyuiSampler || settings.comfyuiSampler,
           comfyuiScheduler: node.data.params.comfyuiScheduler || settings.comfyuiScheduler,
+          modelCapabilities: effectiveParams.modelCapabilitiesOverride || settings.availableImageModelCapabilities?.[effectiveParams.model],
         },
         (progress, statusText) => {
           if (!controller.signal.aborted && generationTasks.get(nodeId)?.controller === controller) {

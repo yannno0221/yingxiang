@@ -9,6 +9,8 @@ import {
   DesktopAgentBridgeType,
   MessageUsage,
   AgentSkill,
+  ImageResolution,
+  ImageModelCapabilities,
 } from '../types';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
@@ -17,6 +19,7 @@ import { ImageCacheService } from './imageCache';
 import { NativeBackendBridge } from './nativeBackendBridge';
 import { UsageCalculator } from './usageCalculator';
 import { buildAgentSystemPrompt } from './agentSkills';
+import { dimensionsForResolution, knownImageModelCapabilities, parseAvailableImageModels } from './imageCapabilities';
 
 export interface GenerateImageResponse {
   imageUrl: string;
@@ -24,11 +27,13 @@ export interface GenerateImageResponse {
   effectiveRatio: AspectRatio;
   effectiveQuality: Quality;
   effectiveFormat: ImageFormat;
+  effectiveResolution?: ImageResolution;
   format: ImageFormat;
   promptOverrides?: {
     ratio?: AspectRatio;
     quality?: Quality;
     format?: ImageFormat;
+    resolution?: ImageResolution;
   };
 }
 
@@ -45,10 +50,12 @@ export interface EffectiveParameters {
   effectiveRatio: AspectRatio;
   effectiveQuality: Quality;
   effectiveFormat: ImageFormat;
+  effectiveResolution?: ImageResolution;
   promptOverrides: {
     ratio?: AspectRatio;
     quality?: Quality;
     format?: ImageFormat;
+    resolution?: ImageResolution;
   };
 }
 
@@ -106,7 +113,8 @@ export class AIService {
    */
   static normalizeImagePayload(
     rawPayload: string,
-    targetFormat: ImageFormat = 'png'
+    targetFormat: ImageFormat = 'png',
+    responseMimeType?: string
   ): { imageUrl: string; format: ImageFormat } {
     const raw = (rawPayload || '').trim();
     if (!raw) {
@@ -121,6 +129,7 @@ export class AIService {
       else if (/\.webp(\?.*)?$/i.test(raw)) fmt = 'webp';
       else if (/\.(jpg|jpeg)(\?.*)?$/i.test(raw)) fmt = 'jpeg';
       else if (/\.png(\?.*)?$/i.test(raw)) fmt = 'png';
+      else { const extension = raw.match(/\.([a-z0-9]{2,12})(?:[?#].*)?$/i)?.[1]?.toLowerCase(); const mimeFormat = responseMimeType?.split('/').pop()?.split(';')[0]?.toLowerCase(); if (extension && extension !== 'com') fmt = extension; else if (mimeFormat && mimeFormat !== 'application/octet-stream') fmt = mimeFormat as ImageFormat; }
       return { imageUrl: raw, format: fmt };
     }
 
@@ -136,6 +145,7 @@ export class AIService {
         return { imageUrl: corrected, format: 'jpeg' };
       }
       let fmt: ImageFormat = targetFormat;
+      if (/^data:image\/([a-z0-9.+-]+)/i.test(raw)) fmt = raw.match(/^data:image\/([a-z0-9.+-]+)/i)?.[1]?.replace('jpg', 'jpeg') as ImageFormat || targetFormat;
       if (raw.startsWith('data:image/gif')) fmt = 'gif';
       else if (raw.startsWith('data:image/svg')) fmt = 'svg';
       else if (raw.startsWith('data:image/webp')) fmt = 'webp';
@@ -194,7 +204,7 @@ export class AIService {
         gif: 'image/gif',
         svg: 'image/svg+xml',
       };
-      mimeType = mimeMap[targetFormat] || 'image/png';
+      mimeType = mimeMap[targetFormat] || `image/${targetFormat}`;
       detectedFormat = targetFormat;
     }
 
@@ -306,8 +316,8 @@ export class AIService {
       return 'standard';
     }
 
-    // High quality / HD / 4K / Masterpiece
-    if (/(高质量|超清|高清|极清|高画质|精细画质|极致细节|杰作|大师作|\b8k\b|\b4k\b|\bhd\b|\bultra[- ]?hd\b|\bhigh[- ]?quality\b|\bmasterpiece\b|\bbest[- ]?quality\b|\bhigh[- ]?res\b)/i.test(lower)) {
+    // High quality / HD / Masterpiece
+    if (/(高质量|超清|高清|极清|高画质|精细画质|极致细节|杰作|大师作|\bhd\b|\bultra[- ]?hd\b|\bhigh[- ]?quality\b|\bmasterpiece\b|\bbest[- ]?quality\b|\bhigh[- ]?res\b)/i.test(lower)) {
       return 'high';
     }
 
@@ -317,6 +327,16 @@ export class AIService {
   /**
    * Detects output image format in user prompt text (highest priority).
    */
+  static detectPromptResolution(prompt: string): ImageResolution | null {
+    if (!prompt) return null;
+    const lower = prompt.toLowerCase();
+    if (/\b4k\b|4k分辨率|4096/.test(lower)) return '4K';
+    if (/\b2k\b|2k分辨率|2048/.test(lower)) return '2K';
+    if (/\b1k\b|1k分辨率|1024/.test(lower)) return '1K';
+    return null;
+  }
+
+  /** Detects the requested image output format. */
   static detectPromptFormat(prompt: string): ImageFormat | null {
     if (!prompt) return null;
     const lower = prompt.toLowerCase();
@@ -350,73 +370,26 @@ export class AIService {
    * - OpenAI DALL-E models (dall-e-3, etc.) -> ['png', 'webp', 'jpeg']
    * - SD / SDXL / ComfyUI models -> ['png', 'jpeg', 'webp']
    */
-  static getSupportedFormatsForModel(modelName?: string): {
+  static getSupportedFormatsForModel(modelName?: string, providerCapabilities?: ImageModelCapabilities): {
     formats: ImageFormat[];
     defaultFormat: ImageFormat;
     description: string;
+    capabilities?: ImageModelCapabilities;
   } {
-    const name = (modelName || '').toLowerCase().trim();
-
-    // 0. GPT-Image series (e.g. gpt-image-2.6, gpt-image-2): supports native GIF and SVG
-    if (/gpt-image/i.test(name)) {
-      return {
-        formats: ['png', 'webp', 'jpeg', 'svg', 'gif'],
-        defaultFormat: 'png',
-        description: 'GPT-Image 旗舰生图引擎：支持 PNG、WEBP、JPEG、SVG 矢量与 GIF 动图',
-      };
+    if (providerCapabilities?.formats?.length) {
+      const formats = providerCapabilities.formats;
+      return { formats, defaultFormat: formats.includes('png') ? 'png' : formats[0], description: '由模型服务能力元数据检测', capabilities: providerCapabilities };
     }
-
-    // 1. Vector / SVG dedicated models
-    if (/recraft|vector|svg|icon|illustration-svg/i.test(name)) {
-      return {
-        formats: ['svg', 'png', 'webp', 'gif'],
-        defaultFormat: 'svg',
-        description: '矢量与多模态模型：支持原生 SVG 矢量输出、GIF 与位图',
-      };
+    const known = knownImageModelCapabilities(modelName || '');
+    if (known?.formats?.length) {
+      return { formats: known.formats, defaultFormat: known.formats.includes('png') ? 'png' : known.formats[0], description: '按已识别模型能力配置', capabilities: known };
     }
-
-    // 2. GIF / Animation dedicated models
-    if (/gif|anim|motion/i.test(name)) {
-      return {
-        formats: ['gif', 'webp', 'png', 'jpeg'],
-        defaultFormat: 'gif',
-        description: '动图与动画生成模型：推荐动态 GIF 输出，亦支持 WEBP / PNG / JPEG',
-      };
-    }
-
-    // 3. FLUX models (Favor modern WebP and lossless PNG)
-    if (/flux/i.test(name)) {
-      return {
-        formats: ['webp', 'png', 'jpeg'],
-        defaultFormat: 'webp',
-        description: 'FLUX 架构模型：推荐 WebP 高性能画质，亦支持 PNG / JPEG',
-      };
-    }
-
-    // 4. OpenAI DALL-E standard models
-    if (/dall-e|dalle/i.test(name)) {
-      return {
-        formats: ['png', 'webp', 'jpeg'],
-        defaultFormat: 'png',
-        description: 'DALL-E 官方标准：以无损 PNG 为主，支持 WEBP / JPEG',
-      };
-    }
-
-    // 5. Stable Diffusion / SDXL / ComfyUI models
-    if (/stable-diffusion|sdxl|sd-|\bsd\b|comfyui/i.test(name)) {
-      return {
-        formats: ['png', 'jpeg', 'webp'],
-        defaultFormat: 'png',
-        description: 'Stable Diffusion 引擎：以无损 PNG 与高效 JPEG 为主',
-      };
-    }
-
-    // 6. Default fallback
-    return {
-      formats: ['png', 'webp', 'jpeg'],
-      defaultFormat: 'png',
-      description: '通用生图模型：支持主流栅格化位图格式',
-    };
+    const name = (modelName || '').toLowerCase();
+    if (/recraft|vector|svg|icon/.test(name)) return { formats: ['svg', 'png', 'webp'], defaultFormat: 'svg', description: '模型系列建议值；以服务元数据为准' };
+    if (/flux/.test(name)) return { formats: ['webp', 'png', 'jpeg'], defaultFormat: 'webp', description: '模型系列建议值；以服务元数据为准' };
+    if (/dall-e|dalle/.test(name)) return { formats: ['png'], defaultFormat: 'png', description: '模型系列建议值；以服务元数据为准' };
+    if (/stable-diffusion|sdxl|sd-|comfyui/.test(name)) return { formats: ['png', 'jpeg', 'webp'], defaultFormat: 'png', description: '模型系列建议值；以服务元数据为准' };
+    return { formats: [], defaultFormat: 'png', description: '服务没有公布格式能力；AUTO 保留模型默认输出' };
   }
 
   /**
@@ -457,7 +430,9 @@ export class AIService {
     aspectRatio?: AspectRatio;
     quality?: Quality;
     outputFormat?: ImageFormat;
+    resolution?: ImageResolution;
     model?: string;
+    modelCapabilities?: ImageModelCapabilities;
     isOutpaint?: boolean;
     outpaintDirection?: string;
     outpaintScale?: string;
@@ -466,36 +441,44 @@ export class AIService {
     const promptRatio = this.detectPromptRatio(prompt);
     const promptQuality = this.detectPromptQuality(prompt);
     const promptFormat = this.detectPromptFormat(prompt);
+    const promptResolution = this.detectPromptResolution(prompt);
 
     const fallbackRatio =
       params.isOutpaint && (params.outpaintScale === '16:9' || params.outpaintScale === '9:16')
         ? (params.outpaintScale as AspectRatio)
         : (params.aspectRatio || 'auto');
     const effectiveRatio = promptRatio || (fallbackRatio === 'auto' ? '1:1' : fallbackRatio);
-    const effectiveQuality = promptQuality || params.quality || 'high';
+    const resolutionCapabilities = params.modelCapabilities || knownImageModelCapabilities(params.model || '');
+    const requestedQuality = promptQuality || params.quality || 'high';
+    const normalizedQuality = requestedQuality === 'standard' && resolutionCapabilities?.qualities?.includes('medium') ? 'medium' : requestedQuality;
+    const effectiveQuality = resolutionCapabilities?.qualities?.length && !resolutionCapabilities.qualities.includes(normalizedQuality)
+      ? resolutionCapabilities.qualities.includes('high') ? 'high' : resolutionCapabilities.qualities[0]
+      : normalizedQuality;
+    const requestedResolution = promptResolution || params.resolution || '1K';
+    const declaredResolutions: ImageResolution[] | undefined = resolutionCapabilities?.resolutions?.length ? resolutionCapabilities.resolutions : resolutionCapabilities ? ['1K'] : undefined;
+    const effectiveResolution = declaredResolutions && !declaredResolutions.includes(requestedResolution)
+      ? declaredResolutions[0]
+      : requestedResolution;
 
-    let effectiveFormat = promptFormat || params.outputFormat || 'png';
-
-    // Model format compatibility validation
-    if (params.model) {
-      const { formats, defaultFormat } = this.getSupportedFormatsForModel(params.model);
-      if (!formats.includes(effectiveFormat)) {
-        // If prompt explicitly requested this format (e.g. GIF or SVG), honor prompt intent
-        if (!promptFormat) {
-          effectiveFormat = defaultFormat;
-        }
-      }
+    const formatCapabilities = params.modelCapabilities || knownImageModelCapabilities(params.model || '');
+    let effectiveFormat: ImageFormat = promptFormat || (params.outputFormat && params.outputFormat !== 'auto' ? params.outputFormat : formatCapabilities?.formats?.includes('png') ? 'png' : formatCapabilities?.formats?.[0] || 'png');
+    if (formatCapabilities?.formats?.length && !formatCapabilities.formats.includes(effectiveFormat)) {
+      effectiveFormat = formatCapabilities.formats.includes('png') ? 'png' : formatCapabilities.formats[0];
+    } else if (!formatCapabilities?.formats?.length && !params.outputFormat) {
+      effectiveFormat = 'png';
     }
 
     const promptOverrides: EffectiveParameters['promptOverrides'] = {};
     if (promptRatio) promptOverrides.ratio = promptRatio;
-    if (promptQuality) promptOverrides.quality = promptQuality;
-    if (promptFormat) promptOverrides.format = effectiveFormat;
+    if (promptQuality && (!resolutionCapabilities?.qualities?.length || resolutionCapabilities.qualities.includes(promptQuality))) promptOverrides.quality = promptQuality;
+    if (promptFormat && (!formatCapabilities?.formats?.length || formatCapabilities.formats.includes(promptFormat))) promptOverrides.format = effectiveFormat;
+    if (promptResolution && (!declaredResolutions || declaredResolutions.includes(promptResolution))) promptOverrides.resolution = promptResolution;
 
     return {
       effectiveRatio,
       effectiveQuality,
       effectiveFormat,
+      effectiveResolution,
       promptOverrides,
     };
   }
@@ -517,6 +500,7 @@ export class AIService {
       comfyuiCfg?: number;
       comfyuiSampler?: string;
       comfyuiScheduler?: string;
+      modelCapabilities?: ImageModelCapabilities;
       signal?: AbortSignal;
     } = {},
     onProgress?: (progress: number, statusText: string) => void,
@@ -531,8 +515,9 @@ export class AIService {
       effectiveRatio,
       effectiveQuality,
       effectiveFormat,
+      effectiveResolution,
       promptOverrides,
-    } = this.resolveEffectiveParameters(params);
+    } = this.resolveEffectiveParameters({ ...params, modelCapabilities: config.modelCapabilities });
 
     // Route to local ComfyUI engine if configured or requested on node
     const effectiveEngineMode = params.engineMode || config.engineMode || 'cloud';
@@ -542,6 +527,7 @@ export class AIService {
           {
             ...params,
             aspectRatio: effectiveRatio,
+            resolution: effectiveResolution,
             outputFormat: effectiveFormat,
             quality: effectiveQuality,
           },
@@ -563,6 +549,7 @@ export class AIService {
           effectiveRatio,
           effectiveQuality,
           effectiveFormat,
+          effectiveResolution,
           format: effectiveFormat,
           promptOverrides,
         };
@@ -577,17 +564,23 @@ export class AIService {
       try {
         onProgress?.(20, '正在连接 GPT-Image / 模型服务...');
 
-        // Map aspect ratio to closest supported pixel size
-        let size: '1024x1024' | '1792x1024' | '1024x1792' = '1024x1024';
-        if (effectiveRatio === '16:9' || effectiveRatio === '21:9' || effectiveRatio === '3:2') {
-          size = '1792x1024';
-        } else if (effectiveRatio === '9:16' || effectiveRatio === '3:4' || effectiveRatio === '2:3') {
-          size = '1024x1792';
-        }
+        // 4K previously stopped at this 1024/1792px map; use the selected tier instead.
+        const requestedResolution = effectiveResolution || params.resolution || '1K';
+        const isDallEModel = /dall-e|dalle/i.test(model || '');
+        const dimensions = dimensionsForResolution(effectiveRatio, requestedResolution);
+        const size = isDallEModel
+          ? effectiveRatio === '16:9' || effectiveRatio === '21:9' || effectiveRatio === '3:2' ? '1792x1024' : effectiveRatio === '9:16' || effectiveRatio === '3:4' || effectiveRatio === '2:3' ? '1024x1792' : '1024x1024'
+          : `${dimensions.width}x${dimensions.height}`;
 
         onProgress?.(50, `模型渲染中 (格式: ${effectiveFormat.toUpperCase()}, 画质: ${effectiveQuality})...`);
 
-        const qualityParam = effectiveQuality === 'high' ? 'hd' : 'standard';
+        const isGptImageModel = /gpt-image/i.test(model || '');
+        const capabilityQualities = config.modelCapabilities || knownImageModelCapabilities(model || '');
+        const qualityParam = isGptImageModel
+          ? (effectiveQuality === 'standard' ? 'medium' : effectiveQuality === 'auto' ? undefined : effectiveQuality)
+          : capabilityQualities?.qualities?.includes(effectiveQuality)
+          ? effectiveQuality
+          : effectiveQuality === 'high' ? 'hd' : effectiveQuality === 'standard' ? 'standard' : effectiveQuality;
 
         let promptForApi = prompt;
         if (params.isOutpaint) {
@@ -618,22 +611,31 @@ export class AIService {
           prompt: promptForApi,
           n: 1,
           size: size,
-          quality: qualityParam,
-          response_format: 'url',
+          ...(qualityParam ? { quality: qualityParam } : {}),
+          ...(!isGptImageModel ? { response_format: 'url' } : {}),
         };
 
         // Pass format to API model if format is specified
-        if (effectiveFormat) {
-          requestBody.output_format = effectiveFormat;
-          requestBody.format = effectiveFormat;
+        const formatCapabilities = config.modelCapabilities || knownImageModelCapabilities(model || '');
+        const explicitFormat = params.outputFormat !== 'auto' || Boolean(this.detectPromptFormat(prompt));
+        if (explicitFormat && formatCapabilities?.formats?.includes(effectiveFormat)) {
+          if (!formatCapabilities.parameters?.length || formatCapabilities.parameters.includes('output_format')) requestBody.output_format = effectiveFormat;
+          if (formatCapabilities.parameters?.includes('format')) requestBody.format = effectiveFormat;
         }
 
         // Support gateways like SiliconFlow / SD WebUI / FLUX that require `image_size`
-        if (
-          baseUrl.toLowerCase().includes('siliconflow') ||
-          (model && (model.includes('/') || /flux|sd|stable-diffusion/i.test(model)))
-        ) {
-          requestBody.image_size = size;
+        if (!baseUrl.toLowerCase().includes('api.openai.com') && (baseUrl.toLowerCase().includes('siliconflow') || (model || '').includes('/') || config.modelCapabilities?.parameters?.includes('image_size'))) requestBody.image_size = size;
+        if (!baseUrl.toLowerCase().includes('api.openai.com') && config.modelCapabilities?.parameters?.includes('resolution')) requestBody.resolution = requestedResolution;
+        const resolutionCapability = config.modelCapabilities || knownImageModelCapabilities(model || '');
+        if (resolutionCapability?.resolutionParameter && resolutionCapability.resolutions?.includes(requestedResolution)) {
+          requestBody[resolutionCapability.resolutionParameter] = resolutionCapability.resolutionValues?.[requestedResolution] || requestedResolution;
+        } else if (resolutionCapability?.parameters?.includes('resolution') && resolutionCapability.resolutions?.includes(requestedResolution)) {
+          requestBody.resolution = resolutionCapability.resolutionValues?.[requestedResolution] || requestedResolution;
+        }
+
+        const reserved = new Set(['model', 'prompt']);
+        for (const [key, value] of Object.entries(params.providerOptions || {})) {
+          if (!reserved.has(key) && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)) requestBody[key] = value;
         }
 
         const isMaskedEdit = Boolean(params.maskDataUrl && sourceImageUrl);
@@ -652,8 +654,16 @@ export class AIService {
           formData.append('prompt', promptForApi);
           formData.append('n', '1');
           formData.append('size', size);
-          formData.append('quality', qualityParam);
-          formData.append('response_format', 'url');
+          if (qualityParam) formData.append('quality', qualityParam);
+          if (!isGptImageModel) formData.append('response_format', 'url');
+          if (explicitFormat && formatCapabilities?.formats?.includes(effectiveFormat)) {
+            if (!formatCapabilities.parameters?.length || formatCapabilities.parameters.includes('output_format')) formData.append('output_format', effectiveFormat);
+            if (formatCapabilities.parameters?.includes('format')) formData.append('format', effectiveFormat);
+          }
+          if (resolutionCapability?.resolutionParameter && resolutionCapability.resolutions?.includes(requestedResolution)) formData.append(resolutionCapability.resolutionParameter, resolutionCapability.resolutionValues?.[requestedResolution] || requestedResolution);
+          for (const [key, value] of Object.entries(params.providerOptions || {})) {
+            if (!reserved.has(key) && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)) { formData.delete(key); formData.append(key, typeof value === 'string' ? value : JSON.stringify(value)); }
+          }
           requestUrl = `${baseUrl}/images/edits`;
           requestInit = { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: formData, signal };
         } else {
@@ -681,17 +691,21 @@ export class AIService {
         // Multi-vendor payload extraction (OpenAI, SiliconFlow, SD WebUI, OneAPI, NewAPI, etc.)
         let rawImageUrl = '';
         let revisedPrompt: string | undefined = undefined;
+        let responseMimeType: string | undefined;
 
         if (data.data && Array.isArray(data.data) && data.data.length > 0) {
           const item = data.data[0];
           rawImageUrl = item.url || item.b64_json || item.image || item.base64 || '';
           revisedPrompt = item.revised_prompt;
+          responseMimeType = item.mime_type || item.content_type || data.mime_type;
         } else if (data.images && Array.isArray(data.images) && data.images.length > 0) {
           const item = data.images[0];
           rawImageUrl = typeof item === 'string' ? item : (item.url || item.b64_json || item.image || item.base64 || '');
           revisedPrompt = item?.revised_prompt;
+          responseMimeType = item?.mime_type || item?.content_type || data.mime_type;
         } else if (data.output && Array.isArray(data.output) && data.output.length > 0) {
           rawImageUrl = typeof data.output[0] === 'string' ? data.output[0] : (data.output[0]?.url || data.output[0]?.image || data.output[0]?.b64_json || '');
+          responseMimeType = typeof data.output[0] === 'object' ? data.output[0]?.mime_type || data.output[0]?.content_type : data.mime_type;
         } else if (typeof data.url === 'string') {
           rawImageUrl = data.url;
         } else if (typeof data.b64_json === 'string') {
@@ -711,7 +725,8 @@ export class AIService {
         // Standardize output payload across SVG, GIF, WebP, JPG, and PNG
         const { imageUrl: finalImageUrl, format: detectedFormat } = this.normalizeImagePayload(
           rawImageUrl,
-          effectiveFormat
+          effectiveFormat,
+          responseMimeType
         );
 
         onProgress?.(100, '生成完成');
@@ -721,6 +736,7 @@ export class AIService {
           effectiveRatio,
           effectiveQuality,
           effectiveFormat: detectedFormat,
+          effectiveResolution,
           format: detectedFormat,
           promptOverrides,
         };
@@ -1557,7 +1573,7 @@ And provide a brief 2-sentence summary in Chinese of key visual elements.`;
     apiKey?: string;
     baseUrl?: string;
     protocol?: 'openai-compatible' | 'anthropic-claude';
-  }): Promise<{ ok: boolean; models: string[]; message: string }> {
+  }): Promise<{ ok: boolean; models: string[]; message: string; capabilities?: Record<string, ImageModelCapabilities> }> {
     const apiKey = config.apiKey?.trim();
     if (!apiKey) {
       return { ok: false, models: [], message: '请先填写 API Key' };
@@ -1642,20 +1658,19 @@ And provide a brief 2-sentence summary in Chinese of key visual elements.`;
         };
       }
 
-      let list: string[] = [];
-      if (Array.isArray(data.data)) {
-        list = data.data.map((m: any) => (typeof m === 'string' ? m : m.id)).filter(Boolean);
-      } else if (Array.isArray(data.models)) {
-        list = data.models.map((m: any) => (typeof m === 'string' ? m : m.id || m.name)).filter(Boolean);
+      const catalog = parseAvailableImageModels(data);
+      for (const model of catalog.models) {
+        if (!catalog.capabilities[model]) {
+          const known = knownImageModelCapabilities(model);
+          if (known) catalog.capabilities[model] = known;
+        }
       }
-
-      // Deduplicate and sort
-      const unique = Array.from(new Set(list)).sort((a, b) => a.localeCompare(b));
+      const unique = catalog.models;
       if (unique.length === 0) {
         return { ok: false, models: [], message: '接口返回的模型列表为空' };
       }
 
-      return { ok: true, models: unique, message: `成功拉取 ${unique.length} 个可用模型` };
+      return { ok: true, models: unique, capabilities: catalog.capabilities, message: `成功拉取 ${unique.length} 个可用模型` };
     } catch (err: any) {
       return { ok: false, models: [], message: `拉取失败: ${err?.message || err}` };
     }

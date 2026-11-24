@@ -31,7 +31,8 @@ import {
   Undo2,
   RotateCcw,
 } from 'lucide-react';
-import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
+import { CanvasNodeData, AspectRatio, Quality, ImageFormat, ImageResolution } from '../../types';
+import { knownImageModelCapabilities } from '../../services/imageCapabilities';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { AIService } from '../../services/api';
@@ -385,14 +386,14 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         aria-modal="true"
         aria-labelledby="annotation-dialog-title"
         tabIndex={-1}
-        className="flex h-[94dvh] max-h-[1100px] w-[96vw] max-w-[1500px] flex-col overflow-hidden rounded-xl border border-white/15 bg-[var(--color-paper,#0b0d13)] shadow-2xl outline-none"
+        className="flex h-[94dvh] max-h-[1100px] w-[96vw] max-w-[1500px] flex-col overflow-hidden rounded-xl border border-white/15 bg-[var(--color-paper)] shadow-2xl outline-none"
       >
         <header className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-4 py-3 sm:px-6">
           <div className="min-w-0">
             <h2 id="annotation-dialog-title" className="truncate text-sm font-semibold text-white sm:text-base">标注需要修改的区域</h2>
             <p className="mt-1 text-[10px] text-neutral-400 sm:text-xs">在图上涂画；每一笔都可撤回。确认后会创建节点，不会自动生成。</p>
           </div>
-          <button type="button" onClick={cancelAnnotation} aria-label="关闭标注弹窗" title="关闭（Esc）" className="shrink-0 rounded-md border border-white/10 p-2 text-neutral-400 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white">
+          <button type="button" onClick={cancelAnnotation} aria-label="关闭标注弹窗" title="关闭（Esc）" className="shrink-0 rounded-md border border-white/10 p-2 text-neutral-400 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
             <X className="h-4 w-4" />
           </button>
         </header>
@@ -460,7 +461,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           </div>
         </section>
 
-        <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[var(--color-paper-2,#11141c)] p-3 sm:p-6">
+        <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[var(--color-paper-2)] p-3 sm:p-6">
           <div className="relative inline-flex max-h-full max-w-full items-center justify-center">
             <img
               ref={sourceImageRef}
@@ -517,10 +518,18 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const globalEngineMode = useSettingsStore((s) => s.engineMode);
   const globalImageModel = useSettingsStore((s) => s.imageModel);
   const availableImageModels = useSettingsStore((s) => s.availableImageModels);
+  const availableImageModelCapabilities = useSettingsStore((s) => s.availableImageModelCapabilities || {});
   const fetchImageModels = useSettingsStore((s) => s.fetchImageModels);
   const { toast } = useToast();
 
   const currentModel = nodeData.params.model || globalImageModel || 'dall-e-3';
+  const modelCapabilities = nodeData.params.modelCapabilitiesOverride || availableImageModelCapabilities[currentModel] || knownImageModelCapabilities(currentModel);
+  const formatOptions = modelCapabilities?.formats || [];
+  const qualityOptions = modelCapabilities?.qualities?.length ? modelCapabilities.qualities : ['low', 'standard', 'high'] as Quality[];
+  const [providerOptionsDraft, setProviderOptionsDraft] = useState(() => JSON.stringify(nodeData.params.providerOptions || {}, null, 2));
+  const [capabilityDraft, setCapabilityDraft] = useState(() => JSON.stringify(nodeData.params.modelCapabilitiesOverride || {}, null, 2));
+  useEffect(() => setProviderOptionsDraft(JSON.stringify(nodeData.params.providerOptions || {}, null, 2)), [nodeData.params.providerOptions]);
+  useEffect(() => setCapabilityDraft(JSON.stringify(nodeData.params.modelCapabilitiesOverride || {}, null, 2)), [nodeData.params.modelCapabilitiesOverride]);
 
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
@@ -630,6 +639,30 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     updateParams(id, { aspectRatio: ratio });
   };
 
+  const handleResolutionChange = (resolution: ImageResolution) => updateParams(id, { resolution });
+  const handleQualityChange = (quality: Quality) => updateParams(id, { quality });
+  const handleFormatChange = (format: string) => updateParams(id, { outputFormat: format as ImageFormat | 'auto' });
+  const handleCapabilitiesBlur = () => {
+    try {
+      const capabilities = JSON.parse(capabilityDraft || '{}');
+      if (!capabilities || Array.isArray(capabilities) || typeof capabilities !== 'object') throw new Error('Expected a JSON object');
+      if (capabilities.formats && (!Array.isArray(capabilities.formats) || !capabilities.formats.every((item: unknown) => typeof item === 'string'))) throw new Error('Invalid formats');
+      if (capabilities.resolutions && (!Array.isArray(capabilities.resolutions) || !capabilities.resolutions.every((item: unknown) => ['1K', '2K', '4K'].includes(String(item))))) throw new Error('Invalid resolutions');
+      if (!Object.keys(capabilities).length) updateParams(id, { modelCapabilitiesOverride: undefined });
+      else updateParams(id, { modelCapabilitiesOverride: { ...capabilities, source: 'provider' } });
+      toast('当前节点的模型能力已应用', 'success');
+    } catch { toast('模型能力必须是有效的 JSON；格式/分辨率/参数项需为数组', 'error'); }
+  };
+
+  const handleProviderOptionsBlur = () => {
+    try {
+      const options = JSON.parse(providerOptionsDraft || '{}');
+      if (!options || Array.isArray(options) || typeof options !== 'object') throw new Error('Expected a JSON object');
+      updateParams(id, { providerOptions: options });
+      toast('模型专用参数已应用', 'success');
+    } catch { toast('模型参数必须是有效的 JSON 对象', 'error'); }
+  };
+
   const handleGenerate = (e: React.MouseEvent) => {
     e.stopPropagation();
     triggerGen(id);
@@ -639,10 +672,12 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     effectiveRatio,
     effectiveQuality,
     effectiveFormat,
+    effectiveResolution,
     promptOverrides,
   } = AIService.resolveEffectiveParameters({
     ...nodeData.params,
     model: currentModel,
+    modelCapabilities,
   });
 
   let aspectStyle = 'aspect-square';
@@ -656,10 +691,10 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
   return (
     <div
-      className={`group relative rounded-xl bg-[var(--color-paper-2,#161a24)] border w-[420px] select-none font-sans overflow-visible transition-colors duration-150 shadow-2xl ${
+      className={`group relative rounded-xl bg-[var(--color-paper-2)] border w-[420px] select-none font-sans overflow-visible transition-colors duration-150 shadow-2xl ${
         selected
           ? 'border-white ring-1 ring-white/40'
-          : 'border-[var(--color-rule,rgba(255,255,255,0.12))] hover:border-[var(--color-rule-2,rgba(255,255,255,0.25))]'
+          : 'border-[var(--color-rule)] hover:border-[var(--color-rule-2)]'
       }`}
     >
       {/* Upstream Connector (Target Handle) */}
@@ -667,28 +702,28 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         type="target"
         position={Position.Left}
         id="target"
-        className="!w-4 !h-4 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-white/80 -ml-2 transition-all hover:scale-125 hover:shadow-[0_0_8px_rgba(255,255,255,0.8)] pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2 before:rounded-full before:pointer-events-auto"
+        className="!w-4 !h-4 !bg-[var(--color-paper-3)] !border-2 !border-white/80 -ml-2 transition-transform hover:scale-125 pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2 before:rounded-full before:pointer-events-auto"
       />
 
       {/* Node Header Strip */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--color-rule,rgba(255,255,255,0.08))] bg-[var(--color-paper-3,#11141c)]/40 rounded-t-xl">
+      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--color-rule)] bg-[var(--color-paper-3)]/40 rounded-t-xl">
         <div className="flex items-center gap-2 min-w-0">
           <div
             className={`w-2 h-2 rounded-full shrink-0 ${
               nodeData.status === 'generating'
-                ? 'bg-[var(--color-cool,#38bdf8)] animate-pulse'
+                ? 'bg-[var(--color-cool)] animate-pulse'
                 : nodeData.status === 'success'
-                ? 'bg-[var(--color-ok,#10b981)]'
+                ? 'bg-[var(--color-ok)]'
                 : nodeData.status === 'error'
-                ? 'bg-[var(--color-bad,#f87171)]'
-                : 'bg-[var(--color-muted,#64748b)]'
+                ? 'bg-[var(--color-bad)]'
+                : 'bg-[var(--color-muted)]'
             }`}
           />
-          <span className="text-xs font-medium text-[var(--color-ink,#f1f5f9)] tracking-tight truncate max-w-[150px]">
+          <span className="text-xs font-medium text-[var(--color-ink)] tracking-tight truncate max-w-[150px]">
             {nodeData.title}
           </span>
           {nodeData.parentId && (
-            <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] border border-[var(--color-rule,rgba(255,255,255,0.1))] font-mono">
+            <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--color-paper-3)] text-[var(--color-muted)] border border-[var(--color-rule)] font-mono">
               衍生
             </span>
           )}
@@ -699,7 +734,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           <button
             type="button"
             onClick={() => setShowModelMenu((v) => !v)}
-            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-ink-2,#cbd5e1)] hover:text-white border border-[var(--color-rule,rgba(255,255,255,0.1))] max-w-[90px] truncate transition-colors"
+            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-ink-2)] hover:text-white border border-[var(--color-rule)] max-w-[90px] truncate transition-colors"
             title={`生图模型: ${currentModel} (点击切换)`}
           >
             {currentModel}
@@ -713,7 +748,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               词控:{effectiveRatio}
             </span>
           ) : (
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] border border-[var(--color-rule,rgba(255,255,255,0.08))]">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-muted)] border border-[var(--color-rule)]">
               {nodeData.params.aspectRatio === 'auto' ? '自定比例' : nodeData.params.aspectRatio}
             </span>
           )}
@@ -730,25 +765,25 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
           {effectiveEngine === 'local' ? (
             <span
-              className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-cool,#38bdf8)] border border-[var(--color-rule,rgba(255,255,255,0.08))] flex items-center gap-1 font-mono font-medium"
+              className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-cool)] border border-[var(--color-rule)] flex items-center gap-1 font-mono font-medium"
               title="本地 ComfyUI"
             >
-              <Zap className="w-2.5 h-2.5 text-[var(--color-cool,#38bdf8)]" />
+              <Zap className="w-2.5 h-2.5 text-[var(--color-cool)]" />
               ComfyUI
             </span>
           ) : (
             <span
-              className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] border border-[var(--color-rule,rgba(255,255,255,0.08))] flex items-center gap-1 font-mono"
+              className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-muted)] border border-[var(--color-rule)] flex items-center gap-1 font-mono"
               title="云端 API"
             >
-              <Cloud className="w-2.5 h-2.5 text-[var(--color-muted,#94a3b8)]" />
+              <Cloud className="w-2.5 h-2.5 text-[var(--color-muted)]" />
               云端
             </span>
           )}
 
           <button
             onClick={() => deleteNode(id)}
-            className="p-1 rounded text-[var(--color-muted,#64748b)] hover:text-[var(--color-bad,#f87171)] hover:bg-[var(--color-bad-soft,#3f1515)] transition-colors"
+            className="p-1 rounded text-[var(--color-muted)] hover:text-[var(--color-bad)] hover:bg-[var(--color-bad-soft)] transition-colors"
             title="删除节点"
           >
             <Trash2 className="w-3 h-3" />
@@ -760,17 +795,17 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
       <div className="p-3.5 space-y-3">
         {/* Multi-Reference Condition / Blender Shelf (Hidden in Outpaint mode) */}
         {nodeData.params.referenceImages && nodeData.params.referenceImages.length > 0 && !nodeData.params.isOutpaint ? (
-          <div className="p-2.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] space-y-2">
-            <div className="flex items-center justify-between text-xs font-medium text-[var(--color-ink-2,#cbd5e1)]">
+          <div className="p-2.5 rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] space-y-2">
+            <div className="flex items-center justify-between text-xs font-medium text-[var(--color-ink-2)]">
               <div className="flex items-center gap-1.5">
                 <Sliders className="w-3 h-3 text-white/90" />
                 <span>多参考源融合</span>
-                <span className="text-[10px] px-1 py-0.2 rounded bg-[var(--color-paper-2,#161a24)] text-[var(--color-muted,#94a3b8)] font-mono">
+                <span className="text-[10px] px-1 py-0.2 rounded bg-[var(--color-paper-2)] text-[var(--color-muted)] font-mono">
                   {nodeData.params.referenceImages.length}
                 </span>
               </div>
               {nodeData.params.referenceImages.length >= 2 && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-ok-soft,#122a20)] text-[var(--color-ok,#10b981)] font-mono">
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-ok-soft)] text-[var(--color-ok)] font-mono">
                   融合激活
                 </span>
               )}
@@ -780,17 +815,17 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               {nodeData.params.referenceImages.map((ref, idx) => (
                 <div
                   key={ref.id || `ref_${idx}`}
-                  className="p-2 rounded bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.08))] flex flex-col gap-1.5"
+                  className="p-2 rounded bg-[var(--color-paper-2)] border border-[var(--color-rule)] flex flex-col gap-1.5"
                 >
                   <div className="flex items-center gap-2">
                     <img
                       src={ref.imageUrl}
                       alt={ref.title || `Ref ${idx + 1}`}
-                      className="w-8 h-8 rounded object-cover border border-[var(--color-rule,rgba(255,255,255,0.15))] shrink-0 bg-black/40"
+                      className="w-8 h-8 rounded object-cover border border-[var(--color-rule)] shrink-0 bg-black/40"
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between text-[11px] mb-0.5">
-                        <span className="font-medium text-[var(--color-ink,#f1f5f9)] truncate max-w-[120px]">
+                        <span className="font-medium text-[var(--color-ink)] truncate max-w-[120px]">
                           {ref.title || `参考源 #${idx + 1}`}
                         </span>
                         <span className="text-[10px] font-mono text-white font-medium">
@@ -807,21 +842,21 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                           updateReferenceImage(id, ref.id, { weight: parseFloat(e.target.value) })
                         }
                         onMouseDown={(e) => e.stopPropagation()}
-                        className="w-full h-1 bg-[var(--color-paper-3,#11141c)] rounded appearance-none cursor-pointer accent-white nodrag nopan"
+                        className="w-full h-1 bg-[var(--color-paper-3)] rounded appearance-none cursor-pointer accent-white nodrag nopan"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={() => removeReferenceImage(id, ref.id)}
-                      className="p-1 rounded text-[var(--color-muted,#64748b)] hover:text-[var(--color-bad,#f87171)] transition-colors shrink-0"
+                      className="p-1 rounded text-[var(--color-muted)] hover:text-[var(--color-bad)] transition-colors shrink-0"
                       title="断开此参考条件"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1 text-[9px] pt-1 border-t border-[var(--color-rule,rgba(255,255,255,0.06))]">
-                    <span className="text-[var(--color-muted,#64748b)] shrink-0">角色:</span>
+                  <div className="flex items-center gap-1 text-[9px] pt-1 border-t border-[var(--color-rule)]">
+                    <span className="text-[var(--color-muted)] shrink-0">角色:</span>
                     {[
                       { role: 'style' as const, label: '画风' },
                       { role: 'composition' as const, label: '构图' },
@@ -835,7 +870,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                         className={`px-1.5 py-0.5 rounded transition-colors font-medium ${
                           ref.role === r.role
                             ? 'bg-white text-black font-semibold'
-                            : 'bg-[var(--color-paper-3,#11141c)] text-[var(--color-muted,#94a3b8)] hover:text-white'
+                            : 'bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:text-white'
                         }`}
                       >
                         {r.label}
@@ -847,7 +882,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             </div>
           </div>
         ) : nodeData.params.sourceImageUrl && !nodeData.params.isOutpaint ? (
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-xs text-[var(--color-muted,#94a3b8)]">
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-xs text-[var(--color-muted)]">
             <Layers className="w-3 h-3 shrink-0 text-white/90" />
             <span className="truncate">继承上游参考源</span>
             <img
@@ -860,7 +895,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
         {/* Dedicated Outpainting Configuration Panel */}
         {nodeData.params.isOutpaint && (
-          <div className="p-3 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-white/20 space-y-2.5">
+          <div className="p-3 rounded-lg bg-[var(--color-paper-3)] border border-white/20 space-y-2.5">
             <div className="flex items-center justify-between text-xs font-semibold text-white">
               <div className="flex items-center gap-1.5">
                 <Maximize2 className="w-3.5 h-3.5 text-white" />
@@ -940,7 +975,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
         {/* Display Image, Video, or Status Placeholder */}
         {(nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl)) || (nodeData.status === 'idle' && nodeData.annotationPreviewUrl) ? (
-          <div className="relative rounded-lg overflow-hidden border border-[var(--color-rule,rgba(255,255,255,0.1))] group/img bg-[var(--color-paper-3,#11141c)]">
+          <div className="relative rounded-lg overflow-hidden border border-[var(--color-rule)] group/img bg-[var(--color-paper-3)]">
             {nodeData.mediaType === 'video' && nodeData.resultVideoUrl ? (
               <div className="relative w-full overflow-hidden flex items-center justify-center">
                 <video
@@ -952,16 +987,16 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   playsInline
                   className={`w-full object-contain ${aspectStyle}`}
                 />
-                <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-[var(--color-paper,#0b0d13)]/90 px-1.5 py-0.5 rounded border border-[var(--color-rule,rgba(255,255,255,0.15))] text-white text-[10px]">
+                <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-[var(--color-paper)]/90 px-1.5 py-0.5 rounded border border-[var(--color-rule)] text-white text-[10px]">
                   <button
                     onClick={() => setIsVideoMuted(!isVideoMuted)}
                     className="p-0.5 rounded hover:text-white transition-colors"
                     title={isVideoMuted ? '开声音' : '静音'}
                   >
                     {isVideoMuted ? (
-                      <VolumeX className="w-3 h-3 text-[var(--color-muted,#94a3b8)]" />
+                      <VolumeX className="w-3 h-3 text-[var(--color-muted)]" />
                     ) : (
-                      <Volume2 className="w-3 h-3 text-[var(--color-accent,#f59e0b)]" />
+                      <Volume2 className="w-3 h-3 text-[var(--color-accent)]" />
                     )}
                   </button>
                 </div>
@@ -1015,7 +1050,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               className={`absolute top-2 left-2 p-1.5 rounded-lg border transition-colors ${
                 nodeData.isFavorite
                   ? 'bg-white border-white text-black shadow-sm'
-                  : 'bg-[var(--color-paper,#0b0d13)]/80 border-[var(--color-rule,rgba(255,255,255,0.15))] text-[var(--color-muted,#94a3b8)] hover:text-white opacity-0 group-hover/img:opacity-100'
+                  : 'bg-[var(--color-paper)]/80 border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white opacity-0 group-hover/img:opacity-100'
               }`}
               title={nodeData.isFavorite ? '已收藏' : '标星收藏'}
             >
@@ -1035,7 +1070,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
             {/* Variations / History Iterations Carousel */}
             {nodeData.variations && nodeData.variations.length > 1 && (
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[var(--color-paper,#0b0d13)]/95 border border-[var(--color-rule,rgba(255,255,255,0.15))] text-[10px] text-[var(--color-ink-2,#cbd5e1)] flex items-center gap-1.5 shadow-lg">
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[var(--color-paper)]/95 border border-[var(--color-rule)] text-[10px] text-[var(--color-ink-2)] flex items-center gap-1.5 shadow-lg">
                 <button
                   disabled={activeVarIndex <= 0}
                   onClick={() => switchNodeVariation(id, activeVarIndex - 1)}
@@ -1056,21 +1091,21 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   <ChevronRight className="w-3 h-3" />
                 </button>
 
-                <span className="w-px h-2.5 bg-[var(--color-rule,rgba(255,255,255,0.15))]" />
+                <span className="w-px h-2.5 bg-[var(--color-rule)]" />
 
                 <button
                   onClick={() => branchFromVariation(id, activeVarIndex)}
-                  className="flex items-center gap-0.5 text-[var(--color-muted,#94a3b8)] hover:text-white transition-colors"
+                  className="flex items-center gap-0.5 text-[var(--color-muted)] hover:text-white transition-colors"
                   title="另存为独立分支"
                 >
-                  <GitBranch className="w-3 h-3 text-[var(--color-cool,#38bdf8)]" />
+                  <GitBranch className="w-3 h-3 text-[var(--color-cool)]" />
                   <span>分叉</span>
                 </button>
               </div>
             )}
 
             {nodeData.hasCutout && (
-              <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-[var(--color-ok,#10b981)] text-black text-[9px] font-semibold flex items-center gap-1">
+              <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-[var(--color-ok)] text-black text-[9px] font-semibold flex items-center gap-1">
                 <CheckCircle className="w-2.5 h-2.5" />
                 透明通道
               </div>
@@ -1078,26 +1113,26 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           </div>
         ) : nodeData.status === 'generating' ? (
           <div
-            className={`w-full rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] flex flex-col items-center justify-center p-6 gap-3 ${aspectStyle}`}
+            className={`w-full rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] flex flex-col items-center justify-center p-6 gap-3 ${aspectStyle}`}
           >
-            <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule,rgba(255,255,255,0.2))] border-t-white animate-spin" />
+            <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule)] border-t-white animate-spin" />
             <div className="text-center space-y-1 px-4">
-              <p className="text-xs text-[var(--color-ink-2,#cbd5e1)] font-medium">
+              <p className="text-xs text-[var(--color-ink-2)] font-medium">
                 {nodeData.statusText || `深度扩散渲染中... ${nodeData.progress || 30}%`}
               </p>
-              <div className="w-40 h-1 bg-[var(--color-paper-2,#161a24)] rounded-full overflow-hidden mx-auto">
+              <div className="w-40 h-1 bg-[var(--color-paper-2)] rounded-full overflow-hidden mx-auto">
                 <div
-                  className="h-full bg-white transition-all duration-300"
-                  style={{ width: `${nodeData.progress || 30}%` }}
+                  className="h-full w-full origin-left bg-[var(--color-accent)] transition-transform duration-300"
+                  style={{ transform: `scaleX(${Math.max(0, Math.min(100, nodeData.progress || 30)) / 100})` }}
                 />
               </div>
             </div>
           </div>
         ) : nodeData.status === 'error' ? (
-          <div className="p-3.5 rounded-lg bg-[var(--color-bad-soft,#3f1515)] border border-[var(--color-bad,#f87171)]/30 flex flex-col items-center text-center gap-1.5">
-            <AlertTriangle className="w-5 h-5 text-[var(--color-bad,#f87171)]" />
-            <p className="text-xs text-[var(--color-bad,#f87171)] font-medium">生成遇到异常</p>
-            <p className="text-[11px] text-[var(--color-muted,#94a3b8)] max-w-xs">{nodeData.error}</p>
+          <div className="p-3.5 rounded-lg bg-[var(--color-bad-soft)] border border-[var(--color-bad)]/30 flex flex-col items-center text-center gap-1.5">
+            <AlertTriangle className="w-5 h-5 text-[var(--color-bad)]" />
+            <p className="text-xs text-[var(--color-bad)] font-medium">生成遇到异常</p>
+            <p className="text-[11px] text-[var(--color-muted)] max-w-xs">{nodeData.error}</p>
           </div>
         ) : null}
 
@@ -1105,12 +1140,12 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         <div className="space-y-2">
           {/* Model Selector Strip */}
           <div className="relative" ref={modelMenuRef}>
-            <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.08))] text-xs">
+            <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <Cpu className="w-3.5 h-3.5 text-white/80 shrink-0" />
                 <div className="flex flex-col min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] text-[var(--color-muted,#94a3b8)] leading-none">生图模型:</span>
+                    <span className="text-[10px] text-[var(--color-muted)] leading-none">生图模型:</span>
                     <button
                       type="button"
                       onClick={() => setShowModelMenu(!showModelMenu)}
@@ -1118,7 +1153,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                       title={`当前节点生图模型: ${currentModel} (点击切换)`}
                     >
                       <span className="truncate max-w-[170px]">{currentModel}</span>
-                      <ChevronDown className={`w-3 h-3 text-[var(--color-muted,#94a3b8)] transition-transform shrink-0 ${showModelMenu ? 'rotate-180' : ''}`} />
+                      <ChevronDown className={`w-3 h-3 text-[var(--color-muted)] transition-transform shrink-0 ${showModelMenu ? 'rotate-180' : ''}`} />
                     </button>
                   </div>
                 </div>
@@ -1129,7 +1164,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   type="button"
                   disabled={isFetchingModels}
                   onClick={handlePullOnlineModels}
-                  className="p-1 rounded text-[var(--color-muted,#94a3b8)] hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50"
+                  className="p-1 rounded text-[var(--color-muted)] hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50"
                   title="从已填写的 API Key 在线拉取/检测模型"
                 >
                   <RefreshCw className={`w-3 h-3 ${isFetchingModels ? 'animate-spin text-white' : ''}`} />
@@ -1142,10 +1177,10 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               <div
                 onWheel={(e) => e.stopPropagation()}
                 onWheelCapture={(e) => e.stopPropagation()}
-                className="nowheel nodrag nopan absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl bg-[#0d1017]/98 backdrop-blur-xl border border-white/20 p-2.5 shadow-2xl text-xs space-y-2 animate-in fade-in-0 duration-150"
+                className="nowheel nodrag nopan absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl bg-[var(--color-paper-2)]/98 backdrop-blur-xl border border-[var(--color-rule)] p-2.5 shadow-2xl text-xs space-y-2 animate-in fade-in-0 duration-150"
               >
                 {/* Header */}
-                <div className="flex items-center justify-between pb-1.5 border-b border-white/10 text-[11px] text-[var(--color-muted,#94a3b8)]">
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/10 text-[11px] text-[var(--color-muted)]">
                   <span>选择生图模型</span>
                   <button
                     type="button"
@@ -1161,7 +1196,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 {/* Online models from API Key (if any) */}
                 {availableImageModels && availableImageModels.length > 0 ? (
                   <div>
-                    <div className="text-[10px] text-[var(--color-cool,#38bdf8)] font-mono font-medium px-1 mb-1">
+                    <div className="text-[10px] text-[var(--color-cool)] font-mono font-medium px-1 mb-1">
                       在线检测模型库 ({availableImageModels.length})
                     </div>
                     <div
@@ -1179,7 +1214,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                             className={`w-full px-2 py-1.5 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
                               isCur
                                 ? 'bg-white text-black font-semibold shadow-sm'
-                                : 'text-[var(--color-ink,#f1f5f9)] hover:bg-white/10'
+                                : 'text-[var(--color-ink)] hover:bg-white/10'
                             }`}
                           >
                             <span className="truncate">{m}</span>
@@ -1227,8 +1262,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             )}
           </div>
 
-          <div className="flex items-center justify-between text-xs text-[var(--color-muted,#94a3b8)]">
-            <span className="font-medium text-[var(--color-ink-2,#cbd5e1)]">生图提示词 (Prompt)</span>
+          <div className="flex items-center justify-between text-xs text-[var(--color-muted)]">
+            <span className="font-medium text-[var(--color-ink-2)]">生图提示词 (Prompt)</span>
             <button
               onClick={() => setShowAdvanced(!showAdvanced)}
               className="text-[11px] text-white/80 hover:text-white hover:underline flex items-center gap-1 transition-colors"
@@ -1242,9 +1277,9 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             value={promptInput}
             onChange={handlePromptChange}
             onMouseDown={(e) => e.stopPropagation()}
-            placeholder="输入画面构想... (提示词中若包含构图比例、画质，将优先以提示词为准)"
+            placeholder="输入画面构想…（提示词可指定比例、画质和 1K / 2K / 4K 分辨率）"
             rows={3}
-            className="w-full text-xs bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule,rgba(255,255,255,0.1))] rounded-lg p-2.5 text-[var(--color-ink,#f1f5f9)] placeholder-[var(--color-muted,#64748b)] focus:outline-none focus:border-white/50 transition-colors resize-none font-sans select-text nodrag nopan nowheel"
+            className="w-full text-xs bg-[var(--color-paper-3)] border border-[var(--color-rule)] rounded-lg p-2.5 text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:outline-none focus:border-white/50 transition-colors resize-none font-sans select-text nodrag nopan nowheel"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                 handleGenerate(e as any);
@@ -1254,17 +1289,17 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
           {/* Matrix Syntax Pill */}
           {matrixResult.hasMatrix && matrixResult.totalCombinations > 1 && (
-            <div className="flex items-center justify-between p-2 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-cool,#38bdf8)]/30 text-[11px]">
+            <div className="flex items-center justify-between p-2 rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-cool)]/30 text-[11px]">
               <div className="flex items-center gap-1.5 truncate">
-                <Sparkles className="w-3 h-3 text-[var(--color-cool,#38bdf8)] shrink-0" />
-                <span className="font-medium text-[var(--color-cool,#38bdf8)]">
+                <Sparkles className="w-3 h-3 text-[var(--color-cool)] shrink-0" />
+                <span className="font-medium text-[var(--color-cool)]">
                   矩阵语法: {matrixResult.slots.length} 槽位 · {matrixResult.totalCombinations} 组合
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowMatrixModal(true)}
-                className="flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--color-cool,#38bdf8)] text-black font-semibold text-[11px] shrink-0"
+                className="flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--color-cool)] text-black font-semibold text-[11px] shrink-0"
               >
                 <LayoutGrid className="w-3 h-3" />
                 <span>展开</span>
@@ -1274,7 +1309,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
           {/* Prompt Priority Active Notice */}
           {promptOverrides.ratio && (
-            <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--color-paper-3,#11141c)] border border-white/20 text-white text-[10px] font-mono">
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--color-paper-3)] border border-white/20 text-white text-[10px] font-mono">
               <Sparkles className="w-3 h-3 shrink-0 text-white/80" />
               <div className="truncate">
                 <span>词控优先: </span>
@@ -1286,10 +1321,10 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
         {/* Advanced Parameter Drawer */}
         {showAdvanced && (
-          <div className="space-y-3 pt-2.5 border-t border-[var(--color-rule,rgba(255,255,255,0.08))] text-xs">
+          <div className="space-y-3 pt-2.5 border-t border-[var(--color-rule)] text-xs">
             {/* Aspect Ratio Selector */}
             <div>
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
+              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted)] mb-1">
                 <span>画幅比例</span>
                 {promptOverrides.ratio && (
                   <span className="text-[10px] text-white font-mono font-medium">优先: {effectiveRatio}</span>
@@ -1302,8 +1337,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                     onClick={() => handleRatioChange(opt.value)}
                     className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center ${
                       nodeData.params.aspectRatio === opt.value
-                        ? 'bg-[var(--color-paper-3,#11141c)] border-white text-white font-semibold shadow-sm'
-                        : 'bg-[var(--color-paper-3,#11141c)]/50 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)] hover:text-white'
+                        ? 'bg-[var(--color-paper-3)] border-white text-white font-semibold shadow-sm'
+                        : 'bg-[var(--color-paper-3)]/50 border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -1312,14 +1347,48 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               </div>
             </div>
 
+            {/* Resolution and model-native output format */}
+            <div className="space-y-3 border-t border-[var(--color-rule)] pt-2.5">
+              <div>
+                <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--color-muted)]"><span>模型质量档</span><span className="font-mono text-[10px]">{effectiveQuality.toUpperCase()}</span></div>
+                <div className="flex flex-wrap gap-1">{qualityOptions.map((quality) => <button key={quality} type="button" onClick={() => handleQualityChange(quality)} className={`rounded border px-2 py-1.5 text-[10px] font-mono transition-colors ${nodeData.params.quality === quality ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]'}`}>{quality.toUpperCase()}</button>)}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--color-muted)]"><span>输出分辨率</span><span className="font-mono text-[10px]">{effectiveResolution}</span></div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['1K', '2K', '4K'] as ImageResolution[]).map((resolution) => {
+                    const supported = effectiveEngine === 'local' || (modelCapabilities?.resolutions?.length ? modelCapabilities.resolutions.includes(resolution) : modelCapabilities ? resolution === '1K' : true);
+                    return <button key={resolution} type="button" disabled={!supported} onClick={() => handleResolutionChange(resolution)} className={`rounded border px-1 py-1.5 text-[10px] font-mono transition-colors ${(nodeData.params.resolution || '1K') === resolution ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]'} ${supported ? '' : 'cursor-not-allowed opacity-35'}`} title={supported ? modelCapabilities?.resolutions?.includes(resolution) ? `模型元数据确认支持 ${resolution}` : effectiveEngine === 'local' ? '向本地引擎提交对应画布尺寸' : '将向服务提交实际像素尺寸；若模型不支持会显示接口错误' : '当前模型能力未声明此分辨率'}>{resolution}</button>;
+                  })}
+                </div>
+              </div>
+              <div>
+                <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--color-muted)]"><span>输出格式</span><span className="font-mono text-[10px]">{nodeData.params.outputFormat === 'auto' ? 'AUTO' : effectiveFormat.toUpperCase()}</span></div>
+                <div className="flex flex-wrap gap-1">
+                  <button type="button" onClick={() => handleFormatChange('auto')} className={`rounded border px-1.5 py-1.5 text-[10px] font-mono transition-colors ${nodeData.params.outputFormat === 'auto' ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]'}`}>AUTO</button>
+                  {formatOptions.map((format) => <button key={format} type="button" onClick={() => handleFormatChange(format)} className={`rounded border px-1.5 py-1.5 text-[10px] font-mono transition-colors ${effectiveFormat === format ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]'}`}>{format.toUpperCase()}</button>)}
+                </div>
+              </div>
+              </div>
+            </div>
+
+            <details className="border-t border-[var(--color-rule)] pt-2.5">
+              <summary className="cursor-pointer text-[11px] font-medium text-[var(--color-ink-2)]">模型专用参数 {modelCapabilities?.parameters?.length ? `(${modelCapabilities.parameters.join(', ')})` : '(JSON)'}</summary>
+              <p className="mt-1 text-[10px] text-[var(--color-muted)]">仅在服务未返回模型能力时，为本节点声明 formats、resolutions、qualities 和参数映射。4K 将作为真实尺寸/模型参数发送，不靠提示词注入。</p>
+              <label className="mt-2 block text-[10px] text-[var(--color-ink-2)]">本节点模型能力 (JSON)</label>
+              <textarea aria-label="本节点模型能力 JSON" value={capabilityDraft} onChange={(event) => setCapabilityDraft(event.target.value)} onBlur={handleCapabilitiesBlur} onMouseDown={(event) => event.stopPropagation()} rows={4} placeholder={'{\"formats\":[\"png\",\"webp\"],\"resolutions\":[\"1K\",\"2K\",\"4K\"],\"parameters\":[\"size\",\"quality\",\"output_format\"]}'} className="mt-1 w-full rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2 font-mono text-[10px] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-focus)] nodrag nopan nowheel" spellCheck={false} />
+              <textarea aria-label="模型专用参数 JSON" value={providerOptionsDraft} onChange={(event) => setProviderOptionsDraft(event.target.value)} onBlur={handleProviderOptionsBlur} onMouseDown={(event) => event.stopPropagation()} rows={3} className="mt-2 w-full rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2 font-mono text-[10px] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-focus)] nodrag nopan nowheel" spellCheck={false} />
+            </details>
+
             {/* Compute Engine Selector */}
-            <div className="pt-2 border-t border-[var(--color-rule,rgba(255,255,255,0.06))]">
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted,#94a3b8)] mb-1">
+            <div className="pt-2 border-t border-[var(--color-rule)]">
+              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted)] mb-1">
                 <span className="flex items-center gap-1">
-                  <Cpu className="w-3 h-3 text-[var(--color-muted,#94a3b8)]" />
+                  <Cpu className="w-3 h-3 text-[var(--color-muted)]" />
                   算力执行引擎
                 </span>
-                <span className="text-[10px] text-[var(--color-ink-2,#cbd5e1)] font-mono">
+                <span className="text-[10px] text-[var(--color-ink-2)] font-mono">
                   {effectiveEngine === 'local' ? '本地 ComfyUI' : '云端 API'}
                 </span>
               </div>
@@ -1329,8 +1398,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   onClick={() => handleEngineChange('cloud')}
                   className={`py-1.5 px-2 text-[10px] rounded border transition-colors flex items-center justify-center gap-1.5 ${
                     effectiveEngine === 'cloud'
-                      ? 'bg-[var(--color-paper-3,#11141c)] border-white text-white font-semibold shadow-sm'
-                      : 'bg-[var(--color-paper-3,#11141c)]/40 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)]'
+                      ? 'bg-[var(--color-paper-3)] border-white text-white font-semibold shadow-sm'
+                      : 'bg-[var(--color-paper-3)]/40 border-[var(--color-rule)] text-[var(--color-muted)]'
                   }`}
                 >
                   <Cloud className="w-3 h-3" />
@@ -1341,8 +1410,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   onClick={() => handleEngineChange('local')}
                   className={`py-1.5 px-2 text-[10px] rounded border transition-colors flex items-center justify-center gap-1.5 ${
                     effectiveEngine === 'local'
-                      ? 'bg-[var(--color-paper-3,#11141c)] border-[var(--color-cool,#38bdf8)] text-[var(--color-cool,#38bdf8)] font-medium'
-                      : 'bg-[var(--color-paper-3,#11141c)]/40 border-[var(--color-rule,rgba(255,255,255,0.08))] text-[var(--color-muted,#94a3b8)]'
+                      ? 'bg-[var(--color-paper-3)] border-[var(--color-cool)] text-[var(--color-cool)] font-medium'
+                      : 'bg-[var(--color-paper-3)]/40 border-[var(--color-rule)] text-[var(--color-muted)]'
                   }`}
                 >
                   <Zap className="w-3 h-3" />
@@ -1357,7 +1426,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         <button
           onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
           disabled={false}
-          className="w-full py-2.5 px-4 rounded-lg bg-white text-black hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-50 disabled:hover:bg-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm focus-visible:outline-2 focus-visible:outline-white"
+          className="w-full py-2.5 px-4 rounded-lg bg-white text-black hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-50 disabled:hover:bg-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-white"
         >
           {nodeData.status === 'generating' ? (
             <>
@@ -1384,7 +1453,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         position={Position.Right}
         id="source"
         title="拖拽拉线：派生演化下一代生图节点"
-        className="!w-5 !h-5 !bg-[var(--color-paper-3,#11141c)] !border-2 !border-white -mr-2.5 transition-all hover:scale-125 hover:shadow-[0_0_10px_rgba(255,255,255,0.9)] cursor-crosshair flex items-center justify-center pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:pointer-events-auto"
+        className="!w-5 !h-5 !bg-[var(--color-paper-3)] !border-2 !border-white -mr-2.5 transition-transform hover:scale-125 cursor-crosshair flex items-center justify-center pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:pointer-events-auto"
       >
         <span className="w-1.5 h-1.5 rounded-full bg-white pointer-events-none" />
       </Handle>

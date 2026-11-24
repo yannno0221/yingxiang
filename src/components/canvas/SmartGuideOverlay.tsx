@@ -14,8 +14,9 @@ export const SmartGuideOverlay: React.FC = () => {
   const dashArray = `${4 / zoom} ${4 / zoom}`;
 
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-visible z-50">
+    <div className="pointer-events-none absolute inset-0 z-50 overflow-visible">
       <svg
+        aria-hidden="true"
         className="w-full h-full overflow-visible"
         style={{
           transform: `translate(${x}px, ${y}px) scale(${zoom})`,
@@ -32,7 +33,7 @@ export const SmartGuideOverlay: React.FC = () => {
                   y1={g.start}
                   x2={g.position}
                   y2={g.end}
-                  stroke="#818cf8"
+                  stroke="var(--color-guide)"
                   strokeWidth={strokeWidth}
                   strokeDasharray={dashArray}
                   strokeOpacity={0.9}
@@ -43,7 +44,7 @@ export const SmartGuideOverlay: React.FC = () => {
                   y1={g.start}
                   x2={g.position}
                   y2={g.end}
-                  stroke="#6366f1"
+                  stroke="var(--color-guide-glow)"
                   strokeWidth={strokeWidth * 3}
                   strokeOpacity={0.25}
                 />
@@ -55,8 +56,8 @@ export const SmartGuideOverlay: React.FC = () => {
                     width={80 / zoom}
                     height={16 / zoom}
                     rx={5 / zoom}
-                    fill="#1e1b4b"
-                    stroke="#818cf8"
+                    fill="var(--color-guide-surface)"
+                    stroke="var(--color-guide)"
                     strokeWidth={1 / zoom}
                     fillOpacity={0.95}
                   />
@@ -65,10 +66,10 @@ export const SmartGuideOverlay: React.FC = () => {
                     y={-1 / zoom}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fill="#e0e7ff"
+                    fill="var(--color-guide-ink)"
                     fontSize={9 / zoom}
                     fontWeight={600}
-                    fontFamily="sans-serif"
+                    fontFamily="var(--font-body)"
                   >
                     {g.label}
                   </text>
@@ -85,7 +86,7 @@ export const SmartGuideOverlay: React.FC = () => {
                 y1={g.position}
                 x2={g.end}
                 y2={g.position}
-                stroke="#818cf8"
+                stroke="var(--color-guide)"
                 strokeWidth={strokeWidth}
                 strokeDasharray={dashArray}
                 strokeOpacity={0.9}
@@ -95,7 +96,7 @@ export const SmartGuideOverlay: React.FC = () => {
                 y1={g.position}
                 x2={g.end}
                 y2={g.position}
-                stroke="#6366f1"
+                stroke="var(--color-guide-glow)"
                 strokeWidth={strokeWidth * 3}
                 strokeOpacity={0.25}
               />
@@ -107,8 +108,8 @@ export const SmartGuideOverlay: React.FC = () => {
                   width={80 / zoom}
                   height={16 / zoom}
                   rx={5 / zoom}
-                  fill="#1e1b4b"
-                  stroke="#818cf8"
+                  fill="var(--color-guide-surface)"
+                  stroke="var(--color-guide)"
                   strokeWidth={1 / zoom}
                   fillOpacity={0.95}
                 />
@@ -117,10 +118,10 @@ export const SmartGuideOverlay: React.FC = () => {
                   y={0}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fill="#e0e7ff"
+                  fill="var(--color-guide-ink)"
                   fontSize={9 / zoom}
                   fontWeight={600}
-                  fontFamily="sans-serif"
+                  fontFamily="var(--font-body)"
                 >
                   {g.label}
                 </text>

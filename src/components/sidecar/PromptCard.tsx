@@ -33,21 +33,21 @@ export const PromptCard: React.FC<PromptCardProps> = ({ prompt }) => {
   };
 
   return (
-    <div className="my-2.5 rounded-2xl bg-white/[0.04] border border-white/15 overflow-hidden shadow-lg transition-all hover:border-white/30">
+    <div className="my-2.5 rounded-2xl studio-prompt-card overflow-hidden shadow-lg transition-colors hover:border-[var(--color-rule-2)]">
       {/* Card Header */}
-      <div className="flex items-center justify-between px-3.5 py-2 bg-white/[0.04] border-b border-white/10 text-xs">
-        <div className="flex items-center gap-1.5 font-medium text-neutral-200">
-          <Sparkles className="w-3.5 h-3.5 text-white" />
+      <div className="flex items-center justify-between px-3.5 py-2 bg-[var(--color-paper-3)] border-b border-[var(--color-rule)] text-xs">
+        <div className="flex items-center gap-1.5 font-medium text-[var(--color-ink)]">
+          <Sparkles className="w-3.5 h-3.5 text-[var(--color-cool)]" />
           <span>建议生图提示词卡片</span>
         </div>
-        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-white border border-white/10">
+        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-paper-2)] text-[var(--color-ink)] border border-[var(--color-rule)]">
           Ready
         </span>
       </div>
 
       {/* Card Body */}
       <div className="p-3.5">
-        <p className="text-xs text-slate-200 font-sans leading-relaxed select-text select-all bg-black/20 p-2.5 rounded-xl border border-white/5 break-words">
+        <p className="studio-prompt-card__code text-xs font-sans leading-relaxed select-text select-all p-2.5 rounded-xl border break-words">
           {prompt}
         </p>
 
@@ -55,7 +55,7 @@ export const PromptCard: React.FC<PromptCardProps> = ({ prompt }) => {
         <div className="flex items-center gap-2 mt-3">
           <button
             onClick={handleCopy}
-            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-xs font-medium border border-white/10 transition-all active:scale-95"
+            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl studio-control-muted text-xs font-medium border transition-colors active:scale-95"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? '已复制' : '复制词条'}</span>
@@ -63,7 +63,7 @@ export const PromptCard: React.FC<PromptCardProps> = ({ prompt }) => {
 
           <button
             onClick={handleFillCanvas}
-            className="flex-[1.5] flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-white hover:bg-neutral-200 text-black text-xs font-semibold shadow-sm transition-all active:scale-95"
+            className="flex-[1.5] flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl studio-primary-action text-xs font-semibold shadow-sm active:scale-95"
           >
             <ArrowUpRight className="w-4 h-4" />
             <span>填入画布出图</span>

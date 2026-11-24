@@ -152,7 +152,8 @@ describe('Format and Selection Defense System', () => {
     it('preserves prompt-directed GIF format even with standard dall-e-3 model', () => {
       const res = AIService.resolveEffectiveParameters({
         prompt: '请生成一张动态GIF霓虹光影循环动图',
-        model: 'dall-e-3',
+        model: 'gpt-image-2.6-sunburst',
+        modelCapabilities: { formats: ['png', 'gif'], source: 'provider' },
       });
 
       expect(res.effectiveFormat).toBe('gif');
@@ -165,7 +166,7 @@ describe('Format and Selection Defense System', () => {
         aspectRatio: '1:1',
         quality: 'high',
         outputFormat: 'gif',
-        model: 'dall-e-3',
+        model: 'custom-image-model',
       });
 
       expect(res.effectiveFormat).toBe('gif');
@@ -181,7 +182,7 @@ describe('Format and Selection Defense System', () => {
         aspectRatio: '1:1',
         quality: 'high',
         outputFormat: 'svg',
-        model: 'dall-e-3',
+        model: 'custom-image-model',
       });
 
       expect(res.effectiveFormat).toBe('svg');
@@ -189,7 +190,7 @@ describe('Format and Selection Defense System', () => {
     });
 
     it('identifies gpt-image-2.6 as supporting GIF, SVG, WEBP, and PNG natively', () => {
-      const meta = AIService.getSupportedFormatsForModel('gpt-image-2.6');
+      const meta = AIService.getSupportedFormatsForModel('gpt-image-2.6-sunburst', { formats: ['png', 'jpeg', 'webp', 'svg', 'gif'], source: 'provider' });
       expect(meta.formats).toContain('gif');
       expect(meta.formats).toContain('svg');
       expect(meta.formats).toContain('png');
@@ -227,17 +228,18 @@ describe('Format and Selection Defense System', () => {
           aspectRatio: '1:1',
           quality: 'high',
           outputFormat: 'gif',
-          model: 'gpt-image-2.6',
+          model: 'gpt-image-2.6-sunburst',
         },
         {
           apiKey: 'sk-test-mock-key',
+          modelCapabilities: { formats: ['png', 'jpeg', 'webp', 'svg', 'gif'], parameters: ['output_format', 'format'], source: 'provider' },
           baseUrl: 'https://api.openai.com/v1',
         }
       );
 
       // Verify request payload contains format and output_format
       expect(capturedBody).not.toBeNull();
-      expect(capturedBody.model).toBe('gpt-image-2.6');
+      expect(capturedBody.model).toBe('gpt-image-2.6-sunburst');
       expect(capturedBody.output_format).toBe('gif');
       expect(capturedBody.format).toBe('gif');
 

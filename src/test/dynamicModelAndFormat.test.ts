@@ -1,49 +1,25 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AIService } from '../services/api';
 import { useSettingsStore } from '../store/settingsStore';
+import { ImageModelCapabilities } from '../types';
 
 describe('Dynamic Model & Output Format Adaptation System', () => {
   describe('AIService.getSupportedFormatsForModel', () => {
-    it('detects DALL-E 3 models and returns PNG/WEBP/JPEG with PNG default', () => {
+    it('uses provider metadata instead of inferring formats from an arbitrary model name', () => {
+      const result = AIService.getSupportedFormatsForModel('vendor/custom-gen', { formats: ['png', 'avif'], source: 'provider' });
+      expect(result.formats).toEqual(['png', 'avif']);
+      expect(result.defaultFormat).toBe('png');
+    });
+
+    it('uses a documented built-in PNG capability for DALL-E 3', () => {
       const result = AIService.getSupportedFormatsForModel('dall-e-3');
-      expect(result.formats).toEqual(['png', 'webp', 'jpeg']);
-      expect(result.defaultFormat).toBe('png');
-      expect(result.formats).not.toContain('svg');
-    });
-
-    it('detects FLUX models and favors WEBP as modern high performance default', () => {
-      const result1 = AIService.getSupportedFormatsForModel('black-forest-labs/FLUX.1-schnell');
-      expect(result1.formats).toContain('webp');
-      expect(result1.formats).toContain('png');
-      expect(result1.formats).toContain('jpeg');
-      expect(result1.defaultFormat).toBe('webp');
-
-      const result2 = AIService.getSupportedFormatsForModel('flux-dev');
-      expect(result2.defaultFormat).toBe('webp');
-    });
-
-    it('detects Vector and SVG models and returns SVG with SVG default', () => {
-      const result1 = AIService.getSupportedFormatsForModel('recraft-v3');
-      expect(result1.formats).toContain('svg');
-      expect(result1.formats).toContain('png');
-      expect(result1.defaultFormat).toBe('svg');
-
-      const result2 = AIService.getSupportedFormatsForModel('vector-illustration-svg');
-      expect(result2.formats).toContain('svg');
-      expect(result2.defaultFormat).toBe('svg');
-    });
-
-    it('detects Stable Diffusion models and ComfyUI checkpoints', () => {
-      const result = AIService.getSupportedFormatsForModel('stabilityai/stable-diffusion-3.5-large');
-      expect(result.formats).toContain('png');
-      expect(result.formats).toContain('jpeg');
+      expect(result.formats).toEqual(['png']);
       expect(result.defaultFormat).toBe('png');
     });
 
-    it('falls back gracefully to standard formats for unknown custom models', () => {
-      const result = AIService.getSupportedFormatsForModel('custom-gen-model-x');
-      expect(result.formats).toEqual(['png', 'webp', 'jpeg']);
-      expect(result.defaultFormat).toBe('png');
+    it('does not claim formats when neither metadata nor a known model contract exists', () => {
+      const result = AIService.getSupportedFormatsForModel('mystery-model');
+      expect(result.formats).toEqual([]);
     });
   });
 
@@ -63,6 +39,7 @@ describe('Dynamic Model & Output Format Adaptation System', () => {
         prompt: 'minimalist tech startup logo',
         outputFormat: 'svg',
         model: 'recraft-v3',
+        modelCapabilities: { formats: ['svg', 'png', 'webp'], source: 'provider' },
       });
       expect(res.effectiveFormat).toBe('svg');
     });
@@ -74,6 +51,7 @@ describe('Dynamic Model & Output Format Adaptation System', () => {
         quality: 'low',
         outputFormat: 'jpeg',
         model: 'black-forest-labs/FLUX.1-schnell',
+        modelCapabilities: { formats: ['jpeg', 'png', 'webp'], source: 'provider' },
       });
       expect(res.effectiveRatio).toBe('16:9');
       expect(res.effectiveQuality).toBe('high');
@@ -91,6 +69,16 @@ describe('Dynamic Model & Output Format Adaptation System', () => {
         agentModel: 'gpt-4o',
         availableAgentModels: [],
       });
+    });
+
+    it('stores capabilities returned by the image model catalogue for node controls', async () => {
+      const capabilities: Record<string, ImageModelCapabilities> = { 'vendor/image-preview': { formats: ['png', 'avif'], resolutions: ['1K', '2K', '4K'], qualities: ['medium', 'high'], source: 'provider' } };
+      const fetchSpy = vi.spyOn(AIService, 'fetchAvailableModels').mockResolvedValue({ ok: true, models: ['vendor/image-preview'], capabilities, message: 'capabilities detected' });
+      useSettingsStore.setState({ imageApiKey: 'test-key', imageBaseUrl: 'https://images.vendor.test/v1', imageModel: 'vendor/image-preview' });
+      const result = await useSettingsStore.getState().fetchImageModels();
+      expect(result.ok).toBe(true);
+      expect(useSettingsStore.getState().availableImageModelCapabilities?.['vendor/image-preview']).toEqual(capabilities['vendor/image-preview']);
+      fetchSpy.mockRestore();
     });
 
     it('updates imageModel and agentModel correctly in settingsStore', async () => {

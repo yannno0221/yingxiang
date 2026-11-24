@@ -106,19 +106,19 @@ export const ContextToolbar: React.FC = () => {
           top: `${screenPos.y}px`,
           transform: 'translate(-50%, -100%)',
         }}
-        className="z-50 pointer-events-auto flex items-center gap-1 p-1.5 rounded-xl bg-neutral-950/95 backdrop-blur-xl border border-white/20 shadow-2xl shadow-black/90 animate-in fade-in zoom-in-95 duration-150 text-xs font-sans text-neutral-200 select-none"
+        className="z-50 pointer-events-auto flex items-center gap-1 p-1.5 rounded-xl studio-node-toolbar animate-in fade-in zoom-in-95 duration-150 text-xs font-sans select-none"
       >
         {/* ↔️ 画幅外扩 (Outpaint) - 首要高能操作 */}
         <button
           onClick={handleOutpaint}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-black hover:bg-neutral-200 active:scale-[0.97] font-semibold transition-all shadow-sm group"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg studio-primary-action group"
           title="向右延伸生成扩图节点，可自定延展方向与画幅尺寸"
         >
-          <Maximize2 className="w-3.5 h-3.5 text-black group-hover:scale-110 transition-transform" />
+          <Maximize2 className="w-3.5 h-3.5 text-[var(--color-accent-ink)] group-hover:scale-110 transition-transform" />
           <span>扩图</span>
         </button>
 
-        <div className="w-[1px] h-4 bg-white/15 mx-0.5" />
+        <div className="w-px h-4 studio-divider mx-0.5" />
 
         {/* 区域标注 */}
         <button
@@ -130,27 +130,27 @@ export const ContextToolbar: React.FC = () => {
             const ok = startNodeAnnotation(selectedNode.id);
             if (ok) toast('直接在节点图片上涂画需要修改的区域', 'info');
           }}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg active:scale-[0.97] transition-all group ${activeAnnotationNodeId === selectedNode.id ? 'bg-white text-black' : 'hover:bg-white/10 text-neutral-300 hover:text-white'}`}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg active:scale-[0.97] transition-colors group ${activeAnnotationNodeId === selectedNode.id ? 'studio-toolbar-button--active' : 'studio-toolbar-button'}`}
           title="在所选节点中直接标注要修改的区域；确认后只建立节点，不自动生成"
         >
-          <Paintbrush className={`w-3.5 h-3.5 ${activeAnnotationNodeId === selectedNode.id ? 'text-black' : 'text-neutral-400 group-hover:text-white'}`} />
+          <Paintbrush className={`w-3.5 h-3.5 ${activeAnnotationNodeId === selectedNode.id ? 'text-[var(--color-accent-ink)]' : 'text-[var(--color-muted)] group-hover:text-[var(--color-ink)]'}`} />
           <span>{activeAnnotationNodeId === selectedNode.id ? '退出标注' : '标注'}</span>
         </button>
 
         {/* 🌿 拉出演化节点 */}
         <button
           onClick={handleEvolve}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg studio-toolbar-button group"
           title="以此图为基础拉出图生图分支"
         >
-          <GitBranch className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
+          <GitBranch className="w-3.5 h-3.5 text-[var(--color-muted)] group-hover:text-[var(--color-ink)] transition-colors" />
           <span>衍生</span>
         </button>
 
         {/* 🎨 提取色板 (Color Palette) */}
         <button
           onClick={() => setShowPalette(true)}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg studio-toolbar-button group"
           title="提取画面主导色板与色彩和弦"
         >
           <Palette className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
@@ -160,7 +160,7 @@ export const ContextToolbar: React.FC = () => {
         {compareSourceUrl && (
           <button
             onClick={() => setShowCompare(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg studio-toolbar-button group"
             title="演化前后效果对比滑块"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
@@ -168,12 +168,12 @@ export const ContextToolbar: React.FC = () => {
           </button>
         )}
 
-        <div className="w-[1px] h-4 bg-white/15 mx-0.5" />
+        <div className="w-px h-4 studio-divider mx-0.5" />
 
         {/* 📂 在文件夹中定位 */}
         <button
           onClick={handleRevealExplorer}
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg studio-toolbar-button group"
           title="在物理磁盘资源管理器中定位高亮选中"
         >
           <FolderOpen className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
@@ -183,7 +183,7 @@ export const ContextToolbar: React.FC = () => {
         {/* 💬 发送给 Agent */}
         <button
           onClick={handleSendToAgent}
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg studio-toolbar-button group"
           title="发送至右侧 Agent 进行画风分析与提示词反推"
         >
           <MessageSquare className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
@@ -193,11 +193,11 @@ export const ContextToolbar: React.FC = () => {
         {/* 📋 复制/保存 */}
         <button
           onClick={handleCopyOrDownload}
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-white/10 text-neutral-300 hover:text-white active:scale-[0.97] transition-all group"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg studio-toolbar-button group"
           title="复制到剪贴板或另存为"
         >
           {hasCopied ? (
-            <Check className="w-3.5 h-3.5 text-white" />
+            <Check className="w-3.5 h-3.5 text-[var(--color-accent-ink)]" />
           ) : (
             <Copy className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
           )}

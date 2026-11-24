@@ -174,8 +174,8 @@ describe('Prompt Primary, Setting Secondary: Aspect Ratio, Quality, and Format P
         aspectRatio: 'auto',
         quality: 'low',
         outputFormat: 'png',
-        model: 'dall-e-3',
-      });
+        model: 'vendor/format-preview',
+      }, { modelCapabilities: { formats: ['png', 'webp'], source: 'provider' } });
 
       expect(result.imageUrl).toBeDefined();
       expect(result.effectiveRatio).toBe('9:16');

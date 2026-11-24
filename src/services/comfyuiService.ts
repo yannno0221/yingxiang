@@ -1,4 +1,5 @@
-import { AspectRatio, ImageGenerationParams } from '../types';
+import { AspectRatio, ImageGenerationParams, ImageResolution } from '../types';
+import { dimensionsForResolution } from './imageCapabilities';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 
 export interface ComfyUIWorkflowNode {
@@ -31,7 +32,8 @@ export class ComfyUIService {
   /**
    * Maps aspect ratio to ComfyUI empty latent pixel resolution.
    */
-  static getResolutionForRatio(ratio: AspectRatio): { width: number; height: number } {
+  static getResolutionForRatio(ratio: AspectRatio, resolution: ImageResolution = '1K'): { width: number; height: number } {
+    if (resolution !== '1K') return dimensionsForResolution(ratio, resolution);
     switch (ratio) {
       case '16:9':
         return { width: 1344, height: 768 };
@@ -62,6 +64,7 @@ export class ComfyUIService {
       prompt: string;
       negativePrompt?: string;
       ratio: AspectRatio;
+      resolution?: ImageResolution;
       checkpoint?: string;
       steps?: number;
       cfg?: number;
@@ -70,7 +73,7 @@ export class ComfyUIService {
       seed?: number;
     }
   ): ComfyUIWorkflowPrompt {
-    const { width, height } = this.getResolutionForRatio(params.ratio);
+    const { width, height } = this.getResolutionForRatio(params.ratio, params.resolution);
     const ckpt = params.checkpoint?.trim() || 'v1-5-pruned-emaonly.safetensors';
     const steps = params.steps || 20;
     const cfg = params.cfg ?? 7.0;
@@ -572,6 +575,7 @@ export class ComfyUIService {
         prompt: params.prompt,
         negativePrompt: params.negativePrompt,
         ratio,
+        resolution: params.resolution,
         checkpoint: options.checkpoint,
         steps: params.comfyuiSteps || options.steps,
         cfg: params.comfyuiCfg || options.cfg,

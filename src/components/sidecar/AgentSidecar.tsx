@@ -471,7 +471,7 @@ export const AgentSidecar: React.FC = () => {
     <>
     <aside
       style={containerStyle}
-      className={`z-40 flex flex-col bg-[var(--color-paper-2)]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl transition-shadow select-none text-xs text-slate-200 overflow-hidden ${
+      className={`z-40 flex flex-col studio-sidecar backdrop-blur-2xl border rounded-2xl transition-shadow select-none text-xs overflow-hidden ${
         isDraggingWindow ? 'ring-2 ring-white/30 shadow-white/5' : ''
       }`}
     >
@@ -513,7 +513,7 @@ export const AgentSidecar: React.FC = () => {
       </header>
 
       {/* Current conversation and provider settings */}
-      <div className="relative flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-black/[0.02] px-3 py-2">
+      <div className="relative flex shrink-0 items-center justify-between gap-2 studio-sidecar__header border-b px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-[11px] font-medium text-[var(--color-ink-2)]" title={activeSession?.title || '新对话'}>{activeSession?.title || '新对话'}</span>
         </div>
@@ -536,7 +536,7 @@ export const AgentSidecar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowModelMenu(!showModelMenu)}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/60 hover:bg-white/10 border border-white/10 text-slate-200 text-[10px] font-mono transition-colors max-w-[130px] truncate shadow-sm group"
+                className="flex items-center gap-1.5 px-2 py-1 rounded-lg studio-sidecar__model-button border text-[10px] font-mono transition-colors max-w-[130px] truncate shadow-sm group"
                 title={`当前助手模型: ${agentModel} (点击切换或在线拉取)`}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 motion-safe:group-hover:animate-ping motion-reduce:group-hover:animate-none" />
@@ -546,7 +546,7 @@ export const AgentSidecar: React.FC = () => {
 
               {/* Model Selection Dropdown Popover */}
               {showModelMenu && (
-                <div className="absolute right-0 top-full mt-1.5 w-72 z-50 rounded-xl bg-[var(--color-paper-2)]/98 border border-white/20 p-2.5 shadow-md text-xs space-y-2.5 animate-in fade-in-0 duration-150">
+                <div className="absolute right-0 top-full mt-1.5 w-72 z-50 rounded-xl studio-popover border p-2.5 shadow-md text-xs space-y-2.5 animate-in fade-in-0 duration-150">
                   <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
                     <div className="flex items-center gap-1.5 text-slate-200 font-medium text-[11px]">
                       <Cpu className="w-3.5 h-3.5 text-white" />
@@ -565,7 +565,7 @@ export const AgentSidecar: React.FC = () => {
                   </div>
 
                   {/* Protocol summary */}
-                  <div className="flex items-center justify-between px-2 py-1 rounded bg-black/40 border border-white/5 text-[10px] text-slate-400">
+                  <div className="flex items-center justify-between px-2 py-1 rounded studio-control-muted border text-[10px]">
                     <span>协议: {agentProtocol === 'anthropic-claude' ? 'Claude API' : 'OpenAI 兼容'}</span>
                     <button
                       type="button"
@@ -629,7 +629,7 @@ export const AgentSidecar: React.FC = () => {
                         value={customModelText}
                         onChange={(e) => setCustomModelText(e.target.value)}
                         placeholder="手动填入自定义模型名称..."
-                        className="flex-1 bg-black/60 border border-white/15 rounded px-2 py-1 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-white/50"
+                        className="flex-1 studio-control-muted rounded px-2 py-1 text-[11px] font-mono placeholder:text-[var(--color-muted)] focus:outline-none focus:border-white/50"
                       />
                       <button
                         type="submit"
@@ -683,7 +683,7 @@ export const AgentSidecar: React.FC = () => {
           </div>
         )}
 
-        <div className="shrink-0 border-t border-white/10 bg-[var(--color-paper)]/90 p-3">
+        <div className="shrink-0 border-t border-[var(--color-rule)] bg-[var(--color-paper)] p-3">
           <div className="relative">
             {showSkillPicker && (
               <div role="listbox" aria-label="可用 Skills" className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-[65] max-h-64 overflow-y-auto rounded-lg border border-white/15 bg-[var(--color-paper-2)] p-2 text-[var(--color-ink)] shadow-2xl">
@@ -700,7 +700,7 @@ export const AgentSidecar: React.FC = () => {
               </div>
             )}
 
-            <div className="rounded-lg border border-white/10 bg-[var(--color-paper-3)] p-2 focus-within:border-white/30">
+            <div className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2 focus-within:border-white/30">
               <textarea
                 ref={inputRef}
                 value={inputText}

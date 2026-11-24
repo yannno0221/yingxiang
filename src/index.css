@@ -203,8 +203,8 @@ body {
 .studio-wallpaper {
   position: absolute; inset: 0; z-index: 0; overflow: clip; pointer-events: none;
   background-color: var(--color-paper);
-  background-image: radial-gradient(var(--wallpaper-dot) 0.85px, transparent 1px);
-  background-size: 24px 24px;
+  background-image: radial-gradient(var(--wallpaper-dot) 0.62px, transparent 1px);
+  background-size: 28px 28px;
   opacity: 0.84;
 }
 .studio-wallpaper::before {
@@ -237,6 +237,7 @@ body {
   .studio-wallpaper::before, .studio-wallpaper::after { animation: none !important; }
 }
 
+[data-theme="light"] .studio-wallpaper { opacity: 0.86; background-size: 28px 28px; }
 [data-theme="light"] [class*="text-white/"] { color: var(--color-ink-2) !important; }
 [data-theme="light"] [class~="border-white"] { border-color: var(--color-rule-2) !important; }
 [data-theme="light"] [class*="text-amber-"], [data-theme="light"] [class*="text-cyan-"] { color: var(--color-cool) !important; }
@@ -256,3 +257,39 @@ body {
 }
 
 .studio-modal-scrim { background: color-mix(in oklab, var(--color-ink) 18%, transparent); }
+
+/* Shared semantic surfaces keep controls, sidecars, node toolbars and overlays in one system. */
+.studio-sidecar,
+.studio-popover,
+.studio-node-toolbar,
+.studio-chat-bubble,
+.studio-prompt-card,
+.studio-modal-panel {
+  color: var(--color-ink);
+  background: var(--color-paper-2);
+  border-color: var(--color-rule);
+}
+.studio-sidecar { background: color-mix(in oklab, var(--color-paper-2) 90%, var(--color-paper-3) 10%); }
+.studio-sidecar__header { background: color-mix(in oklab, var(--color-paper-2) 78%, var(--color-paper-3) 22%); border-color: var(--color-rule); }
+.studio-sidecar__model-button,
+.studio-control-muted { color: var(--color-ink-2); background: color-mix(in oklab, var(--color-ink) 5%, transparent); border-color: var(--color-rule); }
+.studio-sidecar__model-button:hover,
+.studio-control-muted:hover,
+.studio-toolbar-button:hover { color: var(--color-ink); background: var(--color-toolbar-hover); }
+.studio-popover { background: color-mix(in oklab, var(--color-paper-2) 98%, transparent); box-shadow: 0 16px 36px var(--color-label-shadow); }
+.studio-node-toolbar { color: var(--color-toolbar-ink); background: var(--color-toolbar); border: 1px solid var(--color-toolbar-rule); }
+.studio-toolbar-button { color: var(--color-ink-2); transition: color var(--dur-micro) ease, background-color var(--dur-micro) ease, transform var(--dur-micro) ease; }
+.studio-toolbar-button:active { transform: scale(0.97); }
+.studio-primary-action { color: var(--color-accent-ink); background: var(--color-accent); font-weight: 600; transition: color var(--dur-micro) ease, background-color var(--dur-micro) ease, transform var(--dur-micro) ease; }
+.studio-primary-action:hover { background: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink) 12%); }
+.studio-toolbar-button--active { color: var(--color-accent-ink); background: var(--color-accent); }
+.studio-chat-bubble--user { color: var(--color-accent-ink); background: var(--color-accent); }
+.studio-chat-bubble--assistant { color: var(--color-ink-2); background: var(--color-paper-3); border: 1px solid var(--color-rule); }
+.studio-prompt-card { background: color-mix(in oklab, var(--color-paper-2) 94%, var(--color-ink) 6%); border: 1px solid var(--color-rule); }
+.studio-prompt-card__code { color: var(--color-ink-2); background: color-mix(in oklab, var(--color-paper) 78%, var(--color-ink) 22%); border-color: var(--color-rule); }
+.studio-divider { background: var(--color-rule); }
+
+[data-theme="light"] [class*="hover:text-white"]:hover { color: var(--color-ink) !important; }
+[data-theme="light"] [class*="hover:bg-white"]:hover { background-color: var(--color-toolbar-hover) !important; }
+[data-theme="light"] [class*="focus:border-white"]:focus { border-color: var(--color-focus) !important; }
+[data-theme="light"] [class*="shadow-black"] { --tw-shadow-color: var(--color-label-shadow) !important; }

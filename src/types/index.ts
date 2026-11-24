@@ -1,6 +1,17 @@
 export type AspectRatio = 'auto' | '1:1' | '16:9' | '9:16' | '4:3' | '3:4' | '3:2' | '2:3' | '21:9';
-export type Quality = 'low' | 'standard' | 'high';
-export type ImageFormat = 'png' | 'webp' | 'jpeg' | 'svg' | 'gif';
+export type Quality = 'low' | 'standard' | 'medium' | 'high' | 'xhigh' | 'max' | 'auto';
+export type ImageFormat = 'png' | 'webp' | 'jpeg' | 'svg' | 'gif' | (string & {});
+export type ImageFormatSelection = ImageFormat | 'auto';
+export type ImageResolution = 'auto' | '1K' | '2K' | '4K';
+export interface ImageModelCapabilities {
+  formats?: ImageFormat[];
+  resolutions?: ImageResolution[];
+  qualities?: Quality[];
+  parameters?: string[];
+  resolutionParameter?: string;
+  resolutionValues?: Partial<Record<ImageResolution, string>>;
+  source: 'provider' | 'known-model';
+}
 export type NodeStatus = 'idle' | 'generating' | 'success' | 'error';
 
 export type ReferenceConditionType = 'style' | 'composition' | 'character' | 'content';
@@ -19,7 +30,10 @@ export interface ImageGenerationParams {
   negativePrompt?: string;
   aspectRatio: AspectRatio;
   quality: Quality;
-  outputFormat: ImageFormat;
+  outputFormat: ImageFormatSelection;
+  resolution?: ImageResolution;
+  providerOptions?: Record<string, unknown>;
+  modelCapabilitiesOverride?: ImageModelCapabilities;
   model: string;
   sourceImageUrl?: string; // For img2img evolution
   maskDataUrl?: string; // White annotated region for targeted image edits
@@ -268,7 +282,9 @@ export interface AppSettings {
   defaultModel: string;
   defaultRatio: AspectRatio;
   defaultQuality: Quality;
-  defaultFormat: ImageFormat;
+  defaultFormat: ImageFormatSelection;
+  defaultResolution: ImageResolution;
+  availableImageModelCapabilities?: Record<string, ImageModelCapabilities>;
   autoSaveInterval: number; // ms
   
   // 1. Image Generation Engine Credentials (Reference: gpt-image-2-core) -> /v1/images/generations

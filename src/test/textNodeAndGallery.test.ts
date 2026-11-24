@@ -4,35 +4,22 @@ import { useSettingsStore } from '../store/settingsStore';
 import { useCanvasStore } from '../store/canvasStore';
 
 describe('Text Node, Vision Reversal, GPT-Image 2.6 Formats & History Gallery', () => {
-  describe('GPT-Image 2.6 & GIF/SVG Format Support', () => {
-    it('detects gpt-image-2.6 as supporting PNG, WEBP, JPEG, SVG, and GIF', () => {
+  describe('model metadata based format support', () => {
+    it('does not invent preview GIF/SVG support from a private alias', () => {
       const res = AIService.getSupportedFormatsForModel('gpt-image-2.6');
-      expect(res.formats).toContain('gif');
-      expect(res.formats).toContain('svg');
-      expect(res.formats).toContain('png');
-      expect(res.formats).toContain('webp');
-      expect(res.formats).toContain('jpeg');
-      expect(res.formats).toEqual(['png', 'webp', 'jpeg', 'svg', 'gif']);
+      expect(res.formats).toEqual([]);
     });
 
-    it('detects generic gpt-image models as supporting both gif and svg', () => {
-      const res = AIService.getSupportedFormatsForModel('gpt-image-pro-ultra');
-      expect(res.formats).toContain('gif');
-      expect(res.formats).toContain('svg');
+    it('shows GIF and SVG when the selected model reports those capabilities', () => {
+      const res = AIService.getSupportedFormatsForModel('vendor/image-preview', { formats: ['png', 'webp', 'gif', 'svg'], source: 'provider' });
+      expect(res.formats).toEqual(['png', 'webp', 'gif', 'svg']);
     });
 
-    it('detects gif and svg format keywords in user prompt text', () => {
-      expect(AIService.detectPromptFormat('生成一个像素风格的动画gif小狗跑步动图')).toBe('gif');
-      expect(AIService.detectPromptFormat('生成一个现代科技公司的矢量svg徽标')).toBe('svg');
-      expect(AIService.detectPromptFormat('高清透明底png人物立绘')).toBe('png');
-      expect(AIService.detectPromptFormat('webp格式高效风景壁纸')).toBe('webp');
-      expect(AIService.detectPromptFormat('高质量jpg真实棚拍照片')).toBe('jpeg');
-    });
-
-    it('resolves effective parameters correctly for gpt-image-2.6 with gif format', () => {
+    it('resolves a prompt format when the provider has declared that capability', () => {
       const res = AIService.resolveEffectiveParameters({
         prompt: 'a running cyberpunk robotic dog, 动图',
-        model: 'gpt-image-2.6',
+        model: 'vendor/image-preview',
+        modelCapabilities: { formats: ['png', 'gif'], source: 'provider' },
         outputFormat: 'png',
       });
       expect(res.effectiveFormat).toBe('gif');

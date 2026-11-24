@@ -12,7 +12,7 @@
   --color-paper: oklch(17% 0.008 250); --color-paper-2: oklch(21% 0.009 250); --color-paper-3: oklch(13.5% 0.007 250);
   --color-ink: oklch(95% 0.005 250); --color-ink-2: oklch(83% 0.008 250); --color-muted: oklch(71% 0.01 250);
   --color-rule: oklch(31% 0.01 250); --color-field-border: oklch(55% 0.01 250); --color-rule-2: oklch(42% 0.012 250);
-  --color-accent: oklch(99% 0 0); --color-accent-ink: oklch(12% 0.005 250); --color-accent-soft: oklch(24% 0.008 250); --color-focus: oklch(99% 0 0);
+  --color-accent: oklch(99% 0.006 250); --color-accent-ink: oklch(12% 0.005 250); --color-accent-soft: oklch(24% 0.008 250); --color-focus: oklch(99% 0.006 250);
   --color-cool: oklch(77% 0.12 245); --color-cool-soft: oklch(29% 0.05 245);
   --color-ok: oklch(76% 0.15 150); --color-ok-soft: oklch(24.5% 0.03 150); --color-bad: oklch(70% 0.17 25); --color-bad-soft: oklch(24.5% 0.035 25);
   --wallpaper-veil: oklch(15% 0.01 250 / 0.12);
@@ -25,6 +25,8 @@
   --color-edge-glow-strong: oklch(98% 0.004 250 / 0.88);
   --color-checkerboard: oklch(31% 0.009 250);
   --color-label-shadow: oklch(5% 0.004 250 / 0.58);
+  --color-toolbar: oklch(20% 0.009 250 / 0.96); --color-toolbar-hover: oklch(28% 0.012 250 / 0.94); --color-toolbar-rule: oklch(74% 0.008 250 / 0.24); --color-toolbar-ink: var(--color-ink);
+  --color-guide: oklch(88% 0.018 250); --color-guide-glow: oklch(84% 0.03 250 / 0.28); --color-guide-surface: oklch(22% 0.012 250 / 0.96); --color-guide-ink: oklch(96% 0.006 250);
   --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif; --font-body: var(--font-display);
   --font-outlier: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --radius-card: 10px; --radius-pill: 6px; --rule-hair: 1px;
@@ -35,13 +37,13 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --color-paper: oklch(96.5% 0.006 250);
-  --color-paper-2: oklch(99% 0.004 250);
-  --color-paper-3: oklch(92.5% 0.008 250);
-  --color-ink: oklch(19% 0.012 250);
-  --color-ink-2: oklch(30% 0.012 250);
-  --color-muted: oklch(43% 0.012 250);
-  --color-rule: oklch(82% 0.009 250);
+  --color-paper: oklch(95% 0.012 250);
+  --color-paper-2: oklch(98.5% 0.008 250);
+  --color-paper-3: oklch(91.5% 0.016 250);
+  --color-ink: oklch(20% 0.018 250);
+  --color-ink-2: oklch(31% 0.016 250);
+  --color-muted: oklch(43% 0.014 250);
+  --color-rule: oklch(78% 0.014 250);
   --color-field-border: oklch(55% 0.01 250);
   --color-rule-2: oklch(71% 0.012 250);
   --color-accent: oklch(22% 0.012 250);
@@ -54,10 +56,10 @@
   --color-ok-soft: oklch(92% 0.03 150);
   --color-bad: oklch(49% 0.14 25);
   --color-bad-soft: oklch(93% 0.03 25);
-  --wallpaper-dot: oklch(36% 0.012 250 / 0.23);
-  --wallpaper-scan: oklch(35% 0.045 245 / 0.075);
-  --wallpaper-orbit: oklch(35% 0.012 250 / 0.13);
-  --wallpaper-veil: oklch(98% 0.004 250 / 0.08);
+  --wallpaper-dot: oklch(42% 0.02 250 / 0.34);
+  --wallpaper-scan: oklch(38% 0.05 245 / 0.12);
+  --wallpaper-orbit: oklch(38% 0.022 250 / 0.18);
+  --wallpaper-veil: oklch(98% 0.004 250 / 0.1);
   --color-scrollbar: oklch(42% 0.008 250 / 0.24);
   --color-scrollbar-hover: oklch(33% 0.01 250 / 0.42);
   --color-edge: oklch(46% 0.008 250 / 0.38);
@@ -67,9 +69,11 @@
   --color-edge-glow-strong: oklch(32% 0.012 250 / 0.44);
   --color-checkerboard: oklch(89% 0.008 250);
   --color-label-shadow: oklch(28% 0.01 250 / 0.24);
+  --color-toolbar: oklch(99% 0.004 250 / 0.96); --color-toolbar-hover: oklch(92% 0.009 250 / 0.98); --color-toolbar-rule: oklch(39% 0.012 250 / 0.22); --color-toolbar-ink: var(--color-ink);
+  --color-guide: oklch(38% 0.06 245); --color-guide-glow: oklch(50% 0.07 245 / 0.26); --color-guide-surface: oklch(98% 0.004 250 / 0.97); --color-guide-ink: oklch(20% 0.012 250);
 }
 
-:root {
+[data-theme="dark"] {
   --wallpaper-dot: oklch(84% 0.008 250 / 0.22);
   --wallpaper-scan: oklch(92% 0.025 245 / 0.065);
   --wallpaper-orbit: oklch(83% 0.01 250 / 0.13);

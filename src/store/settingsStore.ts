@@ -36,7 +36,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultModel: 'gpt-image-2',
   defaultRatio: '1:1',
   defaultQuality: 'high',
-  defaultFormat: 'png',
+  defaultFormat: 'auto',
+  defaultResolution: '1K',
+  availableImageModelCapabilities: {},
   autoSaveInterval: 500,
 
   // 1. Image Generation Engine (/v1/images/generations)
@@ -130,6 +132,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       for (const item of items) loaded[item.key] = item.value;
 
       if (!Array.isArray(loaded.agentSkills)) loaded.agentSkills = [];
+      if (!loaded.defaultResolution) loaded.defaultResolution = DEFAULT_SETTINGS.defaultResolution;
+      if (!loaded.defaultFormat) loaded.defaultFormat = DEFAULT_SETTINGS.defaultFormat;
       if (!loaded.themeMode) loaded.themeMode = typeof localStorage !== 'undefined' ? localStorage.getItem('studio-mode') || 'dark' : 'dark';
       loaded.themeMode = normalizeThemeMode(loaded.themeMode);
       const retiredWallpaperIds = ['cyberpunk-dark', 'cosmic-nebula', 'abstract-fluid', 'aurora-borealis', 'golden-cyber', 'deep-forest-mist', 'glass-geometry', 'pure-dark'];
@@ -281,7 +285,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       protocol: 'openai-compatible',
     });
     if (res.ok && res.models.length > 0) {
-      await get().updateSettings({ availableImageModels: res.models });
+      await get().updateSettings({ availableImageModels: res.models, availableImageModelCapabilities: res.capabilities || {} });
       // If current imageModel is not in the list and dall-e-3 exists or first model
       if (!res.models.includes(s.imageModel) && res.models.length > 0) {
         const preferred = res.models.find((m) => /dall-e|flux|sd|image/i.test(m)) || res.models[0];
