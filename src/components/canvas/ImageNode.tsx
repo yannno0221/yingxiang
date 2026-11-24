@@ -1348,28 +1348,81 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             </div>
 
             {/* Resolution and model-native output format */}
-            <div className="space-y-3 border-t border-[var(--color-rule)] pt-2.5">
-              <div>
-                <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--color-muted)]"><span>模型质量档</span><span className="font-mono text-[10px]">{effectiveQuality.toUpperCase()}</span></div>
-                <div className="flex flex-wrap gap-1">{qualityOptions.map((quality) => <button key={quality} type="button" onClick={() => handleQualityChange(quality)} className={`rounded border px-2 py-1.5 text-[10px] font-mono transition-colors ${nodeData.params.quality === quality ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]'}`}>{quality.toUpperCase()}</button>)}</div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-              <div>
-                <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--color-muted)]"><span>输出分辨率</span><span className="font-mono text-[10px]">{effectiveResolution}</span></div>
-                <div className="grid grid-cols-3 gap-1">
-                  {(['1K', '2K', '4K'] as ImageResolution[]).map((resolution) => {
-                    const supported = effectiveEngine === 'local' || (modelCapabilities?.resolutions?.length ? modelCapabilities.resolutions.includes(resolution) : modelCapabilities ? resolution === '1K' : true);
-                    return <button key={resolution} type="button" disabled={!supported} onClick={() => handleResolutionChange(resolution)} className={`rounded border px-1 py-1.5 text-[10px] font-mono transition-colors ${(nodeData.params.resolution || '1K') === resolution ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]'} ${supported ? '' : 'cursor-not-allowed opacity-35'}`} title={supported ? modelCapabilities?.resolutions?.includes(resolution) ? `模型元数据确认支持 ${resolution}` : effectiveEngine === 'local' ? '向本地引擎提交对应画布尺寸' : '将向服务提交实际像素尺寸；若模型不支持会显示接口错误' : '当前模型能力未声明此分辨率'}>{resolution}</button>;
-                  })}
+            <div className="image-output-controls border-t border-[var(--color-rule)] pt-3">
+              <section className="image-output-controls__group">
+                <div className="image-output-controls__heading">
+                  <span>模型质量档</span>
+                  <span className="image-output-controls__value">{effectiveQuality.toUpperCase()}</span>
                 </div>
-              </div>
-              <div>
-                <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--color-muted)]"><span>输出格式</span><span className="font-mono text-[10px]">{nodeData.params.outputFormat === 'auto' ? 'AUTO' : effectiveFormat.toUpperCase()}</span></div>
-                <div className="flex flex-wrap gap-1">
-                  <button type="button" onClick={() => handleFormatChange('auto')} className={`rounded border px-1.5 py-1.5 text-[10px] font-mono transition-colors ${nodeData.params.outputFormat === 'auto' ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]'}`}>AUTO</button>
-                  {formatOptions.map((format) => <button key={format} type="button" onClick={() => handleFormatChange(format)} className={`rounded border px-1.5 py-1.5 text-[10px] font-mono transition-colors ${effectiveFormat === format ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]'}`}>{format.toUpperCase()}</button>)}
+                <div role="group" aria-label="模型质量档" className="image-output-controls__choices image-output-controls__choices--quality">
+                  {qualityOptions.map((quality) => (
+                    <button
+                      key={quality}
+                      type="button"
+                      aria-pressed={nodeData.params.quality === quality}
+                      onClick={() => handleQualityChange(quality)}
+                      className={`image-output-control ${nodeData.params.quality === quality ? 'is-selected' : ''}`}
+                    >
+                      {quality.toUpperCase()}
+                    </button>
+                  ))}
                 </div>
-              </div>
+              </section>
+
+              <div className="image-output-controls__split">
+                <section className="image-output-controls__group">
+                  <div className="image-output-controls__heading">
+                    <span>输出分辨率</span>
+                    <span className="image-output-controls__value">{effectiveResolution}</span>
+                  </div>
+                  <div role="group" aria-label="输出分辨率" className="image-output-controls__choices image-output-controls__choices--resolution">
+                    {(['1K', '2K', '4K'] as ImageResolution[]).map((resolution) => {
+                      const supported = effectiveEngine === 'local' || (modelCapabilities?.resolutions?.length ? modelCapabilities.resolutions.includes(resolution) : modelCapabilities ? resolution === '1K' : true);
+                      const selectedResolution = (nodeData.params.resolution || '1K') === resolution;
+                      return (
+                        <button
+                          key={resolution}
+                          type="button"
+                          aria-pressed={selectedResolution}
+                          disabled={!supported}
+                          onClick={() => handleResolutionChange(resolution)}
+                          className={`image-output-control ${selectedResolution ? 'is-selected' : ''}`}
+                          title={supported ? modelCapabilities?.resolutions?.includes(resolution) ? '模型元数据确认支持 ' + resolution : effectiveEngine === 'local' ? '向本地引擎提交对应画布尺寸' : '将向服务提交实际像素尺寸；若模型不支持会显示接口错误' : '当前模型能力未声明此分辨率'}
+                        >
+                          {resolution}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="image-output-controls__group">
+                  <div className="image-output-controls__heading">
+                    <span>输出格式</span>
+                    <span className="image-output-controls__value">{nodeData.params.outputFormat === 'auto' ? 'AUTO' : effectiveFormat.toUpperCase()}</span>
+                  </div>
+                  <div role="group" aria-label="输出格式" className="image-output-controls__choices image-output-controls__choices--formats">
+                    <button
+                      type="button"
+                      aria-pressed={nodeData.params.outputFormat === 'auto'}
+                      onClick={() => handleFormatChange('auto')}
+                      className={`image-output-control ${nodeData.params.outputFormat === 'auto' ? 'is-selected' : ''}`}
+                    >
+                      AUTO
+                    </button>
+                    {formatOptions.map((format) => (
+                      <button
+                        key={format}
+                        type="button"
+                        aria-pressed={nodeData.params.outputFormat !== 'auto' && nodeData.params.outputFormat === format}
+                        onClick={() => handleFormatChange(format)}
+                        className={`image-output-control ${nodeData.params.outputFormat !== 'auto' && nodeData.params.outputFormat === format ? 'is-selected' : ''}`}
+                      >
+                        {format.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                </section>
               </div>
             </div>
 

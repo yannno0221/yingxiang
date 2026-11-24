@@ -479,10 +479,10 @@ export const AgentSidecar: React.FC = () => {
       {!isFloating && (
         <div
           onMouseDown={() => setIsResizingDocked(true)}
-          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-white/30 transition-colors z-50 group"
+          className="studio-sidecar__dock-resize-hitbox group"
           title="左右拖动调整宽度"
         >
-          <div className="w-0.5 h-8 bg-white/20 rounded-full mx-auto my-auto group-hover:bg-white transition-colors" />
+          <div className="studio-sidecar__dock-resize-indicator" />
         </div>
       )}
 
@@ -700,7 +700,7 @@ export const AgentSidecar: React.FC = () => {
               </div>
             )}
 
-            <div className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2 focus-within:border-white/30">
+            <div className="studio-assistant-composer">
               <textarea
                 ref={inputRef}
                 value={inputText}
@@ -715,19 +715,19 @@ export const AgentSidecar: React.FC = () => {
                 placeholder="向助手提问；输入 / 调用 Skill"
                 rows={2}
                 onKeyDown={handleInputKeyDown}
-                className="w-full resize-none bg-transparent text-xs text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
+                className="studio-assistant-composer__textarea w-full resize-none text-xs text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
               />
-              <div className="flex items-center justify-between border-t border-white/10 pt-1.5">
+              <div className="studio-assistant-composer__actions">
                 <div className="flex items-center gap-1">
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[10px] text-[var(--color-muted)] hover:bg-white/[0.05] hover:text-[var(--color-ink)]">
+                  <label className="studio-control-muted inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1.5 text-[10px] focus-within:outline focus-within:outline-2 focus-within:outline-[var(--color-focus)]">
                     <Paperclip className="h-3.5 w-3.5" /><span>参考图</span><input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
                   </label>
-                  <button type="button" aria-label="选择 Skill" aria-expanded={showSkillPicker} onClick={() => { setShowSkillPicker((open) => !open); setSkillPickerIndex(0); inputRef.current?.focus(); }} className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] ${showSkillPicker || pendingSkillId ? 'bg-white/[0.08] text-[var(--color-ink)]' : 'text-[var(--color-muted)] hover:bg-white/[0.05] hover:text-[var(--color-ink)]'}`}>
+                  <button type="button" aria-label="选择 Skill" aria-expanded={showSkillPicker} onClick={() => { setShowSkillPicker((open) => !open); setSkillPickerIndex(0); inputRef.current?.focus(); }} className={`studio-control-muted inline-flex items-center gap-1 rounded-md border px-2 py-1.5 text-[10px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${showSkillPicker || pendingSkillId ? 'studio-toolbar-button--active' : ''}`}>
                     <BookOpen className="h-3.5 w-3.5" /><span>Skills</span>{enabledSkills.length > 0 && <span className="font-mono text-[10px] opacity-70">{enabledSkills.length}</span>}
                   </button>
                   {pendingSkillId && <span className="max-w-24 truncate rounded border border-white/10 px-1.5 py-1 text-[10px] text-[var(--color-muted)]">/{agentSkills.find((skill) => skill.id === pendingSkillId)?.name}</span>}
                 </div>
-                <button type="button" onClick={handleSend} disabled={(!inputText.trim() && !pendingImage) || isStreaming} className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-medium text-black transition-colors hover:bg-neutral-200 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+                <button type="button" onClick={handleSend} disabled={(!inputText.trim() && !pendingImage) || isStreaming} className="studio-primary-action inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
                   <span>发送</span><Send className="h-3.5 w-3.5" />
                 </button>
               </div>

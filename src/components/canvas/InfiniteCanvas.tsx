@@ -2,8 +2,6 @@ import React, { useEffect, useCallback, useState, useRef } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
-  Background,
-  BackgroundVariant,
   Controls,
   MiniMap,
   useReactFlow,
@@ -633,13 +631,6 @@ const CanvasInner: React.FC = () => {
         className="touch-none"
       >
         <SmartGuideOverlay />
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={24}
-          size={1.5}
-          color="var(--wallpaper-dot)"
-        />
-
         <div className="absolute bottom-6 left-6 z-30 flex items-center gap-2">
           <Controls
             showInteractive={false}

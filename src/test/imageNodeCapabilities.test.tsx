@@ -24,8 +24,19 @@ describe('ImageNode model capability controls', () => {
     useCanvasStore.setState({ nodes: [node], edges: [], selectedNodeId: node.id, selectedNodeIds: [node.id] });
   });
 
-  it('shows model-declared sizes/formats and persists node selections', () => {
+  it('keeps output controls grouped and exposes selected state for keyboard users', () => {
     render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '展开参数' }));
+
+    expect(document.querySelector('.image-output-controls__split')).toBeTruthy();
+    expect(screen.getByRole('group', { name: '输出分辨率' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: '输出格式' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1K' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows model-declared sizes/formats and persists node selections', () => {
+    const view = render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
     fireEvent.click(screen.getByRole('button', { name: '展开参数' }));
     expect(screen.getByRole('button', { name: '4K' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'AVIF' })).toBeTruthy();
@@ -33,6 +44,9 @@ describe('ImageNode model capability controls', () => {
     fireEvent.click(screen.getByRole('button', { name: '4K' }));
     fireEvent.click(screen.getByRole('button', { name: 'AVIF' }));
     const updated = useCanvasStore.getState().nodes.find((item) => item.id === node.id);
+    view.rerender(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={updated!.data} selected /></ReactFlowProvider></ToastProvider>);
+    expect(screen.getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'AVIF' })).toHaveAttribute('aria-pressed', 'true');
     expect(updated?.data.params.resolution).toBe('4K');
     expect(updated?.data.params.outputFormat).toBe('avif');
   });

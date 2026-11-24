@@ -1,7 +1,5 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (by request)
- * nav: topbar · signature: infinite-canvas-workspace · states: loading, idle, generating, error, success · console: graphite
- * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P9 H8 E9 S9 R9 V9 · weakest: H, polished hair-rule panels and restrained accent */
+/* Hallmark · checked: 2026-11-24 · genre: modern-minimal (inferred) · redesign: polish */
+/* Hallmark · built: Hallmark · theme: Console · shape: app screen · redesign: polish */
 @import "./tokens.css";
 @import "./base.css" layer(base);
 
@@ -203,9 +201,12 @@ body {
 .studio-wallpaper {
   position: absolute; inset: 0; z-index: 0; overflow: clip; pointer-events: none;
   background-color: var(--color-paper);
-  background-image: radial-gradient(var(--wallpaper-dot) 0.62px, transparent 1px);
-  background-size: 28px 28px;
+  background-image: none;
   opacity: 0.84;
+}
+.studio-wallpaper--dot-grid {
+  background-image: radial-gradient(var(--wallpaper-dot) 0.65px, transparent 1px);
+  background-size: 28px 28px;
 }
 .studio-wallpaper::before {
   content: ""; position: absolute; inset: -20% 0 auto; height: 46%;
@@ -218,12 +219,12 @@ body {
   transform: translate3d(-2%, 0, 0); animation: studio-ambient-drift 26s ease-in-out infinite alternate;
 }
 .studio-wallpaper--signal-flow {
-  background-image: linear-gradient(var(--wallpaper-dot) 1px, transparent 1px), linear-gradient(90deg, var(--wallpaper-dot) 1px, transparent 1px), radial-gradient(var(--wallpaper-dot) .7px, transparent 1px);
-  background-size: 48px 48px, 48px 48px, 12px 12px;
+  background-image: linear-gradient(var(--wallpaper-grid) 1px, transparent 1px), linear-gradient(90deg, var(--wallpaper-grid) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
 .studio-wallpaper--orbit {
-  background-image: repeating-radial-gradient(ellipse at 72% 46%, transparent 0 30px, var(--wallpaper-orbit) 31px 32px, transparent 33px 58px), radial-gradient(var(--wallpaper-dot) .8px, transparent 1px);
-  background-size: 100% 100%, 24px 24px;
+  background-image: repeating-radial-gradient(ellipse at 72% 46%, transparent 0 30px, var(--wallpaper-orbit) 31px 32px, transparent 33px 58px);
+  background-size: 100% 100%;
 }
 .studio-wallpaper--orbit::after {
   inset: -15%; border: 1px solid var(--wallpaper-orbit); border-radius: 50%;
@@ -237,7 +238,7 @@ body {
   .studio-wallpaper::before, .studio-wallpaper::after { animation: none !important; }
 }
 
-[data-theme="light"] .studio-wallpaper { opacity: 0.86; background-size: 28px 28px; }
+[data-theme="light"] .studio-wallpaper { opacity: 0.86; }
 [data-theme="light"] [class*="text-white/"] { color: var(--color-ink-2) !important; }
 [data-theme="light"] [class~="border-white"] { border-color: var(--color-rule-2) !important; }
 [data-theme="light"] [class*="text-amber-"], [data-theme="light"] [class*="text-cyan-"] { color: var(--color-cool) !important; }
@@ -250,7 +251,7 @@ body {
 [data-theme="light"] [class*="bg-rose-"], [data-theme="light"] [class*="bg-red-"] { background-color: var(--color-bad-soft) !important; }
 [data-theme="light"] [class*="border-rose-"], [data-theme="light"] [class*="border-red-"] { border-color: var(--color-bad) !important; }
 [data-theme="light"] input,
-[data-theme="light"] textarea,
+[data-theme="light"] textarea:not(.studio-assistant-composer__textarea),
 [data-theme="light"] select {
   border-color: var(--color-rule-2) !important;
   background-color: var(--color-paper-2) !important;
@@ -288,6 +289,38 @@ body {
 .studio-prompt-card { background: color-mix(in oklab, var(--color-paper-2) 94%, var(--color-ink) 6%); border: 1px solid var(--color-rule); }
 .studio-prompt-card__code { color: var(--color-ink-2); background: color-mix(in oklab, var(--color-paper) 78%, var(--color-ink) 22%); border-color: var(--color-rule); }
 .studio-divider { background: var(--color-rule); }
+
+/* Scoped image-output controls: equal rhythm for model-native option sets. */
+.image-output-controls { display: grid; gap: var(--space-sm); }
+.image-output-controls__group { min-width: 0; }
+.image-output-controls__heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-xs); margin-bottom: var(--space-2xs); color: var(--color-muted); font-size: 11px; }
+.image-output-controls__value { color: var(--color-ink-2); font-family: var(--font-outlier); font-size: 10px; }
+.image-output-controls__split { display: grid; grid-template-columns: minmax(118px, 0.78fr) minmax(0, 1.22fr); gap: var(--space-sm); }
+.image-output-controls__choices { display: grid; gap: var(--space-2xs); min-width: 0; }
+.image-output-controls__choices--quality { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
+.image-output-controls__choices--resolution { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.image-output-controls__choices--formats { grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); }
+.image-output-control { display: flex; min-width: 0; min-height: 32px; align-items: center; justify-content: center; padding: var(--space-2xs); border: 1px solid var(--color-rule); border-radius: 6px; color: var(--color-ink-2); background: var(--color-paper-3); font-family: var(--font-outlier); font-size: 11px; line-height: 1.2; cursor: default; transition: color var(--dur-micro) ease, background-color var(--dur-micro) ease, border-color var(--dur-micro) ease; }
+.image-output-control:hover:not(:disabled) { color: var(--color-ink); background: var(--color-toolbar-hover); border-color: var(--color-rule-2); }
+.image-output-control[aria-pressed="true"] { color: var(--color-accent-ink); background: var(--color-accent); border-color: var(--color-accent); font-weight: 600; }
+.image-output-control:disabled { cursor: not-allowed; opacity: 0.38; }
+.image-output-control:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (max-width: 480px) {
+  .image-output-controls__split { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
+}
+
+/* One continuous assistant composer surface; the editor no longer becomes a white inset in light mode. */
+.studio-assistant-composer { padding: var(--space-xs); border: 1px solid var(--color-rule-2); border-radius: var(--radius-card); color: var(--color-ink); background: var(--color-paper-2); transition: border-color var(--dur-short) ease, box-shadow var(--dur-short) ease; }
+.studio-assistant-composer:focus-within { border-color: var(--color-focus); box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-focus) 12%, transparent); }
+.studio-assistant-composer__textarea { display: block; min-height: 64px; max-height: 180px; padding: var(--space-3xs) 0 var(--space-xs); border: 0 !important; color: var(--color-ink); background-color: transparent !important; line-height: 1.55; overflow-y: auto; }
+.studio-assistant-composer__textarea::placeholder { color: var(--color-muted); }
+.studio-assistant-composer__actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); padding-top: var(--space-xs); border-top: 1px solid var(--color-rule); }
+
+/* Keep the dock resize hit area while reducing its permanent visual weight. */
+.studio-sidecar__dock-resize-hitbox { position: absolute; top: 0; bottom: 0; left: 0; z-index: 50; display: flex; width: 8px; align-items: center; justify-content: center; cursor: col-resize; background: transparent; }
+.studio-sidecar__dock-resize-indicator { width: 1px; height: 36px; border-radius: 999px; background: var(--color-rule-2); opacity: 0.52; transition: opacity var(--dur-short) ease; }
+.studio-sidecar__dock-resize-hitbox:hover .studio-sidecar__dock-resize-indicator { opacity: 1; }
+
 
 [data-theme="light"] [class*="hover:text-white"]:hover { color: var(--color-ink) !important; }
 [data-theme="light"] [class*="hover:bg-white"]:hover { background-color: var(--color-toolbar-hover) !important; }

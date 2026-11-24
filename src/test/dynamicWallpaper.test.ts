@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import fs from 'node:fs';
 import { useSettingsStore } from '../store/settingsStore';
 import { WALLPAPER_PRESETS } from '../assets/presets';
 import { normalizeThemeMode, applyThemeMode } from '../services/themeMode';
@@ -21,6 +22,18 @@ describe('Dynamic Video Wallpaper & Appearance Settings', () => {
     expect(WALLPAPER_PRESETS.every((preset) => !('url' in preset))).toBe(true);
     expect(useSettingsStore.getState().wallpaperPreset).toBe('dot-grid');
     expect(useSettingsStore.getState().wallpaperUrl).toBe('');
+  });
+
+  it('keeps one dot source and removes dots from the line and orbit wallpapers', () => {
+    const styles = fs.readFileSync('src/index.css', 'utf8');
+    const canvas = fs.readFileSync('src/components/canvas/InfiniteCanvas.tsx', 'utf8');
+
+    expect(canvas).not.toContain('BackgroundVariant.Dots');
+    expect(styles).toContain('.studio-wallpaper--dot-grid');
+    expect(styles).toContain('background-image: radial-gradient(var(--wallpaper-dot) 0.65px, transparent 1px);');
+    expect(styles.match(/radial-gradient\(var\(--wallpaper-dot\)/g)).toHaveLength(1);
+    expect(styles).not.toMatch(/.studio-wallpaper--signal-flow[\s\S]*?radial-gradient\(var\(--wallpaper-dot\)/);
+    expect(styles).not.toMatch(/.studio-wallpaper--orbit[\s\S]*?radial-gradient\(var\(--wallpaper-dot\)/);
   });
 
   it('applies and normalizes explicit light and dark theme modes', () => {

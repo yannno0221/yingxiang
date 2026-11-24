@@ -52,6 +52,9 @@ describe('Assistant composer skill picker', () => {
   it('shows the manager entry inside the composer picker rather than the title row', () => {
     render(<ToastProvider><AgentSidecar /></ToastProvider>);
     expect(screen.queryByRole('button', { name: '管理助手技能' })).toBeNull();
+    const input = screen.getByRole('textbox', { name: '助手消息' });
+    expect(input).toHaveClass('studio-assistant-composer__textarea');
+    expect(input.parentElement).toHaveClass('studio-assistant-composer');
     fireEvent.click(screen.getByRole('button', { name: '选择 Skill' }));
     expect(screen.getByRole('button', { name: '管理 Skills' })).toBeTruthy();
   });

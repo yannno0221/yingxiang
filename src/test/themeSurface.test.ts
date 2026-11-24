@@ -5,7 +5,7 @@ describe('dual theme semantic surface system', () => {
   it('keeps light wallpaper tokens after the dark fallback block', () => {
     const tokens = fs.readFileSync('src/tokens.css', 'utf8');
     expect(tokens.indexOf('[data-theme="light"]')).toBeLessThan(tokens.indexOf('[data-theme="dark"]'));
-    expect(tokens).toContain('--wallpaper-dot: oklch(42% 0.02 250 / 0.34);');
+    expect(tokens).toContain('--wallpaper-dot: oklch(42% 0.02 250 / 0.22);');
   });
 
   it('uses shared semantic surfaces for sidecar, node toolbar and smart guides', () => {
@@ -17,5 +17,15 @@ describe('dual theme semantic surface system', () => {
     expect(toolbar).toContain('studio-node-toolbar');
     expect(guides).toContain('var(--color-guide-surface)');
     expect(guides).not.toContain('#1e1b4b');
+  });
+
+  it('keeps the assistant composer and dock resize affordance on semantic surfaces', () => {
+    const styles = fs.readFileSync('src/index.css', 'utf8');
+    const sidecar = fs.readFileSync('src/components/sidecar/AgentSidecar.tsx', 'utf8');
+    expect(styles).toContain('.studio-assistant-composer');
+    expect(styles).toContain('background-color: transparent !important');
+    expect(styles).toContain('textarea:not(.studio-assistant-composer__textarea)');
+    expect(styles).toContain('.studio-sidecar__dock-resize-hitbox');
+    expect(sidecar).toContain('studio-sidecar__dock-resize-hitbox');
   });
 });

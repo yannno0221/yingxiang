@@ -1,0 +1,10 @@
+[
+ {
+  "date": "2026-11-24",
+  "mode": "redesign",
+  "depth": "polish",
+  "scope": "app",
+  "theme": "Console",
+  "prompt": "Polish model output controls, assistant composer, and single-source wallpapers"
+ }
+]
