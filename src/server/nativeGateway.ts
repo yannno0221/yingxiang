@@ -5,6 +5,7 @@ import { McpProcessManager } from './mcpService';
 import { CollabService } from './collabService';
 import { DesktopAgentBridgeService } from './agentBridgeService';
 import { isLocalRequest } from '../../server/requestSecurity.js';
+import { selectWindowsDirectory } from './folderPicker';
 
 export class NativeGateway {
   /**
@@ -104,6 +105,19 @@ export class NativeGateway {
         const body = await parseBody();
         const result = FileService.deleteGeneratedImages(body.relativePaths);
         sendJson(200, { success: result.failedRelativePaths.length === 0, ...result });
+        return true;
+      }
+
+      if (pathname === '/api/native/dialog/select-directory' && req.method === 'POST') {
+        const body = await parseBody();
+        const initialDirectory = typeof body.initialDirectory === 'string' ? body.initialDirectory : '';
+        const selectedDirectory = await selectWindowsDirectory(initialDirectory);
+        if (!selectedDirectory) {
+          sendJson(200, { success: false, canceled: true });
+          return true;
+        }
+        const outputDir = FileService.setOutputDir(selectedDirectory);
+        sendJson(200, { success: true, outputDir });
         return true;
       }
 

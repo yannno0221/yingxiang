@@ -87,7 +87,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   customApiKey: '',
 
   sidecarShortcut: 'Control+j',
-  saveDirectory: 'D:\\image agent\\outputs',
+  saveDirectory: 'D:\\AI Infinite Canvas\\outputs',
 
   canvasEdgeType: 'smoothstep',
   canvasEdgeAnimated: true,
@@ -176,18 +176,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         await db.settings.put({ key: 'desktopAgentBridgeType', value: 'cli-pipe' });
         await db.settings.put({ key: 'desktopAgentCliCommand', value: loaded.desktopAgentCliCommand });
       }
+      const savedDirectoryEntry = items.find((item) => item.key === 'saveDirectory');
+      const hasSavedDirectory = typeof savedDirectoryEntry?.value === 'string' && Boolean(savedDirectoryEntry.value.trim());
       const configuredDir = String(loaded.saveDirectory || DEFAULT_SETTINGS.saveDirectory).trim();
-      const normalizedDir = configuredDir.replace(/\\/g, '/').toLowerCase();
-      const shouldResetTemporaryDirectory = /\/test_outputs\/?$/.test(normalizedDir);
-      const shouldMigrateOldDefault = normalizedDir === 'd:/image agent/output';
+      const normalizedDir = configuredDir.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+      const shouldResetTemporaryDirectory = /\/test_outputs$/.test(normalizedDir);
+      const shouldMigrateOldDefault = normalizedDir === 'd:/image agent/output' || normalizedDir === 'd:/image agent/outputs' || normalizedDir === 'd:/ai infinite canvas/outputs';
+      const shouldUseNativeDefault = !hasSavedDirectory || shouldResetTemporaryDirectory || shouldMigrateOldDefault;
       if (shouldResetTemporaryDirectory || shouldMigrateOldDefault) loaded.saveDirectory = DEFAULT_SETTINGS.saveDirectory;
 
       const native = await NativeBackendBridge.checkHealth();
       if (native.available && native.info?.outputDir) {
-        const applied = await NativeBackendBridge.setOutputDir(loaded.saveDirectory || native.info.outputDir);
+        const requestedDirectory = shouldUseNativeDefault ? native.info.outputDir : (loaded.saveDirectory || native.info.outputDir);
+        const applied = await NativeBackendBridge.setOutputDir(requestedDirectory);
         loaded.saveDirectory = applied.success ? applied.outputDir : native.info.outputDir;
       }
-      if (shouldResetTemporaryDirectory || shouldMigrateOldDefault) {
+      if (shouldUseNativeDefault) {
         await db.settings.put({ key: 'saveDirectory', value: loaded.saveDirectory });
       }
       if (!loaded.agentProtocol) {

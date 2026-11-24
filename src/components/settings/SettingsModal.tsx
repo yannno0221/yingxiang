@@ -5,6 +5,7 @@ import {
   KeyRound,
   Sliders,
   Folder,
+  FolderOpen,
   Upload,
   Check,
   RotateCcw,
@@ -71,6 +72,7 @@ export const SettingsModal: React.FC = () => {
   const [textModelFetchMsg, setTextModelFetchMsg] = useState<string | null>(null);
   const [nativeInfo, setNativeInfo] = useState<NativeHealthInfo | null>(null);
   const [isBackingUp, setIsBackingUp] = useState(false);
+  const [isChoosingOutputDirectory, setIsChoosingOutputDirectory] = useState(false);
 
   useEffect(() => {
     if (isSettingsOpen) {
@@ -1604,27 +1606,44 @@ export const SettingsModal: React.FC = () => {
                     </button>
                   </div>
                   <p className="text-[11px] text-slate-400">
-                    画布生成、重绘与放大的图片自动物理落盘至此目录，点击【在文件夹中显示】真实调用 explorer.exe /select 定位。
+                    画布生成、重绘与放大的图片会保存到此目录；可选择文件夹更改位置，或在资源管理器中打开。
                   </p>
                   <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={saveDirectory}
-                      onChange={(e) => updateSettings({ saveDirectory: e.target.value })}
-                      placeholder="D:\image agent\outputs"
-                      className="flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none"
-                    />
+                    <div
+                      aria-label="图片输出目录"
+                      title={saveDirectory}
+                      className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-2 font-mono text-xs text-slate-100 break-all"
+                    >
+                      {saveDirectory || '尚未设置输出目录'}
+                    </div>
                     <button
                       type="button"
+                      disabled={!nativeInfo || isChoosingOutputDirectory}
+                      aria-busy={isChoosingOutputDirectory}
                       onClick={async () => {
-                        const result = await NativeBackendBridge.setOutputDir(saveDirectory);
-                        toast(result.success ? '已更新本地落盘物理目录' : '本地后端不可用，目录尚未应用', result.success ? 'success' : 'error');
+                        setIsChoosingOutputDirectory(true);
+                        try {
+                          const result = await NativeBackendBridge.chooseOutputDirectory(saveDirectory);
+                          if (result.success && result.outputDir) {
+                            await updateSettings({ saveDirectory: result.outputDir });
+                            setNativeInfo((current) => current ? { ...current, outputDir: result.outputDir! } : current);
+                            toast('图片输出目录已更改', 'success');
+                          } else if (!result.canceled) {
+                            toast(result.message || '无法选择输出文件夹', 'error');
+                          }
+                        } finally {
+                          setIsChoosingOutputDirectory(false);
+                        }
                       }}
-                      className="px-3 py-2 rounded-lg bg-white text-black hover:bg-neutral-200 text-xs font-semibold transition-colors shrink-0"
+                      className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white text-xs font-semibold text-black px-3 py-2 transition-colors hover:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      应用目录
+                      <FolderOpen className="h-3.5 w-3.5" />
+                      {isChoosingOutputDirectory ? '正在选择…' : '选择文件夹'}
                     </button>
                   </div>
+                  {!nativeInfo && (
+                    <p className="text-[11px] text-slate-500">文件夹选择和物理落盘仅在桌面端本地服务可用时启用。</p>
+                  )}
                 </div>
 
                 {/* 2. SQLite Database Status */}

@@ -54,9 +54,41 @@ describe('Agent provider and output-directory migrations', () => {
     expect(settings.desktopAgentType).toBe('codebuddy-cli');
     expect(settings.desktopAgentBridgeType).toBe('cli-pipe');
     expect(settings.desktopAgentCliCommand).toBe('codebuddy');
-    expect(settings.saveDirectory).toBe('D:\\image agent\\outputs');
+    expect(settings.saveDirectory).toBe('D:\\AI Infinite Canvas\\outputs');
     expect((await db.settings.get('desktopAgentType'))?.value).toBe('codebuddy-cli');
     expect((await db.settings.get('desktopAgentBridgeType'))?.value).toBe('cli-pipe');
-    expect((await db.settings.get('saveDirectory'))?.value).toBe('D:\\image agent\\outputs');
+    expect((await db.settings.get('saveDirectory'))?.value).toBe('D:\\AI Infinite Canvas\\outputs');
+  });
+
+
+  it('migrates the previous shared D drive default to the current Windows user output folder', async () => {
+    const outputDir = 'D:\\AI Infinite Canvas\\studio-user\\outputs';
+    await db.settings.put({ key: 'saveDirectory', value: 'D:\\image agent\\outputs' });
+    vi.spyOn(NativeBackendBridge, 'checkHealth').mockResolvedValue({
+      available: true,
+      info: { status: 'ok', platform: 'win32', nodeVersion: 'v22', outputDir, database: { engine: 'node:sqlite', filePath: 'db.sqlite', fileSizeBytes: 0, projectsCount: 0, nodesCount: 0, edgesCount: 0 } },
+    });
+    const setDirectory = vi.spyOn(NativeBackendBridge, 'setOutputDir').mockResolvedValue({ success: true, outputDir });
+
+    await useSettingsStore.getState().loadSettings();
+
+    expect(setDirectory).toHaveBeenCalledWith(outputDir);
+    expect(useSettingsStore.getState().saveDirectory).toBe(outputDir);
+    expect((await db.settings.get('saveDirectory'))?.value).toBe(outputDir);
+  });
+  it('uses the native per-user D drive folder for a first-time desktop profile', async () => {
+    await db.settings.clear();
+    const outputDir = 'D:\\AI Infinite Canvas\\alice\\outputs';
+    vi.spyOn(NativeBackendBridge, 'checkHealth').mockResolvedValue({
+      available: true,
+      info: { status: 'ok', platform: 'win32', nodeVersion: 'v22', outputDir, database: { engine: 'node:sqlite', filePath: 'db.sqlite', fileSizeBytes: 0, projectsCount: 0, nodesCount: 0, edgesCount: 0 } },
+    });
+    const setDirectory = vi.spyOn(NativeBackendBridge, 'setOutputDir').mockResolvedValue({ success: true, outputDir });
+
+    await useSettingsStore.getState().loadSettings();
+
+    expect(setDirectory).toHaveBeenCalledWith(outputDir);
+    expect(useSettingsStore.getState().saveDirectory).toBe(outputDir);
+    expect((await db.settings.get('saveDirectory'))?.value).toBe(outputDir);
   });
 });

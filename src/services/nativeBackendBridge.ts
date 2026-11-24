@@ -128,6 +128,24 @@ export class NativeBackendBridge {
   }
 
   /**
+   * Open the native Windows folder picker and apply the selected output directory.
+   */
+  static async chooseOutputDirectory(initialDirectory = ''): Promise<{ success: boolean; canceled?: boolean; outputDir?: string; message?: string }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/dialog/select-directory`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initialDirectory }),
+      });
+      const data = await res.json();
+      if (res.ok) return data;
+      return { success: false, message: data?.error || '无法打开文件夹选择器' };
+    } catch {
+      return { success: false, message: '无法连接本地桌面服务打开文件夹选择器' };
+    }
+  }
+
+  /**
    * Get current output directory
    */
   static async getOutputDir(): Promise<string> {
@@ -140,7 +158,7 @@ export class NativeBackendBridge {
     } catch {
       // ignore
     }
-    return 'D:\\image agent\\outputs';
+    return 'D:\\AI Infinite Canvas\\outputs';
   }
 
   /**

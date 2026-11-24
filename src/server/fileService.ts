@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
+import os from 'node:os';
+import { resolveWritableOutputDirectory } from './outputDirectory';
 
 export interface SaveImageOptions {
   dataUrlOrBase64: string;
@@ -43,12 +45,32 @@ async function readResponseLimited(response: Response, maxBytes: number): Promis
 }
 
 export class FileService {
-  private static defaultOutputDir: string = path.resolve(process.cwd(), 'outputs');
+  private static defaultOutputDir = '';
 
   /**
    * Get current output directory
    */
   static getOutputDir(): string {
+    if (!this.defaultOutputDir) {
+      const preferred = resolveWritableOutputDirectory();
+      const candidates = [
+        preferred,
+        path.join(os.homedir(), 'Documents', 'AI Infinite Canvas', 'outputs'),
+        path.resolve(process.cwd(), 'outputs'),
+        path.join(os.tmpdir(), 'AI Infinite Canvas', 'outputs'),
+      ];
+      for (const candidate of [...new Set(candidates)]) {
+        try {
+          fs.mkdirSync(candidate, { recursive: true });
+          fs.accessSync(candidate, fs.constants.W_OK);
+          this.defaultOutputDir = candidate;
+          break;
+        } catch {
+          // Fall through to a writable per-user or app-local directory.
+        }
+      }
+    }
+    if (!this.defaultOutputDir) throw new Error('No writable image output directory is available');
     if (!fs.existsSync(this.defaultOutputDir)) {
       fs.mkdirSync(this.defaultOutputDir, { recursive: true });
     }
@@ -61,9 +83,8 @@ export class FileService {
   static setOutputDir(customDir: string): string {
     if (typeof customDir !== 'string' || !customDir.trim()) throw new Error('Output directory must be a non-empty path');
     const resolved = path.resolve(customDir.trim());
-    if (!fs.existsSync(resolved)) {
-      fs.mkdirSync(resolved, { recursive: true });
-    }
+    fs.mkdirSync(resolved, { recursive: true });
+    fs.accessSync(resolved, fs.constants.W_OK);
     this.defaultOutputDir = resolved;
     return this.defaultOutputDir;
   }
