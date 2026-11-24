@@ -65,11 +65,20 @@ npm.cmd run build
 
 桌面开发服务仅绑定 `127.0.0.1`；原生文件、MCP 与本地 Agent 接口只接受本机同源请求。公网生产服务器不会启用旧版未鉴权协同 WebSocket；只有完成下方身份认证与房间令牌配置后才会开放协同。
 
-### 4. 打包为 Tauri 桌面应用 (.exe)
-```bash
-npm.cmd install -g @tauri-apps/cli
-cargo tauri build
-```
+### 4. Windows 桌面客户端
+
+- 本机开发运行：`npm.cmd run desktop`（构建前端和本地 Node 服务后启动 Electron 客户端）
+- 只构建未安装目录：`npm.cmd run desktop:dir`
+- 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
+- 验证已打包客户端：`npm.cmd run smoke:desktop`
+- 安装包输出到 `release/AI-Infinite-Canvas-1.0.0-x64-Setup.exe`。
+
+安装程序包含 Electron 桌面运行时、前端和本地 Node 后端；接收方无需另外安装 Node.js、npm、Edge 或 Chrome。安装后数据保存在该 Windows 用户的应用数据目录，图片默认写入该用户的 D 盘输出目录（D 盘不可用时回退至用户 Documents、运行目录或系统临时目录）。
+
+当前安装包尚未进行代码签名，Windows 首次运行可能会显示发布者验证或 SmartScreen 提示；正式公开发行时建议配置 Authenticode 代码签名证书。
+
+真实云端生图仍需用户自行填写其图像服务 API Key / Base URL，或自行运行并配置 ComfyUI。灵感助手如选择 CodeBuddy CLI，也需要在同一 Windows 账户安装并登录 CodeBuddy CLI；该 CLI 与桌面安装包分开提供。
+
 
 ### WorkBuddy / CodeBuddy 本地 Agent 排错
 

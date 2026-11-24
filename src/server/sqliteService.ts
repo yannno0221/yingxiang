@@ -1,8 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
 
 export interface SqliteProjectRecord {
   id: string;
@@ -97,7 +94,7 @@ export class SqliteService {
 
     try {
       // Attempt Node 22 native SQLite
-      const sqliteModule = require('node:sqlite');
+      const sqliteModule = (process as any).getBuiltinModule?.('node:sqlite');
       if (sqliteModule && sqliteModule.DatabaseSync) {
         this.dbInstance = new sqliteModule.DatabaseSync(this.dbPath);
         this.createTablesSqlite();

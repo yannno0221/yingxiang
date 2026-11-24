@@ -658,6 +658,14 @@ d:\image agent\
 ### 2026-11-24 补充：输出目录原生选择与用户级 D 盘默认值
 
 - 系统设置中的输出路径改为只读展示，并提供 Windows 原生文件夹选择器；选定后立即应用到本机文件服务并保存设置，取消选择不改变当前目录。
-- Windows 默认输出路径为 `D:\AI Infinite Canvas\<Windows用户名>\outputs`，按 Windows 用户隔离；D 盘不可用或不可写时回退到用户 Documents，再回退到运行目录。
+- Windows 默认输出路径为 `D:\AI Infinite Canvas\<Windows用户名>\outputs`，按 Windows 用户隔离；D 盘不可用或不可写时回退到用户 Documents、运行目录或系统临时目录。
 - 新安装首次启动以本机服务实际可写目录为准；旧的项目固定路径会迁移到本机默认目录。Web 无本地后端时禁用本机目录选择器并给出说明。
 - 新增路径规范化、PowerShell 文件夹选择器、NativeGateway 选择/取消、默认路径迁移与设置 UI 测试。最终验证（2026-11-24）：npm.cmd test 通过 57 个测试文件、382 项；npm.cmd run build 成功。
+
+### 2026-11-25 补充：Electron Windows 桌面客户端首版
+
+- 将原先依赖系统 Edge/Chrome 的 App 模式启动器升级为 Electron 桌面客户端：Electron 主进程创建窗口，本地 Node 后端默认绑定固定回环端口 17351 以保持浏览器 IndexedDB 来源稳定（冒烟测试可覆盖端口），前端、原生网关、SQLite 与输出目录由同一客户端进程管理。
+- 生产桌面后端支持静态前端 SPA、`/api/proxy`、`/api/native/*`、`/outputs/*` 和本机协同 WebSocket；Electron 窗口启用 contextIsolation、sandbox、禁止 Node 注入，并将外部链接交给系统浏览器。
+- Windows 默认持久化数据库改为 Electron `userData/data/workspace.sqlite`，图片输出目录仍由用户级输出目录策略决定；开发/冒烟环境可覆盖数据库和输出目录以便隔离验证。
+- 新增 `npm.cmd run desktop`、`npm.cmd run desktop:dir`、`npm.cmd run desktop:package` 与 `npm.cmd run smoke:desktop`；安装包为 `release/AI-Infinite-Canvas-1.0.0-x64-Setup.exe`，接收方无需安装 Node.js、npm、Edge 或 Chrome。
+- 新增 Electron 构建、后端集成、安装客户端冒烟测试；最终全量验证：npm.cmd test 通过 58 个测试文件、385 项，npm.cmd run build 成功，npm.cmd run desktop:package 成功。冒烟测试实际启动打包后的 Electron，确认 React root 与桌面桥接就绪、本地 API/SQLite/输出目录可用。交付安装包未做代码签名。

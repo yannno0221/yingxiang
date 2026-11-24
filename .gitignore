@@ -33,3 +33,7 @@ outputs/
 data/
 tmp/
 .temp/
+
+# Packaged desktop client
+desktop-build/
+release/

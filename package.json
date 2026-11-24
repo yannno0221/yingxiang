@@ -6,10 +6,14 @@
   "scripts": {
     "dev": "vite",
     "start": "node server/prodServer.js",
-    "desktop": "node desktop/launch.js",
+    "desktop": "npm run build:desktop && electron .",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:desktop": "npm run build && node desktop/build.mjs",
+    "desktop:dir": "npm run build:desktop && electron-builder --win --dir",
+    "desktop:package": "npm run build:desktop && electron-builder --win nsis",
+    "smoke:desktop": "node desktop/smoke-test.mjs"
   },
   "dependencies": {
     "@types/jszip": "^3.4.0",
@@ -35,6 +39,9 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
     "postcss": "^8.4.49",
@@ -42,5 +49,48 @@
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
     "vitest": "^2.1.8"
-  }
+  },
+  "main": "desktop-build/main.cjs",
+  "build": {
+    "appId": "com.ai.infinitecanvas.desktop",
+    "productName": "AI Infinite Canvas",
+    "artifactName": "AI-Infinite-Canvas-${version}-${arch}-Setup.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop-build/**/*",
+      "dist/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "requestedExecutionLevel": "asInvoker",
+      "icon": "icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AI Infinite Canvas",
+      "deleteAppDataOnUninstall": false
+    },
+    "electronDownload": {
+      "mirror": "https://npmmirror.com/mirrors/electron/"
+    }
+  },
+  "description": "本地优先的 AI 无限画布桌面工作台",
+  "author": "AI Infinite Canvas"
 }
