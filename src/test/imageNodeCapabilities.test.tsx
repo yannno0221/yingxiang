@@ -33,6 +33,7 @@ describe('ImageNode model capability controls', () => {
     expect(screen.getByRole('group', { name: '输出格式' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '1K' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /立即生成图像/ })).toHaveClass('image-generation-primary-action');
   });
 
   it('shows model-declared sizes/formats and persists node selections', () => {

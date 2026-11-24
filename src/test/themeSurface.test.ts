@@ -19,6 +19,13 @@ describe('dual theme semantic surface system', () => {
     expect(guides).not.toContain('#1e1b4b');
   });
 
+  it('keeps image output controls on spacing tokens with readable values', () => {
+    const styles = fs.readFileSync('src/index.css', 'utf8');
+    const outputStyles = styles.split('/* Scoped image-output controls: equal rhythm for model-native option sets. */')[1]?.split('/* One continuous assistant composer surface;')[0] || '';
+    expect(outputStyles).toContain('font-size: 11px');
+    expect(outputStyles).not.toMatch(/\b(?:padding|margin|gap)(?:-[a-z]+)?:\s*(?:\d+(?:\.\d+)?px|\d+(?:\.\d+)?rem)/);
+  });
+
   it('keeps the assistant composer and dock resize affordance on semantic surfaces', () => {
     const styles = fs.readFileSync('src/index.css', 'utf8');
     const sidecar = fs.readFileSync('src/components/sidecar/AgentSidecar.tsx', 'utf8');

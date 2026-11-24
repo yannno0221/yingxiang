@@ -291,10 +291,11 @@ body {
 .studio-divider { background: var(--color-rule); }
 
 /* Scoped image-output controls: equal rhythm for model-native option sets. */
+.image-generation-primary-action { white-space: nowrap; }
 .image-output-controls { display: grid; gap: var(--space-sm); }
 .image-output-controls__group { min-width: 0; }
 .image-output-controls__heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-xs); margin-bottom: var(--space-2xs); color: var(--color-muted); font-size: 11px; }
-.image-output-controls__value { color: var(--color-ink-2); font-family: var(--font-outlier); font-size: 10px; }
+.image-output-controls__value { color: var(--color-ink-2); font-family: var(--font-outlier); font-size: 11px; }
 .image-output-controls__split { display: grid; grid-template-columns: minmax(118px, 0.78fr) minmax(0, 1.22fr); gap: var(--space-sm); }
 .image-output-controls__choices { display: grid; gap: var(--space-2xs); min-width: 0; }
 .image-output-controls__choices--quality { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }

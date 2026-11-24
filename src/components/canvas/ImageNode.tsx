@@ -1479,7 +1479,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         <button
           onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
           disabled={false}
-          className="w-full py-2.5 px-4 rounded-lg bg-white text-black hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-50 disabled:hover:bg-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-white"
+          className="image-generation-primary-action w-full py-2.5 px-4 rounded-lg bg-white text-black hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-50 disabled:hover:bg-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-white"
         >
           {nodeData.status === 'generating' ? (
             <>
