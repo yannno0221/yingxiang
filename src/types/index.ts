@@ -177,6 +177,7 @@ export interface ProjectMetadata {
   name: string;
   description?: string;
   thumbnailUrl?: string;
+  thumbnailSource?: 'auto' | 'manual';
   nodeCount: number;
   createdAt: number;
   updatedAt: number;

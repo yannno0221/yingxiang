@@ -1,4 +1,5 @@
 import React from 'react';
+import fs from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -25,7 +26,10 @@ describe('ImageNode model capability controls', () => {
   });
 
   it('keeps output controls grouped and exposes selected state for keyboard users', () => {
-    render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
+    const { container } = render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
+    expect(fs.readFileSync('src/components/canvas/ImageNode.tsx', 'utf8')).toContain('studio-node--selected');
+    expect(container.firstElementChild).toHaveClass('studio-node--selected');
+    expect(container.firstElementChild).toHaveClass('studio-node--selected');
     fireEvent.click(screen.getByRole('button', { name: '展开参数' }));
 
     expect(document.querySelector('.image-output-controls__split')).toBeTruthy();

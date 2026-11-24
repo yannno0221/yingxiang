@@ -3,6 +3,7 @@ import { ProjectData, ProjectMetadata } from '../types';
 import { db } from '../db';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ImageCacheService } from '../services/imageCache';
+import { getLatestProjectCover, inferProjectThumbnailSource } from '../services/projectCovers';
 
 interface ProjectState {
   projects: ProjectMetadata[];
@@ -18,6 +19,8 @@ interface ProjectState {
   cloneProject: (id: string) => Promise<string | null>;
   renameProject: (id: string, newName: string, description?: string) => Promise<void>;
   updateProjectMeta: (id: string, partial: Partial<ProjectMetadata>) => Promise<void>;
+  updateAutomaticProjectThumbnail: (id: string, imageUrl: string) => Promise<void>;
+  resetProjectThumbnailToAuto: (id: string) => Promise<void>;
   resetStarterProject: () => Promise<void>;
   openDemoProject: () => Promise<void>;
 }
@@ -27,6 +30,7 @@ export const STARTER_PROJECT_TEMPLATE: ProjectData = {
   name: 'AI 赛博视觉探索工作台 (全功能示范)',
   description: '内置历史变体轮播时光机、灵感便签、智能画框编组、血统演化徽章与 2x 细节放大',
   thumbnailUrl: SAMPLE_ARTWORKS[0].url,
+  thumbnailSource: 'manual',
   nodeCount: 6,
   createdAt: Date.now() - 3600000 * 2,
   updatedAt: Date.now(),
@@ -283,6 +287,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           name: '索拉朋克生态浮空城概念',
           description: '建筑透视与自然光合作用装置视觉探索',
           thumbnailUrl: SAMPLE_ARTWORKS[2].url,
+          thumbnailSource: 'manual',
           nodeCount: 2,
           createdAt: Date.now() - 86400000,
           updatedAt: Date.now() - 3600000,
@@ -316,6 +321,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           name: '智能穿戴硬件与极简场景演化',
           description: '包含白底抠图与生活化场景演变的分支动线',
           thumbnailUrl: SAMPLE_ARTWORKS[3].url,
+          thumbnailSource: 'manual',
           nodeCount: 2,
           createdAt: Date.now() - 86400000 * 2,
           updatedAt: Date.now() - 7200000,
@@ -365,6 +371,23 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           }
         }
       }
+
+      // Backfill automatic covers for existing user projects that have generated images.
+      list = await Promise.all(list.map(async (project) => {
+        const thumbnailSource = inferProjectThumbnailSource(project);
+        const latestCover = thumbnailSource === 'auto' ? getLatestProjectCover(project) : null;
+        const thumbnailUrl = latestCover?.imageUrl || project.thumbnailUrl || '';
+        const needsSourceMigration = project.thumbnailSource !== thumbnailSource;
+        const needsCoverUpdate = thumbnailSource === 'auto' && Boolean(latestCover) && project.thumbnailUrl !== thumbnailUrl;
+        if (needsSourceMigration || needsCoverUpdate) {
+          await db.projects.update(project.id, {
+            ...(needsSourceMigration ? { thumbnailSource } : {}),
+            ...(needsCoverUpdate ? { thumbnailUrl } : {}),
+          });
+          return { ...project, thumbnailSource, thumbnailUrl };
+        }
+        return project;
+      }));
 
       // Every fresh launch starts in the project hall. The last project is never
       // silently reopened; users choose a project explicitly from the dashboard.
@@ -417,6 +440,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       name: name.trim() || '未命名无限画布',
       description: description || '新创建的 AI 空间化创作画布',
       thumbnailUrl: '',
+      thumbnailSource: 'auto',
       nodeCount: 0,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -499,6 +523,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             name: clonedProject.name,
             description: clonedProject.description,
             thumbnailUrl: clonedProject.thumbnailUrl,
+            thumbnailSource: clonedProject.thumbnailSource,
             nodeCount: clonedProject.nodeCount,
             createdAt: clonedProject.createdAt,
             updatedAt: clonedProject.updatedAt,
@@ -536,5 +561,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           ? { ...state.activeProject, ...partial, updatedAt: Date.now() }
           : state.activeProject,
     }));
+  },
+
+  updateAutomaticProjectThumbnail: async (id: string, imageUrl: string) => {
+    const state = get();
+    const project = state.projects.find((item) => item.id === id) || (state.activeProject?.id === id ? state.activeProject : null);
+    if (!project || inferProjectThumbnailSource(project) === 'manual') return;
+    await get().updateProjectMeta(id, { thumbnailUrl: imageUrl, thumbnailSource: 'auto' });
+  },
+
+  resetProjectThumbnailToAuto: async (id: string) => {
+    const project = await db.projects.get(id);
+    if (!project) return;
+    const latestCover = getLatestProjectCover(project);
+    await get().updateProjectMeta(id, {
+      thumbnailUrl: latestCover?.imageUrl || '',
+      thumbnailSource: 'auto',
+    });
   },
 }));

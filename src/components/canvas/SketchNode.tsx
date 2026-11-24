@@ -385,7 +385,7 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
       }}
       className={`relative rounded-3xl bg-slate-900/95 backdrop-blur-2xl border-2 transition-all shadow-2xl flex flex-col overflow-hidden select-none ${
         selected
-          ? 'border-cyan-500 shadow-cyan-500/20 ring-2 ring-cyan-500/40'
+          ? 'studio-node--selected'
           : 'border-white/10 hover:border-white/20'
       }`}
     >

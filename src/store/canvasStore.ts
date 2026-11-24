@@ -2193,8 +2193,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       if (savedImage?.absolutePath) get().updateNodeData(nodeId, { localPath: savedImage.absolutePath });
 
       const activeProject = useProjectStore.getState().activeProject;
-      if (activeProject && (!activeProject.thumbnailUrl || activeProject.thumbnailUrl.length < 5)) {
-        useProjectStore.getState().updateProjectMeta(activeProject.id, { thumbnailUrl: durableImageUrl });
+      if (activeProject) {
+        void useProjectStore.getState().updateAutomaticProjectThumbnail(activeProject.id, durableImageUrl);
       }
     } catch (err: any) {
       if (!controller.signal.aborted && err?.name !== 'AbortError') {

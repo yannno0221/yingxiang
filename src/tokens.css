@@ -28,6 +28,7 @@
   --color-label-shadow: oklch(5% 0.004 250 / 0.58);
   --color-toolbar: oklch(20% 0.009 250 / 0.96); --color-toolbar-hover: oklch(28% 0.012 250 / 0.94); --color-toolbar-rule: oklch(74% 0.008 250 / 0.24); --color-toolbar-ink: var(--color-ink);
   --color-guide: oklch(88% 0.018 250); --color-guide-glow: oklch(84% 0.03 250 / 0.28); --color-guide-surface: oklch(22% 0.012 250 / 0.96); --color-guide-ink: oklch(96% 0.006 250);
+  --color-selection: oklch(84% 0.08 245); --color-selection-surface: oklch(25% 0.035 245); --color-selection-glow: oklch(84% 0.08 245 / 0.52);
   --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif; --font-body: var(--font-display);
   --font-outlier: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --radius-card: 10px; --radius-pill: 6px; --rule-hair: 1px;
@@ -73,6 +74,7 @@
   --color-label-shadow: oklch(28% 0.01 250 / 0.24);
   --color-toolbar: oklch(99% 0.004 250 / 0.96); --color-toolbar-hover: oklch(92% 0.009 250 / 0.98); --color-toolbar-rule: oklch(39% 0.012 250 / 0.22); --color-toolbar-ink: var(--color-ink);
   --color-guide: oklch(38% 0.06 245); --color-guide-glow: oklch(50% 0.07 245 / 0.26); --color-guide-surface: oklch(98% 0.004 250 / 0.97); --color-guide-ink: oklch(20% 0.012 250);
+  --color-selection: oklch(42% 0.09 245); --color-selection-surface: oklch(91% 0.035 245); --color-selection-glow: oklch(42% 0.09 245 / 0.34);
 }
 
 [data-theme="dark"] {

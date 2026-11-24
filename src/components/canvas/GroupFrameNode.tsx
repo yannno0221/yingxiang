@@ -174,7 +174,7 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     <div
       className={`relative w-full h-full rounded-3xl border-2 border-dashed transition-colors select-none ${
         theme.bg
-      } ${selected ? theme.borderSelected : theme.border}`}
+      } ${selected ? `${theme.borderSelected} studio-node-frame--selected` : theme.border}`}
       style={{
         minWidth: 280,
         minHeight: isCollapsed ? 64 : 160,

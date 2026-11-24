@@ -184,7 +184,7 @@ export const TextNode: React.FC<any> = ({ id, data, selected }) => {
     <div
       className={`group relative rounded-xl bg-[var(--color-paper-2,#161a24)] border w-[420px] select-none font-sans overflow-visible transition-colors duration-150 shadow-2xl ${
         selected
-          ? 'border-white ring-1 ring-white/40'
+          ? 'studio-node--selected'
           : 'border-[var(--color-rule,rgba(255,255,255,0.12))] hover:border-[var(--color-rule-2,rgba(255,255,255,0.25))]'
       }`}
     >
@@ -198,7 +198,7 @@ export const TextNode: React.FC<any> = ({ id, data, selected }) => {
       />
 
       {/* Node Header Strip */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--color-rule,rgba(255,255,255,0.08))] bg-[var(--color-paper-3,#11141c)]/40 rounded-t-xl">
+      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--color-rule,rgba(255,255,255,0.08))] studio-node-header bg-[var(--color-paper-3,#11141c)]/40 rounded-t-xl">
         <div className="flex items-center gap-2 min-w-0">
           <div
             className={`w-2 h-2 rounded-full shrink-0 ${

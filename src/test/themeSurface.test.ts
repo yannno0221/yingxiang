@@ -19,6 +19,19 @@ describe('dual theme semantic surface system', () => {
     expect(guides).not.toContain('#1e1b4b');
   });
 
+  it('defines a light-theme contrast surface for selected nodes', () => {
+    const tokens = fs.readFileSync('src/tokens.css', 'utf8');
+    const styles = fs.readFileSync('src/index.css', 'utf8');
+    const imageNode = fs.readFileSync('src/components/canvas/ImageNode.tsx', 'utf8');
+    expect(tokens).toContain('--color-selection-surface');
+    expect(tokens).toContain('[data-theme="light"]');
+    expect(styles).toContain('.studio-node--selected');
+    expect(imageNode).toContain('studio-node--selected');
+    expect(fs.readFileSync('src/components/canvas/TextNode.tsx', 'utf8')).toContain('studio-node--selected');
+    expect(fs.readFileSync('src/components/canvas/StickyNoteNode.tsx', 'utf8')).toContain('studio-node--selected');
+    expect(fs.readFileSync('src/components/canvas/SketchNode.tsx', 'utf8')).toContain('studio-node--selected');
+  });
+
   it('keeps image output controls on spacing tokens with readable values', () => {
     const styles = fs.readFileSync('src/index.css', 'utf8');
     const outputStyles = styles.split('/* Scoped image-output controls: equal rhythm for model-native option sets. */')[1]?.split('/* One continuous assistant composer surface;')[0] || '';

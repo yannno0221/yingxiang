@@ -296,6 +296,20 @@ body {
 .studio-prompt-card { background: color-mix(in oklab, var(--color-paper-2) 94%, var(--color-ink) 6%); border: 1px solid var(--color-rule); }
 .studio-prompt-card__code { color: var(--color-ink-2); background: color-mix(in oklab, var(--color-paper) 78%, var(--color-ink) 22%); border-color: var(--color-rule); }
 .studio-divider { background: var(--color-rule); }
+.studio-node--selected {
+  border-color: var(--color-selection) !important;
+  border-width: 2px !important;
+  box-shadow: 0 0 0 4px var(--color-selection-surface), 0 0 0 6px var(--color-selection), 0 12px 30px var(--color-label-shadow);
+}
+.studio-node-frame--selected {
+  border-color: var(--color-selection) !important;
+  outline: 2px solid var(--color-selection);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--color-selection-surface), 0 0 0 6px var(--color-selection);
+  filter: drop-shadow(0 0 5px var(--color-selection-glow));
+}
+.studio-node--selected .studio-node-header { background: color-mix(in oklab, var(--color-selection-surface) 78%, var(--color-paper-3) 22%); }
+
 
 /* Scoped image-output controls: equal rhythm for model-native option sets. */
 .image-generation-primary-action { white-space: nowrap; }

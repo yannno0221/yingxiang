@@ -117,7 +117,7 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
       className={`relative rounded-2xl backdrop-blur-xl border-2 transition-all shadow-2xl flex flex-col p-3.5 select-text ${
         theme.bg
       } ${theme.border} ${
-        selected ? 'ring-2 ring-white/60 shadow-black/80' : 'hover:border-white/30'
+        selected ? 'studio-node--selected' : 'hover:border-white/30'
       }`}
     >
       <NodeResizer

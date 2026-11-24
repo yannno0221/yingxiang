@@ -693,7 +693,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     <div
       className={`group relative rounded-xl bg-[var(--color-paper-2)] border w-[420px] select-none font-sans overflow-visible transition-colors duration-150 shadow-2xl ${
         selected
-          ? 'border-white ring-1 ring-white/40'
+          ? 'studio-node--selected'
           : 'border-[var(--color-rule)] hover:border-[var(--color-rule-2)]'
       }`}
     >
@@ -706,7 +706,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
       />
 
       {/* Node Header Strip */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--color-rule)] bg-[var(--color-paper-3)]/40 rounded-t-xl">
+      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--color-rule)] studio-node-header bg-[var(--color-paper-3)]/40 rounded-t-xl">
         <div className="flex items-center gap-2 min-w-0">
           <div
             className={`w-2 h-2 rounded-full shrink-0 ${

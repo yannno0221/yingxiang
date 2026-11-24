@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Plus,
   Layers,
@@ -18,11 +18,15 @@ import {
   Film,
   Maximize2,
   CheckCircle2,
+  Upload,
+  X,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useToast } from '../common/Toast';
 import { ThemeToggleButton } from '../common/ThemeToggleButton';
+import { db } from '../../db';
+import { collectProjectCoverChoices, ProjectCoverChoice } from '../../services/projectCovers';
 
 export const ProjectDashboard: React.FC = () => {
   const projects = useProjectStore((s) => s.projects);
@@ -41,6 +45,8 @@ export const ProjectDashboard: React.FC = () => {
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectDesc, setNewProjectDesc] = useState('');
   const [editProjectData, setEditProjectData] = useState<{ id: string; name: string; desc: string } | null>(null);
+  const [coverEditor, setCoverEditor] = useState<{ id: string; name: string; choices: ProjectCoverChoice[]; currentUrl?: string } | null>(null);
+  const coverFileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -85,6 +91,56 @@ export const ProjectDashboard: React.FC = () => {
     await renameProject(editProjectData.id, editProjectData.name.trim(), editProjectData.desc.trim());
     toast('工程信息已更新', 'success');
     setEditProjectData(null);
+  };
+
+  const handleOpenCoverEditor = async (event: React.MouseEvent, projectId: string, projectName: string) => {
+    event.stopPropagation();
+    const project = await db.projects.get(projectId);
+    setCoverEditor({
+      id: projectId,
+      name: projectName,
+      choices: collectProjectCoverChoices(project || { nodes: [] }),
+      currentUrl: project?.thumbnailUrl,
+    });
+  };
+
+  const handleChooseCover = async (imageUrl: string) => {
+    if (!coverEditor) return;
+    await useProjectStore.getState().updateProjectMeta(coverEditor.id, { thumbnailUrl: imageUrl, thumbnailSource: 'manual' });
+    setCoverEditor(null);
+    toast('工程封面已更新', 'success');
+  };
+
+  const handleCoverUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !coverEditor) return;
+    if (!file.type.startsWith('image/')) {
+      toast('请选择图片文件', 'error');
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      toast('封面图片不能超过 20 MB', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const imageUrl = reader.result;
+      if (typeof imageUrl !== 'string' || !imageUrl.startsWith('data:image/')) {
+        toast('读取封面图片失败', 'error');
+        return;
+      }
+      await handleChooseCover(imageUrl);
+    };
+    reader.onerror = () => toast('读取封面图片失败', 'error');
+    reader.readAsDataURL(file);
+  };
+
+  const handleRestoreAutoCover = async () => {
+    if (!coverEditor) return;
+    await useProjectStore.getState().resetProjectThumbnailToAuto(coverEditor.id);
+    setCoverEditor(null);
+    toast('工程封面已恢复为最近生成图片', 'success');
   };
 
   const handleDelete = async (e: React.MouseEvent, id: string, name: string) => {
@@ -231,7 +287,16 @@ export const ProjectDashboard: React.FC = () => {
                   </div>
 
                   {/* Action buttons: Clone, Edit, Delete */}
-                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity duration-150">
+                    <button
+                      type="button"
+                      aria-label={`设置封面 ${project.name}`}
+                      title="设置工程封面"
+                      onClick={(event) => void handleOpenCoverEditor(event, project.id, project.name)}
+                      className="p-1.5 rounded bg-[var(--color-paper)]/90 hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:text-[var(--color-ink)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    >
+                      <FileImage className="w-3 h-3" />
+                    </button>
                     <button
                       onClick={(e) => handleClone(e, project.id, project.name)}
                       className="p-1.5 rounded bg-[var(--color-paper)]/90 hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white transition-colors"
@@ -358,6 +423,39 @@ export const ProjectDashboard: React.FC = () => {
       )}
 
       {/* Edit Project Info Modal */}
+      {coverEditor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setCoverEditor(null)}>
+          <section role="dialog" aria-modal="true" aria-label={`设置封面：${coverEditor.name}`} onClick={(event) => event.stopPropagation()} className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] text-[var(--color-ink)] shadow-2xl">
+            <header className="flex items-center justify-between gap-3 border-b border-[var(--color-rule)] px-5 py-4">
+              <div className="min-w-0"><h2 className="truncate text-sm font-semibold">设置工程封面</h2><p className="mt-1 truncate text-[11px] text-[var(--color-muted)]">{coverEditor.name}</p></div>
+              <button type="button" onClick={() => setCoverEditor(null)} aria-label="关闭封面选择" className="studio-control-muted flex h-8 w-8 items-center justify-center rounded-md border"><X className="h-4 w-4" /></button>
+            </header>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-rule)] px-5 py-3">
+              <p className="text-[11px] text-[var(--color-muted)]">选择此工程的生成图片，或上传本地封面。</p>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => coverFileInputRef.current?.click()} className="studio-control-muted inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-[11px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><Upload className="h-3.5 w-3.5" />上传图片</button>
+                <input ref={coverFileInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="sr-only" />
+                <button type="button" onClick={() => void handleRestoreAutoCover()} className="studio-primary-action rounded-md px-3 py-2 text-[11px]">使用最近生成图</button>
+              </div>
+            </div>
+            <div className="min-h-0 overflow-y-auto p-4">
+              {coverEditor.choices.length ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {coverEditor.choices.map((choice) => (
+                    <button key={choice.id} type="button" aria-label={`选为封面：${choice.title}`} onClick={() => void handleChooseCover(choice.imageUrl)} className={`group overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${coverEditor.currentUrl === choice.imageUrl ? 'border-[var(--color-selection)] ring-2 ring-[var(--color-selection-glow)]' : 'border-[var(--color-rule)] hover:border-[var(--color-rule-2)]'}`}>
+                      <img src={choice.imageUrl} alt="" className="aspect-video w-full bg-[var(--color-paper-3)] object-cover" />
+                      <span className="block truncate px-2.5 py-2 text-[11px] text-[var(--color-ink-2)]">{choice.title}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex min-h-36 items-center justify-center text-center text-[11px] text-[var(--color-muted)]">此工程还没有生成图片，可以上传本地图片作为封面。</div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
       {editProjectData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="w-full max-w-md bg-[var(--color-paper-2)] border border-[var(--color-rule)] rounded-xl p-5 shadow-2xl relative">
