@@ -208,6 +208,9 @@ body {
   background-image: radial-gradient(var(--wallpaper-dot) 0.65px, transparent 1px);
   background-size: 28px 28px;
 }
+[data-theme="dark"] .studio-wallpaper--dot-grid {
+  background-image: radial-gradient(var(--wallpaper-dot) 1px, transparent 1.35px);
+}
 .studio-wallpaper::before {
   content: ""; position: absolute; inset: -20% 0 auto; height: 46%;
   background: linear-gradient(180deg, transparent 0%, var(--wallpaper-scan) 48%, var(--wallpaper-scan) 52%, transparent 100%);
@@ -226,17 +229,21 @@ body {
   background-image: repeating-radial-gradient(ellipse at 72% 46%, transparent 0 30px, var(--wallpaper-orbit) 31px 32px, transparent 33px 58px);
   background-size: 100% 100%;
 }
-.studio-wallpaper--orbit::after {
-  inset: -15%; border: 1px solid var(--wallpaper-orbit); border-radius: 50%;
-  background: radial-gradient(ellipse at 72% 46%, transparent 52%, var(--wallpaper-scan) 52.2%, transparent 52.5%);
-  animation: studio-orbit-drift 48s linear infinite;
-}
+.studio-wallpaper--orbit::after { content: none; }
 @keyframes studio-grid-scan { to { transform: translate3d(0, 290%, 0); } }
 @keyframes studio-ambient-drift { to { transform: translate3d(2%, -1.5%, 0); } }
-@keyframes studio-orbit-drift { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .studio-wallpaper::before, .studio-wallpaper::after { animation: none !important; }
 }
+
+
+.history-gallery-panel { z-index: var(--z-sticky); background: color-mix(in oklab, var(--color-paper-2) 96%, var(--color-paper-3) 4%); }
+.history-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr)); gap: var(--space-sm); align-content: start; }
+.history-gallery__dock-resize-hitbox { position: absolute; top: 12px; right: 0; bottom: 12px; z-index: 30; display: flex; width: 8px; align-items: center; justify-content: center; cursor: col-resize; background: transparent; }
+.history-gallery__dock-resize-indicator { width: 1px; height: 36px; border-radius: 999px; background: var(--color-rule-2); opacity: 0.5; transition: opacity var(--dur-short) ease; }
+.history-gallery__dock-resize-hitbox:hover .history-gallery__dock-resize-indicator { opacity: 1; }
+.history-gallery__floating-resize-handle { background: transparent; }
+.history-gallery__floating-resize-handle:hover { background: color-mix(in oklab, var(--color-ink) 10%, transparent); }
 
 [data-theme="light"] .studio-wallpaper { opacity: 0.86; }
 [data-theme="light"] [class*="text-white/"] { color: var(--color-ink-2) !important; }

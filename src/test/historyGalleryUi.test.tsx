@@ -6,6 +6,7 @@ import { ToastProvider } from '../components/common/Toast';
 import { HISTORY_GALLERY_DRAG_TYPE } from '../services/historyGallery';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { useCanvasStore } from '../store/canvasStore';
+import fs from 'node:fs';
 
 const imageNode = {
   id: 'gallery-node',
@@ -31,16 +32,54 @@ describe('History gallery drawer', () => {
     useCanvasStore.setState({ nodes: [imageNode as any], edges: [] });
   });
 
-  it('shows the left drawer with a fixed three-column gallery and draggable assets', async () => {
+  it('shows a nondimming resizable gallery drawer with a responsive grid and draggable assets', async () => {
     const { container } = render(<ToastProvider><HistoryGalleryModal isOpen onClose={vi.fn()} /></ToastProvider>);
-    expect(screen.getByRole('dialog', { name: '画布历史图库' })).toBeTruthy();
+    const panel = screen.getByRole('dialog', { name: '画布历史图库' });
+    expect(panel).toHaveAttribute('aria-modal', 'false');
+    expect(panel.className).not.toContain('backdrop-blur');
+    expect(screen.queryByRole('button', { name: '关闭历史图库' })).toBeNull();
     await waitFor(() => expect(NativeBackendBridge.getHistoryImages).toHaveBeenCalled());
-    expect(container.querySelector('.grid.grid-cols-3')).toBeTruthy();
+    const dockedResize = screen.getByTestId('history-gallery-docked-resize');
+    fireEvent.mouseDown(dockedResize, { clientX: 480, clientY: 200 });
+    await act(async () => { await Promise.resolve(); });
+    act(() => {
+      fireEvent.mouseMove(window, { clientX: 600, clientY: 200 });
+      fireEvent.mouseUp(window);
+    });
+    expect(panel).toHaveStyle({ width: '588px' });
+    expect(container.querySelector('.history-gallery-grid')).toBeTruthy();
+    const styles = fs.readFileSync('src/index.css', 'utf8');
+    expect(styles).toContain('grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr))');
     const card = container.querySelector('article[draggable="true"]');
     expect(card).toBeTruthy();
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
     fireEvent.dragStart(card!, { dataTransfer });
     expect(dataTransfer.setData).toHaveBeenCalledWith(HISTORY_GALLERY_DRAG_TYPE, expect.stringContaining('data:image/png;base64,result'));
+  });
+
+  it('detaches by dragging the title bar and supports floating resize', async () => {
+    const onClose = vi.fn();
+    const view = render(<ToastProvider><HistoryGalleryModal isOpen onClose={onClose} /></ToastProvider>);
+    await waitFor(() => expect(NativeBackendBridge.getHistoryImages).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    const titlebar = screen.getByTestId('history-gallery-titlebar');
+    act(() => fireEvent.mouseDown(titlebar, { clientX: 40, clientY: 80 }));
+    act(() => fireEvent.mouseMove(window, { clientX: 90, clientY: 120 }));
+    expect(screen.getByTestId('history-gallery-panel')).toHaveAttribute('data-mode', 'floating');
+    expect(screen.getByRole('button', { name: '停靠历史图库' })).toBeTruthy();
+
+    const southeastHandle = screen.getByTestId('history-gallery-resize-se');
+    act(() => fireEvent.mouseDown(southeastHandle, { clientX: 500, clientY: 700 }));
+    act(() => fireEvent.mouseMove(window, { clientX: 540, clientY: 740 }));
+    expect(screen.getByTestId('history-gallery-panel')).toHaveStyle({ width: '520px', height: '720px' });
+    act(() => fireEvent.mouseUp(window));
+
+    view.rerender(<ToastProvider><HistoryGalleryModal isOpen={false} onClose={onClose} /></ToastProvider>);
+    expect(screen.queryByRole('dialog', { name: '画布历史图库' })).toBeNull();
+    view.rerender(<ToastProvider><HistoryGalleryModal isOpen onClose={onClose} /></ToastProvider>);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByTestId('history-gallery-panel')).toHaveAttribute('data-mode', 'floating');
+    expect(screen.getByTestId('history-gallery-panel')).toHaveStyle({ width: '520px', height: '720px' });
   });
 
   it('loads images from the physical outputs folder and keeps them draggable into the canvas', async () => {
@@ -58,7 +97,7 @@ describe('History gallery drawer', () => {
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
     fireEvent.dragStart(card!, { dataTransfer });
     expect(dataTransfer.setData).toHaveBeenCalledWith(HISTORY_GALLERY_DRAG_TYPE, expect.stringContaining('/outputs/on-disk-image.png'));
-    expect(container.querySelector('.grid.grid-cols-3')).toBeTruthy();
+    expect(container.querySelector('.history-gallery-grid')).toBeTruthy();
   });
 
   it('deletes selected output files from disk and clears matching canvas references', async () => {

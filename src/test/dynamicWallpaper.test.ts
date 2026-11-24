@@ -31,9 +31,17 @@ describe('Dynamic Video Wallpaper & Appearance Settings', () => {
     expect(canvas).not.toContain('BackgroundVariant.Dots');
     expect(styles).toContain('.studio-wallpaper--dot-grid');
     expect(styles).toContain('background-image: radial-gradient(var(--wallpaper-dot) 0.65px, transparent 1px);');
-    expect(styles.match(/radial-gradient\(var\(--wallpaper-dot\)/g)).toHaveLength(1);
+    expect(styles.match(/radial-gradient\(var\(--wallpaper-dot\)/g)).toHaveLength(2);
     expect(styles).not.toMatch(/.studio-wallpaper--signal-flow[\s\S]*?radial-gradient\(var\(--wallpaper-dot\)/);
     expect(styles).not.toMatch(/.studio-wallpaper--orbit[\s\S]*?radial-gradient\(var\(--wallpaper-dot\)/);
+    expect(styles).toContain('.studio-wallpaper--orbit::after { content: none; }');
+    expect(styles).not.toMatch(/\.studio-wallpaper--orbit::after \{[^}]*border:/);
+    expect(styles).not.toMatch(/\.studio-wallpaper--orbit::after \{[^}]*background: radial-gradient/);
+    expect(styles).toContain('[data-theme="dark"] .studio-wallpaper--dot-grid');
+    expect(styles).toContain('radial-gradient(var(--wallpaper-dot) 1px, transparent 1.35px)');
+    expect(styles).not.toContain('studio-orbit-drift');
+    expect(styles).toContain('history-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr))');
+    expect(fs.readFileSync('src/tokens.css', 'utf8')).toContain('--wallpaper-dot: oklch(84% 0.008 250 / 0.42);');
   });
 
   it('applies and normalizes explicit light and dark theme modes', () => {

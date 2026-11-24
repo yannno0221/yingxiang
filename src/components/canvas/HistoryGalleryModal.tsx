@@ -1,11 +1,24 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Download, Images, Search, Star, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Copy, Download, Images, Maximize2, PanelRight, Search, Star, Trash2, X } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
 import { ImageCacheService } from '../../services/imageCache';
 import { NativeBackendBridge } from '../../services/nativeBackendBridge';
 import { collectHistoryGalleryAssets, GeneratedOutputImage, HistoryGalleryAsset, HISTORY_GALLERY_DRAG_TYPE, mergeHistoryGalleryAssets } from '../../services/historyGallery';
+
+type GalleryResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+const GALLERY_RESIZE_HANDLES: Array<{ direction: GalleryResizeDirection; className: string; label: string }> = [
+  { direction: 'n', className: 'absolute -top-1.5 left-4 right-4 z-40 h-3 cursor-ns-resize', label: '上边' },
+  { direction: 's', className: 'absolute -bottom-1.5 left-4 right-4 z-40 h-3 cursor-ns-resize', label: '下边' },
+  { direction: 'w', className: 'absolute -left-1.5 top-4 bottom-4 z-40 w-3 cursor-ew-resize', label: '左边' },
+  { direction: 'e', className: 'absolute -right-1.5 top-4 bottom-4 z-40 w-3 cursor-ew-resize', label: '右边' },
+  { direction: 'nw', className: 'absolute -left-1.5 -top-1.5 z-50 h-4 w-4 cursor-nwse-resize', label: '左上角' },
+  { direction: 'ne', className: 'absolute -right-1.5 -top-1.5 z-50 h-4 w-4 cursor-nesw-resize', label: '右上角' },
+  { direction: 'sw', className: 'absolute -bottom-1.5 -left-1.5 z-50 h-4 w-4 cursor-nesw-resize', label: '左下角' },
+  { direction: 'se', className: 'absolute -bottom-1.5 -right-1.5 z-50 h-5 w-5 cursor-nwse-resize', label: '右下角' },
+];
 
 interface HistoryGalleryModalProps {
   isOpen: boolean;
@@ -25,6 +38,15 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const [deleteConfirmAssets, setDeleteConfirmAssets] = useState<HistoryGalleryAsset[] | null>(null);
   const [outputImages, setOutputImages] = useState<GeneratedOutputImage[]>([]);
   const [isLoadingOutputs, setIsLoadingOutputs] = useState(false);
+  const [panelMode, setPanelMode] = useState<'docked' | 'floating'>('docked');
+  const [panelWidth, setPanelWidth] = useState(480);
+  const [panelHeight, setPanelHeight] = useState(680);
+  const [panelPosition, setPanelPosition] = useState({ x: 12, y: 64 });
+  const [isDraggingPanel, setIsDraggingPanel] = useState(false);
+  const [isResizingDocked, setIsResizingDocked] = useState(false);
+  const [isResizingFloating, setIsResizingFloating] = useState(false);
+  const dragRef = useRef({ startX: 0, startY: 0, initialX: 12, initialY: 64, hasDetached: false });
+  const resizeRef = useRef({ startX: 0, startY: 0, initialX: 12, initialY: 64, initialWidth: 480, initialHeight: 680, direction: 'se' as GalleryResizeDirection });
 
   const refreshOutputImages = useCallback(async () => {
     setIsLoadingOutputs(true);
@@ -39,6 +61,63 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
     if (isOpen) void refreshOutputImages();
   }, [isOpen, refreshOutputImages]);
 
+  useEffect(() => {
+    if (!isResizingDocked) return;
+    const handleMouseMove = (event: MouseEvent) => {
+      const maxWidth = Math.max(320, Math.min(880, window.innerWidth - 24));
+      setPanelWidth(Math.max(320, Math.min(maxWidth, event.clientX - 12)));
+    };
+    const handleMouseUp = () => setIsResizingDocked(false);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => { window.removeEventListener('mousemove', handleMouseMove); window.removeEventListener('mouseup', handleMouseUp); };
+  }, [isResizingDocked]);
+
+  useEffect(() => {
+    if (!isDraggingPanel) return;
+    const handleMouseMove = (event: MouseEvent) => {
+      const deltaX = event.clientX - dragRef.current.startX;
+      const deltaY = event.clientY - dragRef.current.startY;
+      if (panelMode === 'docked' && !dragRef.current.hasDetached && Math.hypot(deltaX, deltaY) > 5) {
+        dragRef.current.hasDetached = true;
+        setPanelMode('floating');
+      }
+      setPanelPosition({ x: Math.max(8, Math.min(window.innerWidth - 72, dragRef.current.initialX + deltaX)), y: Math.max(8, Math.min(window.innerHeight - 64, dragRef.current.initialY + deltaY)) });
+    };
+    const handleMouseUp = () => setIsDraggingPanel(false);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => { window.removeEventListener('mousemove', handleMouseMove); window.removeEventListener('mouseup', handleMouseUp); };
+  }, [isDraggingPanel, panelMode]);
+
+  useEffect(() => {
+    if (!isResizingFloating) return;
+    const handleMouseMove = (event: MouseEvent) => {
+      const { startX, startY, initialX, initialY, initialWidth, initialHeight, direction } = resizeRef.current;
+      const deltaX = event.clientX - startX;
+      const deltaY = event.clientY - startY;
+      const minWidth = 320;
+      const maxWidth = Math.max(minWidth, Math.min(1280, window.innerWidth - 16));
+      const minHeight = 360;
+      const maxHeight = Math.max(minHeight, Math.min(1200, window.innerHeight - 16));
+      let width = initialWidth;
+      let height = initialHeight;
+      let x = initialX;
+      let y = initialY;
+      if (direction.includes('e')) width = Math.max(minWidth, Math.min(maxWidth, initialWidth + deltaX));
+      else if (direction.includes('w')) { width = Math.max(minWidth, Math.min(maxWidth, initialWidth - deltaX)); x = initialX + initialWidth - width; }
+      if (direction.includes('s')) height = Math.max(minHeight, Math.min(maxHeight, initialHeight + deltaY));
+      else if (direction.includes('n')) { height = Math.max(minHeight, Math.min(maxHeight, initialHeight - deltaY)); y = initialY + initialHeight - height; }
+      setPanelWidth(width);
+      setPanelHeight(height);
+      setPanelPosition({ x: Math.max(8, Math.min(window.innerWidth - Math.min(width, window.innerWidth - 16) - 8, x)), y: Math.max(8, Math.min(window.innerHeight - Math.min(height, window.innerHeight - 16) - 8, y)) });
+    };
+    const handleMouseUp = () => setIsResizingFloating(false);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => { window.removeEventListener('mousemove', handleMouseMove); window.removeEventListener('mouseup', handleMouseUp); };
+  }, [isResizingFloating]);
+
   const projectAssets = useMemo(() => collectHistoryGalleryAssets(nodes), [nodes]);
   const allAssets = useMemo(() => mergeHistoryGalleryAssets(projectAssets, outputImages), [projectAssets, outputImages]);
   const filteredAssets = useMemo(() => allAssets.filter((item) => {
@@ -49,8 +128,6 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
       item.nodeTitle.toLocaleLowerCase().includes(query) ||
       (item.model || '').toLocaleLowerCase().includes(query);
   }), [allAssets, searchQuery, onlyFavorites]);
-
-  if (!isOpen) return null;
 
   const getCanvasPosition = () => {
     const viewport = useCanvasStore.getState().viewport;
@@ -134,59 +211,85 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
 
   const selectedAssets = allAssets.filter((asset) => selectedIds.includes(asset.id));
 
+  const isFloating = panelMode === 'floating';
+  const visibleWidth = Math.min(panelWidth, Math.max(320, window.innerWidth - 24));
+  const panelStyle: React.CSSProperties = isFloating
+    ? { left: panelPosition.x, top: panelPosition.y, width: visibleWidth, height: panelHeight, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)' }
+    : { left: 12, top: 64, bottom: 12, width: visibleWidth };
+
+  const handleHeaderMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('button, input, textarea, select, label')) return;
+    event.preventDefault();
+    dragRef.current = { startX: event.clientX, startY: event.clientY, initialX: isFloating ? panelPosition.x : 12, initialY: isFloating ? panelPosition.y : 64, hasDetached: false };
+    setIsDraggingPanel(true);
+  };
+
+  const handleResizeStart = (direction: GalleryResizeDirection, event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    resizeRef.current = { startX: event.clientX, startY: event.clientY, initialX: panelPosition.x, initialY: panelPosition.y, initialWidth: panelWidth, initialHeight: panelHeight, direction };
+    setIsResizingFloating(true);
+  };
+
+  const togglePanelMode = () => {
+    if (!isFloating) { setPanelPosition({ x: 12, y: 64 }); setPanelHeight(Math.max(360, Math.min(680, window.innerHeight - 80))); setPanelMode('floating'); }
+    else setPanelMode('docked');
+  };
+
+  if (!isOpen) return null;
+
   return (
     <>
-      <button
-        type="button"
-        aria-label="关闭历史图库"
-        onClick={onClose}
-        className="fixed inset-0 z-40 cursor-default bg-black/25"
-      />
       <aside
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-label="画布历史图库"
-        onClick={(event) => event.stopPropagation()}
-        className="fixed left-3 top-[58px] bottom-3 z-50 flex w-[min(620px,calc(100vw-24px))] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0b0d13]/[0.98] text-xs text-white shadow-2xl backdrop-blur-xl animate-in slide-in-from-left-3 duration-150"
+        data-mode={panelMode}
+        data-testid="history-gallery-panel"
+        style={panelStyle}
+        className={`history-gallery-panel fixed z-50 flex flex-col overflow-hidden rounded-xl border text-xs shadow-2xl studio-sidecar ${isDraggingPanel ? 'ring-2 ring-white/30' : ''}`}
       >
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+        {panelMode === 'docked' && <div role="separator" aria-label="调整历史图库宽度" data-testid="history-gallery-docked-resize" onMouseDown={(event) => { event.preventDefault(); setIsResizingDocked(true); }} className="history-gallery__dock-resize-hitbox" title="拖动调整图库宽度"><div className="history-gallery__dock-resize-indicator" /></div>}
+        <div data-testid="history-gallery-titlebar" onMouseDown={handleHeaderMouseDown} title={isFloating ? '按住标题栏拖拽移动图库' : '按住标题栏拖出为浮动图库'} className={`studio-sidecar__header flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}>
           <div className="flex min-w-0 items-center gap-2.5">
-            <Images className="h-4 w-4 shrink-0 text-neutral-300" />
+            <Images className="h-4 w-4 shrink-0 text-[var(--color-ink-2)]" />
             <div className="min-w-0">
-              <h2 className="truncate text-[13px] font-semibold">历史图库</h2>
-              <p className="mt-0.5 text-[10px] text-neutral-500">读取输出文件夹与当前画布；拖拽图片可放回画布</p>
+              <h2 className="truncate text-[13px] font-semibold text-[var(--color-ink)]">历史图库</h2>
+              <p className="mt-0.5 truncate text-[10px] text-[var(--color-muted)]">读取输出文件夹与当前画布；拖拽图片可放回画布</p>
             </div>
-            <span className="shrink-0 rounded border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
+            <span className="shrink-0 rounded border border-[var(--color-rule)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--color-muted)]">
               {filteredAssets.length}/{allAssets.length}
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <button type="button" onClick={() => void refreshOutputImages()} aria-label="刷新图库" title="重新扫描输出文件夹" className="rounded-md px-2 py-1.5 text-[10px] text-neutral-400 hover:bg-white/10 hover:text-white">
+          <div className="flex shrink-0 items-center gap-1" onMouseDown={(event) => event.stopPropagation()}>
+            <button type="button" onClick={() => void refreshOutputImages()} aria-label="刷新图库" title="重新扫描输出文件夹" className="studio-control-muted rounded-md border px-2 py-1.5 text-[11px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
               {isLoadingOutputs ? '扫描中…' : '刷新'}
             </button>
-            <button type="button" onClick={onClose} aria-label="关闭" className="rounded-md p-1.5 text-neutral-400 hover:bg-white/10 hover:text-white">
-              <X className="h-4 w-4" />
+            <button type="button" aria-label={isFloating ? '停靠历史图库' : '浮动历史图库'} title={isFloating ? '重新停靠到左侧' : '脱离为自由浮窗'} onClick={togglePanelMode} className="studio-control-muted flex h-8 w-8 items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+              {isFloating ? <PanelRight className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
             </button>
+            <button type="button" onClick={onClose} aria-label="关闭" className="studio-control-muted flex h-8 w-8 items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><X className="h-4 w-4" /></button>
           </div>
         </div>
 
-        <div className="space-y-2 border-b border-white/10 px-3 py-2.5">
+        <div className="space-y-2 border-b border-[var(--color-rule)] px-3 py-2.5">
           <div className="flex items-center gap-2">
             <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-neutral-500" />
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[var(--color-muted)]" />
               <input
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="搜索提示词、模型或节点..."
                 aria-label="搜索历史图库"
-                className="w-full rounded-md border border-white/10 bg-white/[0.04] py-1.5 pl-8 pr-2 text-[11px] outline-none placeholder:text-neutral-600 focus:border-white/30"
+                className="w-full rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1.5 pl-8 pr-2 text-[11px] text-[var(--color-ink)] outline-none placeholder:text-[var(--color-muted)] focus:border-[var(--color-focus)]"
               />
             </div>
             <button
               type="button"
               onClick={() => setOnlyFavorites((current) => !current)}
               aria-pressed={onlyFavorites}
-              className={`flex shrink-0 items-center gap-1 rounded-md border px-2 py-1.5 text-[10px] ${onlyFavorites ? 'border-white bg-white text-black' : 'border-white/10 text-neutral-400 hover:text-white'}`}
+              className={`studio-control-muted flex shrink-0 items-center gap-1 rounded-md border px-2 py-1.5 text-[11px] ${onlyFavorites ? 'studio-toolbar-button--active' : ''}`}
               title="仅显示星标图片"
             >
               <Star className={`h-3 w-3 ${onlyFavorites ? 'fill-current' : ''}`} />
@@ -194,11 +297,11 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
             </button>
           </div>
           {selectedIds.length > 0 && (
-            <div className="flex items-center justify-between rounded-md border border-white/10 bg-white/[0.04] px-2 py-1.5">
-              <span className="text-[10px] text-neutral-300">已选择 {selectedIds.length} 张</span>
+            <div className="flex items-center justify-between rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1.5">
+              <span className="text-[11px] text-[var(--color-ink-2)]">已选择 {selectedIds.length} 张</span>
               <div className="flex items-center gap-1.5">
-                <button type="button" onClick={() => setSelectedIds(filteredAssets.map((asset) => asset.id))} className="px-1.5 py-1 text-[10px] text-neutral-400 hover:text-white">全选当前结果</button>
-                <button type="button" onClick={() => handleDelete(selectedAssets)} className="flex items-center gap-1 rounded border border-white/15 px-2 py-1 text-[10px] hover:bg-white hover:text-black">
+                <button type="button" onClick={() => setSelectedIds(filteredAssets.map((asset) => asset.id))} className="px-1.5 py-1 text-[11px] text-[var(--color-muted)] hover:text-[var(--color-ink)]">全选当前结果</button>
+                <button type="button" onClick={() => handleDelete(selectedAssets)} className="flex items-center gap-1 studio-control-muted rounded border px-2 py-1 text-[11px]">
                   <Trash2 className="h-3 w-3" />删除所选
                 </button>
               </div>
@@ -208,7 +311,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
 
         <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
           {filteredAssets.length ? (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="history-gallery-grid">
               {filteredAssets.map((item) => {
                 const isSelected = selectedIds.includes(item.id);
                 return (
@@ -217,10 +320,10 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
                     draggable
                     onDragStart={(event) => handleDragStart(event, item)}
                     onClick={() => setPreviewItem(item)}
-                    className={`group relative min-w-0 cursor-grab overflow-hidden rounded-md border bg-black/40 active:cursor-grabbing ${isSelected ? 'border-white/80 ring-1 ring-white/40' : 'border-white/10 hover:border-white/35'}`}
+                    className={`group relative min-w-0 cursor-grab overflow-hidden rounded-md border bg-[var(--color-paper-3)] active:cursor-grabbing ${isSelected ? 'border-[var(--color-ink-2)] ring-1 ring-[var(--color-ink-2)]' : 'border-[var(--color-rule)] hover:border-[var(--color-rule-2)]'}`}
                     title="拖拽图片到画布；点击预览；勾选后可批量删除"
                   >
-                    <div className="relative aspect-square bg-neutral-950">
+                    <div className="relative aspect-square bg-[var(--color-paper-3)]">
                       <img
                         src={item.url}
                         alt={item.prompt || item.nodeTitle}
@@ -238,61 +341,64 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
                         aria-label={isSelected ? '取消选择' : '选择图片'}
                         aria-pressed={isSelected}
                         onClick={(event) => handleToggleSelection(item, event)}
-                        className={`absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded border ${isSelected ? 'border-white bg-white text-black' : 'border-white/40 bg-black/70 text-transparent opacity-70 hover:text-white'}`}
+                        className={`absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded border ${isSelected ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'border-[var(--color-rule-2)] bg-[var(--color-paper)]/80 text-transparent opacity-70 hover:text-[var(--color-ink)]'}`}
                       >
                         {isSelected && <Check className="h-3 w-3" />}
                       </button>
-                      {item.isFavorite && <Star className="absolute right-1.5 top-1.5 h-3.5 w-3.5 fill-white text-white drop-shadow" />}
-                      <div className="absolute inset-x-0 bottom-0 flex translate-y-full items-center justify-center gap-1 bg-black/75 p-1 transition-transform group-hover:translate-y-0 group-focus-within:translate-y-0">
-                        <button type="button" aria-label="放置到画布" onClick={(event) => { event.stopPropagation(); handleAddToCanvas(item); }} className="rounded bg-white p-1 text-black hover:bg-neutral-200" title="放置到画布中央">
+                      {item.isFavorite && <Star className="absolute right-1.5 top-1.5 h-3.5 w-3.5 fill-[var(--color-accent)] text-[var(--color-accent)] drop-shadow" />}
+                      <div className="absolute inset-x-0 bottom-0 flex translate-y-full items-center justify-center gap-1 bg-[var(--color-paper)]/95 p-1 transition-transform group-hover:translate-y-0 group-focus-within:translate-y-0">
+                        <button type="button" aria-label="放置到画布" onClick={(event) => { event.stopPropagation(); handleAddToCanvas(item); }} className="studio-primary-action rounded p-1" title="放置到画布中央">
                           <Images className="h-3 w-3" />
                         </button>
-                        <button type="button" aria-label="复制提示词" onClick={(event) => void handleCopyPrompt(item, event)} className="rounded border border-white/20 p-1 text-white hover:bg-white/10" title="复制提示词">
+                        <button type="button" aria-label="复制提示词" onClick={(event) => void handleCopyPrompt(item, event)} className="studio-control-muted rounded border p-1" title="复制提示词">
                           {copiedId === item.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                         </button>
-                        <button type="button" aria-label="下载图片" onClick={(event) => { event.stopPropagation(); ImageProcessor.download(item.url, `canvas_asset_${item.id}.png`); }} className="rounded border border-white/20 p-1 text-white hover:bg-white/10" title="下载图片">
+                        <button type="button" aria-label="下载图片" onClick={(event) => { event.stopPropagation(); ImageProcessor.download(item.url, `canvas_asset_${item.id}.png`); }} className="studio-control-muted rounded border p-1" title="下载图片">
                           <Download className="h-3 w-3" />
                         </button>
-                        <button type="button" aria-label="删除图片" onClick={(event) => { event.stopPropagation(); handleDelete([item]); }} className="rounded border border-white/20 p-1 text-white hover:bg-white hover:text-black" title="删除图片">
+                        <button type="button" aria-label="删除图片" onClick={(event) => { event.stopPropagation(); handleDelete([item]); }} className="studio-control-muted rounded border p-1 hover:text-[var(--color-bad)]" title="删除图片">
                           <Trash2 className="h-3 w-3" />
                         </button>
                       </div>
                     </div>
-                    <div className="space-y-0.5 p-1.5">
-                      <p className="truncate text-[9px] font-medium text-neutral-200">{item.nodeTitle}</p>
-                      <p className="line-clamp-2 min-h-6 text-[9px] leading-3 text-neutral-500" title={item.prompt}>{item.prompt || '无提示词'}</p>
+                    <div className="space-y-0.5 p-2">
+                      <p className="truncate text-[10px] font-medium text-[var(--color-ink)]">{item.nodeTitle}</p>
+                      <p className="line-clamp-2 min-h-6 text-[10px] leading-4 text-[var(--color-muted)]" title={item.prompt}>{item.prompt || '无提示词'}</p>
                     </div>
                   </article>
                 );
               })}
             </div>
           ) : (
-            <div className="flex h-full min-h-40 items-center justify-center text-[11px] text-neutral-500">{isLoadingOutputs ? '正在扫描输出文件夹…' : '没有匹配的历史图片'}</div>
+            <div className="flex h-full min-h-40 items-center justify-center text-[11px] text-[var(--color-muted)]">{isLoadingOutputs ? '正在扫描输出文件夹…' : '没有匹配的历史图片'}</div>
           )}
         </div>
+        {isFloating && GALLERY_RESIZE_HANDLES.map((handle) => (
+          <div key={handle.direction} role="separator" aria-label={`调整历史图库大小：${handle.label}`} data-testid={`history-gallery-resize-${handle.direction}`} onMouseDown={(event) => handleResizeStart(handle.direction, event)} className={`history-gallery__floating-resize-handle ${handle.className}`} title={`拖动${handle.label}调整图库大小`} />
+        ))}
       </aside>
 
       {deleteConfirmAssets && (
         <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/65 p-4" onClick={() => setDeleteConfirmAssets(null)}>
-          <div role="alertdialog" aria-modal="true" className="w-full max-w-sm rounded-lg border border-white/15 bg-[#0b0d13] p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div role="alertdialog" aria-modal="true" className="w-full max-w-sm rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-4 shadow-lg" onClick={(event) => event.stopPropagation()}>
             <h3 className="text-sm font-semibold">删除所选历史图片？</h3>
-            <p className="mt-2 text-[11px] leading-relaxed text-neutral-400">{deleteConfirmAssets.some((asset) => asset.outputRelativePath) ? '将从输出文件夹永久删除所选物理图片，并移除当前画布中的相关引用。' : '将从当前画布的节点结果、变体和参考图中移除所选图片引用。'}</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-muted)]">{deleteConfirmAssets.some((asset) => asset.outputRelativePath) ? '将从输出文件夹永久删除所选物理图片，并移除当前画布中的相关引用。' : '将从当前画布的节点结果、变体和参考图中移除所选图片引用。'}</p>
             <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setDeleteConfirmAssets(null)} className="rounded border border-white/15 px-3 py-1.5 text-[10px] text-neutral-300 hover:bg-white/10">取消</button>
-              <button type="button" onClick={confirmDelete} className="rounded bg-white px-3 py-1.5 text-[10px] font-semibold text-black">确认删除</button>
+              <button type="button" onClick={() => setDeleteConfirmAssets(null)} className="studio-control-muted rounded border px-3 py-1.5 text-[11px]">取消</button>
+              <button type="button" onClick={confirmDelete} className="studio-primary-action rounded px-3 py-1.5 text-[11px]">确认删除</button>
             </div>
           </div>
         </div>
       )}
 
       {previewItem && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-6" onClick={() => setPreviewItem(null)}>
-          <div className="relative flex max-h-[88vh] max-w-[88vw] flex-col overflow-hidden rounded-lg border border-white/15 bg-[#0b0d13]" onClick={(event) => event.stopPropagation()}>
-            <button type="button" onClick={() => setPreviewItem(null)} aria-label="关闭预览" className="absolute right-2 top-2 z-10 rounded bg-black/70 p-1.5 text-white"><X className="h-4 w-4" /></button>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--color-label-shadow)] p-6" onClick={() => setPreviewItem(null)}>
+          <div className="relative flex max-h-[88vh] max-w-[88vw] flex-col overflow-hidden rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] text-[var(--color-ink)]" onClick={(event) => event.stopPropagation()}>
+            <button type="button" onClick={() => setPreviewItem(null)} aria-label="关闭预览" className="studio-control-muted absolute right-2 top-2 z-10 rounded border p-1.5"><X className="h-4 w-4" /></button>
             <img src={previewItem.url} alt={previewItem.prompt} className="max-h-[72vh] max-w-[84vw] object-contain" onError={async (event) => { event.currentTarget.src = await ImageCacheService.recoverImage(previewItem.url, previewItem.prompt); }} />
-            <div className="flex items-center justify-between gap-4 border-t border-white/10 p-3">
-              <div className="min-w-0"><p className="truncate text-[11px] font-medium">{previewItem.nodeTitle}</p><p className="mt-1 line-clamp-2 text-[10px] text-neutral-400">{previewItem.prompt}</p></div>
-              <button type="button" onClick={() => handleAddToCanvas(previewItem)} className="shrink-0 rounded bg-white px-2.5 py-1.5 text-[10px] font-semibold text-black">放置到画布</button>
+            <div className="flex items-center justify-between gap-4 border-t border-[var(--color-rule)] p-3">
+              <div className="min-w-0"><p className="truncate text-[11px] font-medium">{previewItem.nodeTitle}</p><p className="mt-1 line-clamp-2 text-[11px] text-[var(--color-muted)]">{previewItem.prompt}</p></div>
+              <button type="button" onClick={() => handleAddToCanvas(previewItem)} className="shrink-0 studio-primary-action rounded px-2.5 py-1.5 text-[11px] font-semibold">放置到画布</button>
             </div>
           </div>
         </div>

@@ -77,7 +77,7 @@
 
 [data-theme="dark"] {
   --wallpaper-grid: oklch(84% 0.008 250 / 0.09);
-  --wallpaper-dot: oklch(84% 0.008 250 / 0.22);
+  --wallpaper-dot: oklch(84% 0.008 250 / 0.42);
   --wallpaper-scan: oklch(92% 0.025 245 / 0.065);
   --wallpaper-orbit: oklch(83% 0.01 250 / 0.13);
 }

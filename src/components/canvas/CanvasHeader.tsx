@@ -491,7 +491,7 @@ export const CanvasHeader: React.FC = () => {
             }`}
             title={isSidecarOpen ? '折叠灵感助手' : '展开灵感助手'}
           >
-            <Sparkles className={`w-3.5 h-3.5 ${isSidecarOpen ? 'text-black' : 'text-neutral-400'}`} />
+            <Sparkles className={`w-3.5 h-3.5 ${isSidecarOpen ? 'text-[var(--color-accent-ink)]' : 'text-[var(--color-muted)]'}`} />
             <span className="hidden md:inline font-medium">助手</span>
             {isSidecarOpen ? (
               <PanelRightClose className="w-3.5 h-3.5" />
@@ -507,7 +507,7 @@ export const CanvasHeader: React.FC = () => {
       {showWorkflowModal && <WorkflowModal isOpen={showWorkflowModal} onClose={() => setShowWorkflowModal(false)} />}
       {showSearchModal && <CanvasSearchModal isOpen={showSearchModal} onClose={() => setShowSearchModal(false)} />}
       {showExportPoster && <ExportPosterModal isOpen={showExportPoster} onClose={() => setShowExportPoster(false)} />}
-      {showGalleryModal && <HistoryGalleryModal isOpen={showGalleryModal} onClose={() => setShowGalleryModal(false)} />}
+      <HistoryGalleryModal isOpen={showGalleryModal} onClose={() => setShowGalleryModal(false)} />
     </>
   );
 };
