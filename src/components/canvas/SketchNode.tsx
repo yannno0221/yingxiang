@@ -119,7 +119,7 @@ function renderStrokeToContext(
   }
 }
 
-export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => {
+const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) => {
   const sketchData = data as CanvasSketchNodeData;
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
@@ -394,8 +394,9 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
         minWidth={320}
         minHeight={380}
         onResize={(_, { width, height }) => {
-          updateNodeData(id, { width, height });
+          updateNodeData(id, { width, height }, false);
         }}
+        onResizeEnd={() => useCanvasStore.getState().triggerAutoSave()}
       />
 
       {/* Upstream Target Handle */}
@@ -675,3 +676,5 @@ export const SketchNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => 
     </div>
   );
 };
+
+export const SketchNode = React.memo(SketchNodeComponent);

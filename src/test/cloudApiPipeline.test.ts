@@ -40,6 +40,59 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     expect(result.imageUrl).toBe('https://example.test/edited.png');
   });
 
+  it('routes ordered reference images through multipart edits as 图一 then 图二', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: [{ url: 'https://example.test/blended.png' }] }) });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(AIService as any, 'imageUrlToBlob')
+      .mockResolvedValueOnce(new Blob(['image-one']))
+      .mockResolvedValueOnce(new Blob(['image-two']));
+
+    const result = await AIService.generateImage({
+      prompt: 'Keep the subject from image one and the lighting from image two',
+      aspectRatio: '1:1', quality: 'high', outputFormat: 'png', model: 'gpt-image-2',
+      referenceImages: [
+        { id: 'ref-one', sourceNodeId: 'node-one', imageUrl: 'data:image/png;base64,b25l', role: 'style', weight: 1, order: 1 },
+        { id: 'ref-two', sourceNodeId: 'node-two', imageUrl: 'data:image/png;base64,dHdv', role: 'composition', weight: 1, order: 2 },
+      ],
+    }, { apiKey: 'test-key', baseUrl: 'https://api.example.test/v1', modelCapabilities: { formats: ['png'], parameters: ['input_images'], source: 'provider' } });
+
+    expect(fetchMock).toHaveBeenCalledWith('https://api.example.test/v1/images/edits', expect.objectContaining({ method: 'POST' }));
+    const body = fetchMock.mock.calls[0][1].body as FormData;
+    expect(body.getAll('input_images[]')).toHaveLength(2);
+    expect(body.getAll('image')).toHaveLength(0);
+    expect(body.get('prompt')).toContain('image 1 (图一), image 2 (图二)');
+    expect(result.imageUrl).toBe('https://example.test/blended.png');
+  });
+
+  it('uses the documented repeated image[] form field for an official GPT Image edit', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: [{ url: 'https://example.test/openai-edit.png' }] }) });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValueOnce(new Blob(['one'])).mockResolvedValueOnce(new Blob(['two']));
+    await AIService.generateImage({
+      prompt: 'Use image one for the object and image two for the scene', aspectRatio: '1:1', quality: 'high', outputFormat: 'png', model: 'gpt-image-2',
+      referenceImages: [
+        { id: 'one', sourceNodeId: 'one', imageUrl: 'data:image/png;base64,b25l', role: 'style', weight: 1, order: 1 },
+        { id: 'two', sourceNodeId: 'two', imageUrl: 'data:image/png;base64,dHdv', role: 'style', weight: 1, order: 2 },
+      ],
+    }, { apiKey: 'key', baseUrl: 'https://api.openai.com/v1' });
+    const body = fetchMock.mock.calls[0][1].body as FormData;
+    expect(body.getAll('image[]')).toHaveLength(2);
+    expect(body.get('prompt')).toContain('image 1 (图一), image 2 (图二)');
+  });
+  it('rejects multiple cloud references unless the provider explicitly declares multi-image edits', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValue(new Blob(['image']));
+    await expect(AIService.generateImage({
+      prompt: 'Reference image one and image two', aspectRatio: '1:1', quality: 'high', outputFormat: 'png', model: 'custom-model',
+      referenceImages: [
+        { id: 'one', sourceNodeId: 'one', imageUrl: 'data:image/png;base64,b25l', role: 'style', weight: 1, order: 1 },
+        { id: 'two', sourceNodeId: 'two', imageUrl: 'data:image/png;base64,dHdv', role: 'style', weight: 1, order: 2 },
+      ],
+    }, { apiKey: 'key', baseUrl: 'https://api.example.test/v1' })).rejects.toThrow(/未声明多图编辑能力/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   describe('testImageApiConnection', () => {
     it('should return error when apiKey is empty', async () => {
       const res = await AIService.testImageApiConnection({ apiKey: '' });

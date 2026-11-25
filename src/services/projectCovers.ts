@@ -44,7 +44,6 @@ export const getLatestProjectCover = (project: { nodes?: any[] }): ProjectCoverC
 
 export const inferProjectThumbnailSource = (project: ProjectCoverSource): ProjectMetadata['thumbnailSource'] => {
   if (project.thumbnailSource) return project.thumbnailSource;
-  if (project.id === 'proj-starter-demo' || project.id === 'proj-solarpunk' || project.id === 'proj-ecommerce') return 'manual';
   const choices = collectProjectCoverChoices(project);
   if (project.thumbnailUrl && choices.some((choice) => choice.imageUrl === project.thumbnailUrl)) return 'auto';
   if (project.thumbnailUrl?.startsWith('data:image/') || project.thumbnailUrl?.startsWith('/outputs/')) return 'auto';

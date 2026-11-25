@@ -1,0 +1,27 @@
+{
+  "scanned": "2026-11-25",
+  "target": "existing Electron/React infinite-canvas workbench",
+  "findings": {
+    "framework": "Vite 5 + React 18 + TypeScript; package.json scripts and vite.config.ts",
+    "fonts": "System sans stack and monospace outlier; src/tokens.css :root --font-display, --font-body, --font-outlier",
+    "palette": "Hallmark Studio Monochrome light/dark OKLCH semantic tokens; src/tokens.css :root and [data-theme=light]",
+    "spacing": "Shared 2/4/8/12/16/24px values; src/tokens.css --space scale and Tailwind defaults",
+    "motion": "CSS transitions, React Flow renderer, prefers-reduced-motion support; src/index.css",
+    "screens": "Project hall, infinite canvas, history drawer, agent drawer, system settings; src/components/dashboard, canvas, sidecar, settings",
+    "window": "Electron BrowserWindow with secure preload bridge; desktop/main.cjs and desktop/preload.cjs",
+    "material": "Five caller screenshots of the actual app, plus locally runnable source"
+  },
+  "preserve": [
+    "Monochrome theme tokens and theme switch",
+    "Canvas/node content, topology, project persistence and generation pipeline",
+    "Existing native backend and browser fallback behavior"
+  ],
+  "introduce": [
+    "Responsive two-row canvas command chrome and dynamic drawer clearance",
+    "Frameless Electron title bar wired through an isolated IPC bridge",
+    "Ordered two-image reference input presentation and transport",
+    "Bilingual visual prompt reversal",
+    "Project-aware history gallery filter",
+    "Explicit HTTPS-manifest update check and canvas render/save optimization"
+  ]
+}

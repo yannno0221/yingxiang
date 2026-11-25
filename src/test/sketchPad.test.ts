@@ -159,7 +159,7 @@ describe('Sketchboard Node & Sketch-to-Image Pipeline', () => {
       // Verify connection edge
       const edge = state.edges.find((e) => e.source === sketchId && e.target === childId);
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('✏️ 线稿草图参考');
+      expect(edge?.label).toBe('草图参考 · 图一');
     });
 
     it('sets role to composition when connecting sketch node to existing image node', () => {
@@ -186,7 +186,7 @@ describe('Sketchboard Node & Sketch-to-Image Pipeline', () => {
       const state = useCanvasStore.getState();
       const edge = state.edges.find((e) => e.source === sketchId && e.target === targetId);
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('✏️ 线稿草图参考');
+      expect(edge?.label).toBe('草图参考 · 图一');
 
       const targetNode = state.nodes.find((n) => n.id === targetId);
       const refs = targetNode?.data.params?.referenceImages as any[];

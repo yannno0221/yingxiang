@@ -94,8 +94,11 @@ function nativeBackendPlugin(): Plugin {
 }
 
 // https://vitejs.dev/config/
+const packageMetadata = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')) as { version: string };
+
 export default defineConfig({
   plugins: [react(), localApiProxyPlugin(), nativeBackendPlugin()],
+  define: { __APP_VERSION__: JSON.stringify(packageMetadata.version) },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

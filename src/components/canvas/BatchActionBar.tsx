@@ -22,6 +22,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
+import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '../../store/agentStore';
 import { useProjectStore } from '../../store/projectStore';
 import { useToast } from '../common/Toast';
@@ -37,7 +38,7 @@ const STYLE_PRESETS = [
 
 export const BatchActionBar: React.FC = () => {
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
-  const nodes = useCanvasStore((s) => s.nodes);
+  const nodes = useCanvasStore(useShallow((s) => s.nodes.filter((node) => s.selectedNodeIds.includes(node.id))));
   const alignSelectedNodes = useCanvasStore((s) => s.alignSelectedNodes);
   const deleteSelectedNodes = useCanvasStore((s) => s.deleteSelectedNodes);
   const batchGenerate = useCanvasStore((s) => s.batchGenerate);
@@ -80,7 +81,7 @@ export const BatchActionBar: React.FC = () => {
     return null;
   }
 
-  const selectedNodes = nodes.filter((n) => selectedNodeIds.includes(n.id));
+  const selectedNodes = nodes;
   const idleCount = selectedNodes.filter(
     (n) => n.data.status === 'idle' || n.data.status === 'error'
   ).length;

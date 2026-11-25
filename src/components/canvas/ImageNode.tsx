@@ -500,8 +500,9 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     </div>,
     document.body
   );
-};export const ImageNode: React.FC<any> = ({ id, data, selected }) => {
+};const ImageNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const nodeData = data as CanvasNodeData;
+  const orderedReferenceImages = useMemo(() => (nodeData.params.referenceImages || []).map((reference, index) => ({ reference, index })).sort((left, right) => (left.reference.order ?? left.index + 1) - (right.reference.order ?? right.index + 1)).map(({ reference }) => reference), [nodeData.params.referenceImages]);
   const updateParams = useCanvasStore((s) => s.updateNodeParams);
   const triggerGen = useCanvasStore((s) => s.triggerGeneration);
   const cancelGeneration = useCanvasStore((s) => s.cancelGeneration);
@@ -510,7 +511,6 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const switchNodeVariation = useCanvasStore((s) => s.switchNodeVariation);
   const toggleNodeFavorite = useCanvasStore((s) => s.toggleNodeFavorite);
   const branchFromVariation = useCanvasStore((s) => s.branchFromVariation);
-  const updateReferenceImage = useCanvasStore((s) => s.updateReferenceImage);
   const removeReferenceImage = useCanvasStore((s) => s.removeReferenceImage);
 
   const activeVarIndex = nodeData.activeVariationIndex ?? (nodeData.variations ? nodeData.variations.length - 1 : 0);
@@ -793,106 +793,39 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
       {/* Main Content Area */}
       <div className="p-3.5 space-y-3">
-        {/* Multi-Reference Condition / Blender Shelf (Hidden in Outpaint mode) */}
-        {nodeData.params.referenceImages && nodeData.params.referenceImages.length > 0 && !nodeData.params.isOutpaint ? (
-          <div className="p-2.5 rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] space-y-2">
-            <div className="flex items-center justify-between text-xs font-medium text-[var(--color-ink-2)]">
-              <div className="flex items-center gap-1.5">
-                <Sliders className="w-3 h-3 text-white/90" />
-                <span>多参考源融合</span>
-                <span className="text-[10px] px-1 py-0.2 rounded bg-[var(--color-paper-2)] text-[var(--color-muted)] font-mono">
-                  {nodeData.params.referenceImages.length}
-                </span>
+        {/* Ordered reference rail: image order is the input contract. */}
+        {orderedReferenceImages.length && orderedReferenceImages.length > 0 && !nodeData.params.isOutpaint ? (
+          <div className="image-reference-rail space-y-2 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[var(--color-ink-2)]">
+                <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
+                <span>参考图</span>
+                <span className="rounded border border-[var(--color-rule-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-muted)]">{orderedReferenceImages.length}</span>
               </div>
-              {nodeData.params.referenceImages.length >= 2 && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-ok-soft)] text-[var(--color-ok)] font-mono">
-                  融合激活
-                </span>
-              )}
+              <span className="text-[10px] text-[var(--color-muted)]">按顺序发送</span>
             </div>
-
             <div className="space-y-1.5">
-              {nodeData.params.referenceImages.map((ref, idx) => (
-                <div
-                  key={ref.id || `ref_${idx}`}
-                  className="p-2 rounded bg-[var(--color-paper-2)] border border-[var(--color-rule)] flex flex-col gap-1.5"
-                >
-                  <div className="flex items-center gap-2">
-                    <img
-                      src={ref.imageUrl}
-                      alt={ref.title || `Ref ${idx + 1}`}
-                      className="w-8 h-8 rounded object-cover border border-[var(--color-rule)] shrink-0 bg-black/40"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between text-[11px] mb-0.5">
-                        <span className="font-medium text-[var(--color-ink)] truncate max-w-[120px]">
-                          {ref.title || `参考源 #${idx + 1}`}
-                        </span>
-                        <span className="text-[10px] font-mono text-white font-medium">
-                          {(ref.weight * 100).toFixed(0)}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min="0.1"
-                        max="1.0"
-                        step="0.05"
-                        value={ref.weight}
-                        onChange={(e) =>
-                          updateReferenceImage(id, ref.id, { weight: parseFloat(e.target.value) })
-                        }
-                        onMouseDown={(e) => e.stopPropagation()}
-                        className="w-full h-1 bg-[var(--color-paper-3)] rounded appearance-none cursor-pointer accent-white nodrag nopan"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeReferenceImage(id, ref.id)}
-                      className="p-1 rounded text-[var(--color-muted)] hover:text-[var(--color-bad)] transition-colors shrink-0"
-                      title="断开此参考条件"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+              {orderedReferenceImages.map((ref, idx) => (
+                <div key={ref.id || `ref_${idx}`} className="image-reference-card flex items-center gap-2 rounded-md border p-2">
+                  <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">{idx === 0 ? "图一" : idx === 1 ? "图二" : `图${idx + 1}`}</span>
+                  <img src={ref.imageUrl} alt={ref.title || `参考图 ${idx + 1}`} className="h-9 w-9 shrink-0 rounded object-cover border border-[var(--color-rule)] bg-black/40" loading="lazy" decoding="async" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[11px] font-medium text-[var(--color-ink)]">{ref.title || `参考源 ${idx + 1}`}</div>
+                    <div className="mt-0.5 text-[10px] text-[var(--color-muted)]">提示词中的图{idx === 0 ? "一" : idx === 1 ? "二" : idx + 1}</div>
                   </div>
-
-                  <div className="flex items-center gap-1 text-[9px] pt-1 border-t border-[var(--color-rule)]">
-                    <span className="text-[var(--color-muted)] shrink-0">角色:</span>
-                    {[
-                      { role: 'style' as const, label: '画风' },
-                      { role: 'composition' as const, label: '构图' },
-                      { role: 'character' as const, label: '角色' },
-                      { role: 'content' as const, label: '内容' },
-                    ].map((r) => (
-                      <button
-                        key={r.role}
-                        type="button"
-                        onClick={() => updateReferenceImage(id, ref.id, { role: r.role })}
-                        className={`px-1.5 py-0.5 rounded transition-colors font-medium ${
-                          ref.role === r.role
-                            ? 'bg-white text-black font-semibold'
-                            : 'bg-[var(--color-paper-3)] text-[var(--color-muted)] hover:text-white'
-                        }`}
-                      >
-                        {r.label}
-                      </button>
-                    ))}
-                  </div>
+                  <button type="button" onClick={() => removeReferenceImage(id, ref.id)} className="studio-control-muted flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors hover:text-[var(--color-bad)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]" title="移除参考图" aria-label={`移除参考图 ${idx + 1}`}><Trash2 className="h-3 w-3" /></button>
                 </div>
               ))}
             </div>
+            <p className="text-[10px] leading-relaxed text-[var(--color-muted)]">从左到右固定为图一、图二……；连接节点的先后决定输入顺序。</p>
           </div>
         ) : nodeData.params.sourceImageUrl && !nodeData.params.isOutpaint ? (
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-xs text-[var(--color-muted)]">
-            <Layers className="w-3 h-3 shrink-0 text-white/90" />
-            <span className="truncate">继承上游参考源</span>
-            <img
-              src={nodeData.params.sourceImageUrl}
-              alt="Source"
-              className="w-5 h-5 rounded object-cover ml-auto border border-white/20"
-            />
+          <div className="image-reference-card flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs text-[var(--color-ink-2)]">
+            <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">图一</span>
+            <span className="truncate">继承上游参考图</span>
+            <img src={nodeData.params.sourceImageUrl} alt="图一参考图" className="ml-auto h-7 w-7 shrink-0 rounded border border-[var(--color-rule)] object-cover" loading="lazy" decoding="async" />
           </div>
         ) : null}
-
         {/* Dedicated Outpainting Configuration Panel */}
         {nodeData.params.isOutpaint && (
           <div className="p-3 rounded-lg bg-[var(--color-paper-3)] border border-white/20 space-y-2.5">
@@ -1537,3 +1470,5 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     </div>
   );
 };
+
+export const ImageNode = React.memo(ImageNodeComponent);

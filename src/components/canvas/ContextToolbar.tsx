@@ -12,6 +12,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
+import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '../../store/agentStore';
 import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
@@ -21,7 +22,12 @@ import { ColorPaletteModal } from './ColorPaletteModal';
 export const ContextToolbar: React.FC = () => {
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
-  const nodes = useCanvasStore((s) => s.nodes);
+  const selectedContext = useCanvasStore(useShallow((s) => {
+    const selected = s.nodes.find((node) => node.id === s.selectedNodeId) || null;
+    const parent = selected?.data?.parentId ? s.nodes.find((node) => node.id === selected.data.parentId) || null : null;
+    return [selected, parent] as const;
+  }));
+  const [selectedNode, parentNode] = selectedContext;
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const outpaintFromNode = useCanvasStore((s) => s.outpaintFromNode);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
@@ -41,7 +47,7 @@ export const ContextToolbar: React.FC = () => {
     return null;
   }
 
-  const selectedNode = selectedNodeId ? nodes.find((n) => n.id === selectedNodeId) : null;
+
 
   if (!selectedNode || !selectedNode.data?.resultImageUrl) {
     return null;
@@ -210,7 +216,7 @@ export const ContextToolbar: React.FC = () => {
         <CompareModal
           isOpen={showCompare}
           onClose={() => setShowCompare(false)}
-          nodeA={(selectedNode.data.parentId ? nodes.find((n) => n.id === selectedNode.data.parentId) : null) as any}
+          nodeA={parentNode as any}
           nodeB={selectedNode as any}
           beforeUrl={compareSourceUrl}
           afterUrl={selectedNode.data.resultImageUrl}

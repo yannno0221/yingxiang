@@ -27,6 +27,7 @@ import {
   Laptop,
   Cloud,
   Terminal,
+  DownloadCloud,
 } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -38,6 +39,8 @@ import { AspectRatio, Quality, ImageFormat } from '../../types';
 import { ConnectionTestResult } from '../../services/api';
 import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { WallpaperField } from '../common/WallpaperField';
+import { checkForUpdates, UpdateCheckResult } from '../../services/updateChecker';
+import { APP_VERSION } from '../../services/appVersion';
 
 export const SettingsModal: React.FC = () => {
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen);
@@ -154,6 +157,24 @@ export const SettingsModal: React.FC = () => {
 
   // System & Path
   const saveDirectory = useSettingsStore((s) => s.saveDirectory);
+  const updateManifestUrl = useSettingsStore((s) => s.updateManifestUrl || '');
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [updateCheckResult, setUpdateCheckResult] = useState<UpdateCheckResult | null>(null);
+  const [updateCheckError, setUpdateCheckError] = useState('');
+  const configuredUpdateManifestUrl = updateManifestUrl || (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_UPDATE_MANIFEST_URL || '';
+
+  const handleCheckForUpdates = async () => {
+    setIsCheckingUpdate(true);
+    setUpdateCheckError('');
+    try {
+      const result = await checkForUpdates(APP_VERSION, configuredUpdateManifestUrl);
+      setUpdateCheckResult(result);
+    } catch (error) {
+      setUpdateCheckError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  };
   const sidecarShortcut = useSettingsStore((s) => s.sidecarShortcut);
 
   const updateSettings = useSettingsStore((s) => s.updateSettings);
@@ -316,7 +337,7 @@ export const SettingsModal: React.FC = () => {
     <div className="fixed inset-0 z-50 studio-modal-scrim flex items-center justify-center p-4 select-none motion-safe:animate-fade-in motion-reduce:animate-none font-sans">
       {/* Modal Dialog Window */}
       <div className="w-full max-w-3xl h-[620px] max-h-[88vh] rounded-2xl bg-[var(--color-paper-2)] border border-white/10 shadow-md flex flex-col overflow-hidden text-xs text-slate-200">
-        
+
         {/* Window Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-white/[0.02] shrink-0">
           <div className="flex items-center gap-2.5">
@@ -342,7 +363,7 @@ export const SettingsModal: React.FC = () => {
 
         {/* Window Body: Sidebar Navigation + Main Panel */}
         <div className="flex-1 flex overflow-hidden">
-          
+
           {/* Left Sidebar Navigation */}
           <nav className="w-48 border-r border-white/10 p-2.5 space-y-1 bg-[var(--color-paper-3)]/70 shrink-0">
             <button
@@ -397,17 +418,60 @@ export const SettingsModal: React.FC = () => {
               <Folder className="w-3.5 h-3.5 text-slate-300" />
               <span>存储与热键</span>
             </button>
+            <button
+              onClick={() => setActiveTab('updates')}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
+                activeTab === 'updates'
+                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
+              }`}
+            >
+              <DownloadCloud className="w-3.5 h-3.5 text-slate-300" />
+              <span>版本与更新</span>
+            </button>
           </nav>
 
           {/* Right Main Content Area */}
           <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-            
+
+            {activeTab === 'updates' && (
+              <section className="space-y-5">
+                <div className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[var(--color-ink)]">应用版本</h3>
+                      <p className="mt-1 text-xs text-[var(--color-muted)]">当前版本 <span className="font-mono text-[var(--color-ink-2)]">v{APP_VERSION}</span></p>
+                    </div>
+                    <button type="button" onClick={() => void handleCheckForUpdates()} disabled={isCheckingUpdate} aria-busy={isCheckingUpdate} className="studio-primary-action inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-xs disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+                      <RefreshCw className={`h-3.5 w-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                      {isCheckingUpdate ? '正在检查…' : '检查更新'}
+                    </button>
+                  </div>
+                  <label className="mt-5 block space-y-1.5">
+                    <span className="text-xs font-medium text-[var(--color-ink-2)]">HTTPS 更新清单地址</span>
+                    <input value={updateManifestUrl} onChange={(event) => { void updateSettings({ updateManifestUrl: event.target.value }); setUpdateCheckResult(null); setUpdateCheckError(''); }} placeholder="https://updates.example.com/stable/latest.json" className="w-full rounded-md border border-[var(--color-rule-2)] bg-[var(--color-paper-3)] px-3 py-2 font-mono text-xs text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]" />
+                  </label>
+                  <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-muted)]">清单只用于检查版本并取得下载地址；安装包由你确认后在浏览器中下载并手动运行，不会静默覆盖用户数据。</p>
+                  {configuredUpdateManifestUrl ? <p className="mt-2 break-all text-[10px] text-[var(--color-muted)]">当前检查源：{configuredUpdateManifestUrl}</p> : <p className="mt-2 text-[11px] text-[var(--color-muted)]">尚未配置发布清单。项目发布者需提供 HTTPS JSON 地址；个人部署也可以在此填写自己的发布清单。</p>}
+                  {updateCheckError && <p role="alert" className="mt-3 rounded-md border border-[var(--color-bad)] bg-[var(--color-bad-soft)] px-3 py-2 text-xs text-[var(--color-bad)]">{updateCheckError}</p>}
+                  {updateCheckResult?.status === 'unconfigured' && <p role="status" className="mt-3 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-2 text-xs text-[var(--color-ink-2)]">{updateCheckResult.message}</p>}
+                  {updateCheckResult?.status === 'current' && <p role="status" className="mt-3 rounded-md border border-[var(--color-ok)] bg-[var(--color-ok-soft)] px-3 py-2 text-xs text-[var(--color-ok)]">当前已是清单中的最新版本 v{updateCheckResult.latestVersion}。</p>}
+                  {updateCheckResult?.status === 'available' && <div role="status" className="mt-3 rounded-md border border-[var(--color-cool)] bg-[var(--color-cool-soft)] p-3 text-xs text-[var(--color-ink)]"><p className="font-semibold">发现新版本 v{updateCheckResult.latestVersion}</p>{updateCheckResult.manifest.releaseNotes && <p className="mt-1 whitespace-pre-wrap text-[var(--color-ink-2)]">{updateCheckResult.manifest.releaseNotes}</p>}<button type="button" onClick={() => void DesktopAdapter.openExternal(updateCheckResult.manifest.downloadUrl)} className="studio-primary-action mt-3 inline-flex min-h-9 items-center gap-2 rounded-md border px-3 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><DownloadCloud className="h-3.5 w-3.5" />打开安装包下载</button></div>}
+                </div>
+                <details className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-4 text-xs text-[var(--color-ink-2)]">
+                  <summary className="cursor-pointer font-medium text-[var(--color-ink)]">发布者如何提供更新清单</summary>
+                  <pre className="mt-3 overflow-x-auto rounded-md bg-[var(--color-paper-3)] p-3 text-[10px] leading-relaxed">{JSON.stringify({ version: '1.1.0', downloadUrl: 'https://downloads.example.com/AI-Infinite-Canvas-Setup.exe', releaseNotes: '本次更新说明' }, null, 2)}</pre>
+                  <p className="mt-2 leading-relaxed">把 JSON 放在 HTTPS 静态地址，并将下载地址指向已签名安装包。没有发布清单时，仍可沿用“下载新版安装器并直接运行”的手动升级方式；卸载程序会另行保留本地数据。</p>
+                </details>
+              </section>
+            )}
+
             {/* ========================================================= */}
             {/* TAB 1: APPEARANCE                                         */}
             {/* ========================================================= */}
             {activeTab === 'appearance' && (
               <div className="space-y-6">
-                
+
                 <section className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] px-4 py-3">
                     <div>
@@ -543,7 +607,7 @@ export const SettingsModal: React.FC = () => {
             {/* ========================================================= */}
             {activeTab === 'api' && (
               <div className="space-y-6">
-                
+
                 {/* Architecture Architecture Banner */}
                 <div className="px-3.5 py-2.5 rounded-lg bg-white/[0.02] border border-white/10 text-slate-300 text-xs leading-relaxed flex items-center justify-between gap-3 font-mono">
                   <div className="flex items-center gap-2 text-[11px]">
@@ -559,7 +623,7 @@ export const SettingsModal: React.FC = () => {
                 {/* SECTION 1: IMAGE GENERATION PIPELINE                  */}
                 {/* ===================================================== */}
                 <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-4">
-                  
+
                   {/* Section 1 Header */}
                   <div className="flex items-center justify-between pb-3 border-b border-white/10">
                     <div>
@@ -605,7 +669,7 @@ export const SettingsModal: React.FC = () => {
                   {/* Mode Content: Cloud vs Local */}
                   {engineMode === 'cloud' ? (
                     <div className="space-y-3.5">
-                      
+
                       {/* Image API Key Input */}
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
@@ -831,7 +895,7 @@ export const SettingsModal: React.FC = () => {
                 {/* SECTION 2: SIDECAR AGENT PIPELINE                     */}
                 {/* ===================================================== */}
                 <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-4">
-                  
+
                   {/* Section 2 Header */}
                   <div className="flex items-center justify-between pb-3 border-b border-white/10">
                     <div>
@@ -1520,7 +1584,7 @@ export const SettingsModal: React.FC = () => {
             {/* ========================================================= */}
             {activeTab === 'defaults' && (
               <div className="space-y-5">
-                
+
                 {/* Aspect Ratio */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">

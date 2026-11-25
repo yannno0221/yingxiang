@@ -596,13 +596,11 @@ export class AIService {
               : 'expand all directions seamlessly';
           const scaleDesc = params.outpaintScale || '1.5x';
           promptForApi = `${prompt} [Outpaint Constraint: ${dirDesc}, canvas scale ${scaleDesc}, extend outer borders seamlessly while preserving original composition, details, and lighting consistency]`;
-        } else if (params.referenceImages && params.referenceImages.length > 1) {
-          const blendInfo = params.referenceImages
-            .map((r, i) => `Ref ${i + 1}(Role: ${r.role}, Weight: ${r.weight.toFixed(2)})`)
-            .join(', ');
-          promptForApi = `${prompt} [Multi-Reference Conditioning: blend features harmoniously from ${blendInfo}]`;
+        } else if (params.referenceImages?.length) {
+          const orderedReferences = params.referenceImages.map((_, index) => index === 0 ? 'image 1 (图一)' : index === 1 ? 'image 2 (图二)' : `image ${index + 1}`).join(', ');
+          promptForApi = `${prompt} [Use the supplied reference images in order: ${orderedReferences}. Preserve each image's identity by its image number.]`;
         } else if (sourceImageUrl) {
-          promptForApi = `${prompt} (Referencing image style and visual elements)`;
+          promptForApi = `${prompt} [Use the supplied reference image as image 1 (图一).]`;
         }
 
         if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
@@ -639,17 +637,38 @@ export class AIService {
         }
 
         const isMaskedEdit = Boolean(params.maskDataUrl && sourceImageUrl);
+        const orderedInputImages = params.referenceImages?.length
+          ? params.referenceImages.map((reference, index) => ({ reference, index })).sort((left, right) => (left.reference.order ?? left.index + 1) - (right.reference.order ?? right.index + 1)).map(({ reference }) => reference.imageUrl)
+          : sourceImageUrl ? [sourceImageUrl] : [];
+        const capabilityParameters = config.modelCapabilities?.parameters || [];
+        const normalizedImageModel = (model || '').toLowerCase().replace(/^openai\//, '');
+        const officialOpenAiHost = (() => { try { return new URL(baseUrl).hostname === 'api.openai.com'; } catch { return false; } })();
+        const officialMultiImageModel = officialOpenAiHost && /^gpt-image-(?:1-mini|1\.5|2(?:\.\d+)?(?:-[a-z0-9-]+)?)(?:-\d{4}-\d{2}-\d{2})?$/.test(normalizedImageModel);
+        const providerDeclaresMultiImage = config.modelCapabilities?.source === 'provider' && capabilityParameters.some((parameter) => ['input_images', 'images', 'image[]'].includes(parameter));
+        const supportsMultipleEditImages = officialMultiImageModel || providerDeclaresMultiImage;
+        if (orderedInputImages.length > 1 && !supportsMultipleEditImages) {
+          throw new Error('当前云端模型未声明多图编辑能力。请选择支持多输入图片的模型，或切换到本地 ComfyUI；不会把未验证的图二字段发送给服务商。');
+        }
+        const shouldUseImageEdit = isMaskedEdit || orderedInputImages.length > 0;
         let requestUrl = `${baseUrl}/images/generations`;
         let requestInit: RequestInit;
-        if (isMaskedEdit) {
-          onProgress?.(35, '正在准备原图与标注蒙版...');
-          const [sourceBlob, maskBlob] = await Promise.all([
-            this.imageUrlToBlob(sourceImageUrl!, signal),
-            this.createOpaqueInpaintMask(params.maskDataUrl!, signal),
+        if (shouldUseImageEdit) {
+          onProgress?.(35, isMaskedEdit ? '正在准备原图与标注蒙版...' : `正在按图一、图二顺序准备 ${orderedInputImages.length} 张参考图...`);
+          const [sourceBlobs, maskBlob] = await Promise.all([
+            Promise.all(orderedInputImages.map((imageUrl) => this.imageUrlToBlob(imageUrl, signal))),
+            isMaskedEdit ? this.createOpaqueInpaintMask(params.maskDataUrl!, signal) : Promise.resolve(null),
           ]);
           const formData = new FormData();
-          formData.append('image', sourceBlob, 'canvas-source.png');
-          formData.append('mask', maskBlob, 'canvas-mask.png');
+          if (sourceBlobs.length === 1) {
+            formData.append('image', sourceBlobs[0], 'canvas-reference-1.png');
+          } else if (config.modelCapabilities?.parameters?.includes('image[]') || officialMultiImageModel) {
+            sourceBlobs.forEach((blob, index) => formData.append('image[]', blob, `canvas-reference-${index + 1}.png`));
+          } else if (config.modelCapabilities?.parameters?.includes('input_images')) {
+            sourceBlobs.forEach((blob, index) => formData.append('input_images[]', blob, `canvas-reference-${index + 1}.png`));
+          } else {
+            sourceBlobs.forEach((blob, index) => formData.append('images[]', blob, `canvas-reference-${index + 1}.png`));
+          }
+          if (maskBlob) formData.append('mask', maskBlob, 'canvas-mask.png');
           formData.append('model', model || 'dall-e-3');
           formData.append('prompt', promptForApi);
           formData.append('n', '1');
@@ -1068,16 +1087,34 @@ export class AIService {
   /**
    * Helper to extract ```prompt ... ``` blocks from markdown response
    */
+  /** Extract image-generation prompt blocks from provider markdown responses. */
   static extractPrompts(text: string): string[] {
     const prompts: string[] = [];
     const regex = /```prompt\s*([\s\S]*?)```/gi;
-    let match;
+    let match: RegExpExecArray | null;
     while ((match = regex.exec(text)) !== null) {
-      const p = match[1].trim();
-      if (p) prompts.push(p);
+      const prompt = match[1].trim();
+      if (prompt) prompts.push(prompt);
     }
     return prompts;
   }
+
+  static extractBilingualPrompts(text: string): { english?: string; chinese?: string; analysis?: string } {
+    const trimmed = text.trim().replace(/^```json\s*/i, "").replace(/\s*```$/, "");
+    try {
+      const parsed = JSON.parse(trimmed);
+      const english = typeof parsed.prompt_en === "string" ? parsed.prompt_en.trim() : "";
+      const chinese = typeof parsed.prompt_zh === "string" ? parsed.prompt_zh.trim() : "";
+      const analysis = typeof parsed.analysis_zh === "string" ? parsed.analysis_zh.trim() : "";
+      if (english && chinese) return { english, chinese, analysis: analysis || undefined };
+    } catch { /* providers that ignore JSON mode are handled by the labelled format below */ }
+    const englishMatch = trimmed.match(/(?:ENGLISH PROMPT|英文提示词)\s*[:：]\s*([\s\S]*?)(?=\n\s*(?:CHINESE PROMPT|中文提示词)\s*[:：]|$)/i);
+    const chineseMatch = trimmed.match(/(?:CHINESE PROMPT|中文提示词)\s*[:：]\s*([\s\S]*?)(?=\n\s*ANALYSIS\s*[:：]|$)/i);
+    const analysisMatch = trimmed.match(/ANALYSIS\s*[:：]\s*([\s\S]*)$/i);
+    const clean = (value?: string) => value?.replace(/```(?:prompt|json)?/gi, "").replace(/```/g, "").trim() || undefined;
+    return { english: clean(englishMatch?.[1]), chinese: clean(chineseMatch?.[1]), analysis: clean(analysisMatch?.[1]) };
+  }
+
 
   /**
    * Probes connectivity to the Image Generation API endpoint.
@@ -1401,6 +1438,7 @@ export class AIService {
     } = {}
   ): Promise<{
     prompt: string;
+    promptZh?: string;
     analysis?: string;
     suggestedPrompts: string[];
   }> {
@@ -1415,6 +1453,7 @@ export class AIService {
       await new Promise((r) => setTimeout(r, 600));
       return {
         prompt: 'masterpiece, 8k resolution, cinematic lighting, dramatic perspective, detailed texture, ultra-high definition, volumetric lighting, photorealistic',
+        promptZh: '杰作，8K 分辨率，电影级布光，戏剧性透视，细腻纹理，超高清，体积光，写实质感',
         analysis: '主体视觉结构分明，明暗反差强烈，透视纵深优异，已提炼为最适合 FLUX / DALL-E / SDXL 复现的标准提示词。',
         suggestedPrompts: [
           'masterpiece, 8k resolution, cinematic lighting, dramatic perspective, detailed texture, photorealistic',
@@ -1423,14 +1462,9 @@ export class AIService {
       };
     }
 
-    const systemPrompt = `You are an expert AI Prompt Engineer and Visual Reverse-Architect.
-Given an input image, thoroughly analyze its visual composition, lighting, artistic style, materials, mood, and camera perspective.
-Output a production-grade, highly effective generation prompt in English that can be directly fed into modern image generators like FLUX, Midjourney, DALL-E, or Stable Diffusion.
-Also enclose the primary prompt in a codeblock:
-\`\`\`prompt
-[your complete high quality generation prompt here]
-\`\`\`
-And provide a brief 2-sentence summary in Chinese of key visual elements.`;
+    const systemPrompt = `You are an expert AI prompt engineer and visual reverse architect.
+Analyze the image once, then write two semantically identical generation prompts: a detailed English prompt and a faithful Chinese translation. Both versions must preserve the same subject, composition, lighting, style, materials, mood, and camera details. Do not add, omit, or embellish details in either language. Keep the English version directly usable by image generators.
+Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"...","analysis_zh":"..."}. Do not wrap it in markdown.`;
 
     const userPrompt = '请深度反推解析这张参考图像，生成最精准的 AI 绘图提示词。';
 
@@ -1493,9 +1527,11 @@ And provide a brief 2-sentence summary in Chinese of key visual elements.`;
         content = String(data.content || '');
       }
 
-      const suggestedPrompts = this.extractPrompts(content);
-      const prompt = suggestedPrompts[0] || content.replace(/```[\s\S]*?```/g, '').trim().slice(0, 300);
-      return { prompt, analysis: content, suggestedPrompts };
+      const bilingual = this.extractBilingualPrompts(content);
+      const prompt = bilingual.english || this.extractPrompts(content)[0];
+      const promptZh = bilingual.chinese;
+      if (!prompt || !promptZh) throw new Error('模型未返回完整的中英文双语提示词，请重试或更换视觉模型。');
+      return { prompt, promptZh, analysis: bilingual.analysis || content, suggestedPrompts: [prompt] };
     }
 
     // OpenAI Compatible multimodal
@@ -1548,10 +1584,12 @@ And provide a brief 2-sentence summary in Chinese of key visual elements.`;
     }
 
     const content = data.choices?.[0]?.message?.content || '';
-    const suggestedPrompts = this.extractPrompts(content);
-    const prompt = suggestedPrompts[0] || content.replace(/```[\s\S]*?```/g, '').trim().slice(0, 300);
+    const bilingual = this.extractBilingualPrompts(content);
+    const prompt = bilingual.english || this.extractPrompts(content)[0];
+    const promptZh = bilingual.chinese;
+    if (!prompt || !promptZh) throw new Error('模型未返回完整的中英文双语提示词，请重试或更换视觉模型。');
 
-    return { prompt, analysis: content, suggestedPrompts };
+    return { prompt, promptZh, analysis: bilingual.analysis || content, suggestedPrompts: [prompt] };
   }
 
   /**

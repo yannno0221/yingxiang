@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Images, Maximize2, PanelRight, Search, Star, Trash2, X } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
+import { useProjectStore } from '../../store/projectStore';
+import { db } from '../../db';
+import { ProjectData } from '../../types';
 import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
 import { ImageCacheService } from '../../services/imageCache';
 import { NativeBackendBridge } from '../../services/nativeBackendBridge';
-import { collectHistoryGalleryAssets, GeneratedOutputImage, HistoryGalleryAsset, HISTORY_GALLERY_DRAG_TYPE, mergeHistoryGalleryAssets } from '../../services/historyGallery';
+import { collectHistoryGalleryAssets, GeneratedOutputImage, HistoryGalleryAsset, HISTORY_GALLERY_DRAG_TYPE, mergeHistoryGalleryAssets, removeHistoryGalleryAssetsFromNodes } from '../../services/historyGallery';
 
 type GalleryResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+const getToolbarBottom = () => typeof document === 'undefined' ? 88 : Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--studio-toolbar-bottom')) || 88;
 
 const GALLERY_RESIZE_HANDLES: Array<{ direction: GalleryResizeDirection; className: string; label: string }> = [
   { direction: 'n', className: 'absolute -top-1.5 left-4 right-4 z-40 h-3 cursor-ns-resize', label: '上边' },
@@ -27,6 +32,7 @@ interface HistoryGalleryModalProps {
 
 export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen, onClose }) => {
   const nodes = useCanvasStore((state) => state.nodes);
+  const activeProject = useProjectStore((state) => state.activeProject);
   const addNode = useCanvasStore((state) => state.addNode);
   const deleteGalleryAssets = useCanvasStore((state) => state.deleteGalleryAssets);
   const { toast } = useToast();
@@ -37,6 +43,8 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteConfirmAssets, setDeleteConfirmAssets] = useState<HistoryGalleryAsset[] | null>(null);
   const [outputImages, setOutputImages] = useState<GeneratedOutputImage[]>([]);
+  const [galleryProjects, setGalleryProjects] = useState<ProjectData[]>([]);
+  const [galleryScope, setGalleryScope] = useState('current');
   const [isLoadingOutputs, setIsLoadingOutputs] = useState(false);
   const [panelMode, setPanelMode] = useState<'docked' | 'floating'>('docked');
   const [panelWidth, setPanelWidth] = useState(480);
@@ -51,7 +59,9 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const refreshOutputImages = useCallback(async () => {
     setIsLoadingOutputs(true);
     try {
-      setOutputImages(await NativeBackendBridge.getHistoryImages(500));
+      const [images, projects] = await Promise.all([NativeBackendBridge.getHistoryImages(500), db.projects.toArray()]);
+      setOutputImages(images);
+      setGalleryProjects(projects.sort((left, right) => right.updatedAt - left.updatedAt));
     } finally {
       setIsLoadingOutputs(false);
     }
@@ -82,7 +92,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
         dragRef.current.hasDetached = true;
         setPanelMode('floating');
       }
-      setPanelPosition({ x: Math.max(8, Math.min(window.innerWidth - 72, dragRef.current.initialX + deltaX)), y: Math.max(8, Math.min(window.innerHeight - 64, dragRef.current.initialY + deltaY)) });
+      setPanelPosition({ x: Math.max(8, Math.min(window.innerWidth - 72, dragRef.current.initialX + deltaX)), y: Math.max(getToolbarBottom() + 8, Math.min(window.innerHeight - 64, dragRef.current.initialY + deltaY)) });
     };
     const handleMouseUp = () => setIsDraggingPanel(false);
     window.addEventListener('mousemove', handleMouseMove);
@@ -110,7 +120,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
       else if (direction.includes('n')) { height = Math.max(minHeight, Math.min(maxHeight, initialHeight - deltaY)); y = initialY + initialHeight - height; }
       setPanelWidth(width);
       setPanelHeight(height);
-      setPanelPosition({ x: Math.max(8, Math.min(window.innerWidth - Math.min(width, window.innerWidth - 16) - 8, x)), y: Math.max(8, Math.min(window.innerHeight - Math.min(height, window.innerHeight - 16) - 8, y)) });
+      setPanelPosition({ x: Math.max(8, Math.min(window.innerWidth - Math.min(width, window.innerWidth - 16) - 8, x)), y: Math.max(getToolbarBottom() + 8, Math.min(window.innerHeight - Math.min(height, window.innerHeight - 16) - 8, y)) });
     };
     const handleMouseUp = () => setIsResizingFloating(false);
     window.addEventListener('mousemove', handleMouseMove);
@@ -118,15 +128,32 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
     return () => { window.removeEventListener('mousemove', handleMouseMove); window.removeEventListener('mouseup', handleMouseUp); };
   }, [isResizingFloating]);
 
-  const projectAssets = useMemo(() => collectHistoryGalleryAssets(nodes), [nodes]);
-  const allAssets = useMemo(() => mergeHistoryGalleryAssets(projectAssets, outputImages), [projectAssets, outputImages]);
+  const projectAssets = useMemo(() => {
+    if (galleryScope === 'current') {
+      return collectHistoryGalleryAssets(nodes, { id: activeProject?.id || 'current', name: activeProject?.name || '当前工程' }).map((asset) => ({ ...asset, id: `${activeProject?.id || 'current'}:${asset.id}` }));
+    }
+    const currentId = activeProject?.id;
+    const sources = galleryProjects.map((project) => currentId === project.id && activeProject ? { ...project, ...activeProject, nodes } : project);
+    if (galleryScope === 'all' && activeProject && !sources.some((project) => project.id === activeProject.id)) sources.unshift({ ...activeProject, nodes });
+    const selectedProjects = galleryScope === 'all'
+      ? sources
+      : sources.filter((project) => project.id === galleryScope);
+    return selectedProjects.flatMap((project) => collectHistoryGalleryAssets(project.nodes || [], { id: project.id, name: project.name }).map((asset) => ({ ...asset, id: `${project.id}:${asset.id}` })));
+  }, [nodes, activeProject?.id, activeProject?.name, galleryProjects, galleryScope]);
+  const mergedAssets = useMemo(() => mergeHistoryGalleryAssets(projectAssets, outputImages), [projectAssets, outputImages]);
+  const allAssets = useMemo(() => {
+    if (galleryScope === 'all') return mergedAssets;
+    const projectId = galleryScope === 'current' ? activeProject?.id || 'current' : galleryScope;
+    return mergedAssets.filter((item) => item.projectId === projectId);
+  }, [mergedAssets, galleryScope, activeProject?.id]);
   const filteredAssets = useMemo(() => allAssets.filter((item) => {
     if (onlyFavorites && !item.isFavorite) return false;
     if (!searchQuery.trim()) return true;
     const query = searchQuery.toLocaleLowerCase();
     return item.prompt.toLocaleLowerCase().includes(query) ||
       item.nodeTitle.toLocaleLowerCase().includes(query) ||
-      (item.model || '').toLocaleLowerCase().includes(query);
+      (item.model || '').toLocaleLowerCase().includes(query) ||
+      (item.projectName || '').toLocaleLowerCase().includes(query);
   }), [allAssets, searchQuery, onlyFavorites]);
 
   const getCanvasPosition = () => {
@@ -164,22 +191,54 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
 
   const confirmDelete = async () => {
     const assets = deleteConfirmAssets || [];
-    const outputAssets = assets.filter((asset) => asset.outputRelativePath);
+    const outputAssets = assets.filter((asset) => asset.kind === 'output' && asset.outputRelativePath);
     const deletion = outputAssets.length
       ? await NativeBackendBridge.deleteHistoryImages([...new Set(outputAssets.map((asset) => asset.outputRelativePath!))])
       : { success: true, deletedRelativePaths: [], failedRelativePaths: [] };
     const deletedPaths = new Set(deletion.deletedRelativePaths);
     const deletableAssets = assets.filter((asset) => !asset.outputRelativePath || deletedPaths.has(asset.outputRelativePath));
-    const removedReferences = deletableAssets.length
-      ? deleteGalleryAssets(deletableAssets.map((asset) => asset.url))
-      : 0;
+    let removedReferences = 0;
+    const logicalAssets = deletableAssets.filter((asset) => asset.kind !== 'output');
+    const byProject = new Map<string, HistoryGalleryAsset[]>();
+    logicalAssets.forEach((asset) => {
+      if (!asset.projectId) return;
+      const group = byProject.get(asset.projectId) || [];
+      group.push(asset);
+      byProject.set(asset.projectId, group);
+    });
+    for (const [projectId, projectAssets] of byProject) {
+      const scopedAssets = projectAssets;
+      const storedProject = projectId === activeProject?.id ? activeProject : await db.projects.get(projectId);
+      const resultProject = { project: storedProject, nodes: projectId === activeProject?.id ? useCanvasStore.getState().nodes : storedProject?.nodes || [] };
+      if (!resultProject.project) continue;
+      const result = removeHistoryGalleryAssetsFromNodes(resultProject.nodes, scopedAssets);
+      if (!result.removedCount) continue;
+
+      if (projectId === activeProject?.id) {
+        removedReferences += deleteGalleryAssets(scopedAssets.map((asset) => asset.id));
+        continue;
+      }
+
+      const updatedAt = Date.now();
+      const removedConnections = new Set(result.removedConnections.map((connection) => connection.targetNodeId + ':' + connection.sourceNodeId));
+      const edges = (resultProject.project.edges || []).filter((edge: any) => !removedConnections.has(edge.target + ':' + edge.source));
+      await db.projects.update(projectId, { nodes: result.nodes, edges, nodeCount: result.nodes.length, updatedAt });
+      removedReferences += result.removedCount;
+      setGalleryProjects((current) => current.map((item) => item.id === projectId ? { ...item, nodes: result.nodes, edges, nodeCount: result.nodes.length, updatedAt } : item));
+      const sync = await NativeBackendBridge.syncToSqlite({
+        project: { id: resultProject.project.id, title: resultProject.project.name, description: resultProject.project.description, viewport: resultProject.project.viewport, createdAt: resultProject.project.createdAt, updatedAt },
+        nodes: result.nodes,
+        edges,
+      });
+      if (!sync.success) toast('工程本地存储已更新，但桌面 SQLite 镜像同步失败。', 'error');
+    }
     const removedIds = new Set(deletableAssets.map((asset) => asset.id));
     setSelectedIds((current) => current.filter((id) => !removedIds.has(id)));
     if (previewItem && removedIds.has(previewItem.id)) setPreviewItem(null);
     setOutputImages((current) => current.filter((image) => !deletedPaths.has(image.relativePath)));
     setDeleteConfirmAssets(null);
 
-    const removedCount = Math.max(removedReferences, deletableAssets.length);
+    const removedCount = Math.max(removedReferences, deletableAssets.filter((asset) => asset.kind === 'output').length);
     if (deletion.failedRelativePaths.length) {
       toast(removedCount
         ? `已删除 ${removedCount} 张，另有 ${deletion.failedRelativePaths.length} 张无法从输出文件夹删除`
@@ -214,14 +273,14 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const isFloating = panelMode === 'floating';
   const visibleWidth = Math.min(panelWidth, Math.max(320, window.innerWidth - 24));
   const panelStyle: React.CSSProperties = isFloating
-    ? { left: panelPosition.x, top: panelPosition.y, width: visibleWidth, height: panelHeight, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)' }
-    : { left: 12, top: 64, bottom: 12, width: visibleWidth };
+    ? { left: panelPosition.x, top: `max(calc(var(--studio-toolbar-bottom, 88px) + 8px), ${panelPosition.y}px)`, width: visibleWidth, height: panelHeight, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - var(--studio-toolbar-bottom, 88px) - 16px)' }
+    : { left: 12, bottom: 12, width: visibleWidth };
 
   const handleHeaderMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
     if (target.closest('button, input, textarea, select, label')) return;
     event.preventDefault();
-    dragRef.current = { startX: event.clientX, startY: event.clientY, initialX: isFloating ? panelPosition.x : 12, initialY: isFloating ? panelPosition.y : 64, hasDetached: false };
+    dragRef.current = { startX: event.clientX, startY: event.clientY, initialX: isFloating ? panelPosition.x : 12, initialY: isFloating ? Math.max(getToolbarBottom() + 8, panelPosition.y) : getToolbarBottom() + 8, hasDetached: false };
     setIsDraggingPanel(true);
   };
 
@@ -233,7 +292,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   };
 
   const togglePanelMode = () => {
-    if (!isFloating) { setPanelPosition({ x: 12, y: 64 }); setPanelHeight(Math.max(360, Math.min(680, window.innerHeight - 80))); setPanelMode('floating'); }
+    if (!isFloating) { const toolbarBottom = getToolbarBottom(); setPanelPosition({ x: 12, y: toolbarBottom + 8 }); setPanelHeight(Math.max(360, Math.min(680, window.innerHeight - toolbarBottom - 20))); setPanelMode('floating'); }
     else setPanelMode('docked');
   };
 
@@ -244,7 +303,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
       <aside
         role="dialog"
         aria-modal="false"
-        aria-label="画布历史图库"
+        aria-label="历史图库"
         data-mode={panelMode}
         data-testid="history-gallery-panel"
         style={panelStyle}
@@ -252,15 +311,18 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
       >
         {panelMode === 'docked' && <div role="separator" aria-label="调整历史图库宽度" data-testid="history-gallery-docked-resize" onMouseDown={(event) => { event.preventDefault(); setIsResizingDocked(true); }} className="history-gallery__dock-resize-hitbox" title="拖动调整图库宽度"><div className="history-gallery__dock-resize-indicator" /></div>}
         <div data-testid="history-gallery-titlebar" onMouseDown={handleHeaderMouseDown} title={isFloating ? '按住标题栏拖拽移动图库' : '按住标题栏拖出为浮动图库'} className={`studio-sidecar__header flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}>
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Images className="h-4 w-4 shrink-0 text-[var(--color-ink-2)]" />
-            <div className="min-w-0">
-              <h2 className="truncate text-[13px] font-semibold text-[var(--color-ink)]">历史图库</h2>
-              <p className="mt-0.5 truncate text-[10px] text-[var(--color-muted)]">读取输出文件夹与当前画布；拖拽图片可放回画布</p>
-            </div>
-            <span className="shrink-0 rounded border border-[var(--color-rule)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--color-muted)]">
-              {filteredAssets.length}/{allAssets.length}
-            </span>
+            <h2 className="shrink-0 truncate text-[13px] font-semibold text-[var(--color-ink)]">历史图库</h2>
+            <label className="flex min-w-0 items-center gap-1.5 text-[10px] text-[var(--color-muted)]">
+              <span className="shrink-0">工程</span>
+              <select aria-label="选择历史图库工程范围" value={galleryScope} onChange={(event) => { setGalleryScope(event.target.value); setSelectedIds([]); }} className="history-gallery__project-select">
+                <option value="current">本画布 · {activeProject?.name || '当前工程'}</option>
+                {galleryProjects.filter((project) => project.id !== activeProject?.id).map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+                <option value="all">所有画布</option>
+              </select>
+            </label>
+            <span className="shrink-0 rounded border border-[var(--color-rule)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--color-muted)]">{filteredAssets.length}/{allAssets.length}</span>
           </div>
           <div className="flex shrink-0 items-center gap-1" onMouseDown={(event) => event.stopPropagation()}>
             <button type="button" onClick={() => void refreshOutputImages()} aria-label="刷新图库" title="重新扫描输出文件夹" className="studio-control-muted rounded-md border px-2 py-1.5 text-[11px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
@@ -312,7 +374,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
         <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
           {filteredAssets.length ? (
             <div className="history-gallery-grid">
-              {filteredAssets.map((item) => {
+              {filteredAssets.map((item, index) => {
                 const isSelected = selectedIds.includes(item.id);
                 return (
                   <article
@@ -328,7 +390,8 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
                         src={item.url}
                         alt={item.prompt || item.nodeTitle}
                         draggable={false}
-                        loading="lazy"
+                        loading={index === 0 ? "eager" : "lazy"}
+                        {...({ fetchpriority: index === 0 ? "high" : "auto" } as any)}
                         className="h-full w-full select-none object-cover"
                         onError={async (event) => {
                           const image = event.currentTarget;
@@ -382,7 +445,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
         <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/65 p-4" onClick={() => setDeleteConfirmAssets(null)}>
           <div role="alertdialog" aria-modal="true" className="w-full max-w-sm rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-4 shadow-lg" onClick={(event) => event.stopPropagation()}>
             <h3 className="text-sm font-semibold">删除所选历史图片？</h3>
-            <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-muted)]">{deleteConfirmAssets.some((asset) => asset.outputRelativePath) ? '将从输出文件夹永久删除所选物理图片，并移除当前画布中的相关引用。' : '将从当前画布的节点结果、变体和参考图中移除所选图片引用。'}</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-muted)]">{deleteConfirmAssets.some((asset) => asset.outputRelativePath) ? `将从输出文件夹永久删除所选物理图片；同时，仅从当前选择范围里的对应工程节点移除引用${[...new Set(deleteConfirmAssets.map((asset) => asset.projectName).filter(Boolean))].length ? `（${[...new Set(deleteConfirmAssets.map((asset) => asset.projectName).filter(Boolean))].join('、')}）` : ''}。` : `将从 ${[...new Set(deleteConfirmAssets.map((asset) => asset.projectName).filter(Boolean))].join('、') || '本画布'} 的节点结果、变体和参考图中移除所选图片引用。`}</p>
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={() => setDeleteConfirmAssets(null)} className="studio-control-muted rounded border px-3 py-1.5 text-[11px]">取消</button>
               <button type="button" onClick={confirmDelete} className="studio-primary-action rounded px-3 py-1.5 text-[11px]">确认删除</button>

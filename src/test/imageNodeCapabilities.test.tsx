@@ -40,6 +40,28 @@ describe('ImageNode model capability controls', () => {
     expect(screen.getByRole('button', { name: /立即生成图像/ })).toHaveClass('image-generation-primary-action');
   });
 
+  it('shows ordered reference images without unverified role or weight controls', () => {
+    const referenceData = {
+      ...node.data,
+      params: {
+        ...node.data.params,
+        sourceImageUrl: 'data:image/png;base64,one',
+        referenceImages: [
+          { id: 'reference-one', sourceNodeId: 'source-one', imageUrl: 'data:image/png;base64,one', role: 'style', weight: 1, order: 1, title: '主体图' },
+          { id: 'reference-two', sourceNodeId: 'source-two', imageUrl: 'data:image/png;base64,two', role: 'composition', weight: 1, order: 2, title: '场景图' },
+        ],
+      },
+    };
+    useCanvasStore.setState({ nodes: [{ ...node, data: referenceData } as any], edges: [], selectedNodeId: node.id, selectedNodeIds: [node.id] });
+    render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={referenceData} selected /></ReactFlowProvider></ToastProvider>);
+    expect(screen.getByText('图一')).toBeTruthy();
+    expect(screen.getByText('图二')).toBeTruthy();
+    expect(screen.getByText('主体图')).toBeTruthy();
+    expect(screen.getByText('场景图')).toBeTruthy();
+    expect(screen.queryByText(/角色:/)).toBeNull();
+    expect(document.querySelector('input[type="range"]')).toBeNull();
+  });
+
   it('shows model-declared sizes/formats and persists node selections', () => {
     const view = render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
     fireEvent.click(screen.getByRole('button', { name: '展开参数' }));

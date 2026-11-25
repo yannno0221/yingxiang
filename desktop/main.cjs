@@ -1,6 +1,6 @@
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
 const { createBackendServer } = require('./backend.cjs');
 
 const PRODUCT_NAME = 'AI Infinite Canvas';
@@ -13,6 +13,22 @@ let isQuitting = false;
 
 app.setName(PRODUCT_NAME);
 app.setAppUserModelId('com.ai.infinitecanvas.desktop');
+
+function getWindowFromEvent(event) {
+  return BrowserWindow.fromWebContents(event.sender);
+}
+
+ipcMain.handle('desktop-window:set-theme', (event, themeMode) => {
+  const window = getWindowFromEvent(event);
+  if (!window || window.isDestroyed()) return false;
+  const palette = {
+    dark: { color: '#1a1d22', symbolColor: '#eff2f6' },
+    light: { color: '#f1f3f6', symbolColor: '#313943' },
+  }[themeMode];
+  if (!palette) return false;
+  window.setTitleBarOverlay({ ...palette, height: 38 });
+  return true;
+});
 if (isSmokeTest && process.env.AI_CANVAS_SMOKE_USER_DATA) {
   app.setPath('userData', process.env.AI_CANVAS_SMOKE_USER_DATA);
 }
@@ -94,6 +110,8 @@ async function createMainWindow() {
     height: 920,
     minWidth: 1024,
     minHeight: 700,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#1a1d22', symbolColor: '#eff2f6', height: 38 },
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#101216',
@@ -110,6 +128,12 @@ async function createMainWindow() {
   window.once('ready-to-show', () => {
     if (!window.isDestroyed() && !isSmokeTest) window.show();
   });
+
+  if (isSmokeTest) {
+    window.webContents.on('console-message', (event) => console.log('[renderer:' + event.level + ']', event.message));
+    window.webContents.on('render-process-gone', (_event, details) => console.error('[renderer process gone]', JSON.stringify(details)));
+    window.webContents.on('did-fail-load', (_event, code, description, url) => console.error('[renderer load failed]', code, description, url));
+  }
 
   window.webContents.setWindowOpenHandler(({ url }) => {
     void openExternalUrl(url);
@@ -129,8 +153,22 @@ async function createMainWindow() {
 
   await window.loadURL(`${backendUrl}/`);
   if (isSmokeTest) {
-    const rendererReady = await window.webContents.executeJavaScript("document.readyState === 'complete' && Boolean(document.getElementById('root')?.childElementCount) && window.__IS_DESKTOP__ === true");
-    if (!rendererReady) throw new Error('Packaged renderer did not initialize its React root or desktop bridge');
+    let rendererState;
+    let rendererReady = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      rendererState = await window.webContents.executeJavaScript("({ readyState: document.readyState, rootChildren: document.getElementById('root')?.childElementCount || 0, isDesktop: window.__IS_DESKTOP__ === true, hasWindowBridge: Boolean(window.desktopWindow), hasIdentityStrip: Boolean(document.querySelector('.app-brand-strip')), url: location.href })");
+      rendererReady = rendererState.readyState === 'complete' && rendererState.rootChildren > 0 && rendererState.isDesktop && rendererState.hasWindowBridge && rendererState.hasIdentityStrip;
+      if (rendererReady) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    console.log('[smoke renderer state]', JSON.stringify(rendererState));
+    if (!rendererReady) throw new Error('Packaged renderer did not initialize correctly: ' + JSON.stringify(rendererState));
+    const lightTitleBarApplied = await window.webContents.executeJavaScript("window.desktopWindow.setTheme('light')");
+    const darkTitleBarApplied = await window.webContents.executeJavaScript("window.desktopWindow.setTheme('dark')");
+    const invalidTitleBarRejected = await window.webContents.executeJavaScript("window.desktopWindow.setTheme('auto')");
+    if (lightTitleBarApplied !== true || darkTitleBarApplied !== true || invalidTitleBarRejected !== false) {
+      throw new Error('Native title bar overlay theme bridge did not accept supported themes safely');
+    }
     if (process.env.AI_CANVAS_SMOKE_READY_FILE) fs.writeFileSync(process.env.AI_CANVAS_SMOKE_READY_FILE, 'ready', 'utf8');
   }
 }

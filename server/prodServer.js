@@ -12,6 +12,7 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const APP_VERSION = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8')).version;
 
 const PORT = Number(process.env.PORT || 8080);
 const DIST_DIR = path.resolve(__dirname, '../dist');
@@ -52,7 +53,7 @@ const server = http.createServer(async (req, res) => {
   // 2. Health check
   if (url === '/api/health' || url === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: 'healthy', uptime: process.uptime(), version: '1.0.0', collaboration: { enabled: Boolean(collabSecret), activeRooms: collabGateway.activeRooms() } }));
+    res.end(JSON.stringify({ status: 'healthy', uptime: process.uptime(), version: APP_VERSION, collaboration: { enabled: Boolean(collabSecret), activeRooms: collabGateway.activeRooms() } }));
     return;
   }
 

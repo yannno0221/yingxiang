@@ -40,7 +40,7 @@ import { instantiateWorkflowMacro } from '../services/macroPresets';
 import { PromptMatrixService, MatrixPermutation } from '../services/promptMatrix';
 import { ColorPaletteService } from '../services/colorPalette';
 import { AssetExporter, ExportZipOptions } from '../services/assetExporter';
-import { removeHistoryAssetsFromNodes } from '../services/historyGallery';
+import { collectHistoryGalleryAssets, removeHistoryGalleryAssetsFromNodes } from '../services/historyGallery';
 import { ImageCacheService } from '../services/imageCache';
 
 export interface CanvasState {
@@ -112,6 +112,7 @@ export interface CanvasState {
     title?: string;
     inputImageUrl?: string;
     extractedPrompt?: string;
+    extractedPromptZh?: string;
     parentId?: string;
   }) => string;
 
@@ -124,9 +125,9 @@ export interface CanvasState {
     backgroundColor?: 'dark' | 'light';
   }) => string;
 
-  updateNodeData: (id: string, partial: Partial<CanvasNodeData | any>) => void;
+  updateNodeData: (id: string, partial: Partial<CanvasNodeData | any>, persist?: boolean) => void;
   updateNodeParams: (id: string, partial: Partial<ImageGenerationParams>) => void;
-  
+
   evolveFromNode: (sourceNodeId: string, prompt?: string, targetPos?: { x: number; y: number }) => string | null;
   outpaintFromNode: (sourceNodeId: string) => string | null;
   evolveFromSketch: (sketchNodeId: string, prompt?: string) => string | null;
@@ -154,7 +155,7 @@ export interface CanvasState {
   ungroupFrame: (frameId: string) => void;
   deleteFrame: (frameId: string, deleteChildren?: boolean) => void;
   toggleFrameCollapse: (frameId: string) => void;
-  updateFrameData: (frameId: string, partial: Partial<CanvasFrameData>) => void;
+  updateFrameData: (frameId: string, partial: Partial<CanvasFrameData>, persist?: boolean) => void;
   autoLayoutFrame: (frameId: string, mode: FrameLayoutMode) => void;
   generateFrameNodes: (frameId: string) => Promise<void>;
   downloadFrameImages: (frameId: string) => Promise<{ count: number }>;
@@ -179,11 +180,6 @@ export interface CanvasState {
       frameTheme?: FrameThemeColor;
     }
   ) => { createdNodeIds: string[]; frameId?: string | null };
-  updateReferenceImage: (
-    targetNodeId: string,
-    refId: string,
-    partial: Partial<ReferenceImageItem>
-  ) => void;
   removeReferenceImage: (targetNodeId: string, refId: string) => void;
 
   createPaletteStickyNote: (
@@ -258,11 +254,17 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().setSelectedNodeIds([childId]);
     return childId;
   },
-  deleteGalleryAssets: (assetUrls) => {
-    const result = removeHistoryAssetsFromNodes(get().nodes, assetUrls);
+  deleteGalleryAssets: (assetIds) => {
+    const state = get();
+    const activeProject = useProjectStore.getState().activeProject;
+    const project = { id: activeProject?.id || 'current', name: activeProject?.name || '当前工程' };
+    const selectedIds = new Set(assetIds);
+    const selectedAssets = collectHistoryGalleryAssets(state.nodes, project).map((asset) => ({ ...asset, id: project.id + ':' + asset.id })).filter((asset) => selectedIds.has(asset.id));
+    const result = removeHistoryGalleryAssetsFromNodes(state.nodes, selectedAssets);
     if (result.removedCount === 0) return 0;
     get().takeSnapshot();
-    set({ nodes: result.nodes });
+    const removed = new Set(result.removedConnections.map((connection) => connection.targetNodeId + ':' + connection.sourceNodeId));
+    set({ nodes: result.nodes, edges: get().edges.filter((edge) => !removed.has(edge.target + ':' + edge.source)) });
     get().triggerAutoSave();
     return result.removedCount;
   },
@@ -417,7 +419,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         selectedNodeId: selectedIds.length > 0 ? selectedIds[0] : null,
       };
     });
-    get().triggerAutoSave();
+    if (changes.some((change) => change.type === 'remove' || change.type === 'add')) {
+      get().triggerAutoSave();
+    }
   },
 
   onEdgesChange: (changes) => {
@@ -443,7 +447,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
                 params: {
                   ...node.data.params,
                   sourceImageUrl: nextRefs[0]?.imageUrl || undefined,
-                  referenceImages: nextRefs,
+                  referenceImages: nextRefs.map((ref, index) => ({ ...ref, order: index + 1 })),
                 },
               },
             };
@@ -457,7 +461,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       edges: applyEdgeChanges(changes, state.edges),
       nodes: updatedNodes,
     });
-    get().triggerAutoSave();
+    if (changes.some((change) => change.type === 'remove' || change.type === 'add' || change.type === 'replace')) {
+      get().triggerAutoSave();
+    }
   },
 
   onConnect: (connection) => {
@@ -479,31 +485,31 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             sourceNodeId: targetNode.data.parentId || '',
             imageUrl: targetNode.data.params.sourceImageUrl,
             role: 'style' as ReferenceConditionType,
-            weight: 0.8,
+            weight: 1,
+            order: 1,
             title: '主参考源',
           }] : []);
 
-      let newRole: ReferenceConditionType = 'style';
-      let edgeLabel = '🎨 风格参考';
-      if (sourceNode?.type === 'textNode') {
-        edgeLabel = '📝 提示词注入';
-      } else if (targetNode?.type === 'textNode') {
-        edgeLabel = '👁️ 视觉反推源';
-      } else if (isSketch) {
-        newRole = 'composition';
-        edgeLabel = '✏️ 线稿草图参考';
-      } else if (existingRefs.length === 1) {
-        newRole = 'composition';
-        edgeLabel = '📐 构图/线稿参考';
-      } else if (existingRefs.length === 2) {
-        newRole = 'character';
-        edgeLabel = '👤 角色一致性参考';
-      } else if (existingRefs.length >= 3) {
-        newRole = 'content';
-        edgeLabel = '🌿 多源融合参考';
+      if (targetNode?.type === 'imageNode' && sourceNode?.type !== 'textNode' && refImgUrl) {
+        const exists = existingRefs.some((reference) => reference.sourceNodeId === connection.source);
+        if (!exists && existingRefs.length >= 2) return state;
       }
 
-      const existingIndex = existingRefs.findIndex((r) => r.sourceNodeId === connection.source);
+      const existingIndex = existingRefs.findIndex((reference) => reference.sourceNodeId === connection.source);
+      let newRole: ReferenceConditionType = 'style';
+      let edgeLabel = '图一参考';
+      if (sourceNode?.type === 'textNode') {
+        edgeLabel = '提示词注入';
+      } else if (targetNode?.type === 'textNode') {
+        edgeLabel = '视觉反推源';
+      } else if (isSketch) {
+        newRole = 'composition';
+        edgeLabel = '草图参考 · 图一';
+      } else {
+        const order = existingIndex >= 0 ? existingIndex + 1 : existingRefs.length + 1;
+        edgeLabel = order === 1 ? '图一参考' : '图二参考';
+      }
+
       if (existingIndex >= 0) {
         if (refImgUrl) existingRefs[existingIndex].imageUrl = refImgUrl;
       } else if (refImgUrl) {
@@ -512,7 +518,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           sourceNodeId: connection.source || '',
           imageUrl: refImgUrl,
           role: newRole,
-          weight: 0.75,
+          weight: 1,
+          order: existingRefs.length + 1,
           title: sourceNode?.data?.title || `参考源 #${existingRefs.length + 1}`,
         });
       }
@@ -523,10 +530,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           ...connection,
           type: settings.canvasEdgeType || 'smoothstep',
           animated: settings.canvasEdgeAnimated ?? true,
-          style: { stroke: sourceNode?.type === 'textNode' ? '#34d399' : 'rgba(255, 255, 255, 0.55)', strokeWidth: 2.5 },
+          style: { stroke: sourceNode?.type === 'textNode' ? 'var(--color-edge-active)' : 'var(--color-edge)', strokeWidth: 2.5 },
           label: edgeLabel,
-          labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 500 },
-          labelBgStyle: { fill: '#0c0f17', fillOpacity: 0.95, rx: 6, ry: 6 },
+          labelStyle: { fill: 'var(--color-ink)', fontSize: 10, fontWeight: 500 },
+          labelBgStyle: { fill: 'var(--color-paper-3)', fillOpacity: 0.95, rx: 6, ry: 6 },
           labelBgPadding: [6, 4] as [number, number],
         },
         state.edges
@@ -566,8 +573,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
               parentId: connection.source,
               params: {
                 ...node.data.params,
-                sourceImageUrl: refImgUrl || node.data.params.sourceImageUrl,
-                referenceImages: existingRefs,
+                sourceImageUrl: existingRefs[0]?.imageUrl || refImgUrl || node.data.params.sourceImageUrl,
+                referenceImages: existingRefs.map((ref, index) => ({ ...ref, order: index + 1 })),
               },
             },
           };
@@ -637,7 +644,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const settings = useSettingsStore.getState();
 
     const initialReferenceImages: ReferenceImageItem[] = referenceImages
-      ? [...referenceImages]
+      ? referenceImages.map((ref, index) => ({ ...ref, order: index + 1 }))
       : (sourceImageUrl && parentId)
       ? [
           {
@@ -645,7 +652,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             sourceNodeId: parentId,
             imageUrl: sourceImageUrl,
             role: 'style',
-            weight: 0.8,
+            weight: 1,
+            order: 1,
             title: '源图参考',
           },
         ]
@@ -785,10 +793,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         title: params.title || '视觉反推提示词',
         inputImageUrl: params.inputImageUrl,
         extractedPrompt: params.extractedPrompt || '',
+        extractedPromptZh: params.extractedPromptZh || '',
         status: 'idle',
         model: settings.textModel || 'gpt-4o',
         width: 420,
-        height: 380,
+        height: 560,
         createdAt: Date.now(),
         parentId: params.parentId,
       },
@@ -864,13 +873,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     return id;
   },
 
-  updateNodeData: (id, partial) => {
+  updateNodeData: (id, partial, persist = true) => {
     set((state) => ({
       nodes: state.nodes.map((n) =>
         n.id === id ? { ...n, data: { ...n.data, ...partial } } : n
       ),
     }));
-    get().triggerAutoSave();
+    if (persist) get().triggerAutoSave();
 
     const hasImageAssets = Object.prototype.hasOwnProperty.call(partial, 'resultImageUrl') ||
       Object.prototype.hasOwnProperty.call(partial, 'originalImageUrl') ||
@@ -1028,7 +1037,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       parentId: sketchNodeId,
       sourceImageUrl: sketchDataUrl,
       title: `草图生图: ${sketchNode.data.title || '手绘衍生'}`,
-      edgeLabel: '✏️ 线稿草图参考',
+      edgeLabel: '草图参考 · 图一',
     });
 
     return childId;
@@ -1904,7 +1913,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().triggerAutoSave();
   },
 
-  updateFrameData: (frameId: string, partial: Partial<CanvasFrameData>) => {
+  updateFrameData: (frameId: string, partial: Partial<CanvasFrameData>, persist = true) => {
     set((state) => ({
       nodes: state.nodes.map((n) =>
         n.id === frameId
@@ -1923,7 +1932,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           : n
       ),
     }));
-    get().triggerAutoSave();
+    if (persist) get().triggerAutoSave();
   },
 
   autoLayoutFrame: (frameId: string, mode: FrameLayoutMode = 'row') => {
@@ -2411,41 +2420,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     return { createdNodeIds, frameId };
   },
 
-  updateReferenceImage: (targetNodeId, refId, partial) => {
-    const node = get().nodes.find((n) => n.id === targetNodeId);
-    if (!node || !node.data.params?.referenceImages) return;
-
-    let targetSourceNodeId = '';
-    const updatedRefs = (node.data.params.referenceImages as ReferenceImageItem[]).map((r) => {
-      if (r.id === refId || r.sourceNodeId === refId) {
-        targetSourceNodeId = r.sourceNodeId;
-        return { ...r, ...partial };
-      }
-      return r;
-    });
-
-    let updatedEdges = get().edges;
-    if (partial.role && targetSourceNodeId) {
-      const roleLabels: Record<ReferenceConditionType, string> = {
-        style: '🎨 风格参考',
-        composition: '📐 构图/线稿参考',
-        character: '👤 角色一致性参考',
-        content: '🌿 内容参考',
-      };
-      const newLabel = roleLabels[partial.role] || '🌿 参考条件';
-      updatedEdges = updatedEdges.map((e) => {
-        if (e.source === targetSourceNodeId && e.target === targetNodeId) {
-          return { ...e, label: newLabel };
-        }
-        return e;
-      });
-    }
-
-    get().updateNodeParams(targetNodeId, { referenceImages: updatedRefs });
-    set({ edges: updatedEdges });
-    get().triggerAutoSave();
-  },
-
   removeReferenceImage: (targetNodeId, refId) => {
     get().takeSnapshot();
     const node = get().nodes.find((n) => n.id === targetNodeId);
@@ -2470,7 +2444,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       params: {
         ...node.data.params,
         sourceImageUrl: firstRef?.imageUrl || undefined,
-        referenceImages: nextRefs,
+        referenceImages: nextRefs.map((ref, index) => ({ ...ref, order: index + 1 })),
       },
     });
 
@@ -2615,7 +2589,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   triggerAutoSave: () => {
     if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
 
-    set({ isSaving: true, saveStatusText: '正在同步...' });
+    if (!get().isSaving) set({ isSaving: true, saveStatusText: '正在同步...' });
 
     saveDebounceTimer = setTimeout(async () => {
       const activeProject = useProjectStore.getState().activeProject;
@@ -2649,6 +2623,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         console.error('Auto save error:', error);
         set({ isSaving: false, saveStatusText: '本地保存异常' });
       }
-    }, 400);
+    }, 650);
   },
 }));

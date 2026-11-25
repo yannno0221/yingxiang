@@ -14,7 +14,7 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
     });
   });
 
-  it('should automatically assign multi-reference conditions with distinct roles and edge labels onConnect', () => {
+  it('assigns ordered image inputs and edge labels onConnect', () => {
     // 1. Create two upstream reference nodes
     const styleSourceId = useCanvasStore.getState().addNode({
       title: '赛博霓虹画风',
@@ -42,12 +42,12 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
     let targetNode = useCanvasStore.getState().nodes.find((n) => n.id === targetNodeId)!;
     expect(targetNode.data.params.referenceImages).toBeDefined();
     expect(targetNode.data.params.referenceImages?.length).toBe(1);
-    expect(targetNode.data.params.referenceImages?.[0].role).toBe('style');
+    expect(targetNode.data.params.referenceImages?.[0].order).toBe(1);
     expect(targetNode.data.params.referenceImages?.[0].imageUrl).toBe('https://images.unsplash.com/style-neon.jpg');
 
     let edges = useCanvasStore.getState().edges;
     const styleEdge = edges.find((e) => e.source === styleSourceId && e.target === targetNodeId);
-    expect(styleEdge?.label).toBe('🎨 风格参考');
+    expect(styleEdge?.label).toBe('图一参考');
 
     // 4. Connect Second Reference (Composition)
     useCanvasStore.getState().onConnect({
@@ -59,41 +59,23 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
 
     targetNode = useCanvasStore.getState().nodes.find((n) => n.id === targetNodeId)!;
     expect(targetNode.data.params.referenceImages?.length).toBe(2);
-    expect(targetNode.data.params.referenceImages?.[1].role).toBe('composition');
+    expect(targetNode.data.params.referenceImages?.[1].order).toBe(2);
     expect(targetNode.data.params.referenceImages?.[1].imageUrl).toBe('https://images.unsplash.com/comp-geometry.jpg');
 
     edges = useCanvasStore.getState().edges;
     const compEdge = edges.find((e) => e.source === compSourceId && e.target === targetNodeId);
-    expect(compEdge?.label).toBe('📐 构图/线稿参考');
+    expect(compEdge?.label).toBe('图二参考');
   });
 
-  it('should dynamically synchronize edge label when reference role is updated via updateReferenceImage', () => {
-    const srcId = useCanvasStore.getState().addNode({
-      title: '人物面部肖像',
-      resultImageUrl: 'https://images.unsplash.com/face.jpg',
-    });
-    const targetId = useCanvasStore.getState().addNode({ title: '融合节点' });
-
-    useCanvasStore.getState().onConnect({
-      source: srcId,
-      target: targetId,
-      sourceHandle: 'source',
-      targetHandle: 'target',
-    });
-
-    // Update role to 'character' (角色一致性参考)
-    useCanvasStore.getState().updateReferenceImage(targetId, `ref_${srcId}`, {
-      role: 'character',
-      weight: 0.9,
-    });
-
-    const targetNode = useCanvasStore.getState().nodes.find((n) => n.id === targetId)!;
-    const refItem = targetNode.data.params.referenceImages?.[0];
-    expect(refItem?.role).toBe('character');
-    expect(refItem?.weight).toBe(0.9);
-
-    const edge = useCanvasStore.getState().edges.find((e) => e.source === srcId && e.target === targetId);
-    expect(edge?.label).toBe('👤 角色一致性参考');
+  it('does not accept a third image reference on an already full generation node', () => {
+    const sourceIds = [0, 1, 2].map((index) => useCanvasStore.getState().addNode({ title: '参考 ' + index, resultImageUrl: 'https://images.example/ref-' + index + '.png' }));
+    const target = useCanvasStore.getState().addNode({ title: '最多两图' });
+    for (const source of sourceIds.slice(0, 2)) useCanvasStore.getState().onConnect({ source, target, sourceHandle: 'source', targetHandle: 'target' });
+    const edgeCountBeforeThird = useCanvasStore.getState().edges.length;
+    useCanvasStore.getState().onConnect({ source: sourceIds[2], target, sourceHandle: 'source', targetHandle: 'target' });
+    const result = useCanvasStore.getState().nodes.find((node) => node.id === target)!;
+    expect(result.data.params.referenceImages).toHaveLength(2);
+    expect(useCanvasStore.getState().edges).toHaveLength(edgeCountBeforeThird);
   });
 
   it('should remove reference condition and disconnect edge when removeReferenceImage is invoked', () => {
@@ -162,8 +144,8 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
     expect(workflow['14'].class_type).toBe('LatentBlend');
     expect(workflow['14'].inputs.samples1).toEqual(['11', 0]);
     expect(workflow['14'].inputs.samples2).toEqual(['13', 0]);
-    // blend_factor = 0.6 / (0.8 + 0.6) ~ 0.4285
-    expect(workflow['14'].inputs.blend_factor).toBeCloseTo(0.4285, 2);
+    // Reference weights are removed from the interface; both inputs receive equal influence.
+    expect(workflow['14'].inputs.blend_factor).toBe(0.5);
 
     // KSampler should take input from LatentBlend (14)
     expect(workflow['3'].inputs.latent_image).toEqual(['14', 0]);

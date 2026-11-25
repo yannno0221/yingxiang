@@ -1,94 +1,55 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useProjectStore } from '../store/projectStore';
 import { db } from '../db';
-import { SAMPLE_ARTWORKS } from '../assets/presets';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
+import { DesktopAdapter } from '../services/desktopAdapter';
 
-describe('Interactive Demo Suite & Starter Canvas Topology', () => {
+describe('Project hall sample cleanup and lifecycle', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   beforeEach(() => {
     useProjectStore.setState({ projects: [], activeProjectId: null, activeProject: null });
   });
 
-  it('should initialize rich demo starter projects if database is empty', async () => {
-    // Mock db.projects.toArray returning empty array
+  it('does not populate bundled sample projects on a fresh database', async () => {
     vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce([]);
-    const bulkAddSpy = vi.spyOn(db.projects, 'bulkAdd').mockResolvedValueOnce([] as any);
-
+    const bulkAddSpy = vi.spyOn(db.projects, 'bulkAdd');
     await useProjectStore.getState().loadProjects();
-
-    const { projects } = useProjectStore.getState();
-    expect(projects.length).toBe(3);
-
-    // Project 1: AI Cyber workbench with full suite of advanced features
-    const cyberProject = projects.find((p) => p.id === 'proj-starter-demo') as any;
-    expect(cyberProject).toBeDefined();
-    expect(cyberProject?.nodes.length).toBe(7);
-    expect(cyberProject?.edges.length).toBe(4);
-
-    // Verify sample sticky note node
-    const welcomeNote = cyberProject?.nodes.find((n: any) => n.id === 'node-note-welcome');
-    expect(welcomeNote).toBeDefined();
-    expect(welcomeNote?.type).toBe('stickyNoteNode');
-    expect(welcomeNote?.data.color).toBe('amber');
-
-    // Verify sample frame node
-    const sampleFrame = cyberProject?.nodes.find((n: any) => n.id === 'frame-sample-1');
-    expect(sampleFrame).toBeDefined();
-    expect(sampleFrame?.type).toBe('groupFrameNode');
-    expect(sampleFrame?.data.childNodeIds).toEqual(['node-evolve-2', 'node-inpaint-3']);
-
-    // Verify root node with variations and favorite star
-    const rootNode = cyberProject?.nodes.find((n: any) => n.id === 'node-root-1');
-    expect(rootNode).toBeDefined();
-    expect(rootNode?.data.isFavorite).toBe(true);
-    expect(rootNode?.data.variations.length).toBe(3);
-
-    // Verify parent-child lineage connections
-    const evolveNode = cyberProject?.nodes.find((n: any) => n.id === 'node-evolve-2');
-    const inpaintNode = cyberProject?.nodes.find((n: any) => n.id === 'node-inpaint-3');
-    const outpaintNode = cyberProject?.nodes.find((n: any) => n.id === 'node-outpaint-4');
-    const upscaleNode = cyberProject?.nodes.find((n: any) => n.id === 'node-upscale-5');
-
-    expect(evolveNode?.data.parentId).toBe('node-root-1');
-    expect(inpaintNode?.data.parentId).toBe('node-evolve-2');
-    expect(outpaintNode?.data.parentId).toBe('node-root-1');
-    expect(upscaleNode?.data.parentId).toBe('node-root-1');
-
-    // Verify edge relationship labels
-    expect(cyberProject.edges[0].label).toBe('🌿 图生图衍生');
-    expect(cyberProject.edges[1].label).toBe('🖍️ 区域标注');
-    expect(cyberProject.edges[2].label).toBe('↔️ 画幅外扩');
-    expect(cyberProject.edges[3].label).toBe('🔍 2x 细节放大');
-
-    // Project 2 & 3
-    expect(projects.find((p) => p.id === 'proj-solarpunk')).toBeDefined();
-    expect(projects.find((p) => p.id === 'proj-ecommerce')).toBeDefined();
+    expect(useProjectStore.getState().projects).toEqual([]);
+    expect(bulkAddSpy).not.toHaveBeenCalled();
   });
 
-  it('should auto-migrate existing demo project if it lacks variations or sticky note', async () => {
-    // Old demo lacking variations & sticky note
-    const oldDemo: any = {
-      id: 'proj-starter-demo',
-      name: 'Old Demo',
-      nodes: [
-        {
-          id: 'node-root-1',
-          type: 'imageNode',
-          data: { title: 'Old Root' }, // No variations
-        },
-      ],
-      edges: [],
-    };
-
-    vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce([oldDemo]);
-    const putSpy = vi.spyOn(db.projects, 'put').mockResolvedValueOnce('proj-starter-demo' as any);
-
+  it('removes only retired bundled sample ids and preserves user projects', async () => {
+    const projects: any[] = [
+      { id: 'proj-starter-demo', name: 'Bundled sample', nodes: [], edges: [], updatedAt: 1 },
+      { id: 'proj-solarpunk', name: 'Bundled sample two', nodes: [], edges: [], updatedAt: 2 },
+      { id: 'proj-user-kept', name: 'My work', nodes: [], edges: [], updatedAt: 3 },
+    ];
+    vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce(projects);
+    const bulkDeleteSpy = vi.spyOn(db.projects, 'bulkDelete').mockResolvedValueOnce(undefined as any);
+    vi.spyOn(DesktopAdapter, 'isDesktop', 'get').mockReturnValue(true);
+    const sqliteDeleteSpy = vi.spyOn(NativeBackendBridge, 'deleteSqliteProject').mockResolvedValue({ success: true, message: 'removed' });
     await useProjectStore.getState().loadProjects();
-
-    expect(putSpy).toHaveBeenCalled();
-    const demo = useProjectStore.getState().projects.find((p) => p.id === 'proj-starter-demo');
-    expect(demo?.name).toContain('全功能示范');
+    expect(bulkDeleteSpy).toHaveBeenCalledWith(['proj-starter-demo', 'proj-solarpunk']);
+    expect(sqliteDeleteSpy).toHaveBeenCalledWith('proj-starter-demo');
+    expect(sqliteDeleteSpy).toHaveBeenCalledWith('proj-solarpunk');
+    expect(useProjectStore.getState().projects.map((project) => project.id)).toEqual(['proj-user-kept']);
   });
 
+  it('deletes a project from IndexedDB and its desktop SQLite mirror only on desktop', async () => {
+    const project = { id: 'project-delete', name: 'Delete me', nodes: [], edges: [], createdAt: 1, updatedAt: 2 } as any;
+    const deleteDb = vi.spyOn(db.projects, 'delete').mockResolvedValue(undefined as any);
+    const deleteSqlite = vi.spyOn(NativeBackendBridge, 'deleteSqliteProject').mockResolvedValue({ success: true, message: 'removed' });
+    vi.spyOn(DesktopAdapter, 'isDesktop', 'get').mockReturnValue(true);
+    useProjectStore.setState({ projects: [project], activeProjectId: project.id, activeProject: project });
+
+    await useProjectStore.getState().deleteProject(project.id);
+
+    expect(deleteDb).toHaveBeenCalledWith(project.id);
+    expect(deleteSqlite).toHaveBeenCalledWith(project.id);
+    expect(useProjectStore.getState().projects).toEqual([]);
+    expect(useProjectStore.getState().activeProject).toBeNull();
+  });
   it('always starts in the project hall instead of restoring a previously open canvas', async () => {
     const project: any = { id: 'proj-previous', name: 'Previous canvas', nodeCount: 0, createdAt: 1, updatedAt: 2, nodes: [], edges: [] };
     vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce([project]);
@@ -121,12 +82,4 @@ describe('Interactive Demo Suite & Starter Canvas Topology', () => {
     expect(useProjectStore.getState().activeProject).toBeNull();
   });
 
-  it('should open demo project and ensure it is updated to latest template', async () => {
-    const putSpy = vi.spyOn(db.projects, 'put').mockResolvedValueOnce('proj-starter-demo' as any);
-
-    await useProjectStore.getState().openDemoProject();
-    expect(putSpy).toHaveBeenCalled();
-    expect(useProjectStore.getState().activeProjectId).toBe('proj-starter-demo');
-    expect(useProjectStore.getState().activeProject?.nodes.length).toBe(7);
-  });
 });

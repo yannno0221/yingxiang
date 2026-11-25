@@ -58,7 +58,7 @@ const COLOR_THEMES: Record<
   },
 };
 
-export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected }) => {
+const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) => {
   const noteData = data as CanvasStickyNoteData;
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
@@ -127,11 +127,9 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
         lineClassName="!border-white/40"
         handleClassName="!w-2.5 !h-2.5 !bg-white !rounded-full"
         onResize={(_, params) => {
-          updateNodeData(id, {
-            width: params.width,
-            height: params.height,
-          });
+          updateNodeData(id, { width: params.width, height: params.height }, false);
         }}
+        onResizeEnd={() => useCanvasStore.getState().triggerAutoSave()}
       />
 
       {/* Header bar */}
@@ -227,3 +225,5 @@ export const StickyNoteNode: React.FC<NodeProps<any>> = ({ id, data, selected })
     </div>
   );
 };
+
+export const StickyNoteNode = React.memo(StickyNoteNodeComponent);

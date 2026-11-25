@@ -27,14 +27,13 @@ import { useToast } from '../common/Toast';
 import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { db } from '../../db';
 import { collectProjectCoverChoices, ProjectCoverChoice } from '../../services/projectCovers';
+import { APP_VERSION } from '../../services/appVersion';
 
 export const ProjectDashboard: React.FC = () => {
   const projects = useProjectStore((s) => s.projects);
   const loadProjects = useProjectStore((s) => s.loadProjects);
   const createProject = useProjectStore((s) => s.createProject);
   const openProject = useProjectStore((s) => s.openProject);
-  const openDemoProject = useProjectStore((s) => s.openDemoProject);
-  const resetStarterProject = useProjectStore((s) => s.resetStarterProject);
   const deleteProject = useProjectStore((s) => s.deleteProject);
   const cloneProject = useProjectStore((s) => s.cloneProject);
   const renameProject = useProjectStore((s) => s.renameProject);
@@ -151,24 +150,13 @@ export const ProjectDashboard: React.FC = () => {
     }
   };
 
-  const handleOpenDemo = async (e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    await openDemoProject();
-    toast('已载入最新全特性官方演示画布', 'success');
-  };
-
-  const handleResetDemo = async () => {
-    await resetStarterProject();
-    toast('演示工程数据已重置为最新全量版本', 'info');
-  };
-
   const filteredProjects = projects.filter((p) =>
     p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col p-6 md:p-10 max-w-7xl mx-auto z-10 select-none font-sans text-[var(--color-ink)]">
+    <div className="dashboard-screen relative min-h-full w-full max-w-[1440px] mx-auto overflow-y-auto px-5 py-6 sm:px-8 sm:py-8 xl:px-10 z-10 font-sans text-[var(--color-ink)]">
       {/* Top Console Shell Header */}
       <header className="flex items-center justify-between pb-6 border-b border-[var(--color-rule)]">
         <div className="flex items-center gap-3.5">
@@ -181,7 +169,7 @@ export const ProjectDashboard: React.FC = () => {
                 AI 无限画布桌面工作台
               </h1>
               <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)]">
-                v1.2 PRO
+                v{APP_VERSION}
               </span>
             </div>
             <p className="text-xs text-[var(--color-muted)] mt-0.5">
@@ -220,10 +208,9 @@ export const ProjectDashboard: React.FC = () => {
             />
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-[var(--color-muted)] font-mono">
-            <span>总计 {projects.length} 项工程</span>
-            <span>·</span>
-            <span className="flex items-center gap-1.5 text-slate-400">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-muted)]">
+            <span>共 {projects.length} 个工程</span>
+            <span className="flex items-center gap-1.5 text-[var(--color-ink-2)]">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
               <span>本地数据库已就绪 (IndexedDB)</span>
             </span>
@@ -231,11 +218,14 @@ export const ProjectDashboard: React.FC = () => {
         </div>
 
         {/* Project Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div className="dashboard-project-grid">
           {/* New Project Quick Trigger Card */}
           <div
+            role="button"
+            tabIndex={0}
+            onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setShowCreateModal(true); } }}
             onClick={() => setShowCreateModal(true)}
-            className="group min-h-[240px] rounded-xl border border-dashed border-[var(--color-rule)] hover:border-white/50 bg-[var(--color-paper-2)]/50 hover:bg-[var(--color-paper-2)] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-colors duration-150"
+            className="group min-h-[240px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] rounded-xl border border-dashed border-[var(--color-rule)] hover:border-white/50 bg-[var(--color-paper-2)]/50 hover:bg-[var(--color-paper-2)] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-colors duration-150"
           >
             <h3 className="mb-2 flex items-center gap-2 font-semibold text-[var(--color-ink)] text-xs group-hover:text-white transition-colors">
               <Plus className="h-4 w-4 text-[var(--color-muted)]" />新建无限画布工程
@@ -247,16 +237,14 @@ export const ProjectDashboard: React.FC = () => {
 
           {/* Existing Project Cards */}
           {filteredProjects.map((project) => {
-            const isDemo = project.id === 'proj-starter-demo';
             return (
               <div
                 key={project.id}
-                onClick={() => (isDemo ? handleOpenDemo() : openProject(project.id))}
-                className={`group relative rounded-xl bg-[var(--color-paper-2)] border ${
-                  isDemo
-                    ? 'border-white/20 hover:border-white/50'
-                    : 'border-[var(--color-rule)] hover:border-white/30'
-                } overflow-hidden flex flex-col cursor-pointer transition-colors duration-150`}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openProject(project.id); } }}
+                onClick={() => openProject(project.id)}
+                className="group relative min-w-0 overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] flex flex-col cursor-pointer transition-colors duration-150 hover:border-[var(--color-rule-2)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
               >
                 {/* Thumbnail Container */}
                 <div className="relative w-full h-36 bg-[var(--color-paper-3)] overflow-hidden flex items-center justify-center border-b border-[var(--color-rule)]">
@@ -264,7 +252,7 @@ export const ProjectDashboard: React.FC = () => {
                     <img
                       src={project.thumbnailUrl}
                       alt={project.name}
-                      className="w-full h-full object-cover motion-safe:transition-opacity duration-200"
+                      className="w-full h-full object-cover motion-safe:transition-opacity duration-200" loading="lazy" decoding="async"
                     />
                   ) : (
                     <div className="flex flex-col items-center justify-center text-[var(--color-muted)] gap-1.5">
@@ -275,51 +263,45 @@ export const ProjectDashboard: React.FC = () => {
 
                   {/* Node count & Demo pill */}
                   <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                    <div className="px-2 py-0.5 rounded bg-[var(--color-paper)]/90 backdrop-blur-sm border border-[var(--color-rule)] text-[10px] font-mono text-[var(--color-ink-2)] flex items-center gap-1">
+                    <div className="project-card-node-count flex min-h-[30px] items-center gap-1.5 rounded-md border border-[var(--color-rule-2)] bg-[var(--color-paper-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-ink)] shadow-sm">
                       <Layers className="w-3 h-3 text-[var(--color-muted)]" />
                       <span>{project.nodeCount || 0} 节点</span>
                     </div>
-                    {isDemo && (
-                      <span className="px-1.5 py-0.5 rounded bg-white text-black text-[10px] font-bold shadow-sm">
-                        官方示范
-                      </span>
-                    )}
                   </div>
 
                   {/* Action buttons: Clone, Edit, Delete */}
-                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity duration-150">
+                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-100">
                     <button
                       type="button"
                       aria-label={`设置封面 ${project.name}`}
                       title="设置工程封面"
                       onClick={(event) => void handleOpenCoverEditor(event, project.id, project.name)}
-                      className="p-1.5 rounded bg-[var(--color-paper)]/90 hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:text-[var(--color-ink)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                      className="project-card-action"
                     >
                       <FileImage className="w-3 h-3" />
                     </button>
                     <button
                       onClick={(e) => handleClone(e, project.id, project.name)}
-                      className="p-1.5 rounded bg-[var(--color-paper)]/90 hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white transition-colors"
+                      className="project-card-action"
                       title="克隆工程"
                     >
                       <Copy className="w-3 h-3" />
                     </button>
                     <button
                       onClick={(e) => handleOpenEdit(e, project.id, project.name, project.description)}
-                      className="p-1.5 rounded bg-[var(--color-paper)]/90 hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white transition-colors"
+                      className="project-card-action"
                       title="重命名"
                     >
                       <Edit2 className="w-3 h-3" />
                     </button>
-                    {!isDemo && (
-                      <button
-                        onClick={(e) => handleDelete(e, project.id, project.name)}
-                        className="p-1.5 rounded bg-[var(--color-paper)]/90 hover:bg-[var(--color-bad-soft)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:text-[var(--color-bad)] transition-colors"
-                        title="删除工程"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
+                    <button
+                      onClick={(e) => handleDelete(e, project.id, project.name)}
+                      className="project-card-action hover:text-[var(--color-bad)]"
+                      title="删除工程"
+                      aria-label={`删除工程 ${project.name}`}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
                   </div>
                 </div>
 
@@ -332,21 +314,6 @@ export const ProjectDashboard: React.FC = () => {
                     <p className="text-[11px] text-[var(--color-muted)] line-clamp-2 mt-1 leading-relaxed">
                       {project.description || '未添加描述'}
                     </p>
-
-                    {/* Features Tags for Demo */}
-                    {isDemo && (
-                      <div className="flex flex-wrap gap-1 mt-2.5">
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-cool)] border border-[var(--color-rule)] font-mono">
-                          变体时空机
-                        </span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-neutral-300 border border-[var(--color-rule)] font-mono">
-                          调色板和弦
-                        </span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-ok)] border border-[var(--color-rule)] font-mono">
-                          智能画框
-                        </span>
-                      </div>
-                    )}
                   </div>
 
                   <div className="flex items-center justify-between pt-3 mt-3 border-t border-[var(--color-rule)] text-[10px] text-[var(--color-muted)] font-mono">
@@ -425,7 +392,7 @@ export const ProjectDashboard: React.FC = () => {
       {/* Edit Project Info Modal */}
       {coverEditor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setCoverEditor(null)}>
-          <section role="dialog" aria-modal="true" aria-label={`设置封面：${coverEditor.name}`} onClick={(event) => event.stopPropagation()} className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] text-[var(--color-ink)] shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-label={`设置封面：${coverEditor.name}`} onClick={(event) => event.stopPropagation()} className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] text-[var(--color-ink)] shadow-lg">
             <header className="flex items-center justify-between gap-3 border-b border-[var(--color-rule)] px-5 py-4">
               <div className="min-w-0"><h2 className="truncate text-sm font-semibold">设置工程封面</h2><p className="mt-1 truncate text-[11px] text-[var(--color-muted)]">{coverEditor.name}</p></div>
               <button type="button" onClick={() => setCoverEditor(null)} aria-label="关闭封面选择" className="studio-control-muted flex h-8 w-8 items-center justify-center rounded-md border"><X className="h-4 w-4" /></button>
@@ -457,8 +424,8 @@ export const ProjectDashboard: React.FC = () => {
       )}
 
       {editProjectData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-md bg-[var(--color-paper-2)] border border-[var(--color-rule)] rounded-xl p-5 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 animate-in fade-in duration-150">
+          <div className="w-full max-w-md bg-[var(--color-paper-2)] border border-[var(--color-rule)] rounded-xl p-5 shadow-lg relative">
             <h2 className="text-sm font-semibold text-[var(--color-ink)] mb-1">修改工程信息</h2>
             <p className="text-xs text-[var(--color-muted)] mb-5">
               更新工程的显示名称与描述备注。

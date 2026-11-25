@@ -1,5 +1,40 @@
 [
  {
+  "date": "2026-11-25",
+  "mode": "redesign",
+  "depth": "polish",
+  "scope": "app",
+  "shape": "app screens",
+  "theme": "Studio Monochrome",
+  "axes": {
+   "philosophy": 4,
+   "hierarchy": 4,
+   "execution": 4,
+   "specificity": 5,
+   "restraint": 4,
+   "variety": 3
+  },
+  "hero": "none (application screens)",
+  "nav": "native Windows title controls with responsive two-row canvas commands",
+  "footer": "none (desktop workbench)",
+  "imagery": "caller screenshots plus local responsive app capture",
+  "photos": [],
+  "entry": "caller-supplied desktop screenshots and requested interaction/layout corrections",
+  "fingerprint": "adaptive command bar; native title overlay; neutral canvas controls; project-scoped gallery",
+  "sections": [
+   "project hall",
+   "infinite canvas",
+   "history gallery",
+   "assistant sidecar",
+   "settings"
+  ],
+  "signature": "Studio Monochrome hierarchy preserved across app chrome, canvas nodes and drawers",
+  "waived": [
+   "39b: 240px empty-project launch tile is an intentional full-tile action surface"
+  ],
+  "prompt": "Polish the existing desktop workbench UI and implement requested gallery, ordered references, update checking and runtime performance changes."
+ },
+ {
   "date": "2026-11-24",
   "mode": "redesign",
   "depth": "polish",

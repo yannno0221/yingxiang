@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import fs from 'fs';
 import path from 'path';
@@ -365,7 +365,9 @@ describe('Format and Selection Defense System', () => {
       const mockData = {
         title: '反推提示词节点',
         status: 'idle',
+        inputImageUrl: 'data:image/png;base64,example',
         extractedPrompt: 'A beautiful futuristic landscape',
+        extractedPromptZh: '美丽的未来景观',
       };
 
       const { container } = render(
@@ -376,11 +378,16 @@ describe('Format and Selection Defense System', () => {
         </ReactFlowProvider>
       );
 
-      const textarea = container.querySelector('textarea');
+      const textarea = screen.getByRole('textbox', { name: '英文生图提示词' });
       expect(textarea).not.toBeNull();
-      expect(textarea?.className).toContain('nodrag');
-      expect(textarea?.className).toContain('nopan');
-      expect(textarea?.className).toContain('select-text');
+      expect(textarea.className).toContain('nodrag');
+      expect(textarea.className).toContain('nopan');
+      expect(textarea.className).toContain('select-text');
+      expect(screen.getByRole('textbox', { name: '中文提示词译本' })).toHaveValue('美丽的未来景观');
+      expect(screen.getByRole('button', { name: '反推提示词 (Reverse Prompt)' })).toHaveClass('text-node-primary-action');
+      const styles = fs.readFileSync('src/index.css', 'utf8');
+      expect(styles).toContain('.text-node-primary-action { min-height: 42px; color: var(--color-accent-ink); background: var(--color-accent);');
+      expect(screen.getByRole('button', { name: '复制英文提示词' })).toBeEnabled();
     });
 
     it('StickyNoteNode title and content contains nodrag, nopan, and select-text', () => {

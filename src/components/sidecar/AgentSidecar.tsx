@@ -67,6 +67,10 @@ export const AgentSidecar: React.FC = () => {
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
   const { toast } = useToast();
 
+  const toolbarBottom = typeof document !== 'undefined'
+    ? Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--studio-toolbar-bottom')) || 88
+    : 88;
+
   const [inputText, setInputText] = useState('');
   const [showSessionMenu, setShowSessionMenu] = useState(false);
   const [showSkillsManager, setShowSkillsManager] = useState(false);
@@ -255,9 +259,10 @@ export const AgentSidecar: React.FC = () => {
 
       // Boundary clamping
       const maxX = Math.max(10, window.innerWidth - 180);
-      const maxY = Math.max(10, window.innerHeight - 100);
+      const toolbarBottom = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--studio-toolbar-bottom')) || 88;
+      const maxY = Math.max(toolbarBottom + 8, window.innerHeight - 100);
       const clampedX = Math.max(10, Math.min(maxX, targetX));
-      const clampedY = Math.max(10, Math.min(maxY, targetY));
+      const clampedY = Math.max(toolbarBottom + 8, Math.min(maxY, targetY));
 
       setFloatingPosition({ x: clampedX, y: clampedY });
     };
@@ -290,7 +295,8 @@ export const AgentSidecar: React.FC = () => {
       const minW = 360;
       const maxW = Math.max(minW, Math.min(1280, window.innerWidth - 30));
       const minH = 460;
-      const maxH = Math.max(minH, Math.min(1200, window.innerHeight - 30));
+      const toolbarBottom = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--studio-toolbar-bottom')) || 88;
+      const maxH = Math.max(minH, Math.min(1200, window.innerHeight - toolbarBottom - 24));
 
       let newWidth = initialW;
       let newHeight = initialH;
@@ -314,7 +320,7 @@ export const AgentSidecar: React.FC = () => {
         const desiredH = initialH - deltaY;
         newHeight = Math.max(minH, Math.min(maxH, desiredH));
         const actualDeltaH = newHeight - initialH;
-        newPosY = Math.max(10, initialPosY - actualDeltaH);
+        newPosY = Math.max(toolbarBottom + 8, initialPosY - actualDeltaH);
       }
 
       setFloatingSize({ width: newWidth, height: newHeight });
@@ -359,7 +365,9 @@ export const AgentSidecar: React.FC = () => {
       sidecarMode === 'docked'
         ? window.innerWidth - sidecarWidth - 14
         : floatingPosition.x;
-    const currentPosY = sidecarMode === 'docked' ? 64 : floatingPosition.y;
+    const currentPosY = sidecarMode === 'docked'
+      ? (Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--studio-toolbar-bottom')) || 88)
+      : floatingPosition.y;
 
     dragRef.current = {
       startX: e.clientX,
@@ -376,7 +384,7 @@ export const AgentSidecar: React.FC = () => {
   const handleToggleMode = () => {
     if (sidecarMode === 'docked') {
       const initialFloatingX = Math.max(20, window.innerWidth - sidecarWidth - 24);
-      setFloatingPosition({ x: initialFloatingX, y: 72 });
+      setFloatingPosition({ x: initialFloatingX, y: toolbarBottom + 8 });
       setSidecarMode('floating');
       toast('已切换为自由悬浮窗口模式（按住标题栏可随意拖动）', 'info');
     } else {
@@ -455,13 +463,13 @@ export const AgentSidecar: React.FC = () => {
     ? {
         position: 'fixed',
         left: `${floatingPosition.x}px`,
-        top: `${floatingPosition.y}px`,
+        top: `max(calc(var(--studio-toolbar-bottom, 88px) + 8px), ${floatingPosition.y}px)`,
         width: `${floatingSize.width}px`,
         height: `${floatingSize.height}px`,
       }
     : {
         position: 'fixed',
-        top: '64px', // Never overlap topbar! Leaves 64px from top
+        top: 'var(--studio-toolbar-bottom, 88px)',
         bottom: '14px',
         right: '14px',
         width: `${sidecarWidth}px`,
@@ -471,6 +479,7 @@ export const AgentSidecar: React.FC = () => {
     <>
     <aside
       style={containerStyle}
+      data-dock={String(!isFloating)}
       className={`z-40 flex flex-col studio-sidecar backdrop-blur-2xl border rounded-2xl transition-shadow select-none text-xs overflow-hidden ${
         isDraggingWindow ? 'ring-2 ring-white/30 shadow-white/5' : ''
       }`}
@@ -490,10 +499,10 @@ export const AgentSidecar: React.FC = () => {
       <header
         onMouseDown={handleHeaderMouseDown}
         title={isFloating ? '按住此处拖拽移动自由窗口' : '按住此处可拖拽为自由浮窗'}
-        className={`flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-white/[0.02] px-3 py-2.5 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-rule)] bg-white/[0.02] px-3 py-2.5 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-[var(--color-ink)]">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--color-rule)] bg-white/[0.06] text-[var(--color-ink)]">
             <Bot className="h-4 w-4" />
           </div>
           <div className="min-w-0 leading-tight">
@@ -503,10 +512,10 @@ export const AgentSidecar: React.FC = () => {
         </div>
         <div className="flex shrink-0 items-center gap-1" onMouseDown={(event) => event.stopPropagation()}>
           <ThemeToggleButton compact />
-          <button type="button" aria-label={isFloating ? '停靠助手' : '浮动助手'} title={isFloating ? '重新停靠' : '脱离为浮窗'} onClick={handleToggleMode} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+          <button type="button" aria-label={isFloating ? '停靠助手' : '浮动助手'} title={isFloating ? '重新停靠' : '脱离为浮窗'} onClick={handleToggleMode} className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
             {isFloating ? <PanelRight className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
-          <button type="button" aria-label="关闭助手" title="关闭助手窗口 (Ctrl + J)" onClick={() => setSidecarOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+          <button type="button" aria-label="关闭助手" title="关闭助手窗口 (Ctrl + J)" onClick={() => setSidecarOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -539,16 +548,16 @@ export const AgentSidecar: React.FC = () => {
                 className="flex items-center gap-1.5 px-2 py-1 rounded-lg studio-sidecar__model-button border text-[10px] font-mono transition-colors max-w-[130px] truncate shadow-sm group"
                 title={`当前助手模型: ${agentModel} (点击切换或在线拉取)`}
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 motion-safe:group-hover:animate-ping motion-reduce:group-hover:animate-none" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-ok)] shrink-0 motion-safe:group-hover:animate-ping motion-reduce:group-hover:animate-none" />
                 <span className="truncate font-medium">{agentModel}</span>
-                <ChevronDown className={`w-3 h-3 text-slate-400 shrink-0 transition-transform ${showModelMenu ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3 h-3 text-[var(--color-muted)] shrink-0 transition-transform ${showModelMenu ? 'rotate-180' : ''}`} />
               </button>
 
               {/* Model Selection Dropdown Popover */}
               {showModelMenu && (
                 <div className="absolute right-0 top-full mt-1.5 w-72 z-50 rounded-xl studio-popover border p-2.5 shadow-md text-xs space-y-2.5 animate-in fade-in-0 duration-150">
-                  <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
-                    <div className="flex items-center gap-1.5 text-slate-200 font-medium text-[11px]">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-[var(--color-rule)]">
+                    <div className="flex items-center gap-1.5 text-[var(--color-ink-2)] font-medium text-[11px]">
                       <Cpu className="w-3.5 h-3.5 text-white" />
                       <span>选择助手对话模型</span>
                     </div>
@@ -573,7 +582,7 @@ export const AgentSidecar: React.FC = () => {
                         setShowModelMenu(false);
                         setSettingsOpen(true, 'api');
                       }}
-                      className="text-slate-300 hover:text-white underline flex items-center gap-0.5"
+                      className="text-[var(--color-ink-2)] hover:text-[var(--color-ink)] underline flex items-center gap-0.5"
                     >
                       <Settings className="w-2.5 h-2.5" />
                       <span>设置密钥</span>
@@ -583,7 +592,7 @@ export const AgentSidecar: React.FC = () => {
                   {/* Online models from user's Key */}
                   {availableAgentModels && availableAgentModels.length > 0 ? (
                     <div>
-                      <div className="text-[10px] text-cyan-400 font-mono font-medium px-1 mb-1">
+                      <div className="text-[10px] text-[var(--color-cool)] font-mono font-medium px-1 mb-1">
                         在线检测模型 ({availableAgentModels.length})
                       </div>
                       <div className="max-h-36 overflow-y-auto space-y-0.5 pr-1">
@@ -596,8 +605,8 @@ export const AgentSidecar: React.FC = () => {
                               onClick={() => handleSelectModel(m)}
                               className={`w-full px-2 py-1.5 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
                                 isCur
-                                  ? 'bg-white text-black font-semibold shadow-sm'
-                                  : 'text-slate-200 hover:bg-white/10'
+                                  ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)] font-semibold shadow-sm'
+                                  : 'text-[var(--color-ink-2)] hover:bg-[var(--color-toolbar-hover)]'
                               }`}
                             >
                               <span className="truncate">{m}</span>
@@ -608,13 +617,13 @@ export const AgentSidecar: React.FC = () => {
                       </div>
                     </div>
                   ) : (
-                    <div className="p-2 text-center text-[11px] text-slate-400">
+                    <div className="p-2 text-center text-[11px] text-[var(--color-muted)]">
                       暂未拉取在线模型，可点击右上角【在线拉取】或在下方直接输入模型名称
                     </div>
                   )}
 
                   {/* Custom Model Input */}
-                  <div className="pt-1.5 border-t border-white/10">
+                  <div className="pt-1.5 border-t border-[var(--color-rule)]">
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -634,7 +643,7 @@ export const AgentSidecar: React.FC = () => {
                       <button
                         type="submit"
                         disabled={!customModelText.trim()}
-                        className="px-2 py-1 rounded bg-white text-black font-semibold text-[10px] hover:bg-slate-200 disabled:opacity-30 shrink-0"
+                        className="px-2 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-ink)] font-semibold text-[10px] hover:bg-[var(--color-toolbar-hover)] disabled:opacity-30 shrink-0"
                       >
                         确定
                       </button>
@@ -645,12 +654,12 @@ export const AgentSidecar: React.FC = () => {
             </div>
           )}
           {sessionTotalUsage && <span className="hidden 2xl:inline-block max-w-28 truncate text-[10px] text-[var(--color-muted)]" title="当前对话用量统计">{sessionTotalUsage.totalTokens.toLocaleString()} Tok</span>}
-          <button type="button" aria-label="新建对话" title="新建对话" onClick={() => { setPendingSkillId(null); setInputText(''); void createSession(); }} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><Plus className="h-3.5 w-3.5" /></button>
-          <button type="button" aria-label="历史对话" title="选择或删除历史对话" aria-expanded={showSessionMenu} onClick={() => setShowSessionMenu((open) => !open)} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><History className="h-3.5 w-3.5" /></button>
+          <button type="button" aria-label="新建对话" title="新建对话" onClick={() => { setPendingSkillId(null); setInputText(''); void createSession(); }} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><Plus className="h-3.5 w-3.5" /></button>
+          <button type="button" aria-label="历史对话" title="选择或删除历史对话" aria-expanded={showSessionMenu} onClick={() => setShowSessionMenu((open) => !open)} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><History className="h-3.5 w-3.5" /></button>
         </div>
         {showSessionMenu && (
-          <div role="dialog" aria-label="历史对话列表" className="absolute left-2 right-2 top-full z-[70] mt-1 max-h-72 overflow-y-auto rounded-lg border border-white/15 bg-[var(--color-paper-2)] p-2 text-[var(--color-ink)] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 px-2 pb-2">
+          <div role="dialog" aria-label="历史对话列表" className="absolute left-2 right-2 top-full z-[70] mt-1 max-h-72 overflow-y-auto rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-2 text-[var(--color-ink)] shadow-lg">
+            <div className="flex items-center justify-between border-b border-[var(--color-rule)] px-2 pb-2">
               <div><p className="text-xs font-medium">历史对话</p><p className="mt-0.5 text-[10px] text-[var(--color-muted)]">选择继续，或删除不需要的记录</p></div>
               <span className="font-mono text-[10px] text-[var(--color-muted)]">{sessions.length}</span>
             </div>
@@ -674,7 +683,7 @@ export const AgentSidecar: React.FC = () => {
         </div>
 
         {pendingImage && (
-          <div className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-white/10 bg-white/[0.03] p-2 text-xs">
+          <div className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[var(--color-rule)] bg-white/[0.03] p-2 text-xs">
             <div className="flex min-w-0 items-center gap-2">
               <img src={pendingImage} alt="Attachment" className="h-8 w-8 shrink-0 rounded object-cover" />
               <span className="truncate text-[var(--color-ink-2)]">已载入参考图</span>
@@ -686,10 +695,10 @@ export const AgentSidecar: React.FC = () => {
         <div className="shrink-0 border-t border-[var(--color-rule)] bg-[var(--color-paper)] p-3">
           <div className="relative">
             {showSkillPicker && (
-              <div role="listbox" aria-label="可用 Skills" className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-[65] max-h-64 overflow-y-auto rounded-lg border border-white/15 bg-[var(--color-paper-2)] p-2 text-[var(--color-ink)] shadow-2xl">
-                <div className="mb-1 flex items-center justify-between border-b border-white/10 px-2 pb-2">
+              <div role="listbox" aria-label="可用 Skills" className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-[65] max-h-64 overflow-y-auto rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-2 text-[var(--color-ink)] shadow-lg">
+                <div className="mb-1 flex items-center justify-between border-b border-[var(--color-rule)] px-2 pb-2">
                   <div><p className="text-xs font-medium">调用 Skill</p><p className="mt-0.5 text-[10px] text-[var(--color-muted)]">输入 / 搜索，Enter 选择，Esc 关闭</p></div>
-                  <button type="button" onClick={() => { setShowSkillPicker(false); setShowSkillsManager(true); }} className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-[var(--color-ink-2)] hover:bg-white/[0.06]">管理 Skills</button>
+                  <button type="button" onClick={() => { setShowSkillPicker(false); setShowSkillsManager(true); }} className="rounded-md border border-[var(--color-rule)] px-2 py-1 text-[10px] text-[var(--color-ink-2)] hover:bg-white/[0.06]">管理 Skills</button>
                 </div>
                 {skillChoices.length ? skillChoices.map((skill, index) => (
                   <button key={skill.id} type="button" role="option" aria-selected={index === skillPickerIndex} onMouseEnter={() => setSkillPickerIndex(index)} onClick={() => chooseSkill(skill)} className={`mt-1 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left ${index === skillPickerIndex ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}>
@@ -725,7 +734,7 @@ export const AgentSidecar: React.FC = () => {
                   <button type="button" aria-label="选择 Skill" aria-expanded={showSkillPicker} onClick={() => { setShowSkillPicker((open) => !open); setSkillPickerIndex(0); inputRef.current?.focus(); }} className={`studio-control-muted inline-flex items-center gap-1 rounded-md border px-2 py-1.5 text-[10px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${showSkillPicker || pendingSkillId ? 'studio-toolbar-button--active' : ''}`}>
                     <BookOpen className="h-3.5 w-3.5" /><span>Skills</span>{enabledSkills.length > 0 && <span className="font-mono text-[10px] opacity-70">{enabledSkills.length}</span>}
                   </button>
-                  {pendingSkillId && <span className="max-w-24 truncate rounded border border-white/10 px-1.5 py-1 text-[10px] text-[var(--color-muted)]">/{agentSkills.find((skill) => skill.id === pendingSkillId)?.name}</span>}
+                  {pendingSkillId && <span className="max-w-24 truncate rounded border border-[var(--color-rule)] px-1.5 py-1 text-[10px] text-[var(--color-muted)]">/{agentSkills.find((skill) => skill.id === pendingSkillId)?.name}</span>}
                 </div>
                 <button type="button" onClick={handleSend} disabled={(!inputText.trim() && !pendingImage) || isStreaming} className="studio-primary-action inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
                   <span>发送</span><Send className="h-3.5 w-3.5" />
@@ -896,7 +905,7 @@ export const AgentSidecar: React.FC = () => {
               };
               setIsResizingFloating(true);
             }}
-            className="absolute bottom-1 right-1 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1 text-slate-500 hover:text-white transition-colors z-50 group"
+            className="absolute bottom-1 right-1 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1 text-[var(--color-muted)] hover:text-[var(--color-ink)] transition-colors z-50 group"
             title="右下角自由缩放高宽 (支持最小 360x460 至最大自适应尺寸)"
           >
             <div className="flex flex-col items-end gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">

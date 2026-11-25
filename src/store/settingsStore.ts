@@ -7,9 +7,9 @@ import { applyThemeMode, getStoredThemeMode, normalizeThemeMode } from '../servi
 
 interface SettingsState extends AppSettings {
   isSettingsOpen: boolean;
-  settingsTab: 'appearance' | 'api' | 'defaults' | 'system';
-  setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'defaults' | 'system') => void;
-  setSettingsTab: (tab: 'appearance' | 'api' | 'defaults' | 'system') => void;
+  settingsTab: 'appearance' | 'api' | 'defaults' | 'system' | 'updates';
+  setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'defaults' | 'system' | 'updates') => void;
+  setSettingsTab: (tab: 'appearance' | 'api' | 'defaults' | 'system' | 'updates') => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   toggleThemeMode: () => void;
   loadSettings: () => Promise<void>;
@@ -88,6 +88,7 @@ const DEFAULT_SETTINGS: AppSettings = {
 
   sidecarShortcut: 'Control+j',
   saveDirectory: 'D:\\AI Infinite Canvas\\outputs',
+  updateManifestUrl: '',
 
   canvasEdgeType: 'smoothstep',
   canvasEdgeAnimated: true,

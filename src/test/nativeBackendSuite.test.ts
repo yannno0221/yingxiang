@@ -242,6 +242,17 @@ describe('Native Backend Suite & Full-Stack Engine', () => {
       expect(restored?.nodes.map((node) => node.id)).toEqual(['kept']);
     });
 
+    it('deletes a project snapshot without touching other projects', () => {
+      SqliteService.syncProject({ project: { id: 'delete-me', title: 'Delete me' }, nodes: [{ id: 'delete-node', type: 'imageNode', data: {} }], edges: [] });
+      SqliteService.syncProject({ project: { id: 'keep-me', title: 'Keep me' }, nodes: [{ id: 'keep-node', type: 'imageNode', data: {} }], edges: [] });
+
+      const deleted = SqliteService.deleteProject('delete-me');
+
+      expect(deleted.success).toBe(true);
+      expect(SqliteService.getProject('delete-me')).toBeNull();
+      expect(SqliteService.getProject('keep-me')?.project.title).toBe('Keep me');
+      expect(SqliteService.deleteProject('../outside').success).toBe(false);
+    });
     it('creates physical backup snapshots and reports stats accurately', () => {
       SqliteService.syncProject({
         project: { id: 'p1', title: 'Backup Test' },

@@ -206,6 +206,17 @@ export class NativeBackendBridge {
   /**
    * Get SQLite database stats
    */
+  static async deleteSqliteProject(projectId: string): Promise<{ success: boolean; message: string }> {
+    try {
+      const query = new URLSearchParams({ id: projectId });
+      const response = await fetch(this.getBaseUrl() + '/api/native/sqlite/project?' + query.toString(), { method: 'DELETE' });
+      const data = await response.json().catch(() => ({}));
+      return response.ok ? data : { success: false, message: data?.error || 'SQLite project removal failed' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   static async getSqliteStats(): Promise<any> {
     try {
       const res = await fetch(`${this.getBaseUrl()}/api/native/sqlite/stats`);

@@ -270,6 +270,32 @@ export class SqliteService {
     }
   }
 
+  /** Delete a project snapshot while retaining generated files and other projects. */
+  static deleteProject(projectId: string): { success: boolean; message: string } {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(projectId || '')) return { success: false, message: 'Invalid project ID' };
+    this.initDatabase();
+    if (this.dbInstance) {
+      try {
+        this.dbInstance.exec('BEGIN IMMEDIATE');
+        this.dbInstance.prepare('DELETE FROM edges WHERE project_id = ?').run(projectId);
+        this.dbInstance.prepare('DELETE FROM nodes WHERE project_id = ?').run(projectId);
+        this.dbInstance.prepare('DELETE FROM project_snapshots WHERE project_id = ?').run(projectId);
+        const result = this.dbInstance.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
+        this.dbInstance.exec('COMMIT');
+        return { success: true, message: result.changes ? 'Project removed from SQLite' : 'Project was already absent from SQLite' };
+      } catch (error) {
+        try { this.dbInstance.exec('ROLLBACK'); } catch {}
+        return { success: false, message: error instanceof Error ? error.message : String(error) };
+      }
+    }
+    const backupFile = path.resolve(path.dirname(this.dbPath), 'project_' + projectId + '.json');
+    try {
+      if (fs.existsSync(backupFile)) fs.unlinkSync(backupFile);
+      return { success: true, message: 'Project file snapshot removed' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
   /**
    * Get project with nodes and edges from SQLite
    */

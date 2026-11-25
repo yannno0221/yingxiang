@@ -140,6 +140,13 @@ export class NativeGateway {
         return true;
       }
 
+      if (pathname === '/api/native/sqlite/project' && req.method === 'DELETE') {
+        const id = searchParams.get('id');
+        if (!id) { sendJson(400, { error: 'Missing id query parameter' }); return true; }
+        sendJson(200, SqliteService.deleteProject(id));
+        return true;
+      }
+
       if (pathname === '/api/native/sqlite/project' && req.method === 'GET') {
         const id = searchParams.get('id');
         if (!id) {

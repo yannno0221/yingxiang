@@ -21,7 +21,8 @@ export interface ReferenceImageItem {
   sourceNodeId: string;
   imageUrl: string;
   role: ReferenceConditionType;
-  weight: number; // 0.1 - 1.0
+  weight: number; // 0.1 - 1.0; retained for legacy snapshots
+  order?: number;
   title?: string;
 }
 
@@ -338,6 +339,7 @@ export interface AppSettings {
   
   // Native integration
   saveDirectory: string;
+  updateManifestUrl?: string;
 
   // Canvas Edge Routing & Smart Guides
   canvasEdgeType?: CanvasEdgeType;
@@ -389,6 +391,7 @@ export interface CanvasTextNodeData extends Record<string, unknown> {
   title: string;
   inputImageUrl?: string;
   extractedPrompt: string;
+  extractedPromptZh?: string;
   analysis?: string;
   status: NodeStatus;
   statusText?: string;

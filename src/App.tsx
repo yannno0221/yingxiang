@@ -16,6 +16,7 @@ import { useSettingsStore } from './store/settingsStore';
 import { useAgentStore } from './store/agentStore';
 import { applyThemeMode } from './services/themeMode';
 import { WallpaperField } from './components/common/WallpaperField';
+import { DesktopTitleBar } from './components/common/AppIdentityStrip';
 
 export const AppContent: React.FC = () => {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
@@ -27,6 +28,7 @@ export const AppContent: React.FC = () => {
   const backgroundBlur = useSettingsStore((s) => s.backgroundBlur);
   const overlayOpacity = useSettingsStore((s) => s.overlayOpacity);
   const loadSettings = useSettingsStore((s) => s.loadSettings);
+  const isDesktopShell = typeof window !== 'undefined' && Boolean(window.__IS_DESKTOP__);
 
   useEffect(() => {
     loadSettings();
@@ -47,7 +49,7 @@ export const AppContent: React.FC = () => {
 
   return (
     <Suspense fallback={<ViewportFallback />}>
-    <div className="relative h-dvh w-full overflow-clip bg-[var(--color-paper)] text-[var(--color-ink)] font-sans">
+    <div className={`app-shell relative flex flex-col h-dvh w-full overflow-clip bg-[var(--color-paper)] text-[var(--color-ink)] font-sans ${isDesktopShell ? 'app-shell--desktop' : ''}`}>
       {wallpaperUrl ? (
         isVideoWallpaper ? (
           <video src={wallpaperUrl} autoPlay loop muted={videoMuted} playsInline className="absolute inset-0 z-0 h-full w-full object-cover pointer-events-none" style={{ filter: backgroundBlur ? `blur(${backgroundBlur}px)` : undefined }} />
@@ -59,8 +61,10 @@ export const AppContent: React.FC = () => {
       )}
       <div className="absolute inset-0 z-0 pointer-events-none" style={{ opacity: overlayOpacity / 100, background: 'var(--wallpaper-veil)' }} />
 
+      <DesktopTitleBar />
+
       {/* Main Viewport: Dashboard vs Infinite Canvas */}
-      <div className="relative z-10 w-full h-full flex overflow-hidden">
+      <div className="app-shell__viewport relative z-10 w-full min-h-0 flex-1 flex overflow-hidden">
         {activeProjectId ? <InfiniteCanvas /> : <ProjectDashboard />}
       </div>
 

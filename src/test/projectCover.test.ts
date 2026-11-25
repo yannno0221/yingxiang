@@ -27,7 +27,7 @@ describe('Project cover selection and automatic cover flow', () => {
     ]);
     expect(inferProjectThumbnailSource({ nodes: project.nodes, thumbnailUrl: '' })).toBe('auto');
     expect(inferProjectThumbnailSource({ nodes: project.nodes, thumbnailUrl: 'https://example.com/manual.jpg' })).toBe('manual');
-    expect(inferProjectThumbnailSource({ id: 'proj-starter-demo', nodes: project.nodes, thumbnailUrl: 'https://images.example/demo.png' })).toBe('manual');
+    expect(inferProjectThumbnailSource({ id: 'proj-user-saved-copy', nodes: project.nodes, thumbnailUrl: 'https://images.example/cover.png' })).toBe('manual');
   });
 
   it('fills an existing user project cover from its latest generated result', async () => {

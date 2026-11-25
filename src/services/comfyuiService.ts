@@ -154,13 +154,13 @@ export class ComfyUIService {
 
   /**
    * Builds Multi-Reference Conditioning / LatentBlend ComfyUI API Prompt workflow.
-   * Seamlessly blends multiple reference images with individual roles & weights.
+   * Loads reference images in a deterministic user-defined order.
    */
   static buildMultiReferenceWorkflow(
     params: {
       prompt: string;
       negativePrompt?: string;
-      referenceItems: Array<{ fileName: string; role: string; weight: number }>;
+      referenceItems: Array<{ fileName: string; order?: number; role?: string; weight?: number }>;
       ratio: AspectRatio;
       checkpoint?: string;
       steps?: number;
@@ -180,7 +180,8 @@ export class ComfyUIService {
       params.negativePrompt ||
       'text, watermark, blurry, low quality, artifacts, distorted, disfigured';
 
-    const promptText = `${params.prompt} [Multi-Reference: ${params.referenceItems.map((r, i) => `Ref ${i + 1}(${r.role}: weight ${r.weight})`).join(', ')}]`;
+    const orderedItems = [...params.referenceItems].sort((a, b) => (a.order || 0) - (b.order || 0));
+    const promptText = `${params.prompt} [Ordered inputs: ${orderedItems.map((_, index) => index === 0 ? 'image 1 (图一)' : 'image 2 (图二)').join(', ')}]`;
 
     const workflow: ComfyUIWorkflowPrompt = {
       '4': {
@@ -210,13 +211,13 @@ export class ComfyUIService {
       },
     };
 
-    const refItems = params.referenceItems;
+    const refItems = orderedItems;
     if (refItems.length >= 2) {
       // First reference
       workflow['10'] = {
         class_type: 'LoadImage',
         inputs: { image: refItems[0].fileName },
-        _meta: { title: `Load Reference 1 (${refItems[0].role})` },
+        _meta: { title: `Load Reference 1 (图一)` },
       };
       workflow['11'] = {
         class_type: 'VAEEncode',
@@ -228,7 +229,7 @@ export class ComfyUIService {
       workflow['12'] = {
         class_type: 'LoadImage',
         inputs: { image: refItems[1].fileName },
-        _meta: { title: `Load Reference 2 (${refItems[1].role})` },
+        _meta: { title: `Load Reference 2 (图二)` },
       };
       workflow['13'] = {
         class_type: 'VAEEncode',
@@ -236,8 +237,7 @@ export class ComfyUIService {
         _meta: { title: 'VAE Encode 2' },
       };
 
-      const totalWeight = (refItems[0].weight || 0.7) + (refItems[1].weight || 0.7);
-      const blendFactor = totalWeight > 0 ? (refItems[1].weight || 0.7) / totalWeight : 0.5;
+      const blendFactor = 0.5;
 
       workflow['14'] = {
         class_type: 'LatentBlend',
@@ -266,11 +266,11 @@ export class ComfyUIService {
         _meta: { title: 'KSampler' },
       };
     } else {
-      const singleRef = refItems[0] || { fileName: 'input.png', weight: 0.8, role: 'style' };
+      const singleRef = refItems[0] || { fileName: 'input.png' };
       workflow['10'] = {
         class_type: 'LoadImage',
         inputs: { image: singleRef.fileName },
-        _meta: { title: `Load Reference (${singleRef.role})` },
+        _meta: { title: `Load Reference (图一)` },
       };
       workflow['11'] = {
         class_type: 'VAEEncode',
@@ -285,7 +285,7 @@ export class ComfyUIService {
           cfg,
           sampler_name: samplerName,
           scheduler,
-          denoise: singleRef.weight || 0.75,
+          denoise: 0.75,
           model: ['4', 0],
           positive: ['6', 0],
           negative: ['7', 0],
@@ -531,16 +531,13 @@ export class ComfyUIService {
         denoisingStrength: params.denoisingStrength,
         seed: params.seed,
       });
-    } else if (params.referenceImages && params.referenceImages.length > 1) {
+    } else if (params.referenceImages && params.referenceImages.length > 0) {
       onProgress?.(10, `[ComfyUI] 正在上传 ${params.referenceImages.length} 个多源参考图像至本地服务...`);
-      const refItems: Array<{ fileName: string; role: string; weight: number }> = [];
-      for (const ref of params.referenceImages) {
+      const refItems: Array<{ fileName: string; order?: number }> = [];
+      const orderedReferences = [...params.referenceImages].sort((a, b) => (a.order || 0) - (b.order || 0));
+      for (const [index, ref] of orderedReferences.entries()) {
         const uploadedName = await this.uploadImage(endpoint, ref.imageUrl, options.signal);
-        refItems.push({
-          fileName: uploadedName,
-          role: ref.role,
-          weight: ref.weight,
-        });
+        refItems.push({ fileName: uploadedName, order: index + 1 });
       }
       workflow = this.buildMultiReferenceWorkflow({
         prompt: params.prompt,
@@ -743,7 +740,7 @@ export class ComfyUIService {
             progress: 35,
             text: `[ComfyUI 8188] 载入 ${params.referenceImages!.length} 路多源参考图并提取 CLIP 视觉特征向量...`,
           },
-          { progress: 60, text: '[ComfyUI 8188] LatentBlend 潜空间加权融合 (画风/构图/角色权重调配中)...' },
+          { progress: 60, text: '[ComfyUI 8188] 按图一、图二顺序进行等权潜空间融合...' },
           {
             progress: 85,
             text: `[ComfyUI 8188] KSampler 扩散去噪采样中 (步数: ${params.comfyuiSteps || 20}, 采样器: ${params.comfyuiSampler || 'euler'})...`,

@@ -40,14 +40,19 @@ describe('Text Node, Vision Reversal, GPT-Image 2.6 Formats & History Gallery', 
       expect(res).toBeDefined();
       expect(res.prompt).toBeTruthy();
       expect(res.prompt.length).toBeGreaterThan(20);
+      expect(res.promptZh).toBeTruthy();
       expect(res.suggestedPrompts).toBeDefined();
       expect(res.analysis).toBeTruthy();
     });
 
+    it('extracts two faithful language fields from the reverse-prompt response schema', () => {
+      expect(AIService.extractBilingualPrompts(JSON.stringify({ prompt_en: 'Rainy glass city, warm windows', prompt_zh: '雨夜玻璃都市，窗内透出暖光', analysis_zh: '城市夜景' }))).toEqual({ english: 'Rainy glass city, warm windows', chinese: '雨夜玻璃都市，窗内透出暖光', analysis: '城市夜景' });
+    });
+
     it('parses structured JSON prompt when response is received from remote API', async () => {
       const originalFetch = globalThis.fetch;
-      const mockContent = '```prompt\nA futuristic cybernetic cityscape at dusk with neon reflections\n```\n画面展示了赛博朋克都市的高耸楼宇与霓虹倒影。';
-      
+      const mockContent = JSON.stringify({ prompt_en: 'A futuristic cybernetic cityscape at dusk with neon reflections', prompt_zh: '黄昏时分的未来赛博都市，高耸楼宇与霓虹倒影', analysis_zh: '画面展示了赛博朋克都市的高耸楼宇与霓虹倒影。' });
+
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         text: async () => JSON.stringify({
@@ -80,7 +85,8 @@ describe('Text Node, Vision Reversal, GPT-Image 2.6 Formats & History Gallery', 
           }
         );
 
-        expect(res.prompt).toContain('A futuristic cybernetic cityscape at dusk with neon reflections');
+        expect(res.prompt).toBe('A futuristic cybernetic cityscape at dusk with neon reflections');
+        expect(res.promptZh).toBe('黄昏时分的未来赛博都市，高耸楼宇与霓虹倒影');
         expect(res.analysis).toContain('赛博朋克都市');
         expect(res.suggestedPrompts).toHaveLength(1);
       } finally {
@@ -222,10 +228,10 @@ describe('Text Node, Vision Reversal, GPT-Image 2.6 Formats & History Gallery', 
         (e) => e.source === imgNodeId && e.target === textNodeId
       );
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('👁️ 视觉反推源');
+      expect(edge?.label).toBe('视觉反推源');
     });
 
-    it('connects textNode to imageNode and injects extractedPrompt with 📝 label', () => {
+    it('connects textNode to imageNode and injects extractedPrompt with a clear label', () => {
       const store = useCanvasStore.getState();
       const textNodeId = store.addTextNode({
         x: 0,
@@ -256,7 +262,7 @@ describe('Text Node, Vision Reversal, GPT-Image 2.6 Formats & History Gallery', 
         (e) => e.source === textNodeId && e.target === downstreamImgId
       );
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('📝 提示词注入');
+      expect(edge?.label).toBe('提示词注入');
     });
   });
 });

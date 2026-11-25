@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useLayoutEffect } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
   ArrowLeft,
@@ -53,7 +53,7 @@ export const CanvasHeader: React.FC = () => {
   const tidyUpLayout = useCanvasStore((s) => s.tidyUpLayout);
   const isSaving = useCanvasStore((s) => s.isSaving);
   const saveStatusText = useCanvasStore((s) => s.saveStatusText);
-  const nodes = useCanvasStore((s) => s.nodes);
+  const nodeCount = useCanvasStore((s) => s.nodes.length);
 
   const selectionMode = useCanvasStore((s) => s.selectionMode);
   const setSelectionMode = useCanvasStore((s) => s.setSelectionMode);
@@ -90,6 +90,21 @@ export const CanvasHeader: React.FC = () => {
   const { toast } = useToast();
 
   const { fitView } = useReactFlow();
+  const headerRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const updateChromeBottom = () => {
+      const bottom = headerRef.current?.getBoundingClientRect().bottom || 84;
+      document.documentElement.style.setProperty('--studio-toolbar-bottom', `${Math.ceil(bottom + 10)}px`);
+    };
+    updateChromeBottom();
+    const observer = typeof ResizeObserver !== 'undefined' && headerRef.current
+      ? new ResizeObserver(updateChromeBottom)
+      : null;
+    if (observer && headerRef.current) observer.observe(headerRef.current);
+    window.addEventListener('resize', updateChromeBottom);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', updateChromeBottom); };
+  }, []);
 
   // Global Ctrl+F / Cmd+F handler for quick node search
   React.useEffect(() => {
@@ -197,9 +212,9 @@ export const CanvasHeader: React.FC = () => {
 
   return (
     <>
-      <header className="absolute top-3.5 left-3.5 right-3.5 z-40 flex items-center justify-between pointer-events-none font-sans text-xs">
+      <header ref={headerRef} className="canvas-header absolute left-3 right-3 z-40 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none font-sans text-xs">
         {/* Left Console Group */}
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="canvas-header__group flex min-w-0 flex-wrap items-center gap-1.5 pointer-events-auto">
           {/* Back Button */}
           <button
             onClick={() => { useAgentStore.getState().setSidecarOpen(false); closeProject(); }}
@@ -257,7 +272,7 @@ export const CanvasHeader: React.FC = () => {
             )}
 
             <span className="w-0.5 h-3 bg-[var(--color-rule)]" />
-            <span className="text-[var(--color-muted)] font-mono">{nodes.length} 节点</span>
+            <span className="text-[var(--color-muted)] font-mono">{nodeCount} 节点</span>
           </div>
 
           {/* Quick Search */}
@@ -301,7 +316,7 @@ export const CanvasHeader: React.FC = () => {
         </div>
 
         {/* Right Creation & Tool Group */}
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="canvas-header__group canvas-header__group--tools flex min-w-0 flex-wrap items-center gap-1.5 pointer-events-auto">
           {/* Primary Action: Add Frame */}
           <button
             onClick={handleAddNewFrame}
@@ -507,7 +522,7 @@ export const CanvasHeader: React.FC = () => {
       {showWorkflowModal && <WorkflowModal isOpen={showWorkflowModal} onClose={() => setShowWorkflowModal(false)} />}
       {showSearchModal && <CanvasSearchModal isOpen={showSearchModal} onClose={() => setShowSearchModal(false)} />}
       {showExportPoster && <ExportPosterModal isOpen={showExportPoster} onClose={() => setShowExportPoster(false)} />}
-      <HistoryGalleryModal isOpen={showGalleryModal} onClose={() => setShowGalleryModal(false)} />
+      {showGalleryModal && <HistoryGalleryModal isOpen={showGalleryModal} onClose={() => setShowGalleryModal(false)} />}
     </>
   );
 };

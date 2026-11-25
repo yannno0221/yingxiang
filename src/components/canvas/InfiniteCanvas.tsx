@@ -262,6 +262,15 @@ const CanvasInner: React.FC = () => {
   const handleConnect = useCallback(
     (connection: Connection) => {
       didConnectToHandleRef.current = true;
+      const currentNodes = useCanvasStore.getState().nodes;
+      const targetNode = currentNodes.find((node) => node.id === connection.target);
+      const sourceNode = currentNodes.find((node) => node.id === connection.source);
+      const references = targetNode?.data?.params?.referenceImages || (targetNode?.data?.params?.sourceImageUrl ? [{ sourceNodeId: targetNode.data.parentId }] : []);
+      const alreadyLinked = references.some((reference: any) => reference.sourceNodeId === connection.source || reference.id === `ref_${connection.source}`);
+      if (targetNode?.type === 'imageNode' && sourceNode?.type !== 'textNode' && !alreadyLinked && references.length >= 2) {
+        toast('一个生图节点最多接入两张参考图，请先移除一张再连接。', 'info');
+        return;
+      }
       onConnect(connection);
     },
     [onConnect]
@@ -598,6 +607,7 @@ const CanvasInner: React.FC = () => {
 
       <ReactFlow
         nodes={nodes}
+        onlyRenderVisibleElements
         edges={renderedEdges}
         connectionRadius={32}
         onNodesChange={onNodesChange}

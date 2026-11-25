@@ -10,7 +10,6 @@ import {
   Ungroup,
   Trash2,
   Palette,
-  Check,
   Edit2,
   Sparkles,
   LayoutGrid,
@@ -20,88 +19,33 @@ import {
 } from 'lucide-react';
 import { CanvasFrameData, FrameThemeColor, FrameLayoutMode } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
+import { useShallow } from 'zustand/react/shallow';
 import { useToast } from '../common/Toast';
 
-const COLOR_MAP: Record<
-  FrameThemeColor,
-  {
-    border: string;
-    borderSelected: string;
-    bg: string;
-    headerBg: string;
-    badgeBg: string;
-    badgeText: string;
-    accent: string;
-  }
-> = {
-  slate: {
-    border: 'border-white/15 hover:border-white/30',
-    borderSelected: 'border-white ring-2 ring-white/20',
-    bg: 'bg-white/[0.02]',
-    headerBg: 'bg-[#12151d]/90 border-white/10',
-    badgeBg: 'bg-white/10',
-    badgeText: 'text-white',
-    accent: '#ffffff',
-  },
-  indigo: {
-    border: 'border-white/15 hover:border-white/30',
-    borderSelected: 'border-white ring-2 ring-white/20',
-    bg: 'bg-white/[0.02]',
-    headerBg: 'bg-[#12151d]/90 border-white/10',
-    badgeBg: 'bg-white/10',
-    badgeText: 'text-white',
-    accent: '#ffffff',
-  },
-  purple: {
-    border: 'border-purple-500/25 hover:border-purple-500/50',
-    borderSelected: 'border-white ring-2 ring-purple-500/30',
-    bg: 'bg-purple-950/10',
-    headerBg: 'bg-purple-950/60 border-purple-500/20',
-    badgeBg: 'bg-purple-500/20',
-    badgeText: 'text-purple-200',
-    accent: '#a855f7',
-  },
-  emerald: {
-    border: 'border-emerald-500/25 hover:border-emerald-500/50',
-    borderSelected: 'border-white ring-2 ring-emerald-500/30',
-    bg: 'bg-emerald-950/10',
-    headerBg: 'bg-emerald-950/60 border-emerald-500/20',
-    badgeBg: 'bg-emerald-500/20',
-    badgeText: 'text-emerald-200',
-    accent: '#10b981',
-  },
-  amber: {
-    border: 'border-amber-500/25 hover:border-amber-500/50',
-    borderSelected: 'border-white ring-2 ring-amber-500/30',
-    bg: 'bg-amber-950/10',
-    headerBg: 'bg-amber-950/60 border-amber-500/20',
-    badgeBg: 'bg-amber-500/20',
-    badgeText: 'text-amber-200',
-    accent: '#f59e0b',
-  },
-  rose: {
-    border: 'border-rose-500/25 hover:border-rose-500/50',
-    borderSelected: 'border-white ring-2 ring-rose-500/30',
-    bg: 'bg-rose-950/10',
-    headerBg: 'bg-rose-950/60 border-rose-500/20',
-    badgeBg: 'bg-rose-500/20',
-    badgeText: 'text-rose-200',
-    accent: '#f43f5e',
-  },
-  cyan: {
-    border: 'border-cyan-500/25 hover:border-cyan-500/50',
-    borderSelected: 'border-white ring-2 ring-cyan-500/30',
-    bg: 'bg-cyan-950/10',
-    headerBg: 'bg-cyan-950/60 border-cyan-500/20',
-    badgeBg: 'bg-cyan-500/20',
-    badgeText: 'text-cyan-200',
-    accent: '#06b6d4',
-  },
+const makeNeutralFrameTheme = (accent: string) => ({
+  border: 'border-[var(--color-rule-2)] hover:border-[var(--color-ink-2)]',
+  borderSelected: 'border-[var(--color-selection)] ring-2 ring-[var(--color-selection-glow)]',
+  bg: 'bg-[var(--color-paper-2)]/20',
+  headerBg: 'bg-[var(--color-paper-2)]/90 border-[var(--color-rule)]',
+  badgeBg: 'bg-[var(--color-paper-3)]',
+  badgeText: 'text-[var(--color-ink-2)]',
+  accent,
+});
+
+const FRAME_THEME_OPTIONS: FrameThemeColor[] = ['slate', 'indigo', 'purple', 'emerald', 'amber', 'rose', 'cyan'];
+const COLOR_MAP: Record<FrameThemeColor, ReturnType<typeof makeNeutralFrameTheme>> = {
+  slate: makeNeutralFrameTheme('var(--color-paper-3)'),
+  indigo: makeNeutralFrameTheme('var(--color-rule)'),
+  purple: makeNeutralFrameTheme('var(--color-rule-2)'),
+  emerald: makeNeutralFrameTheme('var(--color-muted)'),
+  amber: makeNeutralFrameTheme('var(--color-ink-2)'),
+  rose: makeNeutralFrameTheme('var(--color-ink)'),
+  cyan: makeNeutralFrameTheme('var(--color-accent)'),
 };
 
-export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
+const GroupFrameNodeComponent: React.FC<NodeProps> = ({ id, data, selected }) => {
   const frameData = (data || {}) as unknown as CanvasFrameData;
-  const nodes = useCanvasStore((s) => s.nodes);
+  const childNodes = useCanvasStore(useShallow((s) => s.nodes.filter((node) => ((data as any)?.childNodeIds || []).includes(node.id))));
   const updateFrameData = useCanvasStore((s) => s.updateFrameData);
   const ungroupFrame = useCanvasStore((s) => s.ungroupFrame);
   const deleteFrame = useCanvasStore((s) => s.deleteFrame);
@@ -119,10 +63,9 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   const theme = COLOR_MAP[frameData?.color as FrameThemeColor] || COLOR_MAP.slate;
-  const childIds = new Set(frameData?.childNodeIds || []);
-  const childNodes = nodes.filter((n) => childIds.has(n.id));
-  const childCount = childNodes.length;
-  const readyCount = childNodes.filter((n) => Boolean(n.data?.resultImageUrl)).length;
+  const visibleChildNodes = childNodes;
+  const childCount = visibleChildNodes.length;
+  const readyCount = visibleChildNodes.filter((n) => Boolean(n.data?.resultImageUrl)).length;
   const isCollapsed = Boolean(frameData?.isCollapsed);
 
   useEffect(() => {
@@ -172,10 +115,11 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
 
   return (
     <div
-      className={`relative w-full h-full rounded-3xl border-2 border-dashed transition-colors select-none ${
+      className={`group-frame-node relative w-full h-full rounded-3xl border-2 border-dashed transition-colors select-none ${
         theme.bg
       } ${selected ? `${theme.borderSelected} studio-node-frame--selected` : theme.border}`}
       style={{
+        borderColor: theme.accent,
         minWidth: 280,
         minHeight: isCollapsed ? 64 : 160,
       }}
@@ -186,17 +130,18 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
           minWidth={280}
           minHeight={160}
           isVisible={selected}
-          lineClassName="!border-white/40 !border-dashed"
-          handleClassName="!h-3 !w-3 !bg-white !rounded-full !border-2 !border-black !shadow-lg"
+          lineClassName="!border-[var(--color-rule-2)] !border-dashed"
+          handleClassName="!h-3 !w-3 !bg-[var(--color-paper-2)] !rounded-full !border-2 !border-[var(--color-ink-2)] !shadow-lg"
           onResize={(_, { width, height }) => {
-            updateFrameData(id, { width, height });
+            updateFrameData(id, { width, height }, false);
           }}
+          onResizeEnd={() => useCanvasStore.getState().triggerAutoSave()}
         />
       )}
 
       {/* Frame Header Bar */}
       <div
-        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-t-2xl border-b backdrop-blur-md transition-all ${
+        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-t-2xl border-b transition-colors ${
           theme.headerBg
         } ${isCollapsed ? 'rounded-b-2xl border-b-0' : ''}`}
       >
@@ -208,17 +153,17 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               e.stopPropagation();
               toggleFrameCollapse(id);
             }}
-            className="p-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
-            title={isCollapsed ? '展开画框' : '折叠画框'}
+            className="p-1 rounded-lg hover:bg-[var(--color-toolbar-hover)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] transition-colors"
+            title={isCollapsed ? '展开画框' : '折叠画框'} aria-label={isCollapsed ? '展开画框' : '折叠画框'}
           >
             {isCollapsed ? (
-              <ChevronRight className="w-4 h-4 text-neutral-300" />
+              <ChevronRight className="w-4 h-4 text-[var(--color-ink-2)]" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-neutral-300" />
+              <ChevronDown className="w-4 h-4 text-[var(--color-ink-2)]" />
             )}
           </button>
 
-          <Folder className="w-4 h-4 text-slate-300 shrink-0" style={{ color: theme.accent }} />
+          <Folder className="w-4 h-4 text-[var(--color-ink-2)] shrink-0" style={{ color: theme.accent }} />
 
           {isEditingTitle ? (
             <input
@@ -229,12 +174,12 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               onMouseDown={(e) => e.stopPropagation()}
               onBlur={handleSaveTitle}
               onKeyDown={handleKeyDown}
-              className="bg-slate-900 border border-white/20 rounded-lg px-2 py-0.5 text-xs text-white font-medium outline-none focus:border-white w-44 select-text nodrag nopan"
+              className="bg-[var(--color-paper-3)] border border-[var(--color-rule-2)] rounded-lg px-2 py-0.5 text-xs text-[var(--color-ink)] font-medium outline-none focus:border-[var(--color-focus)] w-44 select-text nodrag nopan"
             />
           ) : (
             <span
               onDoubleClick={() => setIsEditingTitle(true)}
-              className="font-semibold text-slate-100 text-xs truncate cursor-pointer hover:text-white transition-colors flex items-center gap-1.5"
+              className="font-semibold text-[var(--color-ink)] text-xs truncate cursor-pointer hover:text-[var(--color-ink-2)] transition-colors flex items-center gap-1.5"
               title="双击重命名画框"
             >
               {frameData.title || '画框容器'}
@@ -261,18 +206,18 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                 setShowLayoutMenu(!showLayoutMenu);
               }}
               disabled={childCount === 0}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white disabled:opacity-40 transition-colors flex items-center gap-1"
-              title="Auto-Layout: 自动排列对齐画框内节点"
+              className="p-1.5 rounded-lg hover:bg-[var(--color-toolbar-hover)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] disabled:opacity-55 transition-colors flex items-center gap-1"
+              title="自动排列画框内节点" aria-label="自动排列画框内节点"
             >
               <LayoutGrid className="w-3.5 h-3.5" />
             </button>
 
             {showLayoutMenu && (
               <div
-                className="absolute right-0 top-full mt-1.5 p-1.5 bg-slate-900/95 border border-white/15 rounded-2xl shadow-2xl backdrop-blur-xl flex flex-col gap-1 min-w-[140px] z-50 animate-fade-in"
+                className="absolute right-0 top-full mt-1.5 p-1.5 bg-[var(--color-paper-2)] border border-[var(--color-rule-2)] rounded-2xl shadow-lg flex flex-col gap-1 min-w-[140px] z-50 animate-fade-in"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="px-2 py-1 text-[10px] text-slate-400 font-semibold border-b border-white/10">
+                <div className="px-2 py-1 text-[10px] text-[var(--color-muted)] font-semibold border-b border-[var(--color-rule)]">
                   自动排版模式
                 </div>
                 <button
@@ -282,9 +227,9 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                     setShowLayoutMenu(false);
                     toast('已将画框内节点按水平流式对齐', 'success');
                   }}
-                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-slate-200 hover:text-white transition-colors text-left"
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-[var(--color-toolbar-hover)] text-xs text-[var(--color-ink-2)] hover:text-[var(--color-ink)] transition-colors text-left"
                 >
-                  <Rows className="w-3.5 h-3.5 text-neutral-300" />
+                  <Rows className="w-3.5 h-3.5 text-[var(--color-ink-2)]" />
                   <span>水平流式 (Row)</span>
                 </button>
                 <button
@@ -294,9 +239,9 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                     setShowLayoutMenu(false);
                     toast('已将画框内节点按双列网格对齐', 'success');
                   }}
-                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-slate-200 hover:text-white transition-colors text-left"
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-[var(--color-toolbar-hover)] text-xs text-[var(--color-ink-2)] hover:text-[var(--color-ink)] transition-colors text-left"
                 >
-                  <Grid className="w-3.5 h-3.5 text-neutral-300" />
+                  <Grid className="w-3.5 h-3.5 text-[var(--color-ink-2)]" />
                   <span>双列网格 (Grid)</span>
                 </button>
                 <button
@@ -306,9 +251,9 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                     setShowLayoutMenu(false);
                     toast('已将画框内节点按纵向堆叠对齐', 'success');
                   }}
-                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs text-slate-200 hover:text-white transition-colors text-left"
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-[var(--color-toolbar-hover)] text-xs text-[var(--color-ink-2)] hover:text-[var(--color-ink)] transition-colors text-left"
                 >
-                  <Columns className="w-3.5 h-3.5 text-neutral-300" />
+                  <Columns className="w-3.5 h-3.5 text-[var(--color-ink-2)]" />
                   <span>垂直列排 (Column)</span>
                 </button>
               </div>
@@ -323,19 +268,19 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                 e.stopPropagation();
                 setShowColorPicker(!showColorPicker);
               }}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
-              title="更换画框配色"
+              className="p-1.5 rounded-lg hover:bg-[var(--color-toolbar-hover)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] transition-colors"
+              title="更换画框灰阶" aria-label="更换画框灰阶"
             >
               <Palette className="w-3.5 h-3.5" />
             </button>
 
             {showColorPicker && (
               <div
-                className="absolute right-0 top-full mt-1.5 p-2 bg-slate-900/95 border border-white/15 rounded-2xl shadow-2xl backdrop-blur-xl flex items-center gap-1.5 z-50 animate-fade-in"
+                className="absolute right-0 top-full mt-1.5 p-2 bg-[var(--color-paper-2)] border border-[var(--color-rule-2)] rounded-2xl shadow-lg flex items-center gap-1.5 z-50 animate-fade-in"
                 onClick={(e) => e.stopPropagation()}
               >
                 {(
-                  ['indigo', 'purple', 'emerald', 'amber', 'rose', 'cyan', 'slate'] as FrameThemeColor[]
+                  FRAME_THEME_OPTIONS
                 ).map((c) => (
                   <button
                     key={c}
@@ -343,12 +288,12 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
                     onClick={() => {
                       updateFrameData(id, { color: c });
                       setShowColorPicker(false);
-                      toast(`画框主题色已切换为 ${c}`, 'info');
+                      toast('画框灰阶已更新', 'info');
                     }}
-                    className="w-5 h-5 rounded-full flex items-center justify-center transition-transform hover:scale-110"
+                    className="h-9 w-9 rounded-full border border-[var(--color-rule-2)] flex items-center justify-center transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]" aria-pressed={frameData.color === c} aria-label={`选择画框灰阶 ${FRAME_THEME_OPTIONS.indexOf(c) + 1}`}
                     style={{ backgroundColor: COLOR_MAP[c].accent }}
                   >
-                    {frameData.color === c && <Check className="w-3 h-3 text-white" />}
+
                   </button>
                 ))}
               </div>
@@ -363,8 +308,8 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               handleBatchGenerate();
             }}
             disabled={isGenerating || childCount === 0}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white disabled:opacity-40 transition-colors"
-            title="一键出图：触发画框内所有待出图节点"
+            className="p-1.5 rounded-lg hover:bg-[var(--color-toolbar-hover)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] disabled:opacity-55 transition-colors"
+            title="一键出图：触发画框内所有待出图节点" aria-label="一键出图"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
           </button>
@@ -377,8 +322,8 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               handleBatchDownload();
             }}
             disabled={readyCount === 0}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white disabled:opacity-40 transition-colors"
-            title="一键打包下载画框内全部已生成图像"
+            className="p-1.5 rounded-lg hover:bg-[var(--color-toolbar-hover)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] disabled:opacity-55 transition-colors"
+            title="一键打包下载画框内全部已生成图像" aria-label="打包下载画框图片"
           >
             <Download className="w-3.5 h-3.5" />
           </button>
@@ -391,8 +336,8 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               ungroupFrame(id);
               toast('已解散画框编组（保留内部所有节点）', 'info');
             }}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
-            title="解散编组 (Ungroup - 保留节点)"
+            className="p-1.5 rounded-lg hover:bg-[var(--color-toolbar-hover)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] transition-colors"
+            title="解散编组 (Ungroup - 保留节点)" aria-label="解散画框编组"
           >
             <Ungroup className="w-3.5 h-3.5" />
           </button>
@@ -405,8 +350,8 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               deleteFrame(id, true);
               toast('已删除画框及其内部全部子节点', 'info');
             }}
-            className="p-1.5 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
-            title="彻底删除画框与内部节点"
+            className="p-1.5 rounded-lg hover:bg-[var(--color-bad-soft)] text-[var(--color-ink-2)] hover:text-[var(--color-bad)] transition-colors"
+            title="彻底删除画框与内部节点" aria-label="删除画框及内部节点"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -415,9 +360,9 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
 
       {/* Collapsed state prompt */}
       {isCollapsed && (
-        <div className="px-4 py-2 text-[11px] text-slate-400 italic flex items-center justify-between">
+        <div className="px-4 py-2 text-[11px] text-[var(--color-muted)] flex items-center justify-between">
           <span>画框已折叠，内部节点已暂隐以释放画布空间</span>
-          <span className="text-white font-medium cursor-pointer hover:underline" onClick={() => toggleFrameCollapse(id)}>
+          <span className="text-[var(--color-ink)] font-medium cursor-pointer hover:underline" onClick={() => toggleFrameCollapse(id)}>
             点击展开
           </span>
         </div>
@@ -425,3 +370,5 @@ export const GroupFrameNode: React.FC<NodeProps> = ({ id, data, selected }) => {
     </div>
   );
 };
+
+export const GroupFrameNode = React.memo(GroupFrameNodeComponent);

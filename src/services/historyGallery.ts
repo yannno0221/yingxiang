@@ -30,6 +30,8 @@ export interface GeneratedOutputImage {
 
 export interface HistoryGalleryAsset {
   id: string;
+  projectId?: string;
+  projectName?: string;
   url: string;
   prompt: string;
   nodeTitle: string;
@@ -54,7 +56,7 @@ function stableHash(value: string): string {
   return (hash >>> 0).toString(36);
 }
 
-export function collectHistoryGalleryAssets(nodes: GalleryNode[]): HistoryGalleryAsset[] {
+export function collectHistoryGalleryAssets(nodes: GalleryNode[], project?: { id: string; name: string }): HistoryGalleryAsset[] {
   const assets: HistoryGalleryAsset[] = [];
   const seenUrls = new Set<string>();
 
@@ -62,7 +64,7 @@ export function collectHistoryGalleryAssets(nodes: GalleryNode[]): HistoryGaller
     if (!asset.url || seenUrls.has(asset.url)) return;
     seenUrls.add(asset.url);
     const identity = `${asset.nodeId}:${asset.kind}:${asset.variationId || ''}:${stableHash(asset.url)}`;
-    assets.push({ ...asset, id: identity });
+    assets.push({ ...asset, id: identity, ...(project ? { projectId: project.id, projectName: project.name } : {}) });
   };
 
   nodes.forEach((node) => {
@@ -112,21 +114,19 @@ export function collectHistoryGalleryAssets(nodes: GalleryNode[]): HistoryGaller
 }
 
 export function mergeHistoryGalleryAssets(projectAssets: HistoryGalleryAsset[], outputImages: GeneratedOutputImage[]): HistoryGalleryAsset[] {
-  const merged = [...projectAssets];
-  const indexesByUrl = new Map(merged.map((asset, index) => [asset.url, index]));
   const normalizePath = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '').toLocaleLowerCase();
-  const indexesByLocalPath = new Map(merged.flatMap((asset, index) => asset.localPath ? [[normalizePath(asset.localPath), index] as const] : []));
-
-  outputImages.forEach((image) => {
-    if (!image.url || !image.relativePath) return;
-    const existingIndex = indexesByUrl.get(image.url) ?? (image.absolutePath ? indexesByLocalPath.get(normalizePath(image.absolutePath)) : undefined);
-    if (existingIndex !== undefined) {
-      merged[existingIndex] = { ...merged[existingIndex], outputRelativePath: image.relativePath, localPath: image.absolutePath || merged[existingIndex].localPath };
-      indexesByUrl.set(image.url, existingIndex);
-      return;
-    }
-    indexesByUrl.set(image.url, merged.length);
-    merged.push({
+  const outputsByUrl = new Map(outputImages.filter((image) => image.url && image.relativePath).map((image) => [image.url, image]));
+  const outputsByPath = new Map(outputImages.filter((image) => image.absolutePath && image.relativePath).map((image) => [normalizePath(image.absolutePath!), image]));
+  const linkedOutputPaths = new Set<string>();
+  const linkedProjectAssets = projectAssets.map((asset) => {
+    const output = outputsByUrl.get(asset.url) || (asset.localPath ? outputsByPath.get(normalizePath(asset.localPath)) : undefined);
+    if (!output) return asset;
+    linkedOutputPaths.add(output.relativePath);
+    return { ...asset, outputRelativePath: output.relativePath, localPath: output.absolutePath || asset.localPath };
+  });
+  const unlinkedOutputs: HistoryGalleryAsset[] = outputImages
+    .filter((image) => Boolean(image.url && image.relativePath) && !linkedOutputPaths.has(image.relativePath))
+    .map((image) => ({
       id: 'output:' + stableHash(image.relativePath),
       url: image.url,
       prompt: '',
@@ -136,10 +136,102 @@ export function mergeHistoryGalleryAssets(projectAssets: HistoryGalleryAsset[], 
       kind: 'output',
       outputRelativePath: image.relativePath,
       localPath: image.absolutePath,
-    });
-  });
+    }));
+  return [...linkedProjectAssets, ...unlinkedOutputs].sort((left, right) => right.timestamp - left.timestamp);
+}
 
-  return merged.sort((left, right) => right.timestamp - left.timestamp);
+export function removeHistoryGalleryAssetsFromNodes<T extends GalleryNode>(
+  nodes: T[],
+  selectedAssets: HistoryGalleryAsset[],
+): { nodes: T[]; removedCount: number; removedIdentities: string[]; removedConnections: Array<{ targetNodeId: string; sourceNodeId: string }> } {
+  const selectionsByNode = new Map<string, HistoryGalleryAsset[]>();
+  for (const asset of selectedAssets) {
+    if (!asset.projectId || asset.kind === 'output' || !asset.nodeId) continue;
+    const list = selectionsByNode.get(asset.nodeId) || [];
+    list.push(asset);
+    selectionsByNode.set(asset.nodeId, list);
+  }
+  const removedIdentities = new Set<string>();
+  const removedConnections: Array<{ targetNodeId: string; sourceNodeId: string }> = [];
+  const nextNodes = nodes.map((node) => {
+    const selected = selectionsByNode.get(node.id);
+    if (!selected?.length || !node.data) return node;
+    const data = { ...node.data };
+    const params = data.params ? { ...data.params } : undefined;
+    const oldVariations = Array.isArray(data.variations) ? data.variations : [];
+    const oldActiveIndex = data.activeVariationIndex ?? Math.max(0, oldVariations.length - 1);
+    const removedVariationKeys = new Set<string>();
+    let removedDisplayedResult = false;
+    let removedSource = false;
+    let changed = false;
+
+    for (const asset of selected) {
+      if (asset.kind === 'result' && (data.resultImageUrl === asset.url || (!data.resultImageUrl && data.annotationPreviewUrl === asset.url))) {
+        removedDisplayedResult = true;
+        removedIdentities.add(asset.id);
+        changed = true;
+        if (data.annotationPreviewUrl === asset.url) {
+          data.annotationPreviewUrl = undefined;
+          data.annotationMaskDataUrl = undefined;
+          data.annotationSourceImageUrl = undefined;
+        }
+      } else if (asset.kind === 'variation' && asset.variationId) {
+        const index = oldVariations.findIndex((item: any, variationIndex: number) => String(item.id ?? ('index-' + variationIndex)) === asset.variationId && item.imageUrl === asset.url);
+        if (index >= 0) {
+          removedVariationKeys.add(String(oldVariations[index].id ?? ('index-' + index)));
+          removedIdentities.add(asset.id);
+          changed = true;
+        }
+      } else if (asset.kind === 'source' && params?.sourceImageUrl === asset.url) {
+        removedSource = true;
+        removedIdentities.add(asset.id);
+        changed = true;
+      }
+    }
+
+    if (data.annotationSourceImageUrl && selected.some((asset) => asset.kind === 'source' && asset.url === data.annotationSourceImageUrl)) {
+      data.annotationSourceImageUrl = undefined;
+      data.annotationMaskDataUrl = undefined;
+      changed = true;
+    }
+    const oldReferences = Array.isArray(params?.referenceImages) ? params.referenceImages : [];
+    const references = oldReferences.filter((reference: any) => {
+      const matching = selected.find((asset) => asset.kind === 'source' && asset.url === reference.imageUrl);
+      if (!matching) return true;
+      removedIdentities.add(matching.id);
+      if (reference.sourceNodeId) removedConnections.push({ targetNodeId: node.id, sourceNodeId: reference.sourceNodeId });
+      changed = true;
+      return false;
+    }).map((reference: any, index: number) => ({ ...reference, order: index + 1 }));
+    if (!changed) return node;
+
+    const variations = oldVariations.filter((variation: any, index: number) => !removedVariationKeys.has(String(variation.id ?? ('index-' + index))));
+    const removedBeforeActive = oldVariations.slice(0, oldActiveIndex).filter((variation: any, index: number) => removedVariationKeys.has(String(variation.id ?? ('index-' + index)))).length;
+    const nextActiveIndex = variations.length ? Math.max(0, Math.min(oldActiveIndex - removedBeforeActive, variations.length - 1)) : undefined;
+    data.variations = variations;
+    data.activeVariationIndex = nextActiveIndex;
+    if (params) {
+      params.referenceImages = references;
+      if (removedSource) params.sourceImageUrl = references[0]?.imageUrl;
+      data.params = params;
+      if (removedSource) data.parentId = references[0]?.sourceNodeId;
+    }
+
+    const activeVariation = oldVariations[oldActiveIndex];
+    if (removedDisplayedResult || (activeVariation && removedVariationKeys.has(String(activeVariation.id ?? ('index-' + oldActiveIndex))))) {
+      data.resultImageUrl = variations[nextActiveIndex ?? 0]?.imageUrl;
+      data.localPath = undefined;
+    }
+    if (!data.resultImageUrl && data.mediaType !== 'video') {
+      data.status = 'idle';
+      data.progress = undefined;
+      data.statusText = undefined;
+    } else if (data.resultImageUrl) {
+      data.status = 'success';
+    }
+    return { ...node, data } as T;
+  });
+  return { nodes: nextNodes, removedCount: removedIdentities.size, removedIdentities: [...removedIdentities], removedConnections };
 }
 
 export function removeHistoryAssetsFromNodes<T extends GalleryNode>(

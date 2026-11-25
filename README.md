@@ -47,6 +47,16 @@
 
 ---
 
+### 5. 桌面界面与图库更新（1.1.0）
+
+- 窄窗口下画布工具栏分行排列；助手和历史图库停靠或浮动时都避让工具栏，不以缩小整屏 UI 的方式压缩文字。
+- Windows 标题区域与 Studio Monochrome 深浅主题融合；应用身份由品牌条呈现，窗口按钮由 Electron/Windows 原生绘制。
+- 大厅升级时只清理三个已知内置示例工程；个人工程保留。参考图最多两张，按图一/图二顺序进入云端图片编辑或 ComfyUI 工作流。
+- 历史图库可以筛选本画布、其他画布或所有画布；反推节点同时提供英文提示词及中文译本。
+- 设置中的版本检查读取 HTTPS JSON 清单并由用户确认下载；安装更新需要运行新版安装器，不会静默替换现有安装。
+
+---
+
 ## 🚀 启动与运行指南
 
 ### 1. 启动 Web 开发预览服务
@@ -71,11 +81,15 @@ npm.cmd run build
 - 只构建未安装目录：`npm.cmd run desktop:dir`
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
-- 安装包输出到 `release/AI-Infinite-Canvas-1.0.1-x64-Setup.exe`。
+- 安装包输出到 `release/AI-Infinite-Canvas-1.1.0-x64-Setup.exe`（约 119.5 MiB，未签名）。
+- 本次 Windows x64 安装包 SHA-256：`97B5B0A6689353E7D0F2FBE5C0E840FA5A8E8BF67EA14CDA41854739EDA4ECE9`。
+- 交付前已运行全量测试、生产构建、Electron 安装器构建及打包版 smoke；测试数据和输出路径均使用隔离临时目录。
 
 安装程序包含 Electron 桌面运行时、前端和本地 Node 后端；接收方无需另外安装 Node.js、npm、Edge 或 Chrome。安装后数据保存在该 Windows 用户的应用数据目录，图片默认写入该用户的 D 盘输出目录（D 盘不可用时回退至用户 Documents、运行目录或系统临时目录）。
 
 默认 `desktop:package` 构建不签名，Windows 首次运行可能会显示发布者验证或 SmartScreen 提示；公开发行时可通过受保护的 Authenticode PFX 配置，改用 `desktop:package:signed` 强制签名。
+
+应用源码改动不会自动进入已安装的客户端。重新执行 `npm.cmd run desktop:package` 后，直接运行新安装器覆盖升级即可；不要先卸载，工程数据库、设置和输出目录会保留。给其他用户更新时，可发布新版安装器并更新 HTTPS manifest 中的版本号、下载地址与说明。
 
 真实云端生图仍需用户自行填写其图像服务 API Key / Base URL，或自行运行并配置 ComfyUI。灵感助手如选择 CodeBuddy CLI，也需要在同一 Windows 账户安装并登录 CodeBuddy CLI；该 CLI 与桌面安装包分开提供。
 
@@ -95,7 +109,7 @@ Remove-Item Env:WIN_CSC_LINK
 Remove-Item Env:WIN_CSC_KEY_PASSWORD
 ```
 
-CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\AI-Infinite-Canvas-1.0.1-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
+CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\AI-Infinite-Canvas-1.1.0-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
 
 ### 全新账户安装、升级与卸载验收
 
@@ -105,11 +119,44 @@ CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流
 
 ```powershell
 npm.cmd run smoke:desktop:lifecycle -- `
-  --previous .\release\AI-Infinite-Canvas-1.0.0-x64-Setup.exe `
-  --current .\release\AI-Infinite-Canvas-1.0.1-x64-Setup.exe
+  --previous .\release\AI-Infinite-Canvas-1.0.1-x64-Setup.exe `
+  --current .\release\AI-Infinite-Canvas-1.1.0-x64-Setup.exe
 ```
 
-脚本会在 `%TEMP%` 下创建唯一隔离安装目录，安装 1.0.0、写入 SQLite 测试工程、升级到 1.0.1、验证数据库/测试工程/输出 marker，再卸载、重装并复验数据仍可读取；同时检查开始菜单与桌面快捷方式已移除。该流程验证的是本地账户生命周期，不替代在干净 Windows x64 设备上的人工首装 UI 验收。
+脚本会在 `%TEMP%` 下创建唯一隔离安装目录，安装 `--previous` 指定的旧版、写入 SQLite 测试工程和输出 marker，再升级到 `--current` 指定的新版并验证用户数据保留；随后卸载、重装并再次复验，同时检查开始菜单与桌面快捷方式已移除。此验收应在干净、可丢弃的 Windows 用户/VM 中执行，不替代人工 UI 检查。
+### 5. Windows 桌面更新与版本检查
+
+- 在工作区改完源码后，已经安装的程序不会自动变化。运行 `npm.cmd run desktop:package` 生成新版安装器，然后**直接运行新版安装器覆盖升级**；不需要先卸载，项目数据库、设置和图片目录会保留在原位置。
+- 当前版本的发行包为 `release/AI-Infinite-Canvas-1.1.0-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
+- 设置 →「版本与更新」可配置 HTTPS JSON 更新清单；按钮会对比版本并打开安装包下载地址，**不会静默下载或安装**。清单结构示例：
+
+```json
+{
+  "version": "1.1.0",
+  "downloadUrl": "https://downloads.example.com/AI-Infinite-Canvas-1.1.0-x64-Setup.exe",
+  "releaseNotes": "更新说明"
+}
+```
+
+### 6. Web 端开发与部署
+
+**本地查看：**
+
+```powershell
+npm.cmd run dev
+```
+
+在浏览器打开 `http://localhost:5173`。Web 与 Electron 共用 React/画布界面源码；Web 使用浏览器 IndexedDB 保存项目，Electron 另有本地 SQLite 镜像和原生文件/窗口能力。
+
+**生产构建/服务：**
+
+```powershell
+npm.cmd run build
+npm.cmd start
+```
+
+`npm.cmd start` 启动 `server/prodServer.js`，为生产静态前端提供应用/API 服务。发布到公网前，按前文配置 `AI_PROXY_ALLOWED_HOSTS` 并以 HTTPS 同源部署；桌面版的 Explorer、原生文件夹对话框、本机 CLI 与 Electron 窗口控制不会出现在普通浏览器网页中。
+
 ### WorkBuddy / CodeBuddy 本地 Agent 排错
 
 - WorkBuddy 当前桌面端在 Windows 本地探测接口为 http://127.0.0.1:18488/workbuddy/probe；这是健康探测地址，不是聊天 API。不要把 http://127.0.0.1:18488 当成 OpenAI-compatible /v1/chat/completions 服务。
