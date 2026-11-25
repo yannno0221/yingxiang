@@ -47,7 +47,7 @@
 
 ---
 
-### 5. 桌面界面与图库更新（1.1.0）
+### 5. 桌面界面与图库更新（1.1.1）
 
 - 窄窗口下画布工具栏分行排列；助手和历史图库停靠或浮动时都避让工具栏，不以缩小整屏 UI 的方式压缩文字。
 - 桌面端保留 Windows 原生标题栏和窗口边框，画布顶栏继续使用原有工具布局；窄窗口按 CSS 视口宽度做有下限的整体缩放，不再强制将两组工具栏拆成两行。工程大厅保持原有网格布局。
@@ -81,7 +81,7 @@ npm.cmd run build
 - 只构建未安装目录：`npm.cmd run desktop:dir`
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
-- 安装包输出到 `release/AI-Infinite-Canvas-1.1.0-x64-Setup.exe`（约 119.5 MiB，未签名）。
+- 安装包输出到 `release/AI-Infinite-Canvas-1.1.1-x64-Setup.exe`（约 119.5 MiB，未签名）。
 - 当前工作区后续重打包的 Windows x64 安装包 SHA-256 记录在 HANDOFF.md 最新补充中；安装器未签名。
 - 交付前已运行全量测试、生产构建、Electron 安装器构建及打包版 smoke；测试数据和输出路径均使用隔离临时目录。
 
@@ -132,7 +132,7 @@ npm.cmd run smoke:desktop:lifecycle -- `
 
 ```json
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "downloadUrl": "https://downloads.example.com/AI-Infinite-Canvas-1.1.0-x64-Setup.exe",
   "releaseNotes": "更新说明"
 }

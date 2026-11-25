@@ -460,7 +460,7 @@ export const SettingsModal: React.FC = () => {
                 </div>
                 <details className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-4 text-xs text-[var(--color-ink-2)]">
                   <summary className="cursor-pointer font-medium text-[var(--color-ink)]">发布者如何提供更新清单</summary>
-                  <pre className="mt-3 overflow-x-auto rounded-md bg-[var(--color-paper-3)] p-3 text-[10px] leading-relaxed">{JSON.stringify({ version: '1.1.0', downloadUrl: 'https://downloads.example.com/AI-Infinite-Canvas-Setup.exe', releaseNotes: '本次更新说明' }, null, 2)}</pre>
+                  <pre className="mt-3 overflow-x-auto rounded-md bg-[var(--color-paper-3)] p-3 text-[10px] leading-relaxed">{JSON.stringify({ version: '1.1.1', downloadUrl: 'https://downloads.example.com/AI-Infinite-Canvas-Setup.exe', releaseNotes: '本次更新说明' }, null, 2)}</pre>
                   <p className="mt-2 leading-relaxed">把 JSON 放在 HTTPS 静态地址，并将下载地址指向已签名安装包。没有发布清单时，仍可沿用“下载新版安装器并直接运行”的手动升级方式；卸载程序会另行保留本地数据。</p>
                 </details>
               </section>

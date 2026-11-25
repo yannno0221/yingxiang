@@ -744,3 +744,9 @@ d:\image agent\
 - 画布打开时先恢复节点并立即显示；IndexedDB 中旧图片资产的 warm-up 移至 requestIdleCallback/延迟定时器；Data URI 直接复用，不对缓存做无意义读取。
 - 当前 Administrator 账户已存在有效的 1.1.0 安装与卸载器，因此未移除注册表、开始菜单快捷方式或用户数据。用户数据仍保留；清理旧安装残留时发现的无效 1.0.0 状态已由当前有效安装状态取代。
 - 最终验证：npm.cmd test **62 个测试文件、410 项全部通过**；npm.cmd run build 成功；npm.cmd run desktop:package 成功；npm.cmd run smoke:desktop 成功。安装包 `release\AI-Infinite-Canvas-1.1.0-x64-Setup.exe` 大小 125,277,468 字节，SHA-256 `758195DBAF55EABBEAA339D0C9A9A7B557C02425B143C673B2EA9EFA55DA4279`，未签名。更新后的安装器尚未覆盖安装到当前用户正在运行的实例。
+
+### 2026-11-25 补充：1.1.1 可安装回归包
+
+- 为避免用户手动覆盖同名 1.1.0 包却无法辨认版本，发行包版本升至 `1.1.1`；桌面安装器仍走 per-user 覆盖升级并保留 `%APPDATA%` 数据。
+- 1.1.1 包含上文记录的原生标题栏/大厅网格恢复、窄窗画布工具栏比例缩放、空闲期图像缓存预热及 inline Data URI 查询优化。
+- 最终验证：npm.cmd test **62 个测试文件、410 项通过**；npm.cmd run build 成功；npm.cmd run desktop:package 成功；npm.cmd run smoke:desktop 成功。安装器 `release\AI-Infinite-Canvas-1.1.1-x64-Setup.exe` 大小 125,277,528 字节，SHA-256 `070D6BEC4644898E58E65E27CF969DB49745E36391C9B07F824CE09049DF025A`，未签名。
