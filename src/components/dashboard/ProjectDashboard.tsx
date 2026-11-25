@@ -171,7 +171,7 @@ export const ProjectDashboard: React.FC = () => {
   );
 
   return (
-    <div className="dashboard-screen relative min-h-full w-full max-w-[1440px] mx-auto overflow-y-auto px-5 py-6 sm:px-8 sm:py-8 xl:px-10 z-10 font-sans text-[var(--color-ink)]">
+    <div className="relative min-h-screen w-full flex flex-col p-6 md:p-10 max-w-7xl mx-auto z-10 select-none font-sans text-[var(--color-ink)]">
       {/* Top Console Shell Header */}
       <header className="flex items-center justify-between pb-6 border-b border-[var(--color-rule)]">
         <div className="flex items-center gap-3.5">
@@ -233,7 +233,7 @@ export const ProjectDashboard: React.FC = () => {
         </div>
 
         {/* Project Grid */}
-        <div className="dashboard-project-grid">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {/* New Project Quick Trigger Card */}
           <div
             role="button"

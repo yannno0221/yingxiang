@@ -94,6 +94,7 @@ export class ImageCacheService {
     const restored = await Promise.all(nodes.map(async (node) => {
       const data = node.data || {};
       const restore = async (key: string, current?: string) => {
+        if (current?.startsWith('data:image/')) return current;
         let keyed: string | null = null;
         if (current) {
           try {

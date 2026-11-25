@@ -37,6 +37,16 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       whereSpy.mockRestore();
     });
 
+    it('restores inline image data without querying the cache store', async () => {
+      const getSpy = vi.spyOn(db.cachedImages, 'get');
+      const inline = PlaceholderGenerator.createSvg('inline', '1:1');
+      const restored = await ImageCacheService.restoreProjectNodes([{ id: 'inline-node', data: { resultImageUrl: inline } }]);
+
+      expect(restored[0].data.resultImageUrl).toBe(inline);
+      expect(getSpy).not.toHaveBeenCalled();
+      getSpy.mockRestore();
+    });
+
     it('fetches and stores remote image bytes before considering a URL recoverable', async () => {
       (ImageCacheService as any).memoryCache.clear();
       const blob = new (window as any).Blob(['cached-pixel'], { type: 'image/png' });

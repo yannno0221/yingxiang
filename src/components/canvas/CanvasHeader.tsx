@@ -212,9 +212,9 @@ export const CanvasHeader: React.FC = () => {
 
   return (
     <>
-      <header ref={headerRef} className="canvas-header absolute left-3 right-3 z-40 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none font-sans text-xs">
+      <header ref={headerRef} className="canvas-header absolute top-3.5 left-3.5 right-3.5 z-40 flex items-center justify-between pointer-events-none font-sans text-xs">
         {/* Left Console Group */}
-        <div className="canvas-header__group flex min-w-0 flex-wrap items-center gap-1.5 pointer-events-auto">
+        <div className="canvas-header__group flex items-center gap-2 pointer-events-auto">
           {/* Back Button */}
           <button
             onClick={() => { useAgentStore.getState().setSidecarOpen(false); closeProject(); }}
@@ -316,7 +316,7 @@ export const CanvasHeader: React.FC = () => {
         </div>
 
         {/* Right Creation & Tool Group */}
-        <div className="canvas-header__group canvas-header__group--tools flex min-w-0 flex-wrap items-center gap-1.5 pointer-events-auto">
+        <div className="canvas-header__group canvas-header__group--tools flex items-center gap-2 pointer-events-auto">
           {/* Primary Action: Add Frame */}
           <button
             onClick={handleAddNewFrame}

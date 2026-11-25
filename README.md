@@ -50,7 +50,7 @@
 ### 5. 桌面界面与图库更新（1.1.0）
 
 - 窄窗口下画布工具栏分行排列；助手和历史图库停靠或浮动时都避让工具栏，不以缩小整屏 UI 的方式压缩文字。
-- Windows 标题区域与 Studio Monochrome 深浅主题融合；应用身份由品牌条呈现，窗口按钮由 Electron/Windows 原生绘制。
+- 桌面端保留 Windows 原生标题栏和窗口边框，画布顶栏继续使用原有工具布局；窄窗口按 CSS 视口宽度做有下限的整体缩放，不再强制将两组工具栏拆成两行。工程大厅保持原有网格布局。
 - 大厅升级时只清理三个已知内置示例工程；个人工程保留。参考图最多两张，按图一/图二顺序进入云端图片编辑或 ComfyUI 工作流。
 - 历史图库可以筛选本画布、其他画布或所有画布；反推节点同时提供英文提示词及中文译本。
 - 设置中的版本检查读取 HTTPS JSON 清单并由用户确认下载；安装更新需要运行新版安装器，不会静默替换现有安装。
@@ -82,7 +82,7 @@ npm.cmd run build
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
 - 安装包输出到 `release/AI-Infinite-Canvas-1.1.0-x64-Setup.exe`（约 119.5 MiB，未签名）。
-- 本次 Windows x64 安装包 SHA-256：`97B5B0A6689353E7D0F2FBE5C0E840FA5A8E8BF67EA14CDA41854739EDA4ECE9`。
+- 当前工作区后续重打包的 Windows x64 安装包 SHA-256 记录在 HANDOFF.md 最新补充中；安装器未签名。
 - 交付前已运行全量测试、生产构建、Electron 安装器构建及打包版 smoke；测试数据和输出路径均使用隔离临时目录。
 
 安装程序包含 Electron 桌面运行时、前端和本地 Node 后端；接收方无需另外安装 Node.js、npm、Edge 或 Chrome。安装后数据保存在该 Windows 用户的应用数据目录，图片默认写入该用户的 D 盘输出目录（D 盘不可用时回退至用户 Documents、运行目录或系统临时目录）。

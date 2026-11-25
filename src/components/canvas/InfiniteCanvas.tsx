@@ -170,27 +170,54 @@ const CanvasInner: React.FC = () => {
   useEffect(() => {
     if (!activeProject) return;
     let cancelled = false;
+    let cancelWarmUp = () => {};
     const projectId = activeProject.id;
     void ImageCacheService.restoreProjectNodes(activeProject.nodes || []).then((nodes) => {
       if (cancelled) return;
       initCanvas(nodes, activeProject.edges || [], activeProject.viewport);
       if (activeProject.viewport) flow.setViewport(activeProject.viewport);
-      // Background warm-up writes older remote assets to IndexedDB so the next reload is offline-safe.
-      void Promise.all(nodes.map((node) => ImageCacheService.persistNodeImages(node)))
-        .then(async (durableNodes) => {
-          if (cancelled || useProjectStore.getState().activeProjectId !== projectId) return;
-          await db.projects.update(projectId, { nodes: durableNodes, nodeCount: durableNodes.length });
-          useProjectStore.setState((state) => ({
-            activeProject: state.activeProject?.id === projectId ? { ...state.activeProject, nodes: durableNodes } : state.activeProject,
-            projects: state.projects.map((project) => project.id === projectId ? { ...project, nodeCount: durableNodes.length } : project),
-          }));
-        })
-        .catch((error) => console.warn('Canvas image persistence warm-up failed:', error));
+      // Defer legacy remote-asset warm-up until the canvas is idle. Restoring a
+      // project must stay interactive, especially when it contains large images.
+      const warmUp = () => {
+        if (cancelled) return;
+        void Promise.all(nodes.map((node) => ImageCacheService.persistNodeImages(node)))
+          .then(async (durableNodes) => {
+            if (cancelled || useProjectStore.getState().activeProjectId !== projectId) return;
+            await db.projects.update(projectId, { nodes: durableNodes, nodeCount: durableNodes.length });
+            useProjectStore.setState((state) => ({
+              activeProject: state.activeProject?.id === projectId ? { ...state.activeProject, nodes: durableNodes } : state.activeProject,
+              projects: state.projects.map((project) => project.id === projectId ? { ...project, nodeCount: durableNodes.length } : project),
+            }));
+          })
+          .catch((error) => console.warn('Canvas image persistence warm-up failed:', error));
+      };
+      const idleWindowApi = typeof window !== 'undefined'
+        ? window as Window & { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void }
+        : null;
+      const requestIdleCallback = idleWindowApi && typeof (idleWindowApi as any).requestIdleCallback === 'function'
+        ? (idleWindowApi as any).requestIdleCallback as (callback: () => void, options?: { timeout: number }) => number
+        : null;
+      const cancelIdleCallback = idleWindowApi && typeof (idleWindowApi as any).cancelIdleCallback === 'function'
+        ? (idleWindowApi as any).cancelIdleCallback as (id: number) => void
+        : null;
+      const idleWindow = requestIdleCallback
+        ? requestIdleCallback(warmUp, { timeout: 3000 })
+        : window.setTimeout(warmUp, 1200);
+      cancelWarmUp = () => {
+        if (requestIdleCallback && cancelIdleCallback) {
+          cancelIdleCallback(idleWindow as number);
+        } else if (typeof idleWindow === 'number') {
+          window.clearTimeout(idleWindow);
+        }
+      };
     }).catch((error) => {
       console.warn('Canvas image restoration failed:', error);
       if (!cancelled) initCanvas(activeProject.nodes || [], activeProject.edges || [], activeProject.viewport);
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      cancelWarmUp();
+    };
   }, [activeProject?.id]);
 
   // Handle double-click on empty canvas to create a new frame

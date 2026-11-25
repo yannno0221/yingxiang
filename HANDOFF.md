@@ -727,3 +727,20 @@ d:\image agent\
 - 当前验证：`npm.cmd test` **61 个测试文件、406 项全部通过**；`npm.cmd run build` 成功；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 成功。新安装器仍未签名，SHA-256 为 `F8509A3DE2FE9F0E9CBCB0EC2C8182063926DFDABE9A9907157D33A08915DB57`。
 - 重新打包的安装器仍为 `release\AI-Infinite-Canvas-1.1.0-x64-Setup.exe`；安装后 NSIS 会在安装目录生成 `Uninstall AI Infinite Canvas.exe`。当前账户缺少该文件是旧安装目录被手动删除后的残留状态，不是本次打包没有生成卸载器。
 - 生命周期自动验收仍不能在当前账户执行：它会在发现残留注册表、进程或 `%APPDATA%\AI Infinite Canvas` 时安全退出。当前电脑仍可进行普通手动安装/升级和功能验收；若要执行完整首装—升级—卸载自动验收，请在本机创建可丢弃的新 Windows 账户或使用干净 VM。
+
+### 2026-11-25 补充：恢复原桌面框架并修复大厅网格/窄窗工具栏
+
+- 当前账户状态已变化：旧 1.0.0 残留项不再存在；当前只有有效的 1.1.0 当前用户安装，安装目录为 `D:\无限画布\AI Infinite Canvas`，卸载器与开始菜单快捷方式均存在。未对有效安装做清理或删除，避免影响正在使用的程序。
+- 启动 1.1.0 后，IndexedDB 从此前约 1.91 GiB 降至约 0.80 GiB；SQLite 和工程数据保留，当前数据库仍有 2 个工程、2 个节点。
+- 界面改动回调到熟悉框架：撤销融合品牌标题条并恢复 Windows 原生窗口标题栏；恢复工程大厅四列响应式网格；画布工具栏取消窄窗时强制变为两行，改用基于 CSS 视口宽度的有下限缩放，保留横向可用空间及原有排列。生图画布本身不做 DOM 全局缩放，以免破坏 React Flow 坐标与节点交互。
+- 卡顿修复再补一层：工程恢复后先立即挂载画布，远程图像缓存的旧资产预热延迟至空闲时执行；内联 Data URI 不再为恢复而逐节点反复查询 IndexedDB。
+- 本次修改后验证：npm.cmd test **62 个测试文件、410 项通过**；npm.cmd run build 成功；桌面打包成功；smoke:desktop 成功。安装器仍未签名。
+- 生命周期自动验收说明：它在临时安装目录中真实安装旧版、升级新版、检查 SQLite 工程/输出数据保留，再卸载并重装检查快捷方式清理；用途是捕获单测无法覆盖的 NSIS/用户配置文件/升级/卸载问题。无需另买或另装虚拟机；可用 Windows Sandbox（若该版本/硬件启用）或本机新建可丢弃账户。当前有效安装与 `%APPDATA%` 数据会触发安全闸门，不能在该账户运行自动生命周期脚本。
+
+### 2026-11-25 补充：桌面 UI 回退与缩放验收包
+
+- 继续修正 1.1.0 中造成明显视觉变化的外壳：恢复 Electron/Windows 标准原生标题栏，移除隐藏标题栏的覆盖层与品牌条；恢复 ProjectDashboard 原有四列断点网格（此前引用未定义的 `dashboard-project-grid` class，导致网格布局丢失）；画布命令栏保持原始左右分组，不再在 1600px 以下强制换成两行。
+- 画布命令栏按 CSS viewport width / 1440 的比例缩放，限制在 72%~100%，不按 devicePixelRatio 重复计算。画布节点/React Flow 坐标不做全局 DOM zoom，避免缩放后节点交互、画布映射与文字可读性回归。
+- 画布打开时先恢复节点并立即显示；IndexedDB 中旧图片资产的 warm-up 移至 requestIdleCallback/延迟定时器；Data URI 直接复用，不对缓存做无意义读取。
+- 当前 Administrator 账户已存在有效的 1.1.0 安装与卸载器，因此未移除注册表、开始菜单快捷方式或用户数据。用户数据仍保留；清理旧安装残留时发现的无效 1.0.0 状态已由当前有效安装状态取代。
+- 最终验证：npm.cmd test **62 个测试文件、410 项全部通过**；npm.cmd run build 成功；npm.cmd run desktop:package 成功；npm.cmd run smoke:desktop 成功。安装包 `release\AI-Infinite-Canvas-1.1.0-x64-Setup.exe` 大小 125,277,468 字节，SHA-256 `758195DBAF55EABBEAA339D0C9A9A7B557C02425B143C673B2EA9EFA55DA4279`，未签名。更新后的安装器尚未覆盖安装到当前用户正在运行的实例。

@@ -7,17 +7,9 @@
 
 
 /* Hallmark · responsive app chrome · consumes Studio Monochrome tokens */
-:root { --studio-titlebar-height: 0px; --studio-toolbar-bottom: 88px; --color-window-titlebar: #1a1d22; --color-window-titlebar-ink: #eff2f6; }
-.app-shell { min-width: 0; }
-.app-shell--desktop { --studio-titlebar-height: 38px; }
-[data-theme="light"] { --color-window-titlebar: #f1f3f6; --color-window-titlebar-ink: #313943; }
-.app-shell__viewport { min-height: 0; }
-.app-brand-strip { position: relative; z-index: var(--z-sticky-nav); display: flex; width: 100%; flex: 0 0 var(--studio-titlebar-height); height: var(--studio-titlebar-height); align-items: center; padding-left: var(--space-sm); color: var(--color-ink); background: var(--color-window-titlebar); border-bottom: 1px solid color-mix(in oklab, var(--color-window-titlebar-ink) 14%, var(--color-window-titlebar)); -webkit-app-region: drag; user-select: none; }
-.app-brand-strip__identity { display: flex; height: 100%; align-items: center; gap: var(--space-sm); min-width: 0; }
-.app-brand-strip__mark { display: grid; width: 20px; height: 20px; place-items: center; color: var(--color-window-titlebar-ink); }
-.app-brand-strip__name { overflow: hidden; color: var(--color-window-titlebar-ink); font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+:root { --studio-toolbar-bottom: 88px; --studio-ui-scale: 1; }
 
-.canvas-header { top: 8px; padding: var(--space-xs); border: 1px solid var(--color-rule); border-radius: 12px; color: var(--color-ink); background: color-mix(in oklab, var(--color-paper-2) 94%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.canvas-header { top: 8px; padding: var(--space-xs); border: 1px solid var(--color-rule); border-radius: 12px; color: var(--color-ink); background: color-mix(in oklab, var(--color-paper-2) 94%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); zoom: var(--studio-ui-scale); }
 .canvas-header__group { max-width: 100%; }
 .canvas-header__group button, .canvas-header__group label { flex: 0 0 auto; min-height: 34px; white-space: nowrap; word-break: keep-all; }
 .canvas-header__group [class*="bg-white"] { color: var(--color-accent-ink); background: var(--color-accent); }
@@ -26,7 +18,6 @@
 .canvas-header__group > button { color: var(--color-ink-2); background-color: var(--color-paper-2); border-color: var(--color-rule-2); }
 .canvas-header__group > button:hover:not(:disabled) { color: var(--color-ink); background-color: var(--color-toolbar-hover); }
 .canvas-header__group > button:disabled { opacity: .58; cursor: not-allowed; }
-.dashboard-screen { max-height: 100%; }
 .history-gallery-panel[data-mode="floating"] { max-height: calc(100dvh - var(--studio-toolbar-bottom, 88px) - 16px); }
 .history-gallery-panel[data-mode="docked"] { top: var(--studio-toolbar-bottom) !important; max-height: calc(100dvh - var(--studio-toolbar-bottom) - 12px); }
 .studio-sidecar[data-dock="false"] { max-height: calc(100dvh - var(--studio-toolbar-bottom, 88px) - 22px); }
@@ -49,19 +40,13 @@
 .history-gallery__project-select { min-width: 0; max-width: 200px; min-height: 34px; border: 1px solid var(--color-rule-2); border-radius: 7px; padding: 0 var(--space-xs); color: var(--color-ink); background: var(--color-paper-3); font-size: 11px; }
 .history-gallery__project-select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .text-node-prompt { min-height: 34px; resize: vertical; }
-@media (max-width: 1600px) {
-  .canvas-header { justify-content: flex-start; }
-  .canvas-header__group { flex: 1 1 100%; }
-  .canvas-header__group--tools { justify-content: flex-start; }
-}
 @media (max-width: 620px) {
   .canvas-header { left: 8px; right: 8px; gap: var(--space-2xs); padding: var(--space-xs); }
   .canvas-header__group { gap: var(--space-2xs); }
   .history-gallery__project-select { max-width: 130px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--desktop .studio-wallpaper::before, .app-shell--desktop .studio-wallpaper::after { animation: none !important; }
-  .app-brand-strip *, .canvas-header *, .project-card-action, .text-node-primary-action { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  .canvas-header *, .project-card-action, .text-node-primary-action { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
 @tailwind base;
