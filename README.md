@@ -49,7 +49,7 @@
 
 ### 5. 桌面界面与图库更新（1.1.1）
 
-- 窄窗口下画布工具栏分行排列；助手和历史图库停靠或浮动时都避让工具栏，不以缩小整屏 UI 的方式压缩文字。
+- 窄窗口下画布工具栏保持原有左右分组，并仅对工具栏做有下限的比例缩放；助手和历史图库停靠或浮动时继续避让工具栏，不缩放画布节点和整屏界面。
 - 桌面端保留 Windows 原生标题栏和窗口边框，画布顶栏继续使用原有工具布局；窄窗口按 CSS 视口宽度做有下限的整体缩放，不再强制将两组工具栏拆成两行。工程大厅保持原有网格布局。
 - 大厅升级时只清理三个已知内置示例工程；个人工程保留。参考图最多两张，按图一/图二顺序进入云端图片编辑或 ComfyUI 工作流。
 - 历史图库可以筛选本画布、其他画布或所有画布；反推节点同时提供英文提示词及中文译本。
@@ -109,7 +109,7 @@ Remove-Item Env:WIN_CSC_LINK
 Remove-Item Env:WIN_CSC_KEY_PASSWORD
 ```
 
-CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\AI-Infinite-Canvas-1.1.0-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
+CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\AI-Infinite-Canvas-1.1.1-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
 
 ### 全新账户安装、升级与卸载验收
 
@@ -120,20 +120,20 @@ CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流
 ```powershell
 npm.cmd run smoke:desktop:lifecycle -- `
   --previous .\release\AI-Infinite-Canvas-1.0.1-x64-Setup.exe `
-  --current .\release\AI-Infinite-Canvas-1.1.0-x64-Setup.exe
+  --current .\release\AI-Infinite-Canvas-1.1.1-x64-Setup.exe
 ```
 
 脚本会在 `%TEMP%` 下创建唯一隔离安装目录，安装 `--previous` 指定的旧版、写入 SQLite 测试工程和输出 marker，再升级到 `--current` 指定的新版并验证用户数据保留；随后卸载、重装并再次复验，同时检查开始菜单与桌面快捷方式已移除。此验收应在干净、可丢弃的 Windows 用户/VM 中执行，不替代人工 UI 检查。
 ### 5. Windows 桌面更新与版本检查
 
 - 在工作区改完源码后，已经安装的程序不会自动变化。运行 `npm.cmd run desktop:package` 生成新版安装器，然后**直接运行新版安装器覆盖升级**；不需要先卸载，项目数据库、设置和图片目录会保留在原位置。
-- 当前版本的发行包为 `release/AI-Infinite-Canvas-1.1.0-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
+- 当前版本的发行包为 `release/AI-Infinite-Canvas-1.1.1-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
 - 设置 →「版本与更新」可配置 HTTPS JSON 更新清单；按钮会对比版本并打开安装包下载地址，**不会静默下载或安装**。清单结构示例：
 
 ```json
 {
   "version": "1.1.1",
-  "downloadUrl": "https://downloads.example.com/AI-Infinite-Canvas-1.1.0-x64-Setup.exe",
+  "downloadUrl": "https://downloads.example.com/AI-Infinite-Canvas-1.1.1-x64-Setup.exe",
   "releaseNotes": "更新说明"
 }
 ```
