@@ -669,3 +669,11 @@ d:\image agent\
 - Windows 默认持久化数据库改为 Electron `userData/data/workspace.sqlite`，图片输出目录仍由用户级输出目录策略决定；开发/冒烟环境可覆盖数据库和输出目录以便隔离验证。
 - 新增 `npm.cmd run desktop`、`npm.cmd run desktop:dir`、`npm.cmd run desktop:package` 与 `npm.cmd run smoke:desktop`；安装包为 `release/AI-Infinite-Canvas-1.0.0-x64-Setup.exe`，接收方无需安装 Node.js、npm、Edge 或 Chrome。
 - 新增 Electron 构建、后端集成、安装客户端冒烟测试；最终全量验证：npm.cmd test 通过 58 个测试文件、385 项，npm.cmd run build 成功，npm.cmd run desktop:package 成功。冒烟测试实际启动打包后的 Electron，确认 React root 与桌面桥接就绪、本地 API/SQLite/输出目录可用。交付安装包未做代码签名。
+
+### 2026-11-25 补充：桌面客户端交付与下一窗口接续
+
+- 当前桌面客户端提交：`d4d82fa`（`feat: package Electron Windows desktop client`）。
+- Windows x64 安装包：`D:\image agent\release\AI-Infinite-Canvas-1.0.0-x64-Setup.exe`，约 119.5 MB；SHA-256：`510AEAA63D592F0571D86B7CF70FFB0B77D224ED35E8D695E37653901ED1406B`。
+- 最终验证：`npm.cmd test` 58 个测试文件、385 项通过；`npm.cmd run build` 与 `npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 实际启动打包版 Electron，并验证 React 根节点/桌面桥接、本地 API、SQLite、独立测试输出目录。
+- 安装包未做 Authenticode 代码签名。当前系统可安装使用，但正式发给其他人前应在干净 Windows x64 环境安装验证；公开发布时可配置代码签名证书以改善发布者信任提示。
+- 下一阶段可从全新 Windows 账户安装验收、发布签名与升级/卸载保留用户数据测试开始。桌面构建命令与用户需自行配置的生图 API / 可选 CodeBuddy CLI 已记录在根目录 `README.md`。
