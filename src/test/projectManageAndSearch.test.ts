@@ -15,6 +15,24 @@ describe('Project Management Pro & Canvas Quick Search', () => {
     });
   });
 
+  it('persists a new canvas project with empty canvas defaults', async () => {
+    await db.projects.clear();
+    const id = await useProjectStore.getState().createProject('真实创建测试', '持久化检查');
+    const stored = await db.projects.get(id);
+
+    expect(stored).toMatchObject({
+      id,
+      name: '真实创建测试',
+      description: '持久化检查',
+      nodes: [],
+      edges: [],
+      nodeCount: 0,
+    });
+    expect(useProjectStore.getState().activeProjectId).toBe(id);
+
+    await db.projects.delete(id);
+  });
+
   describe('Project Cloning and Renaming', () => {
     it('should clone an existing project with replica name and independent id', async () => {
       const originalProject: any = {

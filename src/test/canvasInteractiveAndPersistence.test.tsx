@@ -24,6 +24,19 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       expect(retrieved).toBe(mockSvgDataUrl);
     });
 
+    it('does not index or query multi-megabyte Data URI payloads', async () => {
+      const indexedFields = db.cachedImages.schema.indexes.map((index) => index.name);
+      expect(indexedFields).toContain('sourceUrl');
+      expect(indexedFields).not.toContain('dataUrl');
+
+      const dataUrl = 'data:image/png;base64,c2hvcnQ=';
+      (ImageCacheService as any).memoryCache.clear();
+      const whereSpy = vi.spyOn(db.cachedImages, 'where');
+      await expect(ImageCacheService.getCachedDataUrl(dataUrl)).resolves.toBe(dataUrl);
+      expect(whereSpy).not.toHaveBeenCalled();
+      whereSpy.mockRestore();
+    });
+
     it('fetches and stores remote image bytes before considering a URL recoverable', async () => {
       (ImageCacheService as any).memoryCache.clear();
       const blob = new (window as any).Blob(['cached-pixel'], { type: 'image/png' });

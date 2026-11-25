@@ -24,6 +24,11 @@ export class WorkbenchDatabase extends Dexie {
     this.version(3).stores({
       cachedImages: 'id, createdAt, sourceUrl, dataUrl',
     });
+    // Image payloads can be megabytes; indexing the full Data URI duplicates
+    // that payload in IndexedDB's index and slows cache writes/lookups.
+    this.version(4).stores({
+      cachedImages: 'id, createdAt, sourceUrl',
+    });
   }
 }
 

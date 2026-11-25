@@ -136,6 +136,9 @@ export class ImageCacheService {
    */
   static async getCachedDataUrl(keyOrUrl: string): Promise<string | null> {
     if (!keyOrUrl || !db.cachedImages) return this.memoryCache.get(keyOrUrl) || null;
+    // A Data URI already contains the asset; never query an IndexedDB index by
+    // its potentially multi-megabyte value.
+    if (keyOrUrl.startsWith('data:image/')) return keyOrUrl;
 
     if (this.memoryCache.has(keyOrUrl)) {
       return this.memoryCache.get(keyOrUrl)!;
@@ -151,7 +154,6 @@ export class ImageCacheService {
 
       // 2. Recover a remote asset by its original source URL.
       record = await db.cachedImages.where('sourceUrl').equals(keyOrUrl).first();
-      if (!record) record = await db.cachedImages.where('dataUrl').equals(keyOrUrl).first();
       if (record?.dataUrl) {
         this.memoryCache.set(keyOrUrl, record.dataUrl);
         return record.dataUrl;

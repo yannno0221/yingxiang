@@ -41,6 +41,7 @@ export const ProjectDashboard: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectDesc, setNewProjectDesc] = useState('');
   const [editProjectData, setEditProjectData] = useState<{ id: string; name: string; desc: string } | null>(null);
@@ -58,12 +59,26 @@ export const ProjectDashboard: React.FC = () => {
       toast('请输入工程名称', 'error');
       return;
     }
-    const id = await createProject(newProjectName.trim(), newProjectDesc.trim());
-    setShowCreateModal(false);
-    setNewProjectName('');
-    setNewProjectDesc('');
-    toast('新画布工程创建成功', 'success');
-    openProject(id);
+    setIsCreatingProject(true);
+    try {
+      const id = await createProject(newProjectName.trim(), newProjectDesc.trim());
+      setShowCreateModal(false);
+      setNewProjectName('');
+      setNewProjectDesc('');
+      toast('新画布工程创建成功', 'success');
+      openProject(id);
+    } catch (error) {
+      console.error('Failed to create canvas project:', error);
+      const errorName = typeof error === 'object' && error !== null && 'name' in error ? String(error.name) : '';
+      const detail = errorName === 'QuotaExceededError'
+        ? '本地存储空间不足；现有工程数据未被删除。'
+        : error instanceof Error && error.message
+          ? error.message
+          : '本地数据库写入失败。';
+      toast(`新建画布失败：${detail}`, 'error');
+    } finally {
+      setIsCreatingProject(false);
+    }
   };
 
   const handleClone = async (e: React.MouseEvent, id: string, name: string) => {
@@ -379,9 +394,10 @@ export const ProjectDashboard: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded-lg bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors active:scale-[0.98]"
+                  disabled={isCreatingProject}
+                  className="px-4 py-1.5 rounded-lg bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
                 >
-                  创建并进入画布
+                  {isCreatingProject ? '正在创建…' : '创建并进入画布'}
                 </button>
               </div>
             </form>

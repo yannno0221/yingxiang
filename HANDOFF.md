@@ -718,3 +718,12 @@ d:\image agent\
 - 最终安装包：`D:\image agent\release\AI-Infinite-Canvas-1.1.0-x64-Setup.exe`，125,277,838 字节，SHA-256 `97B5B0A6689353E7D0F2FBE5C0E840FA5A8E8BF67EA14CDA41854739EDA4ECE9`；Authenticode 状态 `NotSigned`。
 - 安装更新：源码改动需重新执行 `npm.cmd run desktop:package`，再直接运行新版安装器覆盖安装；不要先卸载，用户数据目录与输出目录由安装器保留。Web 本地/生产服务步骤见 `README.md`。
 - 生命周期安装/升级/卸载验收仍待可丢弃 Windows 用户或干净 VM；不得在当前有安装/真实数据的账户运行。
+
+### 2026-11-25 补充：旧版手动删除残留、画布创建错误提示与 IndexedDB 性能修复
+
+- 对当前 Administrator Windows 账户做了只读检查：没有运行中的 AI Infinite Canvas 进程，但仍残留旧版 1.0.0 的当前用户卸载注册表项，注册表指向的安装目录 `D:\无限画布\AI Infinite Canvas` 已不存在，开始菜单快捷方式仍存在；因此旧版不是完整卸载，手动删除安装文件夹不会清理注册表、快捷方式和用户数据。
+- 当前 `%APPDATA%\AI Infinite Canvas` 用户数据仍保留：SQLite 约 43 MB，IndexedDB 约 2.05 GB；SQLite 镜像中有 1 个工程、2 个节点。这个大缓存与旧数据库的 `cachedImages.dataUrl` 全量索引是画布卡顿和新建工程可能触发 `QuotaExceededError` 的高风险来源，但在现有账户上未直接删除任何数据。
+- 代码修复：Dexie 数据库升级到 v4，移除 `cachedImages` 上对完整 Base64 `dataUrl` 的索引；Data URI 恢复直接返回，不再按超大字符串查询；大厅新建画布增加失败捕获、`QuotaExceededError` 明确提示和提交期间防重复按钮；补充真实工程持久化、UI 创建失败与缓存索引回归测试。
+- 当前验证：`npm.cmd test` **61 个测试文件、406 项全部通过**；`npm.cmd run build` 成功；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 成功。新安装器仍未签名，SHA-256 为 `F8509A3DE2FE9F0E9CBCB0EC2C8182063926DFDABE9A9907157D33A08915DB57`。
+- 重新打包的安装器仍为 `release\AI-Infinite-Canvas-1.1.0-x64-Setup.exe`；安装后 NSIS 会在安装目录生成 `Uninstall AI Infinite Canvas.exe`。当前账户缺少该文件是旧安装目录被手动删除后的残留状态，不是本次打包没有生成卸载器。
+- 生命周期自动验收仍不能在当前账户执行：它会在发现残留注册表、进程或 `%APPDATA%\AI Infinite Canvas` 时安全退出。当前电脑仍可进行普通手动安装/升级和功能验收；若要执行完整首装—升级—卸载自动验收，请在本机创建可丢弃的新 Windows 账户或使用干净 VM。
