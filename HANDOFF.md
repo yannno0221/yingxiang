@@ -677,3 +677,14 @@ d:\image agent\
 - 最终验证：`npm.cmd test` 58 个测试文件、385 项通过；`npm.cmd run build` 与 `npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 实际启动打包版 Electron，并验证 React 根节点/桌面桥接、本地 API、SQLite、独立测试输出目录。
 - 安装包未做 Authenticode 代码签名。当前系统可安装使用，但正式发给其他人前应在干净 Windows x64 环境安装验证；公开发布时可配置代码签名证书以改善发布者信任提示。
 - 下一阶段可从全新 Windows 账户安装验收、发布签名与升级/卸载保留用户数据测试开始。桌面构建命令与用户需自行配置的生图 API / 可选 CodeBuddy CLI 已记录在根目录 `README.md`。
+
+### 2026-11-25 补充：安装生命周期验收工具与签名发布入口
+
+- 版本推进至 `1.0.1`，新增 `desktop/installer-lifecycle-test.cjs` 与 `src/test/desktopInstallerLifecycle.test.ts`。
+- 新增 `npm.cmd run smoke:desktop:lifecycle -- --previous <旧版安装包> --current <新版安装包>`：在 `%TEMP%` 唯一隔离目录中实际安装旧版、写入 SQLite 工程与输出 marker、升级新版、验证数据库/工程/输出保留，再执行卸载、重装和再次验收；同时检查当前用户注册表、开始菜单与桌面快捷方式清理情况。
+- 生命周期脚本具备安全闸门：检测到当前用户已有安装、运行中的客户端或 `%APPDATA%\AI Infinite Canvas` 时立即退出，避免误操作真实项目；本窗口在现有 Administrator 账户上验证了该拒绝路径，未运行安装器/卸载器。
+- NSIS 保持 `perMachine: false` 与 `deleteAppDataOnUninstall: false`，因此升级/卸载不会主动删除用户工程数据库与输出目录；生命周期脚本要求在全新、可丢弃的 Windows 账户中执行，以完成真实首装/升级/卸载验收。
+- 新增 `npm.cmd run desktop:package:signed`，通过 `forceCodeSigning=true` 要求注入 Windows Authenticode PFX；普通 `desktop:package` 仍允许未签名本地构建。当前机器证书存储中没有可用代码签名证书，因此 1.0.1 安装包仍为未签名。
+- 本次验证：`npm.cmd test` 通过 **59 个测试文件、389 项**；`npm.cmd run build` 成功；`npm.cmd run desktop:package` 成功生成 `release/AI-Infinite-Canvas-1.0.1-x64-Setup.exe`；`npm.cmd run smoke:desktop` 成功；生命周期脚本 `--help` 成功，现有账户安全闸门按预期以退出码 1 拒绝执行。
+- 1.0.1 安装包 SHA-256：`FF000DB1B9E453DA5256F27462BC3DCC1C8308F4A9E011D0993AD8E4E5FC7D6B`；状态：未签名。公开发布前仍需在全新 Windows x64 账户完成生命周期验收，并配置正式签名证书后重新打包。
+- 环境限制：本次执行机为 Windows 10 家庭版（Build 19045），当前账户已有正在运行的 1.0.0 客户端和真实用户数据；因此首装/升级/卸载只能在专用新账户或干净 VM 中继续验收。

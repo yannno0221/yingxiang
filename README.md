@@ -71,15 +71,45 @@ npm.cmd run build
 - 只构建未安装目录：`npm.cmd run desktop:dir`
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
-- 安装包输出到 `release/AI-Infinite-Canvas-1.0.0-x64-Setup.exe`。
+- 安装包输出到 `release/AI-Infinite-Canvas-1.0.1-x64-Setup.exe`。
 
 安装程序包含 Electron 桌面运行时、前端和本地 Node 后端；接收方无需另外安装 Node.js、npm、Edge 或 Chrome。安装后数据保存在该 Windows 用户的应用数据目录，图片默认写入该用户的 D 盘输出目录（D 盘不可用时回退至用户 Documents、运行目录或系统临时目录）。
 
-当前安装包尚未进行代码签名，Windows 首次运行可能会显示发布者验证或 SmartScreen 提示；正式公开发行时建议配置 Authenticode 代码签名证书。
+默认 `desktop:package` 构建不签名，Windows 首次运行可能会显示发布者验证或 SmartScreen 提示；公开发行时可通过受保护的 Authenticode PFX 配置，改用 `desktop:package:signed` 强制签名。
 
 真实云端生图仍需用户自行填写其图像服务 API Key / Base URL，或自行运行并配置 ComfyUI。灵感助手如选择 CodeBuddy CLI，也需要在同一 Windows 账户安装并登录 CodeBuddy CLI；该 CLI 与桌面安装包分开提供。
 
 
+### 安装包签名（可选；公开发布推荐）
+
+- `npm.cmd run desktop:package` 保留未签名构建，便于本地开发与验收。
+- 配置 Windows Authenticode PFX 后，使用强制签名命令 `npm.cmd run desktop:package:signed`；缺少可用证书或签名失败时构建会失败，不会误产出“已签名”版本。
+- PowerShell 示例（密码通过安全提示输入，不要写入仓库或命令行历史）：
+
+```powershell
+$env:WIN_CSC_LINK = (Resolve-Path .\release-cert.pfx).Path
+$securePassword = Read-Host 'PFX password' -AsSecureString
+$env:WIN_CSC_KEY_PASSWORD = [System.Net.NetworkCredential]::new('', $securePassword).Password
+npm.cmd run desktop:package:signed
+Remove-Item Env:WIN_CSC_LINK
+Remove-Item Env:WIN_CSC_KEY_PASSWORD
+```
+
+CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\AI-Infinite-Canvas-1.0.1-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
+
+### 全新账户安装、升级与卸载验收
+
+该验收会实际运行 NSIS 安装器和卸载器，并在当前 Windows 用户的 `%APPDATA%`、注册表、开始菜单/桌面快捷方式与输出目录中写入测试数据。**只能在全新的、可丢弃的 Windows 账户中运行**；脚本会在检测到既有安装、应用进程或 `%APPDATA%\AI Infinite Canvas` 时拒绝执行。验收完成后，脚本有意保留 SQLite 与工程测试数据以便确认卸载保留策略；删除此测试账户即可清理。不要在含有真实项目数据的账户运行。
+
+先确保旧版与新版安装程序都在 `release/`，然后在那个全新账户中执行：
+
+```powershell
+npm.cmd run smoke:desktop:lifecycle -- `
+  --previous .\release\AI-Infinite-Canvas-1.0.0-x64-Setup.exe `
+  --current .\release\AI-Infinite-Canvas-1.0.1-x64-Setup.exe
+```
+
+脚本会在 `%TEMP%` 下创建唯一隔离安装目录，安装 1.0.0、写入 SQLite 测试工程、升级到 1.0.1、验证数据库/测试工程/输出 marker，再卸载、重装并复验数据仍可读取；同时检查开始菜单与桌面快捷方式已移除。该流程验证的是本地账户生命周期，不替代在干净 Windows x64 设备上的人工首装 UI 验收。
 ### WorkBuddy / CodeBuddy 本地 Agent 排错
 
 - WorkBuddy 当前桌面端在 Windows 本地探测接口为 http://127.0.0.1:18488/workbuddy/probe；这是健康探测地址，不是聊天 API。不要把 http://127.0.0.1:18488 当成 OpenAI-compatible /v1/chat/completions 服务。
