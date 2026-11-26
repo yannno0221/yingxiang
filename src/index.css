@@ -7,10 +7,11 @@
 
 
 /* Hallmark · responsive app chrome · consumes Studio Monochrome tokens */
-:root { --studio-toolbar-bottom: 88px; --studio-ui-scale: 1; }
+:root { --studio-toolbar-bottom: 88px; }
 
-.canvas-header { top: 8px; padding: var(--space-xs); border: 1px solid var(--color-rule); border-radius: 12px; color: var(--color-ink); background: color-mix(in oklab, var(--color-paper-2) 94%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); zoom: var(--studio-ui-scale); }
-.canvas-header__group { max-width: 100%; }
+.canvas-header { padding: var(--space-xs); border: 1px solid var(--color-rule); border-radius: 12px; color: var(--color-ink); background: color-mix(in oklab, var(--color-paper-2) 94%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transform-origin: top left; }
+.canvas-header__group { max-width: none; min-width: max-content; }
+.canvas-header__group > * { flex: 0 0 auto; min-width: max-content; }
 .canvas-header__group button, .canvas-header__group label { flex: 0 0 auto; min-height: 34px; white-space: nowrap; word-break: keep-all; }
 .canvas-header__group [class*="bg-white"] { color: var(--color-accent-ink); background: var(--color-accent); }
 .canvas-header__group [class*="hover:text-white"]:hover { color: var(--color-ink); }
@@ -41,7 +42,7 @@
 .history-gallery__project-select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .text-node-prompt { min-height: 34px; resize: vertical; }
 @media (max-width: 620px) {
-  .canvas-header { left: 8px; right: 8px; gap: var(--space-2xs); padding: var(--space-xs); }
+  .canvas-header { left: 8px; gap: var(--space-2xs); }
   .canvas-header__group { gap: var(--space-2xs); }
   .history-gallery__project-select { max-width: 130px; }
 }

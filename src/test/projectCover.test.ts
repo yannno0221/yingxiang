@@ -5,8 +5,9 @@ import { getLatestProjectCover, inferProjectThumbnailSource, collectProjectCover
 import { useProjectStore } from '../store/projectStore';
 
 describe('Project cover selection and automatic cover flow', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks();
+    await db.projectCards.clear();
     useProjectStore.setState({ projects: [], activeProjectId: null, activeProject: null });
   });
 

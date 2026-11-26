@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ImageCacheService } from '../services/imageCache';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { db } from '../db';
 import { PlaceholderGenerator } from '../services/placeholderGenerator';
 import { useCanvasStore } from '../store/canvasStore';
@@ -22,6 +23,17 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
 
       const retrieved = await ImageCacheService.getCachedDataUrl('test-node-1');
       expect(retrieved).toBe(mockSvgDataUrl);
+    });
+
+    it('does not copy native output URLs back into IndexedDB', async () => {
+      const getSpy = vi.spyOn(db.cachedImages, 'get');
+      const putSpy = vi.spyOn(db.cachedImages, 'put');
+      const url = '/outputs/2026-11-25/generated.png';
+      await expect(ImageCacheService.cacheImage('disk-node', url)).resolves.toBe(url);
+      expect(getSpy).not.toHaveBeenCalled();
+      expect(putSpy).not.toHaveBeenCalled();
+      getSpy.mockRestore();
+      putSpy.mockRestore();
     });
 
     it('does not index or query multi-megabyte Data URI payloads', async () => {
@@ -133,6 +145,58 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       expect(restored[0].data.variations[0].imageUrl).toBe(variation);
       expect(restored[0].data.params.sourceImageUrl).toBe(original);
       expect(restored[0].data.params.referenceImages[0].imageUrl).toBe(reference);
+    });
+
+    it('restores disk-backed results as output URLs and prunes only their duplicate Base64 cache rows', async () => {
+      const result = PlaceholderGenerator.createSvg('disk-backed result', '1:1');
+      const outputUrl = '/outputs/2026-11-25/disk-backed.svg';
+      const resolveSpy = vi.spyOn(NativeBackendBridge, 'resolveOutputUrl').mockResolvedValue(outputUrl);
+      const node: any = {
+        id: 'disk-node',
+        data: {
+          resultImageUrl: result,
+          localPath: 'D:\\outputs\\2026-11-25\\disk-backed.svg',
+          variations: [{ id: 'disk-variation', imageUrl: result }],
+          activeVariationIndex: 0,
+        },
+      };
+      await db.cachedImages.put({ id: 'disk-node', dataUrl: result, mimeType: 'image/svg+xml', createdAt: 1 });
+      await db.cachedImages.put({ id: 'disk-node::variation::disk-variation', dataUrl: result, mimeType: 'image/svg+xml', createdAt: 1 });
+      const unrelated = PlaceholderGenerator.createSvg('unrelated cache', '1:1');
+      await db.cachedImages.put({ id: 'disk-node::original', dataUrl: unrelated, mimeType: 'image/svg+xml', createdAt: 1 });
+
+      const restored = await ImageCacheService.restoreProjectNodes([node]);
+      expect(resolveSpy).toHaveBeenCalledWith(node.data.localPath);
+      expect(restored[0].data.resultImageUrl).toBe(outputUrl);
+      expect(restored[0].data.variations[0].imageUrl).toBe(outputUrl);
+      await ImageCacheService.pruneOutputBackedCaches(restored);
+      expect(await db.cachedImages.get('disk-node')).toBeUndefined();
+      expect(await db.cachedImages.get('disk-node::variation::disk-variation')).toBeUndefined();
+      expect(await db.cachedImages.get('disk-node::original')).toMatchObject({ dataUrl: unrelated });
+      resolveSpy.mockRestore();
+    });
+
+    it('does not reuse a stale local path after cutout or switching away from the latest variation', async () => {
+      const first = PlaceholderGenerator.createSvg('first variant', '1:1');
+      const latest = PlaceholderGenerator.createSvg('latest variant', '1:1');
+      const resolveSpy = vi.spyOn(NativeBackendBridge, 'resolveOutputUrl').mockResolvedValue('/outputs/latest.png');
+      await db.cachedImages.put({ id: 'cutout-node', dataUrl: first, mimeType: 'image/svg+xml', createdAt: 1 });
+      await db.cachedImages.put({ id: 'switched-node', dataUrl: first, mimeType: 'image/svg+xml', createdAt: 1 });
+
+      const restored = await ImageCacheService.restoreProjectNodes([
+        { id: 'cutout-node', data: { resultImageUrl: first, localPath: 'D:\\outputs\\original.png', hasCutout: true } },
+        { id: 'switched-node', data: {
+          resultImageUrl: first,
+          localPath: 'D:\\outputs\\latest.png',
+          variations: [{ id: 'old', imageUrl: first }, { id: 'latest', imageUrl: latest }],
+          activeVariationIndex: 0,
+        } },
+      ]);
+
+      expect(resolveSpy).not.toHaveBeenCalled();
+      expect(restored[0].data.resultImageUrl).toBe(first);
+      expect(restored[1].data.resultImageUrl).toBe(first);
+      resolveSpy.mockRestore();
     });
 
     it('persists and restores annotated previews, source images, and masks', async () => {

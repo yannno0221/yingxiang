@@ -3,6 +3,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useCanvasStore } from '../store/canvasStore';
 import { db } from '../db';
 import { AIService } from '../services/api';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
 
 describe('Project Management Pro & Canvas Quick Search', () => {
   beforeEach(() => {
@@ -17,6 +18,7 @@ describe('Project Management Pro & Canvas Quick Search', () => {
 
   it('persists a new canvas project with empty canvas defaults', async () => {
     await db.projects.clear();
+    await db.projectCards.clear();
     const id = await useProjectStore.getState().createProject('真实创建测试', '持久化检查');
     const stored = await db.projects.get(id);
 
@@ -31,6 +33,40 @@ describe('Project Management Pro & Canvas Quick Search', () => {
     expect(useProjectStore.getState().activeProjectId).toBe(id);
 
     await db.projects.delete(id);
+    await db.projectCards.delete(id);
+  });
+
+  it('migrates a verified disk-backed legacy image and releases only its duplicate cache rows', async () => {
+    const image = 'data:image/png;base64,legacy-large-payload';
+    const project: any = {
+      id: 'proj-output-migration', name: 'Legacy output project', thumbnailSource: 'auto', thumbnailUrl: image,
+      nodeCount: 1, createdAt: 1, updatedAt: 2, viewport: { x: 0, y: 0, zoom: 1 }, edges: [],
+      nodes: [{
+        id: 'legacy-image', type: 'imageNode',
+        data: {
+          resultImageUrl: image,
+          localPath: 'D:\\AI Infinite Canvas\\Administrator\\outputs\\legacy.png',
+          params: {},
+          variations: [{ id: 'legacy-variation', imageUrl: image }],
+          activeVariationIndex: 0,
+        },
+      }],
+    };
+    await db.projects.add(project);
+    await db.projectCards.clear();
+    await db.cachedImages.put({ id: 'legacy-image', dataUrl: image, mimeType: 'image/png', createdAt: 1 });
+    await db.cachedImages.put({ id: 'legacy-image::variation::legacy-variation', dataUrl: image, mimeType: 'image/png', createdAt: 1 });
+    vi.spyOn(NativeBackendBridge, 'resolveOutputUrl').mockResolvedValue('/outputs/legacy.png');
+
+    await useProjectStore.getState().openProject(project.id);
+
+    expect(useProjectStore.getState().activeProject?.nodes[0].data.resultImageUrl).toBe('/outputs/legacy.png');
+    expect(useProjectStore.getState().activeProject?.nodes[0].data.variations[0].imageUrl).toBe('/outputs/legacy.png');
+    expect((await db.projects.get(project.id))?.thumbnailUrl).toBe('/outputs/legacy.png');
+    expect(await db.cachedImages.get('legacy-image')).toBeUndefined();
+    expect(await db.cachedImages.get('legacy-image::variation::legacy-variation')).toBeUndefined();
+    await db.projects.delete(project.id);
+    await db.projectCards.delete(project.id);
   });
 
   describe('Project Cloning and Renaming', () => {

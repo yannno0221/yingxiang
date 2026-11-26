@@ -7,7 +7,8 @@ import { DesktopAdapter } from '../services/desktopAdapter';
 describe('Project hall sample cleanup and lifecycle', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await db.projectCards.clear();
     useProjectStore.setState({ projects: [], activeProjectId: null, activeProject: null });
   });
 
@@ -50,6 +51,43 @@ describe('Project hall sample cleanup and lifecycle', () => {
     expect(useProjectStore.getState().projects).toEqual([]);
     expect(useProjectStore.getState().activeProject).toBeNull();
   });
+  it('keeps large node graphs out of dashboard project metadata', async () => {
+    const heavyProject: any = {
+      id: 'proj-heavy', name: 'Heavy project', nodeCount: 1, createdAt: 1, updatedAt: 2,
+      viewport: { x: 0, y: 0, zoom: 1 }, thumbnailUrl: '',
+      nodes: [{ id: 'large-image', type: 'imageNode', data: { resultImageUrl: 'data:image/png;base64,' + 'a'.repeat(1000) } }],
+      edges: [],
+    };
+    vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce([heavyProject]);
+    await useProjectStore.getState().loadProjects();
+
+    expect(useProjectStore.getState().projects[0]).toMatchObject({ id: heavyProject.id, name: heavyProject.name });
+    expect(useProjectStore.getState().projects[0]).not.toHaveProperty('nodes');
+    expect(useProjectStore.getState().projects[0]).not.toHaveProperty('edges');
+  });
+
+  it('migrates legacy projects to lightweight cards once and avoids full graph reads on later launches', async () => {
+    const project: any = {
+      id: 'proj-card-migration', name: 'Card migration', description: 'metadata-only hall',
+      thumbnailUrl: '', thumbnailSource: 'auto', nodeCount: 2, createdAt: 1, updatedAt: 2,
+      viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'large-node', type: 'imageNode', data: { prompt: 'legacy' } }], edges: [],
+    };
+    await db.projects.clear();
+    await db.projectCards.clear();
+    await db.projects.add(project);
+    const fullGraphRead = vi.spyOn(db.projects, 'toArray');
+
+    await useProjectStore.getState().loadProjects();
+    expect(fullGraphRead).toHaveBeenCalledTimes(1);
+    expect(useProjectStore.getState().projects[0]).toMatchObject({ id: project.id, name: project.name });
+    expect(useProjectStore.getState().projects[0]).not.toHaveProperty('nodes');
+    expect(await db.projectCards.get(project.id)).toMatchObject({ id: project.id, nodeCount: 2 });
+
+    await useProjectStore.getState().loadProjects();
+    expect(fullGraphRead).toHaveBeenCalledTimes(1);
+    expect(useProjectStore.getState().projects[0]).not.toHaveProperty('nodes');
+  });
+
   it('always starts in the project hall instead of restoring a previously open canvas', async () => {
     const project: any = { id: 'proj-previous', name: 'Previous canvas', nodeCount: 0, createdAt: 1, updatedAt: 2, nodes: [], edges: [] };
     vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce([project]);

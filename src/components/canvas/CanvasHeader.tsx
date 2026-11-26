@@ -45,6 +45,7 @@ import { DesktopAdapter } from '../../services/desktopAdapter';
 import { useToast } from '../common/Toast';
 import { CanvasEdgeType } from '../../types';
 import { ThemeToggleButton } from '../common/ThemeToggleButton';
+import { getStudioUiScale } from '../../services/responsiveUi';
 
 export const CanvasHeader: React.FC = () => {
   const activeProject = useProjectStore((s) => s.activeProject);
@@ -91,19 +92,34 @@ export const CanvasHeader: React.FC = () => {
 
   const { fitView } = useReactFlow();
   const headerRef = useRef<HTMLElement>(null);
+  const primaryGroupRef = useRef<HTMLDivElement>(null);
+  const toolsGroupRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    const updateChromeBottom = () => {
-      const bottom = headerRef.current?.getBoundingClientRect().bottom || 84;
+    const updateToolbarLayout = () => {
+      const header = headerRef.current;
+      const primaryGroup = primaryGroupRef.current;
+      const toolsGroup = toolsGroupRef.current;
+      if (!header || !primaryGroup || !toolsGroup) return;
+
+      const naturalContentWidth = primaryGroup.offsetWidth + toolsGroup.offsetWidth + 30;
+      const availableWidth = Math.max(1, (header.parentElement?.clientWidth || window.innerWidth) - 28);
+      const scale = getStudioUiScale(availableWidth, naturalContentWidth);
+      header.style.transform = `scale(${scale})`;
+
+      const bottom = header.getBoundingClientRect().bottom;
       document.documentElement.style.setProperty('--studio-toolbar-bottom', `${Math.ceil(bottom + 10)}px`);
     };
-    updateChromeBottom();
-    const observer = typeof ResizeObserver !== 'undefined' && headerRef.current
-      ? new ResizeObserver(updateChromeBottom)
-      : null;
-    if (observer && headerRef.current) observer.observe(headerRef.current);
-    window.addEventListener('resize', updateChromeBottom);
-    return () => { observer?.disconnect(); window.removeEventListener('resize', updateChromeBottom); };
+
+    updateToolbarLayout();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateToolbarLayout) : null;
+    if (observer) {
+      if (headerRef.current?.parentElement) observer.observe(headerRef.current.parentElement);
+      if (primaryGroupRef.current) observer.observe(primaryGroupRef.current);
+      if (toolsGroupRef.current) observer.observe(toolsGroupRef.current);
+    }
+    window.addEventListener('resize', updateToolbarLayout);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', updateToolbarLayout); };
   }, []);
 
   // Global Ctrl+F / Cmd+F handler for quick node search
@@ -212,9 +228,9 @@ export const CanvasHeader: React.FC = () => {
 
   return (
     <>
-      <header ref={headerRef} className="canvas-header absolute top-3.5 left-3.5 right-3.5 z-40 flex items-center justify-between pointer-events-none font-sans text-xs">
+      <header ref={headerRef} className="canvas-header absolute top-3.5 left-3.5 z-40 flex w-max items-center gap-3 pointer-events-none font-sans text-xs">
         {/* Left Console Group */}
-        <div className="canvas-header__group flex items-center gap-2 pointer-events-auto">
+        <div ref={primaryGroupRef} className="canvas-header__group flex w-max shrink-0 items-center gap-2 pointer-events-auto">
           {/* Back Button */}
           <button
             onClick={() => { useAgentStore.getState().setSidecarOpen(false); closeProject(); }}
@@ -236,7 +252,7 @@ export const CanvasHeader: React.FC = () => {
           </button>
 
           {/* Project Breadcrumb & Status */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--color-paper-2)] border border-[var(--color-rule)] text-[var(--color-ink)]">
+          <div className="flex w-max shrink-0 items-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-lg bg-[var(--color-paper-2)] border border-[var(--color-rule)] text-[var(--color-ink)]">
             {isEditingTitle ? (
               <form
                 onSubmit={(e) => {
@@ -289,7 +305,7 @@ export const CanvasHeader: React.FC = () => {
           </button>
 
           {/* Undo / Redo Segmented Pair */}
-          <div className="flex items-center rounded-lg bg-[var(--color-paper-2)] border border-[var(--color-rule)] p-0.5">
+          <div className="flex w-max shrink-0 items-center rounded-lg bg-[var(--color-paper-2)] border border-[var(--color-rule)] p-0.5">
             <button
               onClick={() => {
                 undo();
@@ -316,7 +332,7 @@ export const CanvasHeader: React.FC = () => {
         </div>
 
         {/* Right Creation & Tool Group */}
-        <div className="canvas-header__group canvas-header__group--tools flex items-center gap-2 pointer-events-auto">
+        <div ref={toolsGroupRef} className="canvas-header__group canvas-header__group--tools flex w-max shrink-0 items-center gap-2 pointer-events-auto">
           {/* Primary Action: Add Frame */}
           <button
             onClick={handleAddNewFrame}
@@ -328,7 +344,7 @@ export const CanvasHeader: React.FC = () => {
           </button>
 
           {/* Creation Group: Frame / Note / Sketchboard / Macro */}
-          <div className="flex items-center rounded-lg bg-[var(--color-paper-2)] border border-[var(--color-rule)] p-0.5 gap-0.5">
+          <div className="flex w-max shrink-0 items-center rounded-lg bg-[var(--color-paper-2)] border border-[var(--color-rule)] p-0.5 gap-0.5">
             <button
               onClick={() => {
                 const fId = createFrameFromSelection();

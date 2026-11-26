@@ -64,6 +64,32 @@ export class NativeBackendBridge {
     return this.isBackendAvailable === true;
   }
 
+  /** Resolve a persisted absolute output path to a local same-origin URL. */
+  static async resolveOutputUrl(localPath?: string): Promise<string | null> {
+    if (!localPath || this.isBackendAvailable === false) return null;
+    const info = this.cachedHealth || (await this.checkHealth()).info;
+    if (!info?.outputDir) return null;
+    const normalize = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    const root = normalize(info.outputDir);
+    const file = normalize(localPath);
+    if (file !== root && !file.startsWith(root + '/')) return null;
+    const relative = file.slice(root.length).replace(/^\/+/, '');
+    if (!relative) return null;
+    const segments = relative.split('/');
+    if (segments.some((segment) => !segment || segment === '.' || segment === '..')) return null;
+    const encoded = segments.map((segment) => encodeURIComponent(segment)).join('/');
+    const outputUrl = '/outputs/' + encoded;
+    try {
+      const response = await fetch(this.getBaseUrl() + outputUrl, {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(2500),
+      });
+      return response.ok ? outputUrl : null;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Save image data directly to local disk
    */
@@ -153,6 +179,7 @@ export class NativeBackendBridge {
       const res = await fetch(`${this.getBaseUrl()}/api/native/fs/output-dir`);
       if (res.ok) {
         const data = await res.json();
+        if (this.cachedHealth && data.outputDir) this.cachedHealth.outputDir = data.outputDir;
         return data.outputDir;
       }
     } catch {
@@ -172,7 +199,9 @@ export class NativeBackendBridge {
         body: JSON.stringify({ outputDir }),
       });
       if (res.ok) {
-        return await res.json();
+        const result = await res.json();
+        if (result.success && result.outputDir && this.cachedHealth) this.cachedHealth.outputDir = result.outputDir;
+        return result;
       }
     } catch (e: any) {
       return { success: false, outputDir };

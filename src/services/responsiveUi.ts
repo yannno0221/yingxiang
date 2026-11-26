@@ -1,14 +1,14 @@
 export interface ResponsiveScaleOptions {
-  baseViewportWidth?: number;
   minScale?: number;
 }
 
 export function getStudioUiScale(
-  viewportWidth: number,
+  availableWidth: number,
+  contentWidth: number,
   options: ResponsiveScaleOptions = {},
 ): number {
-  const baseViewportWidth = options.baseViewportWidth ?? 1440;
-  const minScale = options.minScale ?? 0.72;
-  const logicalWidth = Math.max(1, viewportWidth);
-  return Math.min(1, Math.max(minScale, logicalWidth / baseViewportWidth));
+  const minScale = options.minScale ?? 0.48;
+  const available = Math.max(1, availableWidth);
+  const content = Math.max(1, contentWidth);
+  return Math.min(1, Math.max(minScale, available / content));
 }

@@ -16,7 +16,6 @@ import { useSettingsStore } from './store/settingsStore';
 import { useAgentStore } from './store/agentStore';
 import { applyThemeMode } from './services/themeMode';
 import { WallpaperField } from './components/common/WallpaperField';
-import { getStudioUiScale } from './services/responsiveUi';
 
 export const AppContent: React.FC = () => {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
@@ -31,17 +30,6 @@ export const AppContent: React.FC = () => {
 
   useEffect(() => {
     loadSettings();
-  }, []);
-
-  useEffect(() => {
-    const updateScale = () => {
-      const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1440;
-      const scale = getStudioUiScale(viewportWidth);
-      document.documentElement.style.setProperty('--studio-ui-scale', scale.toFixed(3));
-    };
-    updateScale();
-    window.addEventListener('resize', updateScale);
-    return () => window.removeEventListener('resize', updateScale);
   }, []);
 
   useEffect(() => {

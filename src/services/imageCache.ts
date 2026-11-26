@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { NativeBackendBridge } from './nativeBackendBridge';
 import { PlaceholderGenerator } from './placeholderGenerator';
 
 /**
@@ -36,7 +37,9 @@ export class ImageCacheService {
       return urlOrDataUrl;
     }
 
-    if (urlOrDataUrl.startsWith('http://') || urlOrDataUrl.startsWith('https://') || urlOrDataUrl.startsWith('/outputs/')) {
+    if (urlOrDataUrl.startsWith('/outputs/')) return urlOrDataUrl;
+
+    if (urlOrDataUrl.startsWith('http://') || urlOrDataUrl.startsWith('https://')) {
       try {
         // A node key is reused when an image changes. Only reuse a keyed record
         // when it belongs to this exact source URL; otherwise the gallery can
@@ -90,11 +93,46 @@ export class ImageCacheService {
     return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, params, variations } };
   }
 
+  static async pruneOutputBackedCaches(outputNodes: Array<{ id: string; data: any }>): Promise<void> {
+    if (!db.cachedImages) return;
+    const removals = new Set<string>();
+    for (const node of outputNodes) {
+      const data = node.data || {};
+      if (!data.resultImageUrl?.startsWith('/outputs/')) continue;
+      removals.add(node.id);
+      (data.variations || []).forEach((variation: any, index: number) => {
+        if (variation.imageUrl === data.resultImageUrl) {
+          removals.add(node.id + '::variation::' + String(variation.id || index));
+        }
+      });
+    }
+
+    await Promise.all([...removals].map(async (key) => {
+      try {
+        const record = await db.cachedImages.get(key);
+        if (!record?.dataUrl?.startsWith('data:image/')) return;
+        await db.cachedImages.delete(key);
+        if (this.memoryCache.get(key) === record.dataUrl) this.memoryCache.delete(key);
+        if (this.memoryCache.get(record.dataUrl) === record.dataUrl) this.memoryCache.delete(record.dataUrl);
+      } catch {}
+    }));
+  }
+
   static async restoreProjectNodes<T extends Array<{ id: string; data: any }>>(nodes: T): Promise<T> {
     const restored = await Promise.all(nodes.map(async (node) => {
       const data = node.data || {};
+      let localOutputUrl: string | null = null;
+      const sourceVariations = Array.isArray(data.variations) ? data.variations : [];
+      const activeVariationIsLatest = sourceVariations.length === 0 || data.activeVariationIndex === sourceVariations.length - 1;
+      if (data.localPath && !data.hasCutout && activeVariationIsLatest && typeof data.resultImageUrl === 'string' && data.resultImageUrl) {
+        const cachedResult = await db.cachedImages.get(node.id).catch(() => undefined);
+        const cacheMatchesResult = cachedResult?.dataUrl === data.resultImageUrl || cachedResult?.sourceUrl === data.resultImageUrl;
+        if (data.resultImageUrl.startsWith('/outputs/') || cacheMatchesResult) {
+          localOutputUrl = await NativeBackendBridge.resolveOutputUrl(data.localPath);
+        }
+      }
       const restore = async (key: string, current?: string) => {
-        if (current?.startsWith('data:image/')) return current;
+        if (current?.startsWith('/outputs/') || current?.startsWith('data:image/')) return current;
         let keyed: string | null = null;
         if (current) {
           try {
@@ -105,7 +143,7 @@ export class ImageCacheService {
         return keyed || (current ? await this.getCachedDataUrl(current) : null) || current;
       };
       const [resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl] = await Promise.all([
-        restore(node.id, data.resultImageUrl),
+        localOutputUrl || restore(node.id, data.resultImageUrl),
         restore(node.id + '::original', data.originalImageUrl),
         restore(node.id + '::annotation-mask', data.annotationMaskDataUrl),
         restore(node.id + '::annotation-source', data.annotationSourceImageUrl),
@@ -124,7 +162,9 @@ export class ImageCacheService {
       const variations = Array.isArray(data.variations)
         ? await Promise.all(data.variations.map(async (variation: any, index: number) => ({
             ...variation,
-            imageUrl: await restore(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
+            imageUrl: localOutputUrl && variation.imageUrl === data.resultImageUrl
+              ? localOutputUrl
+              : await restore(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
           })))
         : data.variations;
       return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, params, variations } };

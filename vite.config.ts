@@ -69,10 +69,13 @@ function nativeBackendPlugin(): Plugin {
               '.svg': 'image/svg+xml',
               '.gif': 'image/gif',
             };
+            const stat = fs.statSync(filePath);
             res.writeHead(200, {
               'Content-Type': mimeTypes[ext] || 'application/octet-stream',
+              'Content-Length': stat.size,
             });
-            fs.createReadStream(filePath).pipe(res);
+            if (req.method === 'HEAD') res.end();
+            else fs.createReadStream(filePath).pipe(res);
             return;
           }
         }

@@ -67,6 +67,11 @@ describe('Packaged desktop backend server', () => {
       outputDir,
     });
 
+    const outputHead = await fetch(`${baseUrl}/outputs/result.png`, { method: 'HEAD' });
+    expect(outputHead.status).toBe(200);
+    expect(outputHead.headers.get('content-length')).toBe('4');
+    expect(await outputHead.arrayBuffer()).toHaveProperty('byteLength', 0);
+
     const output = await fetch(`${baseUrl}/outputs/result.png`);
     expect(output.status).toBe(200);
     expect(output.headers.get('content-type')).toBe('image/png');

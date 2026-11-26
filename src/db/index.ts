@@ -1,8 +1,9 @@
 import Dexie, { Table } from 'dexie';
-import { ProjectData, ChatSession, MCPServerConfig, AppSettings, WorkflowMacro } from '../types';
+import { ProjectData, ProjectMetadata, ChatSession, MCPServerConfig, AppSettings, WorkflowMacro } from '../types';
 
 export class WorkbenchDatabase extends Dexie {
   projects!: Table<ProjectData, string>;
+  projectCards!: Table<ProjectMetadata, string>;
   chatSessions!: Table<ChatSession, string>;
   mcpServers!: Table<MCPServerConfig, string>;
   settings!: Table<{ key: string; value: any }, string>;
@@ -28,6 +29,11 @@ export class WorkbenchDatabase extends Dexie {
     // that payload in IndexedDB's index and slows cache writes/lookups.
     this.version(4).stores({
       cachedImages: 'id, createdAt, sourceUrl',
+    });
+    // Keep the project hall metadata-only so large node graphs and Base64 images
+    // are not materialized in renderer memory on every application launch.
+    this.version(5).stores({
+      projectCards: 'id, name, updatedAt, createdAt',
     });
   }
 }

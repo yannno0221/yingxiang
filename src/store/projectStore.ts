@@ -26,6 +26,18 @@ interface ProjectState {
 
 const BUILTIN_SAMPLE_PROJECT_IDS = new Set(['proj-starter-demo', 'proj-solarpunk', 'proj-ecommerce']);
 
+const toProjectMetadata = (project: Partial<ProjectData> & { id: string; name: string }): ProjectMetadata => ({
+  id: project.id,
+  name: project.name,
+  description: project.description,
+  thumbnailUrl: project.thumbnailUrl || '',
+  thumbnailSource: project.thumbnailSource || 'auto',
+  nodeCount: project.nodeCount || 0,
+  createdAt: project.createdAt || Date.now(),
+  updatedAt: project.updatedAt || Date.now(),
+  viewport: project.viewport || { x: 0, y: 0, zoom: 1 },
+});
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
   projects: [],
   activeProjectId: null,
@@ -35,47 +47,94 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   loadProjects: async () => {
     set({ isLoading: true });
     try {
-      let list = await db.projects.toArray();
-
-      // Remove only the three retired bundled examples. User-created projects remain untouched.
-      const retiredSamples = list.filter((project) => BUILTIN_SAMPLE_PROJECT_IDS.has(project.id)).map((project) => project.id);
-      if (retiredSamples.length) {
-        await db.projects.bulkDelete(retiredSamples);
-        if (DesktopAdapter.isDesktop) {
-          await Promise.allSettled(retiredSamples.map((projectId) => NativeBackendBridge.deleteSqliteProject(projectId)));
-        }
-        list = list.filter((project) => !BUILTIN_SAMPLE_PROJECT_IDS.has(project.id));
+      let cards = await db.projectCards.toArray();
+      let legacyProjects: ProjectData[] = [];
+      if (cards.length === 0) {
+        // One-time v5 migration: old projects contain full image graphs. Only
+        // deserialize them while the lightweight card table is empty.
+        legacyProjects = await db.projects.toArray();
+      } else {
+        const projectIds = await db.projects.toCollection().primaryKeys();
+        const cardIds = new Set(await db.projectCards.toCollection().primaryKeys());
+        const missingIds = projectIds.filter((id) => !cardIds.has(id as string));
+        legacyProjects = (await Promise.all(missingIds.map((id) => db.projects.get(id)))).filter(Boolean) as ProjectData[];
       }
 
-      // Backfill automatic covers for existing user projects that have generated images.
-      list = await Promise.all(list.map(async (project) => {
-        const thumbnailSource = inferProjectThumbnailSource(project);
-        const latestCover = thumbnailSource === 'auto' ? getLatestProjectCover(project) : null;
-        const thumbnailUrl = latestCover?.imageUrl || project.thumbnailUrl || '';
-        const needsSourceMigration = project.thumbnailSource !== thumbnailSource;
-        const needsCoverUpdate = thumbnailSource === 'auto' && Boolean(latestCover) && project.thumbnailUrl !== thumbnailUrl;
-        if (needsSourceMigration || needsCoverUpdate) {
-          await db.projects.update(project.id, {
-            ...(needsSourceMigration ? { thumbnailSource } : {}),
-            ...(needsCoverUpdate ? { thumbnailUrl } : {}),
-          });
-          return { ...project, thumbnailSource, thumbnailUrl };
+      const retiredIds = new Set(legacyProjects.filter((project) => BUILTIN_SAMPLE_PROJECT_IDS.has(project.id)).map((project) => project.id));
+      if (cards.length) {
+        const retiredCardIds = cards.filter((project) => BUILTIN_SAMPLE_PROJECT_IDS.has(project.id)).map((project) => project.id);
+        retiredCardIds.forEach((id) => retiredIds.add(id));
+      }
+      if (retiredIds.size) {
+        const ids = [...retiredIds];
+        await Promise.all([db.projects.bulkDelete(ids), db.projectCards.bulkDelete(ids)]);
+        if (DesktopAdapter.isDesktop) {
+          await Promise.allSettled(ids.map((projectId) => NativeBackendBridge.deleteSqliteProject(projectId)));
         }
-        return project;
-      }));
+      }
 
-      // Every fresh launch starts in the project hall. The last project is never
-      // silently reopened; users choose a project explicitly from the dashboard.
+      if (legacyProjects.length) {
+        const migratedCards = await Promise.all(legacyProjects
+          .filter((project) => !retiredIds.has(project.id))
+          .map(async (project) => {
+            const nodes = await ImageCacheService.restoreProjectNodes(project.nodes || []);
+            const imageUrlsChanged = nodes.some((node, index) => {
+              const previous = project.nodes?.[index]?.data || {};
+              const current = node.data || {};
+              if (previous.resultImageUrl !== current.resultImageUrl) return true;
+              const oldVariations = previous.variations || [];
+              return (current.variations || []).some((variation: any, variationIndex: number) =>
+                variation.imageUrl !== oldVariations[variationIndex]?.imageUrl,
+              );
+            });
+            const thumbnailSource = inferProjectThumbnailSource(project);
+            const latestCover = thumbnailSource === 'auto' ? getLatestProjectCover({ nodes }) : null;
+            let thumbnailUrl = latestCover?.imageUrl || project.thumbnailUrl || '';
+            if (latestCover?.imageUrl?.startsWith('data:image/')) {
+              const coverNode = nodes.find((node: any) => node?.data?.resultImageUrl === latestCover.imageUrl);
+              if (coverNode?.data?.resultImageUrl?.startsWith('/outputs/')) thumbnailUrl = coverNode.data.resultImageUrl;
+              else if (thumbnailUrl.length > 1_000_000) thumbnailUrl = '';
+            }
+            const updatedAt = Date.now();
+            const metadata = toProjectMetadata({ ...project, thumbnailSource, thumbnailUrl });
+            const patch: Partial<ProjectMetadata> = {};
+            if (project.thumbnailSource !== thumbnailSource) patch.thumbnailSource = thumbnailSource;
+            if (project.thumbnailUrl !== thumbnailUrl) patch.thumbnailUrl = thumbnailUrl;
+            await db.projects.update(project.id, {
+              ...(imageUrlsChanged ? { nodes } : {}),
+              ...patch,
+              ...(imageUrlsChanged || Object.keys(patch).length ? { updatedAt } : {}),
+            });
+            if (imageUrlsChanged && DesktopAdapter.isDesktop) {
+              void NativeBackendBridge.syncToSqlite({
+                project: {
+                  id: project.id,
+                  title: project.name,
+                  description: project.description,
+                  viewport: project.viewport,
+                  createdAt: project.createdAt,
+                  updatedAt,
+                },
+                nodes,
+                edges: project.edges || [],
+              });
+            }
+            await ImageCacheService.pruneOutputBackedCaches(nodes);
+            return metadata;
+          }));
+        if (migratedCards.length) await db.projectCards.bulkPut(migratedCards);
+      }
+
+      cards = await db.projectCards.toArray();
       try { localStorage.removeItem('last_active_project_id'); } catch {}
-
       set({
-        projects: list.sort((a, b) => b.updatedAt - a.updatedAt),
+        projects: cards.sort((a, b) => b.updatedAt - a.updatedAt),
         activeProjectId: null,
         activeProject: null,
         isLoading: false,
       });
-    } catch (e) {
-      console.error('Failed to load projects from DB:', e);
+    } catch (error) {
+      console.error('Failed to load projects from DB:', error);
       set({ isLoading: false });
     }
   },
@@ -96,9 +155,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       edges: [],
     };
 
-    await db.projects.add(newProject);
+    const { nodes: _nodes, edges: _edges, ...metadata } = newProject;
+    await db.transaction('rw', db.projects, db.projectCards, async () => {
+      await db.projects.add(newProject);
+      await db.projectCards.put(metadata);
+    });
     set((state) => ({
-      projects: [newProject, ...state.projects],
+      projects: [metadata, ...state.projects],
       activeProjectId: newId,
       activeProject: newProject,
     }));
@@ -111,12 +174,57 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     try {
       const storedProject = await db.projects.get(id);
       if (storedProject) {
-        // Resolve cached generated/reference/variation assets before mounting the canvas.
-        const proj = { ...storedProject, nodes: await ImageCacheService.restoreProjectNodes(storedProject.nodes || []) };
+        const sourceNodes = storedProject.nodes || [];
+        // Prefer validated local output files over large inline Base64 payloads.
+        const nodes = await ImageCacheService.restoreProjectNodes(sourceNodes);
+        const imageUrlsChanged = nodes.some((node, index) => {
+          const previous = sourceNodes[index]?.data || {};
+          const current = node.data || {};
+          if (previous.resultImageUrl !== current.resultImageUrl) return true;
+          const previousVariations = previous.variations || [];
+          const currentVariations = current.variations || [];
+          return currentVariations.some((variation: any, variationIndex: number) =>
+            variation.imageUrl !== previousVariations[variationIndex]?.imageUrl,
+          );
+        });
+        let thumbnailUrl = storedProject.thumbnailUrl;
+        if (storedProject.thumbnailSource === 'auto' && thumbnailUrl?.startsWith('data:image/')) {
+          const coverIndex = sourceNodes.findIndex((node: any) => node?.data?.resultImageUrl === thumbnailUrl);
+          if (coverIndex >= 0 && nodes[coverIndex]?.data?.resultImageUrl?.startsWith('/outputs/')) {
+            thumbnailUrl = nodes[coverIndex].data.resultImageUrl;
+          }
+        }
+        const proj = { ...storedProject, nodes, thumbnailUrl };
+        if (imageUrlsChanged || thumbnailUrl !== storedProject.thumbnailUrl) {
+          await db.projects.update(id, {
+            nodes,
+            thumbnailUrl,
+            nodeCount: nodes.length,
+            updatedAt: Date.now(),
+          });
+          if (DesktopAdapter.isDesktop) {
+            void NativeBackendBridge.syncToSqlite({
+              project: {
+                id,
+                title: proj.name,
+                description: proj.description,
+                viewport: proj.viewport,
+                createdAt: proj.createdAt,
+                updatedAt: Date.now(),
+              },
+              nodes,
+              edges: proj.edges || [],
+            });
+          }
+          await ImageCacheService.pruneOutputBackedCaches(nodes);
+          set((state) => ({
+            projects: state.projects.map((project) => project.id === id
+              ? { ...project, thumbnailUrl, nodeCount: nodes.length, updatedAt: Date.now() }
+              : project),
+          }));
+        }
         try { localStorage.setItem('last_active_project_id', id); } catch {}
         set({ activeProjectId: id, activeProject: proj, isLoading: false });
-
-
       }
     } catch (e) {
       console.error('Failed to open project:', e);
@@ -137,7 +245,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         localStorage.removeItem('last_active_project_id');
       }
     } catch {}
-    await db.projects.delete(id);
+    await db.transaction('rw', db.projects, db.projectCards, async () => {
+      await db.projects.delete(id);
+      await db.projectCards.delete(id);
+    });
     if (DesktopAdapter.isDesktop) await NativeBackendBridge.deleteSqliteProject(id);
     set((state) => {
       const remaining = state.projects.filter((p) => p.id !== id);
@@ -154,16 +265,28 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const source = await db.projects.get(id);
       if (!source) return null;
 
+      const clonedNodes = await ImageCacheService.restoreProjectNodes(source.nodes || []);
       const newId = `proj-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
       const clonedProject: ProjectData = {
         ...source,
         id: newId,
         name: `${source.name} (副本)`,
+        nodes: clonedNodes,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
+      if (source.thumbnailSource === 'auto' && source.thumbnailUrl?.startsWith('data:image/')) {
+        const coverNode = clonedNodes.find((node: any) => node?.data?.resultImageUrl?.startsWith('/outputs/'));
+        if (coverNode && source.nodes?.some((node: any) => node?.id === coverNode.id && node?.data?.resultImageUrl === source.thumbnailUrl)) {
+          clonedProject.thumbnailUrl = coverNode.data.resultImageUrl;
+        }
+      }
 
-      await db.projects.add(clonedProject);
+      const { nodes: _nodes, edges: _edges, ...clonedMetadata } = clonedProject;
+      await db.transaction('rw', db.projects, db.projectCards, async () => {
+        await db.projects.add(clonedProject);
+        await db.projectCards.put(clonedMetadata);
+      });
       set((state) => ({
         projects: [
           {
@@ -199,7 +322,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   updateProjectMeta: async (id: string, partial: Partial<ProjectMetadata>) => {
-    await db.projects.update(id, { ...partial, updatedAt: Date.now() });
+    const updatedAt = Date.now();
+    const currentCard = get().projects.find((project) => project.id === id);
+    const storedProject = currentCard ? null : await db.projects.get(id);
+    const cardBase = currentCard ? toProjectMetadata(currentCard) : (storedProject ? toProjectMetadata(storedProject) : null);
+    await db.transaction('rw', db.projects, db.projectCards, async () => {
+      await db.projects.update(id, { ...partial, updatedAt });
+      if (cardBase) await db.projectCards.put({ ...cardBase, ...partial, updatedAt });
+    });
     set((state) => ({
       projects: state.projects.map((p) =>
         p.id === id ? { ...p, ...partial, updatedAt: Date.now() } : p

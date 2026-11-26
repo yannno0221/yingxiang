@@ -2160,17 +2160,16 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       );
       if (controller.signal.aborted || generationTasks.get(nodeId)?.controller !== controller) return;
 
-      const [cachedImageUrl, savedImage] = await Promise.all([
-        ImageCacheService.cacheImage(nodeId, result.imageUrl),
-        NativeBackendBridge.saveImageToDisk({
-          dataUrlOrBase64: result.imageUrl,
-          projectId: useProjectStore.getState().activeProject?.id,
-          nodeId,
-          format: (result.format as any) || 'png',
-        }),
-      ]);
+      const savedImage = await NativeBackendBridge.saveImageToDisk({
+        dataUrlOrBase64: result.imageUrl,
+        projectId: useProjectStore.getState().activeProject?.id,
+        nodeId,
+        format: (result.format as any) || 'png',
+      });
       if (controller.signal.aborted || generationTasks.get(nodeId)?.controller !== controller) return;
-      const durableImageUrl = savedImage?.url || cachedImageUrl;
+      // Prefer the local file URL. Persisting another Base64 copy in IndexedDB
+      // duplicates the already durable output and inflates renderer memory.
+      const durableImageUrl = savedImage?.url || await ImageCacheService.cacheImage(nodeId, result.imageUrl);
 
       const existingVariations: ImageVariation[] = node.data.variations ? [...node.data.variations] : [];
       if (node.data.resultImageUrl && !node.data.annotationMaskDataUrl && !existingVariations.some((v) => v.imageUrl === node.data.resultImageUrl)) {
@@ -2597,13 +2596,17 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
       const state = get();
       try {
+        const updatedAt = Date.now();
         await db.projects.update(activeProject.id, {
           nodes: state.nodes,
           edges: state.edges,
           viewport: state.viewport,
           nodeCount: state.nodes.length,
-          updatedAt: Date.now(),
+          updatedAt,
         });
+        if (db.projectCards) {
+          await db.projectCards.update(activeProject.id, { nodeCount: state.nodes.length, updatedAt });
+        }
 
         NativeBackendBridge.syncToSqlite({
           project: {

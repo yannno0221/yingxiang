@@ -3,7 +3,7 @@ import { Check, Copy, Download, Images, Maximize2, PanelRight, Search, Star, Tra
 import { useCanvasStore } from '../../store/canvasStore';
 import { useProjectStore } from '../../store/projectStore';
 import { db } from '../../db';
-import { ProjectData } from '../../types';
+import { ProjectData, ProjectMetadata } from '../../types';
 import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
 import { ImageCacheService } from '../../services/imageCache';
@@ -43,7 +43,8 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteConfirmAssets, setDeleteConfirmAssets] = useState<HistoryGalleryAsset[] | null>(null);
   const [outputImages, setOutputImages] = useState<GeneratedOutputImage[]>([]);
-  const [galleryProjects, setGalleryProjects] = useState<ProjectData[]>([]);
+  const [galleryProjects, setGalleryProjects] = useState<ProjectMetadata[]>([]);
+  const [galleryProjectData, setGalleryProjectData] = useState<ProjectData[]>([]);
   const [galleryScope, setGalleryScope] = useState('current');
   const [isLoadingOutputs, setIsLoadingOutputs] = useState(false);
   const [panelMode, setPanelMode] = useState<'docked' | 'floating'>('docked');
@@ -59,9 +60,17 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const refreshOutputImages = useCallback(async () => {
     setIsLoadingOutputs(true);
     try {
-      const [images, projects] = await Promise.all([NativeBackendBridge.getHistoryImages(500), db.projects.toArray()]);
+      const [images, cards] = await Promise.all([NativeBackendBridge.getHistoryImages(500), db.projectCards.toArray()]);
       setOutputImages(images);
-      setGalleryProjects(projects.sort((left, right) => right.updatedAt - left.updatedAt));
+      if (cards.length) {
+        setGalleryProjects(cards.sort((left, right) => right.updatedAt - left.updatedAt));
+        setGalleryProjectData([]);
+      } else {
+        // Compatibility for tests/legacy entry points before the hall migration runs.
+        const legacy = await db.projects.toArray();
+        setGalleryProjects(legacy.map(({ nodes: _nodes, edges: _edges, ...metadata }) => metadata).sort((left, right) => right.updatedAt - left.updatedAt));
+        setGalleryProjectData(legacy);
+      }
     } finally {
       setIsLoadingOutputs(false);
     }
@@ -70,6 +79,34 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   useEffect(() => {
     if (isOpen) void refreshOutputImages();
   }, [isOpen, refreshOutputImages]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isOpen || galleryScope === 'current') return () => { cancelled = true; };
+
+    const existingIds = new Set(galleryProjectData.map((project) => project.id));
+    const requested = (galleryScope === 'all'
+      ? galleryProjects.map((project) => project.id)
+      : [galleryScope])
+      .filter((id) => id !== activeProject?.id && !existingIds.has(id));
+    if (requested.length === 0) return () => { cancelled = true; };
+
+    void Promise.all(requested.map(async (id) => {
+      const project = await db.projects.get(id);
+      if (!project) return null;
+      return { ...project, nodes: await ImageCacheService.restoreProjectNodes(project.nodes || []) } as ProjectData;
+    })).then((loaded) => {
+      if (cancelled) return;
+      const byId = new Map(loaded.filter(Boolean).map((project) => [project!.id, project!]));
+      setGalleryProjectData((current) => {
+        const merged = new Map(current.map((project) => [project.id, project]));
+        byId.forEach((project, id) => merged.set(id, project));
+        return [...merged.values()];
+      });
+    }).catch((error) => console.warn('Failed to load selected gallery project assets:', error));
+
+    return () => { cancelled = true; };
+  }, [isOpen, galleryScope, galleryProjects, galleryProjectData, activeProject?.id]);
 
   useEffect(() => {
     if (!isResizingDocked) return;
@@ -133,13 +170,13 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
       return collectHistoryGalleryAssets(nodes, { id: activeProject?.id || 'current', name: activeProject?.name || '当前工程' }).map((asset) => ({ ...asset, id: `${activeProject?.id || 'current'}:${asset.id}` }));
     }
     const currentId = activeProject?.id;
-    const sources = galleryProjects.map((project) => currentId === project.id && activeProject ? { ...project, ...activeProject, nodes } : project);
+    const sources = galleryProjectData.map((project) => currentId === project.id && activeProject ? { ...project, ...activeProject, nodes } : project);
     if (galleryScope === 'all' && activeProject && !sources.some((project) => project.id === activeProject.id)) sources.unshift({ ...activeProject, nodes });
     const selectedProjects = galleryScope === 'all'
       ? sources
       : sources.filter((project) => project.id === galleryScope);
     return selectedProjects.flatMap((project) => collectHistoryGalleryAssets(project.nodes || [], { id: project.id, name: project.name }).map((asset) => ({ ...asset, id: `${project.id}:${asset.id}` })));
-  }, [nodes, activeProject?.id, activeProject?.name, galleryProjects, galleryScope]);
+  }, [nodes, activeProject?.id, activeProject?.name, galleryProjectData, galleryScope]);
   const mergedAssets = useMemo(() => mergeHistoryGalleryAssets(projectAssets, outputImages), [projectAssets, outputImages]);
   const allAssets = useMemo(() => {
     if (galleryScope === 'all') return mergedAssets;
@@ -223,8 +260,9 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
       const removedConnections = new Set(result.removedConnections.map((connection) => connection.targetNodeId + ':' + connection.sourceNodeId));
       const edges = (resultProject.project.edges || []).filter((edge: any) => !removedConnections.has(edge.target + ':' + edge.source));
       await db.projects.update(projectId, { nodes: result.nodes, edges, nodeCount: result.nodes.length, updatedAt });
+      if (db.projectCards) await db.projectCards.update(projectId, { nodeCount: result.nodes.length, updatedAt });
       removedReferences += result.removedCount;
-      setGalleryProjects((current) => current.map((item) => item.id === projectId ? { ...item, nodes: result.nodes, edges, nodeCount: result.nodes.length, updatedAt } : item));
+      setGalleryProjectData((current) => current.map((item) => item.id === projectId ? { ...item, nodes: result.nodes, edges, nodeCount: result.nodes.length, updatedAt } : item));
       const sync = await NativeBackendBridge.syncToSqlite({
         project: { id: resultProject.project.id, title: resultProject.project.name, description: resultProject.project.description, viewport: resultProject.project.viewport, createdAt: resultProject.project.createdAt, updatedAt },
         nodes: result.nodes,

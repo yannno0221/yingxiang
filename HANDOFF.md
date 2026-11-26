@@ -750,3 +750,16 @@ d:\image agent\
 - 为避免用户手动覆盖同名 1.1.0 包却无法辨认版本，发行包版本升至 `1.1.1`；桌面安装器仍走 per-user 覆盖升级并保留 `%APPDATA%` 数据。
 - 1.1.1 包含上文记录的原生标题栏/大厅网格恢复、窄窗画布工具栏比例缩放、空闲期图像缓存预热及 inline Data URI 查询优化。
 - 最终验证：npm.cmd test **62 个测试文件、410 项通过**；npm.cmd run build 成功；npm.cmd run desktop:package 成功；npm.cmd run smoke:desktop 成功。安装器 `release\AI-Infinite-Canvas-1.1.1-x64-Setup.exe` 大小 125,277,528 字节，SHA-256 `070D6BEC4644898E58E65E27CF969DB49745E36391C9B07F824CE09049DF025A`，未签名。
+
+### 2026-11-26 补充：按实测宽度缩放工具栏与项目卡片/图片惰性化
+
+- 从截图复现窄窗 flex 收缩根因：外层工具栏与内部分组未按 max-content 布局，项目名/节点数可被压扁。改为对左右两组设置自然内容宽度、`shrink-0`，测量两组总宽度后缩放完整工具栏；1.1.2 预期 1365px CSS 宽窗口缩放约 0.79，最窄缩放下限 0.48。画布节点保持 1:1 坐标显示。
+- IndexedDB 升级 v5 新增轻量 `projectCards` 元数据表。老工程数据在首次大厅载入时迁移一次；之后大厅启动仅读卡片信息，不再每次反序列化所有工程节点和图片数据。历史图库打开时先读卡片列表，仅在选中某工程范围后才加载相应图节点。
+- 对已经落盘且缓存记录匹配的生成图，项目打开时验证 `/outputs/` 文件后切换节点/变体/封面到轻量文件 URL，更新 IndexedDB 与桌面 SQLite 镜像，并删除对应 Base64 缓存副本。缓存未匹配、文件缺失、抠图状态或切换到旧变体时不替换，避免显示旧图/破图。新生图保存成功后直接用输出文件 URL，不再先额外写一份 IndexedDB Base64。
+- 最终验证（2026-11-26）：`npm.cmd test` **63 个测试文件、420 项通过**；`npm.cmd run build` 成功；桌面打包与 smoke 验收结果见下方 1.1.2 桌面验收包记录。
+
+### 2026-11-26 补充：1.1.2 桌面验收包完成
+
+- 桌面安装器：`release/AI-Infinite-Canvas-1.1.2-x64-Setup.exe`，125279243 字节（约 119.5 MiB）；SHA-256：`FB4C8AD951BA957E07EACFDA913F9ECEF98188FAF250576786E1B57D309A88B3`；Authenticode 状态：未签名。
+- 最终验证：`npm.cmd test` **63 个测试文件、420 项全部通过**；`npm.cmd run build` 成功；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 成功（实际启动打包版 Electron，并验证本地 API、SQLite 与隔离输出目录）。`git diff --check` 通过。
+- 本次没有在当前账户运行安装器或卸载器，也没有改动用户项目和输出数据；需要用户手动运行安装器后，当前应用才会升级到 1.1.2。生命周期首装/升级/卸载仍留待可丢弃 Windows 账户或 Sandbox 验收。

@@ -25,6 +25,7 @@ import { SmartGuidesEngine } from '../../services/smartGuides';
 import { useCanvasStore } from '../../store/canvasStore';
 import { db } from '../../db';
 import { ImageCacheService } from '../../services/imageCache';
+import { NativeBackendBridge } from '../../services/nativeBackendBridge';
 import { HISTORY_GALLERY_DRAG_TYPE, parseHistoryGalleryDragPayload } from '../../services/historyGallery';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -176,17 +177,54 @@ const CanvasInner: React.FC = () => {
       if (cancelled) return;
       initCanvas(nodes, activeProject.edges || [], activeProject.viewport);
       if (activeProject.viewport) flow.setViewport(activeProject.viewport);
-      // Defer legacy remote-asset warm-up until the canvas is idle. Restoring a
-      // project must stay interactive, especially when it contains large images.
+      // Only legacy HTTP image assets need an offline-cache warm-up. Local
+      // output URLs are already durable and should not trigger a full-project
+      // database rewrite each time a canvas is opened.
+      const isRemoteImage = (value: unknown) => typeof value === 'string' && /^https?:\/\//i.test(value);
+      const warmUpNodes = nodes.filter((node) => {
+        const data = node.data || {};
+        return [
+          data.resultImageUrl,
+          data.originalImageUrl,
+          data.annotationMaskDataUrl,
+          data.annotationSourceImageUrl,
+          data.annotationPreviewUrl,
+          data.params?.sourceImageUrl,
+          ...(data.params?.referenceImages || []).map((reference: any) => reference.imageUrl),
+          ...(data.variations || []).map((variation: any) => variation.imageUrl),
+        ].some(isRemoteImage);
+      });
       const warmUp = () => {
-        if (cancelled) return;
-        void Promise.all(nodes.map((node) => ImageCacheService.persistNodeImages(node)))
+        if (cancelled || warmUpNodes.length === 0) return;
+        void Promise.all(warmUpNodes.map((node) => ImageCacheService.persistNodeImages(node)))
           .then(async (durableNodes) => {
             if (cancelled || useProjectStore.getState().activeProjectId !== projectId) return;
-            await db.projects.update(projectId, { nodes: durableNodes, nodeCount: durableNodes.length });
+            const durableById = new Map(durableNodes.map((node) => [node.id, node]));
+            const mergedNodes = nodes.map((node) => durableById.get(node.id) || node);
+            await db.projects.update(projectId, { nodes: mergedNodes, nodeCount: mergedNodes.length });
+            if (db.projectCards) await db.projectCards.update(projectId, { nodeCount: mergedNodes.length });
+            const currentProject = useProjectStore.getState().activeProject;
+            if (currentProject?.id === projectId) {
+              void NativeBackendBridge.syncToSqlite({
+                project: {
+                  id: currentProject.id,
+                  title: currentProject.name,
+                  description: currentProject.description,
+                  viewport: currentProject.viewport,
+                  createdAt: currentProject.createdAt,
+                  updatedAt: Date.now(),
+                },
+                nodes: mergedNodes,
+                edges: useCanvasStore.getState().edges,
+              });
+            }
+            await ImageCacheService.pruneOutputBackedCaches(mergedNodes);
+            useCanvasStore.setState((state) => ({
+              nodes: state.nodes.map((node) => durableById.get(node.id) || node),
+            }));
             useProjectStore.setState((state) => ({
-              activeProject: state.activeProject?.id === projectId ? { ...state.activeProject, nodes: durableNodes } : state.activeProject,
-              projects: state.projects.map((project) => project.id === projectId ? { ...project, nodeCount: durableNodes.length } : project),
+              activeProject: state.activeProject?.id === projectId ? { ...state.activeProject, nodes: mergedNodes } : state.activeProject,
+              projects: state.projects.map((project) => project.id === projectId ? { ...project, nodeCount: mergedNodes.length } : project),
             }));
           })
           .catch((error) => console.warn('Canvas image persistence warm-up failed:', error));
@@ -204,11 +242,8 @@ const CanvasInner: React.FC = () => {
         ? requestIdleCallback(warmUp, { timeout: 3000 })
         : window.setTimeout(warmUp, 1200);
       cancelWarmUp = () => {
-        if (requestIdleCallback && cancelIdleCallback) {
-          cancelIdleCallback(idleWindow as number);
-        } else if (typeof idleWindow === 'number') {
-          window.clearTimeout(idleWindow);
-        }
+        if (requestIdleCallback && cancelIdleCallback) cancelIdleCallback(idleWindow as number);
+        else if (typeof idleWindow === 'number') window.clearTimeout(idleWindow);
       };
     }).catch((error) => {
       console.warn('Canvas image restoration failed:', error);

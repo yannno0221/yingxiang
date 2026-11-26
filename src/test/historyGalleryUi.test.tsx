@@ -65,7 +65,9 @@ describe('History gallery drawer', () => {
 
   it('filters current, another canvas, and all canvas history from the titlebar selector', async () => {
     const otherNode = { ...imageNode, id: 'other-node', data: { ...imageNode.data, title: 'Other project image', resultImageUrl: 'data:image/png;base64,other', params: { ...imageNode.data.params, prompt: 'Other canvas portrait' } } };
+    vi.spyOn(db.projectCards, 'toArray').mockResolvedValueOnce([{ id: 'other', name: 'Other canvas', nodeCount: 1, createdAt: 1, updatedAt: 3, viewport: { x: 0, y: 0, zoom: 1 } }] as any);
     vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce([{ id: 'other', name: 'Other canvas', nodes: [otherNode], edges: [], createdAt: 1, updatedAt: 3 }] as any);
+    vi.spyOn(db.projects, 'get').mockResolvedValue({ id: 'other', name: 'Other canvas', nodes: [otherNode], edges: [], createdAt: 1, updatedAt: 3 } as any);
     render(<ToastProvider><HistoryGalleryModal isOpen onClose={vi.fn()} /></ToastProvider>);
     const scope = await screen.findByRole('combobox', { name: '选择历史图库工程范围' });
     expect(await screen.findByAltText('A monochrome portrait')).toBeTruthy();
@@ -126,6 +128,7 @@ describe('History gallery drawer', () => {
   it('deletes a referenced image only from the selected project and mirrors that project to SQLite', async () => {
     const otherNode = { ...imageNode, id: 'other-node', data: { ...imageNode.data, title: 'Other canvas image', resultImageUrl: 'data:image/png;base64,other-result', params: { ...imageNode.data.params, prompt: 'Other canvas prompt' } } };
     const otherProject: any = { id: 'other-project', name: 'Other canvas', description: 'other', nodes: [otherNode], edges: [], createdAt: 1, updatedAt: 2, viewport: { x: 0, y: 0, zoom: 1 } };
+    vi.spyOn(db.projectCards, 'toArray').mockResolvedValueOnce([{ id: otherProject.id, name: otherProject.name, nodeCount: otherProject.nodes.length, createdAt: 1, updatedAt: 2, viewport: { x: 0, y: 0, zoom: 1 } }] as any);
     vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce([otherProject]);
     const getProject = vi.spyOn(db.projects, 'get').mockResolvedValue(otherProject);
     const updateProject = vi.spyOn(db.projects, 'update').mockResolvedValue(1 as any);

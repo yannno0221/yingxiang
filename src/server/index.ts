@@ -109,11 +109,14 @@ export function createBackendServer(options: BackendServerOptions = {}) {
       const filePath = resolvePathWithin(FileService.getOutputDir(), relative);
       if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
         const extension = path.extname(filePath).toLowerCase();
+        const stat = fs.statSync(filePath);
         res.writeHead(200, {
           'Content-Type': MIME_TYPES[extension] || 'application/octet-stream',
+          'Content-Length': stat.size,
           'X-Content-Type-Options': 'nosniff',
         });
-        fs.createReadStream(filePath).pipe(res);
+        if (req.method === 'HEAD') res.end();
+        else fs.createReadStream(filePath).pipe(res);
         return;
       }
       sendJson(res, 404, { error: 'Image not found' });
