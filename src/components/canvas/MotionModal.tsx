@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
 import {
   X,
   Sparkles,
@@ -170,7 +171,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
             </label>
 
             <div className="relative w-full aspect-square rounded-2xl overflow-hidden bg-slate-950 border border-white/10 shadow-inner flex items-center justify-center group">
-              <img
+              <CanvasImage
                 src={sourceImageUrl}
                 alt="Source"
                 className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"

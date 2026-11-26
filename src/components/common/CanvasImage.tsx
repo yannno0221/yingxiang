@@ -1,0 +1,74 @@
+import React, { ImgHTMLAttributes, useEffect, useRef, useState } from 'react';
+import { WebImageAssetService, WebImageRendition, isWebImageAssetRef } from '../../services/webImageAssets';
+import { DesktopAdapter } from '../../services/desktopAdapter';
+
+export interface CanvasImageProps extends ImgHTMLAttributes<HTMLImageElement> {
+  src?: string;
+  rendition?: WebImageRendition;
+}
+
+export const CanvasImage = React.forwardRef<HTMLImageElement, CanvasImageProps>(({ src, rendition = 'preview', loading = 'lazy', ...props }, forwardedRef) => {
+  const imageRef = useRef<HTMLImageElement | null>(null);
+  const [nearViewportSource, setNearViewportSource] = useState<string | null>(loading !== 'lazy' ? (src || null) : null);
+  const [resolvedSrc, setResolvedSrc] = useState<string | undefined>();
+  const isAsset = isWebImageAssetRef(src);
+  const isManagedWebImage = !DesktopAdapter.isDesktop && Boolean(src) && (isAsset || src?.startsWith('data:image/') || src?.startsWith('/outputs/') || /^https?:\/\//i.test(src || ''));
+
+  const isNearViewport = !isManagedWebImage || loading !== 'lazy' || nearViewportSource === src;
+
+  useEffect(() => {
+    if (!isManagedWebImage || loading !== 'lazy') {
+      setNearViewportSource(src || null);
+      return;
+    }
+    const element = imageRef.current;
+    if (!element || typeof IntersectionObserver === 'undefined') {
+      setNearViewportSource(src || null);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setNearViewportSource(src || null);
+        observer.disconnect();
+      }
+    }, { rootMargin: '240px' });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [isManagedWebImage, loading, src]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setResolvedSrc(undefined);
+    if (!isManagedWebImage || !isNearViewport || !src) return () => { cancelled = true; };
+    const assetRefPromise = isAsset ? Promise.resolve(src) : WebImageAssetService.store(src);
+    void assetRefPromise.then((assetRef) => WebImageAssetService.createObjectUrl(assetRef, rendition)).then((url) => {
+      if (!url) throw new Error('图片资产不存在');
+      if (cancelled && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+      else {
+        objectUrl = url;
+        setResolvedSrc(url);
+      }
+    }).catch((error) => {
+      console.warn('Could not load stored image asset:', error);
+      // Preserve visibility for uncacheable cross-origin URLs or storage quota failures.
+      // The canvas save guard prevents this inline/remote fallback from entering project JSON.
+      if (!cancelled && !isAsset) setResolvedSrc(src);
+    });
+    return () => {
+      cancelled = true;
+      if (objectUrl && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(objectUrl);
+    };
+  }, [isAsset, isManagedWebImage, isNearViewport, rendition, src]);
+
+  const finalSrc = isManagedWebImage ? resolvedSrc : src;
+  const assignRef = (element: HTMLImageElement | null) => {
+    imageRef.current = element;
+    if (typeof forwardedRef === 'function') forwardedRef(element);
+    else if (forwardedRef) (forwardedRef as any).current = element;
+  };
+  return <img {...props} ref={assignRef} src={finalSrc} loading={loading} />;
+});
+CanvasImage.displayName = 'CanvasImage';
+
+

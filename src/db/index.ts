@@ -1,9 +1,23 @@
 import Dexie, { Table } from 'dexie';
 import { ProjectData, ProjectMetadata, ChatSession, MCPServerConfig, AppSettings, WorkflowMacro } from '../types';
 
+export interface WebImageAssetRecord {
+  id: string;
+  sha256: string;
+  originalBlob: Blob;
+  previewBlob?: Blob;
+  mimeType: string;
+  previewMimeType?: string;
+  width?: number;
+  height?: number;
+  createdAt: number;
+}
+
 export class WorkbenchDatabase extends Dexie {
   projects!: Table<ProjectData, string>;
   projectCards!: Table<ProjectMetadata, string>;
+  imageAssets!: Table<WebImageAssetRecord, string>;
+  imageAssetRefs!: Table<{ id: string; assetId: string }, string>;
   chatSessions!: Table<ChatSession, string>;
   mcpServers!: Table<MCPServerConfig, string>;
   settings!: Table<{ key: string; value: any }, string>;
@@ -34,6 +48,13 @@ export class WorkbenchDatabase extends Dexie {
     // are not materialized in renderer memory on every application launch.
     this.version(5).stores({
       projectCards: 'id, name, updatedAt, createdAt',
+    });
+    // Keep Web originals and compact canvas previews as binary Blobs, outside node graphs.
+    this.version(6).stores({
+      imageAssets: 'id, sha256, createdAt',
+    });
+    this.version(7).stores({
+      imageAssetRefs: 'id, assetId',
     });
   }
 }

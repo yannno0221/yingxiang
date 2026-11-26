@@ -177,18 +177,23 @@ const CanvasHeaderComponent: React.FC = () => {
     toast('已自动整理拓扑布局', 'info');
   };
 
-  const handleExportJson = () => {
-    const jsonStr = exportProjectAsJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${activeProject?.name || 'workbench'}-${Date.now()}.canvas.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast('画布工程已导出备份 (.canvas.json)', 'success');
+  const handleExportJson = async () => {
+    try {
+      const jsonStr = await exportProjectAsJson();
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${activeProject?.name || 'workbench'}-${Date.now()}.canvas.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast('画布工程已导出备份 (.canvas.json)', 'success');
+    } catch (error) {
+      console.warn('Failed to materialize images for project export:', error);
+      toast('导出图片失败，请检查浏览器存储空间后重试', 'error');
+    }
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -196,9 +201,9 @@ const CanvasHeaderComponent: React.FC = () => {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const text = event.target?.result as string;
-      const res = importProjectFromJson(text);
+      const res = await importProjectFromJson(text);
       toast(res.message, res.success ? 'success' : 'error');
     };
     reader.readAsText(file);

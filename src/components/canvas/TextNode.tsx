@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
 import { Handle, Position } from '@xyflow/react';
 import {
   Sparkles,
@@ -20,6 +21,8 @@ import { useCanvasStore } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { AIService } from '../../services/api';
 import { useToast } from '../common/Toast';
+import { DesktopAdapter } from '../../services/desktopAdapter';
+import { WebImageAssetService } from '../../services/webImageAssets';
 
 const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const nodeData = data as CanvasTextNodeData;
@@ -91,6 +94,17 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file && file.type.startsWith('image/')) {
+      if (!DesktopAdapter.isDesktop) {
+        void WebImageAssetService.store(file).then((assetRef) => {
+          updateNodeData(id, { inputImageUrl: assetRef, status: 'idle', error: undefined });
+          toast('参考图已安全保存，可点击反推！', 'info');
+        }).catch((error) => {
+          console.warn('Could not store Web text-node image:', error);
+          toast('浏览器无法保存此图片，请检查网站存储空间或图片格式', 'error');
+        });
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (ev) => {
         const url = ev.target?.result as string;
@@ -331,7 +345,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
         {/* Source Image Area */}
         {nodeData.inputImageUrl ? (
           <div className="relative rounded-lg overflow-hidden border border-[var(--color-rule)] bg-black/40 p-2 flex items-center gap-3">
-            <img
+            <CanvasImage
               src={nodeData.inputImageUrl}
               alt="Input"
               className="w-16 h-16 rounded object-cover border border-[var(--color-rule)] shrink-0 bg-black/60"

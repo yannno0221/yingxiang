@@ -1,4 +1,5 @@
 import React, { useRef, useEffect } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
 import { Bot, User, Loader2, Zap, Coins, Laptop } from 'lucide-react';
 import { ChatMessage } from '../../types';
 import { PromptCard } from './PromptCard';
@@ -42,7 +43,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
               {/* Image attachment if any */}
               {msg.imageUrl && (
                 <div className="rounded-xl overflow-hidden border border-[var(--color-rule)] shadow-lg max-w-[200px]">
-                  <img
+                  <CanvasImage
                     src={msg.imageUrl}
                     alt="Referenced"
                     className="w-full h-auto object-cover"

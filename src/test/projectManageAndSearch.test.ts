@@ -218,6 +218,7 @@ describe('Project Management Pro & Canvas Quick Search', () => {
 
   describe('Live Generation Progress Status Text and Model Forwarding', () => {
     it('should update statusText during node generation progress', async () => {
+      window.__IS_DESKTOP__ = true;
       const node = useCanvasStore.getState().addNode({
         x: 100,
         y: 100,

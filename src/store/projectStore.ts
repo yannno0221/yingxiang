@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { ProjectData, ProjectMetadata } from '../types';
 import { db } from '../db';
 import { ImageCacheService } from '../services/imageCache';
+import { isWebImageAssetRef } from '../services/webImageAssets';
 import { getLatestProjectCover, inferProjectThumbnailSource } from '../services/projectCovers';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { DesktopAdapter } from '../services/desktopAdapter';
@@ -81,7 +82,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             const imageUrlsChanged = nodes.some((node, index) => {
               const previous = project.nodes?.[index]?.data || {};
               const current = node.data || {};
-              if (previous.resultImageUrl !== current.resultImageUrl) return true;
+              if (['resultImageUrl', 'sourceImageUrl', 'inputImageUrl', 'sketchDataUrl', 'originalImageUrl', 'annotationPreviewUrl', 'annotationMaskDataUrl', 'annotationSourceImageUrl'].some((key) => previous[key] !== current[key])) return true;
+              if (previous.params?.sourceImageUrl !== current.params?.sourceImageUrl) return true;
+              const oldRefs = previous.params?.referenceImages || [];
+              if ((current.params?.referenceImages || []).some((ref: any, refIndex: number) => ref.imageUrl !== oldRefs[refIndex]?.imageUrl)) return true;
               const oldVariations = previous.variations || [];
               return (current.variations || []).some((variation: any, variationIndex: number) =>
                 variation.imageUrl !== oldVariations[variationIndex]?.imageUrl,
@@ -126,6 +130,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       }
 
       cards = await db.projectCards.toArray();
+      if (!DesktopAdapter.isDesktop) {
+        cards = await Promise.all(cards.map(async (card) => {
+          if (!card.thumbnailUrl?.startsWith('data:image/')) return card;
+          try {
+            const thumbnailUrl = await ImageCacheService.cacheImage('project-cover::' + card.id, card.thumbnailUrl);
+            await db.projectCards.update(card.id, { thumbnailUrl });
+            await db.projects.update(card.id, { thumbnailUrl });
+            return { ...card, thumbnailUrl };
+          } catch (error) {
+            console.warn('Could not move Web project cover into Blob storage:', error);
+            return card;
+          }
+        }));
+      }
       try { localStorage.removeItem('last_active_project_id'); } catch {}
       set({
         projects: cards.sort((a, b) => b.updatedAt - a.updatedAt),
@@ -180,7 +198,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const imageUrlsChanged = nodes.some((node, index) => {
           const previous = sourceNodes[index]?.data || {};
           const current = node.data || {};
-          if (previous.resultImageUrl !== current.resultImageUrl) return true;
+          if (['resultImageUrl', 'originalImageUrl', 'annotationPreviewUrl', 'annotationMaskDataUrl', 'annotationSourceImageUrl'].some((key) => previous[key] !== current[key])) return true;
+          if (previous.params?.sourceImageUrl !== current.params?.sourceImageUrl) return true;
+          const previousRefs = previous.params?.referenceImages || [];
+          if ((current.params?.referenceImages || []).some((reference: any, referenceIndex: number) => reference.imageUrl !== previousRefs[referenceIndex]?.imageUrl)) return true;
           const previousVariations = previous.variations || [];
           const currentVariations = current.variations || [];
           return currentVariations.some((variation: any, variationIndex: number) =>
@@ -188,11 +209,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           );
         });
         let thumbnailUrl = storedProject.thumbnailUrl;
-        if (storedProject.thumbnailSource === 'auto' && thumbnailUrl?.startsWith('data:image/')) {
+        if (storedProject.thumbnailSource === 'auto' && (thumbnailUrl?.startsWith('data:image/') || isWebImageAssetRef(thumbnailUrl))) {
           const coverIndex = sourceNodes.findIndex((node: any) => node?.data?.resultImageUrl === thumbnailUrl);
-          if (coverIndex >= 0 && nodes[coverIndex]?.data?.resultImageUrl?.startsWith('/outputs/')) {
-            thumbnailUrl = nodes[coverIndex].data.resultImageUrl;
-          }
+          const restoredCover = coverIndex >= 0 ? nodes[coverIndex]?.data?.resultImageUrl : undefined;
+          if (restoredCover && (restoredCover.startsWith('/outputs/') || isWebImageAssetRef(restoredCover))) thumbnailUrl = restoredCover;
         }
         const proj = { ...storedProject, nodes, thumbnailUrl };
         if (imageUrlsChanged || thumbnailUrl !== storedProject.thumbnailUrl) {

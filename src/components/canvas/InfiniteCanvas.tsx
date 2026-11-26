@@ -30,6 +30,8 @@ import { HISTORY_GALLERY_DRAG_TYPE, parseHistoryGalleryDragPayload } from '../..
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useToast } from '../common/Toast';
+import { DesktopAdapter } from '../../services/desktopAdapter';
+import { WebImageAssetService } from '../../services/webImageAssets';
 
 const nodeTypes: NodeTypes = {
   imageNode: ImageNode as any,
@@ -625,6 +627,23 @@ const CanvasInner: React.FC = () => {
           x: e.clientX,
           y: e.clientY,
         });
+
+        if (!DesktopAdapter.isDesktop) {
+          void WebImageAssetService.store(file).then((assetRef) => {
+            addNode({
+              x: position.x - 210,
+              y: position.y - 150,
+              prompt: 'Imported: ' + file.name.replace(/\.[^/.]+$/, ''),
+              title: '导入图片: ' + file.name.slice(0, 16),
+              resultImageUrl: assetRef,
+            });
+            toast('图片已存入浏览器本地图库并以轻量预览载入画布', 'success');
+          }).catch((error) => {
+            console.warn('Could not store dropped Web image:', error);
+            toast('浏览器无法保存此图片，请检查网站存储空间或图片格式', 'error');
+          });
+          return;
+        }
 
         const reader = new FileReader();
         reader.onload = (event) => {

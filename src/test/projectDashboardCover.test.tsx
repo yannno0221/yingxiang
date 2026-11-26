@@ -32,9 +32,11 @@ describe('Project dashboard cover editor', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    delete window.__IS_DESKTOP__;
   });
 
   it('lets the user select an image from the project as its manual cover', async () => {
+    window.__IS_DESKTOP__ = true;
     renderDashboard();
     fireEvent.click(screen.getByRole('button', { name: '设置封面 封面 UI 测试工程' }));
     const dialog = await screen.findByRole('dialog', { name: '设置封面：封面 UI 测试工程' });
@@ -54,7 +56,10 @@ describe('Project dashboard cover editor', () => {
     fireEvent.change(input, { target: { files: [file] } });
     await waitFor(() => expect(useProjectStore.getState().updateProjectMeta).toHaveBeenCalledWith(metadata.id, expect.objectContaining({
       thumbnailSource: 'manual',
-      thumbnailUrl: expect.stringMatching(/^data:image\/png;base64,/),
+      thumbnailUrl: expect.stringMatching(/^web-image:\/\//),
     })));
+    const updateProjectMeta = useProjectStore.getState().updateProjectMeta as any;
+    const coverUrl = updateProjectMeta.mock.calls.at(-1)?.[1].thumbnailUrl;
+    expect(await db.imageAssets.get(coverUrl.replace('web-image://', ''))).toBeTruthy();
   });
 });

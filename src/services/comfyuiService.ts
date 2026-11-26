@@ -1,5 +1,6 @@
 import { AspectRatio, ImageGenerationParams, ImageResolution } from '../types';
 import { dimensionsForResolution } from './imageCapabilities';
+import { WebImageAssetService, isWebImageAssetRef } from './webImageAssets';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 
 export interface ComfyUIWorkflowNode {
@@ -441,7 +442,10 @@ export class ComfyUIService {
   static async uploadImage(endpoint: string, sourceImageUrl: string, signal?: AbortSignal, strict = false): Promise<string> {
     try {
       if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
-      const blob = await fetch(sourceImageUrl, { signal }).then((r) => { if (!r.ok) throw new Error('Source image fetch failed'); return r.blob(); });
+      const blob = isWebImageAssetRef(sourceImageUrl)
+        ? await WebImageAssetService.getBlob(sourceImageUrl, 'original')
+        : await fetch(sourceImageUrl, { signal }).then((r) => { if (!r.ok) throw new Error('Source image fetch failed'); return r.blob(); });
+      if (!blob) throw new Error('Source image asset is missing');
       const formData = new FormData();
       formData.append('image', blob, `canvas_ref_${Date.now()}.png`);
       formData.append('overwrite', 'true');

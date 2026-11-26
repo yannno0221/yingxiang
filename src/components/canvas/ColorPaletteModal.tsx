@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
 import {
   X,
   Palette,
@@ -177,7 +178,7 @@ export const ColorPaletteModal: React.FC<ColorPaletteModalProps> = ({
           <div className="md:col-span-5 space-y-4 flex flex-col">
             {/* Image Preview Container */}
             <div className="relative rounded-2xl overflow-hidden border border-white/10 shadow-xl bg-black/60 flex items-center justify-center min-h-[220px]">
-              <img
+              <CanvasImage
                 src={displayImageUrl}
                 alt={nodeTitle}
                 className="max-h-[240px] w-full object-contain"

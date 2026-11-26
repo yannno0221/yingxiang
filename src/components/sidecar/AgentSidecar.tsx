@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
+import { WebImageAssetService } from '../../services/webImageAssets';
+import { DesktopAdapter } from '../../services/desktopAdapter';
 import {
   Server,
   Plus,
@@ -445,6 +448,17 @@ export const AgentSidecar: React.FC = () => {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!DesktopAdapter.isDesktop) {
+        void WebImageAssetService.store(file).then((assetRef) => {
+          setPendingImage(assetRef);
+          toast('参考图片已安全保存，Agent 现在可以分析', 'info');
+        }).catch((error) => {
+          console.warn('Could not store Web Agent reference image:', error);
+          toast('浏览器无法保存此图片，请检查网站存储空间或图片格式', 'error');
+        });
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (ev) => {
         setPendingImage(ev.target?.result as string);
@@ -685,7 +699,7 @@ export const AgentSidecar: React.FC = () => {
         {pendingImage && (
           <div className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[var(--color-rule)] bg-white/[0.03] p-2 text-xs">
             <div className="flex min-w-0 items-center gap-2">
-              <img src={pendingImage} alt="Attachment" className="h-8 w-8 shrink-0 rounded object-cover" />
+              <CanvasImage src={pendingImage} alt="Attachment" className="h-8 w-8 shrink-0 rounded object-cover" />
               <span className="truncate text-[var(--color-ink-2)]">已载入参考图</span>
             </div>
             <button type="button" onClick={() => setPendingImage(null)} aria-label="移除参考图" className="rounded p-1 text-[var(--color-muted)] hover:text-[var(--color-ink)]"><X className="h-3.5 w-3.5" /></button>

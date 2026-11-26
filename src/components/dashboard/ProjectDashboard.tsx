@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
 import {
   Plus,
   Layers,
@@ -28,6 +29,9 @@ import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { db } from '../../db';
 import { collectProjectCoverChoices, ProjectCoverChoice } from '../../services/projectCovers';
 import { APP_VERSION } from '../../services/appVersion';
+import { ImageCacheService } from '../../services/imageCache';
+import { DesktopAdapter } from '../../services/desktopAdapter';
+import { WebImageAssetService } from '../../services/webImageAssets';
 
 export const ProjectDashboard: React.FC = () => {
   const projects = useProjectStore((s) => s.projects);
@@ -120,7 +124,8 @@ export const ProjectDashboard: React.FC = () => {
 
   const handleChooseCover = async (imageUrl: string) => {
     if (!coverEditor) return;
-    await useProjectStore.getState().updateProjectMeta(coverEditor.id, { thumbnailUrl: imageUrl, thumbnailSource: 'manual' });
+    const durableImageUrl = await ImageCacheService.cacheImage('project-cover::' + coverEditor.id, imageUrl);
+    await useProjectStore.getState().updateProjectMeta(coverEditor.id, { thumbnailUrl: durableImageUrl, thumbnailSource: 'manual' });
     setCoverEditor(null);
     toast('工程封面已更新', 'success');
   };
@@ -135,6 +140,13 @@ export const ProjectDashboard: React.FC = () => {
     }
     if (file.size > 20 * 1024 * 1024) {
       toast('封面图片不能超过 20 MB', 'error');
+      return;
+    }
+    if (!DesktopAdapter.isDesktop) {
+      void WebImageAssetService.store(file).then((assetRef) => handleChooseCover(assetRef)).catch((error) => {
+        console.warn('Could not store Web project cover:', error);
+        toast('浏览器无法保存此封面，请检查网站存储空间或图片格式', 'error');
+      });
       return;
     }
     const reader = new FileReader();
@@ -264,7 +276,7 @@ export const ProjectDashboard: React.FC = () => {
                 {/* Thumbnail Container */}
                 <div className="relative w-full h-36 bg-[var(--color-paper-3)] overflow-hidden flex items-center justify-center border-b border-[var(--color-rule)]">
                   {project.thumbnailUrl ? (
-                    <img
+                    <CanvasImage
                       src={project.thumbnailUrl}
                       alt={project.name}
                       className="w-full h-full object-cover motion-safe:transition-opacity duration-200" loading="lazy" decoding="async"
@@ -426,7 +438,7 @@ export const ProjectDashboard: React.FC = () => {
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {coverEditor.choices.map((choice) => (
                     <button key={choice.id} type="button" aria-label={`选为封面：${choice.title}`} onClick={() => void handleChooseCover(choice.imageUrl)} className={`group overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${coverEditor.currentUrl === choice.imageUrl ? 'border-[var(--color-selection)] ring-2 ring-[var(--color-selection-glow)]' : 'border-[var(--color-rule)] hover:border-[var(--color-rule-2)]'}`}>
-                      <img src={choice.imageUrl} alt="" className="aspect-video w-full bg-[var(--color-paper-3)] object-cover" />
+                      <CanvasImage src={choice.imageUrl} alt="" className="aspect-video w-full bg-[var(--color-paper-3)] object-cover" />
                       <span className="block truncate px-2.5 py-2 text-[11px] text-[var(--color-ink-2)]">{choice.title}</span>
                     </button>
                   ))}

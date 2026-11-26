@@ -1,14 +1,17 @@
 import React from 'react';
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HistoryGalleryModal } from '../components/canvas/HistoryGalleryModal';
 import { ToastProvider } from '../components/common/Toast';
 import { HISTORY_GALLERY_DRAG_TYPE } from '../services/historyGallery';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
+import { WebImageAssetService } from '../services/webImageAssets';
 import { useCanvasStore } from '../store/canvasStore';
 import { useProjectStore } from '../store/projectStore';
 import { db } from '../db';
 import fs from 'node:fs';
+import { Blob as NodeBlob } from 'node:buffer';
+const OriginalBlob = globalThis.Blob;
 
 const imageNode = {
   id: 'gallery-node',
@@ -28,12 +31,26 @@ const imageNode = {
 };
 
 describe('History gallery drawer', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    Object.defineProperty(globalThis, 'Blob', { configurable: true, writable: true, value: NodeBlob });
+    window.__IS_DESKTOP__ = true;
+    await db.imageAssets.clear();
+    await db.imageAssetRefs.clear();
     vi.spyOn(NativeBackendBridge, 'getHistoryImages').mockResolvedValue([]);
     useCanvasStore.getState().initCanvas([], [], { x: 0, y: 0, zoom: 1 });
     useCanvasStore.setState({ nodes: [imageNode as any], edges: [] });
     useProjectStore.setState({ activeProjectId: 'current', activeProject: { id: 'current', name: 'Current canvas', nodes: [imageNode], edges: [], createdAt: 1, updatedAt: 2, viewport: { x: 0, y: 0, zoom: 1 } } as any, projects: [] });
   });
+
+  afterEach(() => {
+    globalThis.Blob = OriginalBlob;
+    vi.restoreAllMocks();
+    delete window.__IS_DESKTOP__;
+    delete (globalThis.URL as any).createObjectURL;
+    delete (globalThis.URL as any).revokeObjectURL;
+  });
+
+
 
   it('shows a nondimming resizable gallery drawer with a responsive grid and draggable assets', async () => {
     const { container } = render(<ToastProvider><HistoryGalleryModal isOpen onClose={vi.fn()} /></ToastProvider>);
@@ -184,5 +201,58 @@ describe('History gallery drawer', () => {
     });
     expect(useCanvasStore.getState().nodes[0].data.resultImageUrl).toBeUndefined();
     expect(useCanvasStore.getState().nodes[0].data.status).toBe('idle');
+  });
+
+
+  it('loads the original only in gallery preview and supports zoom, space-pan, wheel-pan, navigation, and blank-click close', async () => {
+    window.__IS_DESKTOP__ = false;
+    const firstRef = 'web-image://gallery-first';
+    const nextRef = 'web-image://gallery-next';
+    const firstOriginal = new Blob(['full-resolution-first'], { type: 'image/png' });
+    const nextOriginal = new Blob(['full-resolution-next'], { type: 'image/jpeg' });
+    await db.imageAssets.bulkPut([
+      { id: 'gallery-first', sha256: '', originalBlob: firstOriginal, previewBlob: new Blob(['thumb-1'], { type: 'image/webp' }), mimeType: 'image/png', previewMimeType: 'image/webp', width: 4096, height: 3072, createdAt: 10 },
+      { id: 'gallery-next', sha256: '', originalBlob: nextOriginal, previewBlob: new Blob(['thumb-2'], { type: 'image/webp' }), mimeType: 'image/jpeg', previewMimeType: 'image/webp', width: 2048, height: 2048, createdAt: 9 },
+    ]);
+    const firstNode = { ...imageNode, data: { ...imageNode.data, title: 'First image', resultImageUrl: firstRef, params: { ...imageNode.data.params, prompt: 'First prompt' } } } as any;
+    const nextNode = { ...imageNode, id: 'gallery-node-next', data: { ...imageNode.data, title: 'Next image', resultImageUrl: nextRef, params: { ...imageNode.data.params, prompt: 'Next prompt' } } } as any;
+    useCanvasStore.setState({ nodes: [firstNode, nextNode], edges: [] });
+    useProjectStore.setState({ activeProjectId: 'current', activeProject: { id: 'current', name: 'Current canvas', nodes: [firstNode, nextNode], edges: [], createdAt: 1, updatedAt: 2, viewport: { x: 0, y: 0, zoom: 1 } } as any, projects: [] });
+    const createUrl = vi.fn((blob: Blob) => blob === firstOriginal ? 'blob:first-original' : blob === nextOriginal ? 'blob:next-original' : 'blob:preview');
+    Object.defineProperty(globalThis.URL, 'createObjectURL', { configurable: true, value: createUrl });
+    Object.defineProperty(globalThis.URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+
+    render(<ToastProvider><HistoryGalleryModal isOpen onClose={vi.fn()} /></ToastProvider>);
+    const thumbnail = await screen.findByAltText('First prompt');
+    await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/webp' })));
+    expect(globalThis.URL.createObjectURL).not.toHaveBeenCalledWith(firstOriginal);
+    fireEvent.click(thumbnail.closest('article')!);
+    const dialog = await screen.findByRole('dialog', { name: '图片原图预览' });
+    await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalledWith(firstOriginal));
+    const viewport = dialog.querySelector('.overscroll-contain') as HTMLDivElement;
+    expect(viewport).toBeTruthy();
+    vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 1000, bottom: 700, width: 1000, height: 700, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+
+    fireEvent.wheel(viewport, { altKey: true, deltaY: -120, clientX: 500, clientY: 350 });
+    expect(within(dialog).getByText(/原图预览/).textContent).toContain('1.1×');
+    const imageStage = viewport.querySelector('div[style*="transform:"]') as HTMLDivElement;
+    const beforePan = imageStage.style.transform;
+    fireEvent.keyDown(window, { code: 'Space', key: ' ' });
+    expect(viewport.className).toContain('cursor-grab');
+    fireEvent.pointerDown(viewport, { pointerId: 4, button: 0, clientX: 100, clientY: 120 });
+    fireEvent.pointerMove(viewport, { pointerId: 4, clientX: 160, clientY: 180 });
+    fireEvent.pointerUp(viewport, { pointerId: 4, button: 0, clientX: 160, clientY: 180 });
+    fireEvent.keyUp(window, { code: 'Space', key: ' ' });
+    expect(imageStage.style.transform).not.toBe(beforePan);
+    const beforeWheelPan = imageStage.style.transform;
+    fireEvent.wheel(viewport, { deltaY: 90, deltaX: 0 });
+    expect(imageStage.style.transform).not.toBe(beforeWheelPan);
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await waitFor(() => expect(within(dialog).getByText('Next image')).toBeInTheDocument());
+    await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalledWith(nextOriginal));
+    const activeStage = dialog.querySelector('div[style*="transform:"]') as HTMLDivElement;
+    fireEvent.click(activeStage);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '图片原图预览' })).toBeNull());
   });
 });

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
 import { useReactFlow } from '@xyflow/react';
 import {
   Search,
@@ -202,7 +203,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
                   {/* Thumbnail or Icon */}
                   <div className="w-11 h-11 rounded-xl bg-slate-950/80 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
                     {imgUrl ? (
-                      <img src={imgUrl} alt={title} className="w-full h-full object-cover" />
+                      <CanvasImage src={imgUrl} alt={title} className="w-full h-full object-cover" />
                     ) : isFrame ? (
                       <Box className="w-5 h-5 text-neutral-300" />
                     ) : isSticky ? (

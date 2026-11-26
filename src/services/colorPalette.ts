@@ -1,4 +1,5 @@
 import { ColorPaletteItem, ColorHarmonyType } from '../types';
+import { ImageProcessor } from './imageProcessor';
 
 export interface ColorHarmonyGroup {
   type: ColorHarmonyType;
@@ -219,23 +220,10 @@ export class ColorPaletteService {
     // In browser environment with valid canvas support
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-
-        await new Promise<void>((resolve, reject) => {
-          const timeout = setTimeout(() => {
-            reject(new Error('Image load timeout'));
-          }, 350);
-          img.onload = () => {
-            clearTimeout(timeout);
-            resolve();
-          };
-          img.onerror = () => {
-            clearTimeout(timeout);
-            reject(new Error('Image failed to load'));
-          };
-          img.src = imageSrc;
-        });
+        const img = await Promise.race([
+          ImageProcessor.loadImage(imageSrc),
+          new Promise<HTMLImageElement>((_, reject) => setTimeout(() => reject(new Error('Image load timeout')), 350)),
+        ]);
 
         // Sample at 100x100 for high efficiency
         const sampleSize = 100;

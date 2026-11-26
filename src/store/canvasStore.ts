@@ -145,8 +145,8 @@ export interface CanvasState {
   batchCutout: () => Promise<string[]>;
   batchStyleTransfer: (stylePrompt: string, styleName?: string) => Promise<string[]>;
   batchExportZip: (options?: ExportZipOptions) => Promise<{ filename: string; totalAssets: number } | null>;
-  exportProjectAsJson: () => string;
-  importProjectFromJson: (jsonStr: string) => { success: boolean; message: string };
+  exportProjectAsJson: () => Promise<string>;
+  importProjectFromJson: (jsonStr: string) => Promise<{ success: boolean; message: string }>;
   applyWorkflowMacro: (macro: WorkflowMacro, origin?: { x: number; y: number }) => void;
   saveSelectedAsMacro: (name: string, description: string, tags?: string[]) => Promise<WorkflowMacro | null>;
 
@@ -212,6 +212,18 @@ const sameGuideLines = (left: SmartGuideLine[], right: SmartGuideLine[]) =>
     return line.id === candidate.id && line.type === candidate.type && line.position === candidate.position &&
       line.label === candidate.label && line.start === candidate.start && line.end === candidate.end;
   });
+
+const hasInlineWebImage = (data: any) => {
+  if (DesktopAdapter.isDesktop || !data) return false;
+  const values = [
+    data.resultImageUrl, data.originalImageUrl, data.inputImageUrl, data.annotationPreviewUrl, data.annotationMaskDataUrl,
+    data.annotationSourceImageUrl, data.sourceImageUrl, data.sketchDataUrl,
+    data.params?.sourceImageUrl,
+    ...(data.params?.referenceImages || []).map((item: any) => item.imageUrl),
+    ...(data.variations || []).map((item: any) => item.imageUrl),
+  ];
+  return values.some((value) => typeof value === 'string' && value.startsWith('data:image/'));
+};
 
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   nodes: [],
@@ -740,6 +752,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       },
     };
 
+    const deferWebImageSave = hasInlineWebImage(newNode.data);
     set((state) => {
       const nextNodes = [...state.nodes, newNode];
       let nextEdges = state.edges;
@@ -769,20 +782,25 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       };
     });
 
-    get().triggerAutoSave();
-    if (resultImageUrl || sourceImageUrl) {
+    if (!deferWebImageSave) get().triggerAutoSave();
+    if (resultImageUrl || sourceImageUrl || referenceImages?.length) {
       const snapshot = get().nodes.find((node) => node.id === id);
       if (snapshot) void ImageCacheService.persistNodeImages(snapshot).then((persisted) => {
         const current = get().nodes.find((node) => node.id === id);
         if (!current || current.data.resultImageUrl !== snapshot.data.resultImageUrl) return;
         const patch: any = {};
-        if (persisted.data.resultImageUrl !== snapshot.data.resultImageUrl) patch.resultImageUrl = persisted.data.resultImageUrl;
+        for (const key of ['resultImageUrl', 'sourceImageUrl', 'originalImageUrl', 'annotationPreviewUrl', 'annotationMaskDataUrl', 'annotationSourceImageUrl'] as const) {
+          if ((persisted.data as any)[key] !== (snapshot.data as any)[key]) patch[key] = (persisted.data as any)[key];
+        }
         const oldRefs = snapshot.data.params?.referenceImages || [];
         const durableRefs = persisted.data.params?.referenceImages || [];
         const refsChanged = oldRefs.length === durableRefs.length && durableRefs.some((ref: any, index: number) => ref.imageUrl !== oldRefs[index]?.imageUrl);
         if (persisted.data.params?.sourceImageUrl !== snapshot.data.params?.sourceImageUrl || refsChanged) patch.params = persisted.data.params;
-        if (Object.keys(patch).length) get().updateNodeData(id, patch);
-      }).catch((error) => console.warn('Failed to persist newly added image node:', error));
+        if (Object.keys(patch).length) get().updateNodeData(id, patch, false);
+        if (deferWebImageSave || Object.keys(patch).length) get().triggerAutoSave();
+      }).catch((error) => {
+        console.warn('Failed to persist newly added image node; keeping the oversized payload out of IndexedDB:', error);
+      });
     }
     return id;
   },
@@ -925,14 +943,18 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   updateNodeData: (id, partial, persist = true) => {
+    const deferWebImageSave = persist && hasInlineWebImage(partial);
     set((state) => ({
       nodes: state.nodes.map((n) =>
         n.id === id ? { ...n, data: { ...n.data, ...partial } } : n
       ),
     }));
-    if (persist) get().triggerAutoSave();
+    if (persist && !deferWebImageSave) get().triggerAutoSave();
 
     const hasImageAssets = Object.prototype.hasOwnProperty.call(partial, 'resultImageUrl') ||
+      Object.prototype.hasOwnProperty.call(partial, 'sourceImageUrl') ||
+      Object.prototype.hasOwnProperty.call(partial, 'inputImageUrl') ||
+      Object.prototype.hasOwnProperty.call(partial, 'sketchDataUrl') ||
       Object.prototype.hasOwnProperty.call(partial, 'originalImageUrl') ||
       Object.prototype.hasOwnProperty.call(partial, 'annotationPreviewUrl') ||
       Object.prototype.hasOwnProperty.call(partial, 'annotationMaskDataUrl') ||
@@ -956,7 +978,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           if (node.data.originalImageUrl === snapshot.data.originalImageUrl && persisted.data.originalImageUrl !== snapshot.data.originalImageUrl) {
             data.originalImageUrl = persisted.data.originalImageUrl; changed = true;
           }
-          for (const key of ['annotationPreviewUrl', 'annotationMaskDataUrl', 'annotationSourceImageUrl'] as const) {
+          for (const key of ['sourceImageUrl', 'inputImageUrl', 'sketchDataUrl', 'annotationPreviewUrl', 'annotationMaskDataUrl', 'annotationSourceImageUrl'] as const) {
             if (node.data[key] === snapshot.data[key] && persisted.data[key] !== snapshot.data[key]) {
               data[key] = persisted.data[key];
               changed = true;
@@ -987,7 +1009,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         }),
       }));
       if (changed) get().triggerAutoSave();
-    }).catch((error) => console.warn('Failed to persist node image assets:', error));
+    }).catch((error) => {
+      console.warn('Failed to persist node image assets:', error);
+      // Keep an oversized image only in transient UI state after a storage failure;
+      // do not serialize it into project IndexedDB or SQLite as an emergency fallback.
+      if (deferWebImageSave && get().nodes.some((node) => node.id === id && hasInlineWebImage(node.data))) {
+        set({ isSaving: false, saveStatusText: '图片存储失败，画布工程暂未保存' });
+      }
+    });
   },
 
   updateNodeParams: (id, partial) => {
@@ -1664,30 +1693,32 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     return { filename, totalAssets };
   },
 
-  exportProjectAsJson: () => {
+  exportProjectAsJson: async () => {
     const activeProject = useProjectStore.getState().activeProject;
     const state = get();
+    const portableNodes = await ImageCacheService.materializeNodeImages(state.nodes);
     const exportPayload = {
       version: '1.0.0',
       projectId: activeProject?.id,
       projectName: activeProject?.name || '无限画布工程',
       exportedAt: Date.now(),
       viewport: state.viewport,
-      nodes: state.nodes,
+      nodes: portableNodes,
       edges: state.edges,
     };
     return JSON.stringify(exportPayload, null, 2);
   },
 
-  importProjectFromJson: (jsonStr: string) => {
+  importProjectFromJson: async (jsonStr: string) => {
     try {
       const data = JSON.parse(jsonStr);
       if (!data.nodes || !Array.isArray(data.nodes) || !Array.isArray(data.edges)) {
         return { success: false, message: '无效的画布工程文件格式' };
       }
 
+      const importedNodes = await ImageCacheService.restoreProjectNodes(data.nodes);
       set({
-        nodes: data.nodes,
+        nodes: importedNodes,
         edges: data.edges,
         viewport: data.viewport || { x: 0, y: 0, zoom: 1 },
         selectedNodeId: null,
@@ -1697,7 +1728,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       get().triggerAutoSave();
       return {
         success: true,
-        message: `成功导入工程，恢复了 ${data.nodes.length} 个节点和 ${data.edges.length} 条连线！`,
+        message: `成功导入工程，恢复了 ${importedNodes.length} 个节点和 ${data.edges.length} 条连线！`,
       };
     } catch (err: any) {
       return { success: false, message: `导入解析失败: ${err?.message || err}` };
@@ -2212,12 +2243,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       );
       if (controller.signal.aborted || generationTasks.get(nodeId)?.controller !== controller) return;
 
-      const savedImage = await NativeBackendBridge.saveImageToDisk({
+      const savedImage = DesktopAdapter.isDesktop ? await NativeBackendBridge.saveImageToDisk({
         dataUrlOrBase64: result.imageUrl,
         projectId: useProjectStore.getState().activeProject?.id,
         nodeId,
         format: (result.format as any) || 'png',
-      });
+      }) : null;
       if (controller.signal.aborted || generationTasks.get(nodeId)?.controller !== controller) return;
       // Prefer the local file URL. Persisting another Base64 copy in IndexedDB
       // duplicates the already durable output and inflates renderer memory.
@@ -2647,6 +2678,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       if (!activeProject) return;
 
       const state = get();
+      if (!DesktopAdapter.isDesktop && state.nodes.some((node) => hasInlineWebImage(node.data))) {
+        set({ isSaving: false, saveStatusText: '图片仍未安全存储，已暂停工程同步' });
+        return;
+      }
       try {
         const updatedAt = Date.now();
         await db.projects.update(activeProject.id, {

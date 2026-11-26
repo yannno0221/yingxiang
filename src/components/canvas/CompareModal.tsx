@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
 import {
   X,
   SlidersHorizontal,
@@ -386,7 +387,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
           {mode === 'curtain' && (
             <div className="relative max-h-[420px] max-w-full rounded-2xl overflow-hidden shadow-2xl border border-white/10 select-none">
               {/* After Image B (Background) */}
-              <img
+              <CanvasImage
                 src={activeUrlB}
                 alt={activeTitleB}
                 className="max-h-[400px] w-auto object-contain block pointer-events-none"
@@ -402,7 +403,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                 className="absolute inset-0 overflow-hidden pointer-events-none"
                 style={{ clipPath: `inset(0 ${100 - sliderPosition}% 0 0)` }}
               >
-                <img
+                <CanvasImage
                   src={activeUrlA}
                   alt={activeTitleA}
                   className="max-h-[400px] w-auto object-contain block"
@@ -467,7 +468,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   }}
                   className="w-full h-full flex items-center justify-center"
                 >
-                  <img
+                  <CanvasImage
                     src={activeUrlA}
                     alt={activeTitleA}
                     className="max-h-[360px] max-w-full object-contain pointer-events-none"
@@ -488,7 +489,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
                   }}
                   className="w-full h-full flex items-center justify-center"
                 >
-                  <img
+                  <CanvasImage
                     src={activeUrlB}
                     alt={activeTitleB}
                     className="max-h-[360px] max-w-full object-contain pointer-events-none"
@@ -503,7 +504,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
           {mode === 'difference' && (
             <div className="relative max-h-[420px] max-w-full rounded-2xl overflow-hidden shadow-2xl border border-white/10 bg-black flex items-center justify-center">
               {/* Base Image A */}
-              <img
+              <CanvasImage
                 src={activeUrlA}
                 alt={activeTitleA}
                 className="max-h-[400px] w-auto object-contain block"
@@ -511,7 +512,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               />
 
               {/* Difference Blend Image B */}
-              <img
+              <CanvasImage
                 src={activeUrlB}
                 alt={activeTitleB}
                 style={{
@@ -534,7 +535,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               {/* If flickerActive, swap based on flickerIndex */}
               {flickerActive ? (
                 <>
-                  <img
+                  <CanvasImage
                     src={flickerIndex === 0 ? activeUrlA : activeUrlB}
                     alt="Flickering"
                     className="max-h-[400px] w-auto object-contain block"
@@ -547,13 +548,13 @@ export const CompareModal: React.FC<CompareModalProps> = ({
               ) : (
                 /* Onion skin opacity blend */
                 <>
-                  <img
+                  <CanvasImage
                     src={activeUrlA}
                     alt={activeTitleA}
                     className="max-h-[400px] w-auto object-contain block"
                     onError={handleImgError(activeTitleA)}
                   />
-                  <img
+                  <CanvasImage
                     src={activeUrlB}
                     alt={activeTitleB}
                     style={{ opacity: onionSkinOpacity / 100 }}

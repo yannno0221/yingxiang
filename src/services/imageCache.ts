@@ -1,5 +1,7 @@
 import { db } from '../db';
 import { NativeBackendBridge } from './nativeBackendBridge';
+import { DesktopAdapter } from './desktopAdapter';
+import { WebImageAssetService, isWebImageAssetRef } from './webImageAssets';
 import { PlaceholderGenerator } from './placeholderGenerator';
 
 /**
@@ -15,6 +17,23 @@ export class ImageCacheService {
    */
   static async cacheImage(key: string, urlOrDataUrl: string, mimeType = 'image/png'): Promise<string> {
     if (!urlOrDataUrl) return urlOrDataUrl;
+    if (isWebImageAssetRef(urlOrDataUrl)) return urlOrDataUrl;
+    if (!DesktopAdapter.isDesktop && (urlOrDataUrl.startsWith('data:image/') || /^https?:\/\//i.test(urlOrDataUrl))) {
+      try {
+        const assetRef = await WebImageAssetService.store(urlOrDataUrl, key);
+        const legacyRecord = await db.cachedImages?.get(key).catch(() => undefined);
+        if (legacyRecord && (legacyRecord.dataUrl === urlOrDataUrl || legacyRecord.sourceUrl === urlOrDataUrl)) {
+          await db.cachedImages.delete(key).catch(() => {});
+        }
+        this.memoryCache.delete(key);
+        this.memoryCache.delete(urlOrDataUrl);
+        return assetRef;
+      } catch (error) {
+        console.warn('Web image asset storage failed:', error);
+        if (urlOrDataUrl.startsWith('data:image/')) throw error;
+        return urlOrDataUrl;
+      }
+    }
     if (!db.cachedImages) {
       if (urlOrDataUrl.startsWith('data:image/')) this.memoryCache.set(key, urlOrDataUrl);
       return urlOrDataUrl;
@@ -58,21 +77,35 @@ export class ImageCacheService {
         // A failed refresh must not destroy an older valid cached asset for this key.
         if (keyedRecord?.dataUrl) this.memoryCache.set(key, keyedRecord.dataUrl);
         return urlOrDataUrl;
-      } catch (error) { console.warn('ImageCacheService.cacheImage failed:', error); }
+      } catch (error) {
+        console.warn('ImageCacheService.cacheImage failed:', error);
+        if (!DesktopAdapter.isDesktop) throw error;
+      }
     }
     return urlOrDataUrl;
   }
 
   static async persistNodeImages<T extends { id: string; data: any }>(node: T): Promise<T> {
     const data = node.data || {};
-    const persist = async (key: string, url?: string): Promise<string | undefined> =>
-      url ? await this.cacheImage(key, url) : url;
-    const [resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl] = await Promise.all([
+    const pendingSources = new Map<string, Promise<string>>();
+    const persist = async (key: string, url?: string): Promise<string | undefined> => {
+      if (!url) return url;
+      let pending = pendingSources.get(url);
+      if (!pending) {
+        pending = this.cacheImage(key, url);
+        pendingSources.set(url, pending);
+      }
+      return pending;
+    };
+    const [resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, sourceImageUrl, inputImageUrl, sketchDataUrl] = await Promise.all([
       persist(node.id, data.resultImageUrl),
       persist(node.id + '::original', data.originalImageUrl),
       persist(node.id + '::annotation-mask', data.annotationMaskDataUrl),
       persist(node.id + '::annotation-source', data.annotationSourceImageUrl),
       persist(node.id + '::annotation-preview', data.annotationPreviewUrl),
+      persist(node.id + '::source-top-level', data.sourceImageUrl),
+      persist(node.id + '::input', data.inputImageUrl),
+      persist(node.id + '::sketch', data.sketchDataUrl),
     ]);
     const params = data.params ? { ...data.params } : data.params;
     if (params) {
@@ -90,7 +123,7 @@ export class ImageCacheService {
           imageUrl: await persist(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
         })))
       : data.variations;
-    return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, params, variations } };
+    return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, sourceImageUrl, inputImageUrl, sketchDataUrl, params, variations } };
   }
 
   static async pruneOutputBackedCaches(outputNodes: Array<{ id: string; data: any }>): Promise<void> {
@@ -144,7 +177,12 @@ export class ImageCacheService {
       }
       const restore = async (key: string, current?: string) => {
         if (localOutputUrl && current === data.resultImageUrl) return localOutputUrl;
-        if (current?.startsWith('/outputs/') || current?.startsWith('data:image/')) return current;
+        if (!current || current.startsWith('/outputs/') || isWebImageAssetRef(current)) return current;
+        if (!DesktopAdapter.isDesktop && (current.startsWith('data:image/') || /^https?:\/\//i.test(current))) {
+          try { return await this.cacheImage(key, current); }
+          catch { return current; }
+        }
+        if (current.startsWith('data:image/')) return current;
         let keyed: string | null = null;
         if (current) {
           try {
@@ -154,12 +192,15 @@ export class ImageCacheService {
         }
         return keyed || (current ? await this.getCachedDataUrl(current) : null) || current;
       };
-      const [resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl] = await Promise.all([
+      const [resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, sourceImageUrl, inputImageUrl, sketchDataUrl] = await Promise.all([
         localOutputUrl || restore(node.id, data.resultImageUrl),
         restore(node.id + '::original', data.originalImageUrl),
         restore(node.id + '::annotation-mask', data.annotationMaskDataUrl),
         restore(node.id + '::annotation-source', data.annotationSourceImageUrl),
         restore(node.id + '::annotation-preview', data.annotationPreviewUrl),
+        restore(node.id + '::source-top-level', data.sourceImageUrl),
+        restore(node.id + '::input', data.inputImageUrl),
+        restore(node.id + '::sketch', data.sketchDataUrl),
       ]);
       const params = data.params ? { ...data.params } : data.params;
       if (params) {
@@ -179,16 +220,57 @@ export class ImageCacheService {
               : await restore(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
           })))
         : data.variations;
-      return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, params, variations } };
+      return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, sourceImageUrl, inputImageUrl, sketchDataUrl, params, variations } };
     }));
     return restored as unknown as T;
+  }
+
+  static async materializeNodeImages<T extends Array<{ id: string; data: any }>>(nodes: T): Promise<T> {
+    const materialize = async (url?: string) =>
+      url && isWebImageAssetRef(url) ? (await WebImageAssetService.getOriginalDataUrl(url)) || url : url;
+    const portable = await Promise.all(nodes.map(async (node) => {
+      const data = node.data || {};
+      const params = data.params ? { ...data.params } : data.params;
+      if (params) {
+        params.sourceImageUrl = await materialize(params.sourceImageUrl);
+        if (Array.isArray(params.referenceImages)) {
+          params.referenceImages = await Promise.all(params.referenceImages.map(async (item: any) => ({ ...item, imageUrl: await materialize(item.imageUrl) })));
+        }
+      }
+      const variations = Array.isArray(data.variations)
+        ? await Promise.all(data.variations.map(async (item: any) => ({ ...item, imageUrl: await materialize(item.imageUrl) })))
+        : data.variations;
+      return {
+        ...node,
+        data: {
+          ...data,
+          resultImageUrl: await materialize(data.resultImageUrl),
+          sourceImageUrl: await materialize(data.sourceImageUrl),
+          inputImageUrl: await materialize(data.inputImageUrl),
+          sketchDataUrl: await materialize(data.sketchDataUrl),
+          originalImageUrl: await materialize(data.originalImageUrl),
+          annotationMaskDataUrl: await materialize(data.annotationMaskDataUrl),
+          annotationSourceImageUrl: await materialize(data.annotationSourceImageUrl),
+          annotationPreviewUrl: await materialize(data.annotationPreviewUrl),
+          params,
+          variations,
+        },
+      };
+    }));
+    return portable as unknown as T;
   }
 
   /**
    * 从缓存中获取图片的 Data URI
    */
   static async getCachedDataUrl(keyOrUrl: string): Promise<string | null> {
-    if (!keyOrUrl || !db.cachedImages) return this.memoryCache.get(keyOrUrl) || null;
+    if (!keyOrUrl) return null;
+    if (isWebImageAssetRef(keyOrUrl)) return WebImageAssetService.getOriginalDataUrl(keyOrUrl);
+    if (!DesktopAdapter.isDesktop) {
+      const webAsset = await WebImageAssetService.getOriginalDataUrl(keyOrUrl);
+      if (webAsset) return webAsset;
+    }
+    if (!db.cachedImages) return this.memoryCache.get(keyOrUrl) || null;
     // A Data URI already contains the asset; never query an IndexedDB index by
     // its potentially multi-megabyte value.
     if (keyOrUrl.startsWith('data:image/')) return keyOrUrl;
@@ -249,6 +331,7 @@ export class ImageCacheService {
       const resp = await fetch(url, { mode: 'cors', signal: AbortSignal.timeout(10000) });
       if (!resp.ok) return null;
       const blob = await resp.blob();
+      if (!DesktopAdapter.isDesktop) return await WebImageAssetService.store(blob);
 
       return await new Promise((resolve) => {
         const reader = new FileReader();

@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
+import { WebImageAssetService } from '../../services/webImageAssets';
+import { DesktopAdapter } from '../../services/desktopAdapter';
 import {
   Zap,
   Sparkles,
@@ -83,6 +86,17 @@ export const BrainstormPanel: React.FC = () => {
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!DesktopAdapter.isDesktop) {
+        void WebImageAssetService.store(file).then((assetRef) => {
+          setLocalImage(assetRef);
+          toast('参考图已安全保存并载入讨论', 'info');
+        }).catch((error) => {
+          console.warn('Could not store Web brainstorm image:', error);
+          toast('浏览器无法保存此图片，请检查网站存储空间或图片格式', 'error');
+        });
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (ev) => {
         setLocalImage(ev.target?.result as string);
@@ -157,7 +171,7 @@ export const BrainstormPanel: React.FC = () => {
 
         {effectiveImage ? (
           <div className="flex items-center gap-2.5 p-2 rounded-lg bg-black/30 border border-white/5">
-            <img
+            <CanvasImage
               src={effectiveImage}
               alt="Ref"
               className="w-12 h-12 rounded object-cover border border-white/10 shrink-0"

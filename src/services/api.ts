@@ -16,6 +16,7 @@ import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
 import { PlaceholderGenerator } from './placeholderGenerator';
 import { ImageCacheService } from './imageCache';
+import { WebImageAssetService, isWebImageAssetRef } from './webImageAssets';
 import { NativeBackendBridge } from './nativeBackendBridge';
 import { UsageCalculator } from './usageCalculator';
 import { buildAgentSystemPrompt } from './agentSkills';
@@ -252,6 +253,11 @@ export class AIService {
 
   private static async imageUrlToBlob(imageUrl: string, signal?: AbortSignal): Promise<Blob> {
     if (signal?.aborted) throw new DOMException('The operation was aborted', 'AbortError');
+    if (isWebImageAssetRef(imageUrl)) {
+      const blob = await WebImageAssetService.getBlob(imageUrl, 'original');
+      if (!blob) throw new Error('找不到参考图原图');
+      return blob;
+    }
     const cached = await ImageCacheService.getCachedDataUrl(imageUrl);
     const response = await fetch(cached || imageUrl, { signal });
     if (!response.ok) throw new Error(`无法读取标注源图 (HTTP ${response.status})`);
@@ -260,9 +266,17 @@ export class AIService {
 
   private static async createOpaqueInpaintMask(maskDataUrl: string, signal?: AbortSignal): Promise<Blob> {
     if (typeof document === 'undefined') throw new Error('当前环境无法创建图像蒙版');
-    const response = await fetch(maskDataUrl, { signal });
-    if (!response.ok) throw new Error('无法读取区域标注蒙版');
-    const bitmap = await createImageBitmap(await response.blob());
+    const sourceBlob = isWebImageAssetRef(maskDataUrl) ? await WebImageAssetService.getBlob(maskDataUrl, 'original') : null;
+    if (isWebImageAssetRef(maskDataUrl) && !sourceBlob) throw new Error('找不到区域标注蒙版');
+    let responseBlob: Blob;
+    if (sourceBlob) {
+      responseBlob = sourceBlob;
+    } else {
+      const response = await fetch(maskDataUrl, { signal });
+      if (!response.ok) throw new Error('无法读取区域标注蒙版');
+      responseBlob = await response.blob();
+    }
+    const bitmap = await createImageBitmap(responseBlob);
     const canvas = document.createElement('canvas');
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
@@ -848,6 +862,9 @@ export class AIService {
     const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
     const model = config.model || 'gpt-4o';
     const protocol = config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
+    const resolvedMessages = await Promise.all(messages.map(async (message) => message.imageUrl
+      ? { ...message, imageUrl: (await ImageCacheService.getCachedDataUrl(message.imageUrl)) || message.imageUrl }
+      : message));
 
     const defaultSystemPrompt = `你是一个强大、敏锐、深刻且无套路的纯粹高级智能体（Pure Intelligence）。
 无论用户向你提出逻辑推理、技术编程、常识问答、艺术构思还是哲学探讨，你都能给出精准、客观、深刻且直接的回答。
@@ -865,7 +882,7 @@ export class AIService {
         bridgeType: config.desktopAgentBridgeType || 'cli-pipe',
         endpoint: config.desktopAgentEndpoint || 'http://127.0.0.1:18488',
         cliCommand: config.desktopAgentCliCommand || 'codebuddy',
-        messages,
+        messages: resolvedMessages,
         model: config.desktopAgentType === 'codebuddy-cli' ? undefined : config.model,
         systemPrompt,
       });
@@ -890,7 +907,7 @@ export class AIService {
             ? baseUrl
             : `${baseUrl.replace(/\/+$/, '')}/messages`;
 
-          const claudeMessages = messages.map((m) => {
+          const claudeMessages = resolvedMessages.map((m) => {
             const role = m.role === 'assistant' ? 'assistant' : 'user';
             const contentParts: any[] = [];
 
@@ -999,7 +1016,7 @@ export class AIService {
         const isDeepSeek = model.toLowerCase().includes('deepseek');
         const formattedMessages = [
           { role: 'system', content: systemPrompt },
-          ...messages.map((m) => {
+          ...resolvedMessages.map((m) => {
             if (m.imageUrl && m.role === 'user') {
               if (isDeepSeek) {
                 // DeepSeek text/reasoning model doesn't accept image_url payload
@@ -1442,6 +1459,7 @@ export class AIService {
     analysis?: string;
     suggestedPrompts: string[];
   }> {
+    if (imageUrl.startsWith('web-image://')) imageUrl = (await ImageCacheService.getCachedDataUrl(imageUrl)) || imageUrl;
     const apiKey = config.apiKey?.trim();
     const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
     const model = config.model?.trim() || 'gpt-4o';

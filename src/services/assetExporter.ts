@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { Node, Edge } from '@xyflow/react';
 import { CanvasNodeData } from '../types';
+import { isWebImageAssetRef, WebImageAssetService } from './webImageAssets';
 
 export interface AssetManifestItem {
   id: string;
@@ -61,6 +62,11 @@ export class AssetExporter {
    * Convert DataURL or remote URL to Blob/ArrayBuffer
    */
   static async urlToBinary(url: string): Promise<{ data: Blob | ArrayBuffer | string; mimeType: string }> {
+    if (isWebImageAssetRef(url)) {
+      const blob = await WebImageAssetService.getBlob(url, 'original');
+      if (!blob) throw new Error('找不到待导出的原图');
+      return { data: blob, mimeType: blob.type || 'image/png' };
+    }
     if (url.startsWith('data:')) {
       const match = url.match(/^data:([^;]+);base64,(.+)$/);
       if (match) {

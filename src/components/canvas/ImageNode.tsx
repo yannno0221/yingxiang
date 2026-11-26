@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { CanvasImage } from '../common/CanvasImage';
 import { createPortal } from 'react-dom';
 import { Handle, Position } from '@xyflow/react';
 import {
@@ -463,8 +464,9 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
         <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[var(--color-paper-2)] p-3 sm:p-6">
           <div className="relative inline-flex max-h-full max-w-full items-center justify-center">
-            <img
+            <CanvasImage
               ref={sourceImageRef}
+              rendition="original"
               src={imageUrl}
               alt="正在标注的原图"
               draggable={false}
@@ -808,7 +810,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               {orderedReferenceImages.map((ref, idx) => (
                 <div key={ref.id || `ref_${idx}`} className="image-reference-card flex items-center gap-2 rounded-md border p-2">
                   <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">{idx === 0 ? "图一" : idx === 1 ? "图二" : `图${idx + 1}`}</span>
-                  <img src={ref.imageUrl} alt={ref.title || `参考图 ${idx + 1}`} className="h-9 w-9 shrink-0 rounded object-cover border border-[var(--color-rule)] bg-black/40" loading="lazy" decoding="async" />
+                  <CanvasImage src={ref.imageUrl} alt={ref.title || `参考图 ${idx + 1}`} className="h-9 w-9 shrink-0 rounded object-cover border border-[var(--color-rule)] bg-black/40" loading="lazy" decoding="async" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[11px] font-medium text-[var(--color-ink)]">{ref.title || `参考源 ${idx + 1}`}</div>
                     <div className="mt-0.5 text-[10px] text-[var(--color-muted)]">提示词中的图{idx === 0 ? "一" : idx === 1 ? "二" : idx + 1}</div>
@@ -823,7 +825,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           <div className="image-reference-card flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs text-[var(--color-ink-2)]">
             <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">图一</span>
             <span className="truncate">继承上游参考图</span>
-            <img src={nodeData.params.sourceImageUrl} alt="图一参考图" className="ml-auto h-7 w-7 shrink-0 rounded border border-[var(--color-rule)] object-cover" loading="lazy" decoding="async" />
+            <CanvasImage src={nodeData.params.sourceImageUrl} alt="图一参考图" className="ml-auto h-7 w-7 shrink-0 rounded border border-[var(--color-rule)] object-cover" loading="lazy" decoding="async" />
           </div>
         ) : null}
         {/* Dedicated Outpainting Configuration Panel */}
@@ -837,7 +839,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               {nodeData.params.sourceImageUrl && (
                 <div className="flex items-center gap-1.5 text-[10px] text-neutral-400 font-mono">
                   <span>母图</span>
-                  <img
+                  <CanvasImage
                     src={nodeData.params.sourceImageUrl}
                     alt="Outpaint Source"
                     className="w-4 h-4 rounded object-cover border border-white/30"
@@ -969,7 +971,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 </div>
               </div>
             ) : (
-              <img
+              <CanvasImage
                 src={renderedImageUrl}
                 alt={nodeData.params.prompt}
                 loading="lazy"

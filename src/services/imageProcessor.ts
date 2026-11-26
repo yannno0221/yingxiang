@@ -9,6 +9,8 @@ export interface CutoutOptions {
   mode?: 'auto-detect-corners' | 'white-removal' | 'dark-removal';
 }
 
+import { isWebImageAssetRef, WebImageAssetService } from './webImageAssets';
+
 export class ImageProcessor {
   /**
    * Intelligently removes background color and generates transparent PNG
@@ -17,9 +19,7 @@ export class ImageProcessor {
     const { tolerance = 35, mode = 'auto-detect-corners' } = options;
 
     return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
+      void this.loadImage(imageUrl).then((img) => {
         try {
           const canvas = document.createElement('canvas');
           canvas.width = img.naturalWidth || img.width;
@@ -96,9 +96,7 @@ export class ImageProcessor {
         } catch (err) {
           reject(err);
         }
-      };
-      img.onerror = (e) => reject(new Error('Failed to load image for processing: ' + e));
-      img.src = imageUrl;
+      }).catch(reject);
     });
   }
 
@@ -106,14 +104,17 @@ export class ImageProcessor {
    * Copy image to system clipboard
    */
   static async copyImageToClipboard(imageUrl: string): Promise<boolean> {
+    let temporaryUrl: string | null = null;
     try {
-      const response = await fetch(imageUrl);
+      if (isWebImageAssetRef(imageUrl)) temporaryUrl = await WebImageAssetService.createObjectUrl(imageUrl, 'original');
+      const resolvedUrl = temporaryUrl || imageUrl;
+      const response = await fetch(resolvedUrl);
       const blob = await response.blob();
       
       // Convert to png blob if not already
       let pngBlob = blob;
       if (blob.type !== 'image/png') {
-        const img = await this.loadImage(imageUrl);
+        const img = await this.loadImage(resolvedUrl);
         const canvas = document.createElement('canvas');
         canvas.width = img.width;
         canvas.height = img.height;
@@ -131,19 +132,31 @@ export class ImageProcessor {
     } catch (e) {
       console.warn('Clipboard write failed, falling back:', e);
       return false;
+    } finally {
+      if (temporaryUrl) URL.revokeObjectURL(temporaryUrl);
     }
   }
 
   /**
    * Helper to load Image element
    */
-  static loadImage(url: string): Promise<HTMLImageElement> {
+  static async loadImage(url: string): Promise<HTMLImageElement> {
+    const temporaryUrl = isWebImageAssetRef(url)
+      ? await WebImageAssetService.createObjectUrl(url, 'original')
+      : null;
+    const resolvedUrl = temporaryUrl || url;
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
-      img.onerror = reject;
-      img.src = url;
+      img.onload = () => {
+        if (temporaryUrl) URL.revokeObjectURL(temporaryUrl);
+        resolve(img);
+      };
+      img.onerror = (error) => {
+        if (temporaryUrl) URL.revokeObjectURL(temporaryUrl);
+        reject(error);
+      };
+      img.src = resolvedUrl;
     });
   }
 
@@ -279,13 +292,20 @@ export class ImageProcessor {
   /**
    * Download image locally, preserving genuine format (GIF, SVG, WEBP, JPG, PNG)
    */
-  static download(url: string, filename: string = 'ai-generation.png') {
+  static async download(url: string, filename: string = 'ai-generation.png') {
+    let resolvedUrl = url;
+    let temporaryUrl: string | null = null;
+    if (isWebImageAssetRef(url)) {
+      temporaryUrl = await WebImageAssetService.createObjectUrl(url, 'original');
+      if (!temporaryUrl) throw new Error('找不到图片原图');
+      resolvedUrl = temporaryUrl;
+    }
     let finalFilename = filename;
     let detectedExt: string | null = null;
-    if (url.startsWith('data:image/gif') || /\.gif(\?.*)?$/i.test(url)) detectedExt = 'gif';
-    else if (url.startsWith('data:image/svg') || /\.svg(\?.*)?$/i.test(url)) detectedExt = 'svg';
-    else if (url.startsWith('data:image/webp') || /\.webp(\?.*)?$/i.test(url)) detectedExt = 'webp';
-    else if (url.startsWith('data:image/jpeg') || /\.(jpg|jpeg)(\?.*)?$/i.test(url)) detectedExt = 'jpg';
+    if (resolvedUrl.startsWith('data:image/gif') || /\.gif(\?.*)?$/i.test(resolvedUrl)) detectedExt = 'gif';
+    else if (resolvedUrl.startsWith('data:image/svg') || /\.svg(\?.*)?$/i.test(resolvedUrl)) detectedExt = 'svg';
+    else if (resolvedUrl.startsWith('data:image/webp') || /\.webp(\?.*)?$/i.test(resolvedUrl)) detectedExt = 'webp';
+    else if (resolvedUrl.startsWith('data:image/jpeg') || /\.(jpg|jpeg)(\?.*)?$/i.test(resolvedUrl)) detectedExt = 'jpg';
 
     if (detectedExt) {
       if (/\.(png|jpe?g|webp|svg|gif)$/i.test(finalFilename)) {
@@ -296,11 +316,12 @@ export class ImageProcessor {
     }
 
     const link = document.createElement('a');
-    link.href = url;
+    link.href = resolvedUrl;
     link.download = finalFilename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    if (temporaryUrl) window.setTimeout(() => URL.revokeObjectURL(temporaryUrl!), 1000);
   }
 
   /**
@@ -507,21 +528,17 @@ export class ImageProcessor {
         const imgUrl = n.data?.resultImageUrl || n.data?.params?.sourceImageUrl;
         if (imgUrl) {
           try {
-            await new Promise<void>((resolve) => {
-              const img = new Image();
-              img.crossOrigin = 'anonymous';
-              img.onload = () => {
-                ctx.save();
-                drawRoundedRect(nx + 14, ny + 38, nw - 28, nh - 110, 12);
-                ctx.clip();
-                ctx.drawImage(img, nx + 14, ny + 38, nw - 28, nh - 110);
-                ctx.restore();
-                resolve();
-              };
-              img.onerror = () => resolve();
-              img.src = imgUrl;
-              setTimeout(resolve, 800); // 800ms timeout guard
-            });
+            const img = await Promise.race([
+              this.loadImage(imgUrl),
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 800)),
+            ]);
+            if (img) {
+              ctx.save();
+              drawRoundedRect(nx + 14, ny + 38, nw - 28, nh - 110, 12);
+              ctx.clip();
+              ctx.drawImage(img, nx + 14, ny + 38, nw - 28, nh - 110);
+              ctx.restore();
+            }
           } catch {
             // Continue if image load fails
           }

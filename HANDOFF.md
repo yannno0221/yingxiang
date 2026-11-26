@@ -778,3 +778,11 @@ d:\image agent\
 - 修复公网生产服务对未知 `/api/*` 路由错误返回 `index.html` 的行为：目前统一返回带 `no-store` 的 JSON 404，健康检查也明确禁缓存；这使浏览器 `NativeBackendBridge` 能正确识别不支持的桌面接口并降级。
 - 新增 `npm.cmd run smoke:web`，以隔离 dist 临时目录启动真实 `server/prodServer.js`，验收首页、SPA 深链、JS 静态资源、生产版本健康信息、桌面原生 API 404 及代理目标校验。实际 1.1.3 dist 服务另行启动验证：首页/子路由 200、版本 1.1.3、桌面原生 API 404。
 - 本次验证：`npm.cmd test` **64 个测试文件、430 项通过**；`npm.cmd run build` 成功；`npm.cmd run smoke:web` **3 项通过**；`git diff --check` 通过。没有配置公网域名/服务器，因此这属于生产服务本机验收，并非公网部署验收。
+
+### 2026-11-26 补充：Web 端大图资产与图库原图预览
+
+- Web 图像数据改为按来源存放在当前站点 IndexedDB：数据库 v6 增加 `imageAssets`（原图 Blob 与预览 Blob），v7 增加轻量 `imageAssetRefs` 查找表；画布节点和图库引用使用 `web-image://<assetId>`，不再把图片 Base64 当作常规节点字段和旧缓存写入。
+- 图片入库时通过专用 Worker 解码并生成最长边不超过 1024px 的 WebP 预览；远程图片读取带 3 秒超时，失败时保留可直接显示的原始 URL；`CanvasImage` 在可见/接近视口时才创建对应 Blob URL，节点、图库缩略图、工程卡片、聊天图片等默认请求 preview rendition，卸载后释放 URL。浏览器不支持 Worker 的降级路径仍需实际浏览器验收。
+- 历史图库点击卡片后才将原图 Blob 接入预览查看器；预览内支持 Alt+滚轮缩放、空格+拖拽、普通滚轮平移、左右键/两侧箭头切换、点击空白关闭。原图读取也保留给用户明确触发的复制、下载、导出及图像处理流程；图与节点连线本身不会触发原图读取。
+- Web 工程 JSON 导出会把 Blob 资产显式内联为可移植图片数据，导入时再转回 Blob 资产；因此主动导出的 JSON 仍可能较大。图片写入 IndexedDB 失败时不回退把 Data URI 写入工程数据库，并暂停包含未安全保存图片的工程自动同步，界面保存状态会提示失败；用户需处理浏览器存储空间后重新保存。
+- 本次只完成 Web 端实现，没有扩展桌面端功能。验收：`npm.cmd test` **66 个测试文件、438 项全部通过**；`npm.cmd run build` 成功（1749 modules）；`npm.cmd run smoke:web` **3 项通过**；`git diff --check` 通过。`smoke:web` 为本机生产服务验收，不代表公网部署或不同浏览器的真实大图压力测试。

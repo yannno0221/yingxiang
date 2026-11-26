@@ -8,8 +8,11 @@ import { useAgentStore } from '../store/agentStore';
 
 describe('Canvas Interactive & Image Persistence Upgrades', () => {
   beforeEach(async () => {
+    window.__IS_DESKTOP__ = true;
     try {
       await db.cachedImages.clear();
+      await db.imageAssets.clear();
+      await db.imageAssetRefs.clear();
       await db.projects.clear();
     } catch {}
     useCanvasStore.getState().initCanvas([], []);

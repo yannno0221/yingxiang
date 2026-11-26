@@ -157,11 +157,11 @@ describe('Multi-Selection, Batch Operations & Workflow Macros', () => {
     expect(state.selectedNodeIds.length).toBe(3);
   });
 
-  it('should export project as valid JSON and restore it cleanly on import', () => {
+  it('should export project as valid JSON and restore it cleanly on import', async () => {
     const id1 = useCanvasStore.getState().addNode({ x: 100, y: 100, prompt: 'Cyber tree' });
     const id2 = useCanvasStore.getState().evolveFromNode(id1, 'Evolved branch');
 
-    const jsonStr = useCanvasStore.getState().exportProjectAsJson();
+    const jsonStr = await useCanvasStore.getState().exportProjectAsJson();
     expect(jsonStr).toBeTypeOf('string');
 
     const parsed = JSON.parse(jsonStr);
@@ -174,13 +174,13 @@ describe('Multi-Selection, Batch Operations & Workflow Macros', () => {
     expect(useCanvasStore.getState().nodes.length).toBe(0);
 
     // Import from JSON
-    const res = useCanvasStore.getState().importProjectFromJson(jsonStr);
+    const res = await useCanvasStore.getState().importProjectFromJson(jsonStr);
     expect(res.success).toBe(true);
     expect(useCanvasStore.getState().nodes.length).toBe(2);
     expect(useCanvasStore.getState().edges.length).toBe(1);
 
     // Import invalid JSON
-    const invalidRes = useCanvasStore.getState().importProjectFromJson('not a json');
+    const invalidRes = await useCanvasStore.getState().importProjectFromJson('not a json');
     expect(invalidRes.success).toBe(false);
   });
 
