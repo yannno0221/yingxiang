@@ -65,7 +65,7 @@ export class NativeBackendBridge {
   }
 
   /** Resolve a persisted absolute output path to a local same-origin URL. */
-  static async resolveOutputUrl(localPath?: string): Promise<string | null> {
+  static async resolveOutputUrl(localPath?: string, expectedDataUrl?: string): Promise<string | null> {
     if (!localPath || this.isBackendAvailable === false) return null;
     const info = this.cachedHealth || (await this.checkHealth()).info;
     if (!info?.outputDir) return null;
@@ -80,11 +80,23 @@ export class NativeBackendBridge {
     const encoded = segments.map((segment) => encodeURIComponent(segment)).join('/');
     const outputUrl = '/outputs/' + encoded;
     try {
-      const response = await fetch(this.getBaseUrl() + outputUrl, {
+      let expectedSha256: string | null = null;
+      if (expectedDataUrl?.startsWith('data:image/')) {
+        if (!globalThis.crypto?.subtle) return null;
+        const dataResponse = await fetch(expectedDataUrl);
+        if (!dataResponse.ok) return null;
+        const bytes = await dataResponse.arrayBuffer();
+        const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+        expectedSha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      }
+      const verifyQuery = expectedSha256 ? '?verify=sha256' : '';
+      const response = await fetch(this.getBaseUrl() + outputUrl + verifyQuery, {
         method: 'HEAD',
         signal: AbortSignal.timeout(2500),
       });
-      return response.ok ? outputUrl : null;
+      if (!response.ok) return null;
+      if (expectedSha256 && response.headers.get('x-content-sha256')?.toLowerCase() !== expectedSha256) return null;
+      return outputUrl;
     } catch {
       return null;
     }
@@ -230,6 +242,23 @@ export class NativeBackendBridge {
       return { success: false, message: e.message || 'SQLite 同步失败' };
     }
     return { success: false, message: 'SQLite 同步失败' };
+  }
+
+  static async updateSqliteViewport(
+    projectId: string,
+    viewport: { x: number; y: number; zoom: number },
+    updatedAt = Date.now(),
+  ): Promise<{ success: boolean; message: string }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/sqlite/project/viewport`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, viewport, updatedAt }),
+      });
+      return await res.json();
+    } catch (error: any) {
+      return { success: false, message: error?.message || 'SQLite 视口同步失败' };
+    }
   }
 
   /**

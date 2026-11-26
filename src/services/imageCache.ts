@@ -123,15 +123,27 @@ export class ImageCacheService {
       const data = node.data || {};
       let localOutputUrl: string | null = null;
       const sourceVariations = Array.isArray(data.variations) ? data.variations : [];
-      const activeVariationIsLatest = sourceVariations.length === 0 || data.activeVariationIndex === sourceVariations.length - 1;
+      const activeVariationIndex = Number.isInteger(data.activeVariationIndex)
+        ? data.activeVariationIndex
+        : sourceVariations.length - 1;
+      const activeVariationIsLatest = sourceVariations.length === 0 || activeVariationIndex === sourceVariations.length - 1;
       if (data.localPath && !data.hasCutout && activeVariationIsLatest && typeof data.resultImageUrl === 'string' && data.resultImageUrl) {
-        const cachedResult = await db.cachedImages.get(node.id).catch(() => undefined);
-        const cacheMatchesResult = cachedResult?.dataUrl === data.resultImageUrl || cachedResult?.sourceUrl === data.resultImageUrl;
-        if (data.resultImageUrl.startsWith('/outputs/') || cacheMatchesResult) {
+        if (data.resultImageUrl.startsWith('/outputs/')) {
           localOutputUrl = await NativeBackendBridge.resolveOutputUrl(data.localPath);
+        } else {
+          const cachedResult = await db.cachedImages.get(node.id).catch(() => undefined);
+          const cachedDataUrlMatchesResult = cachedResult?.dataUrl?.startsWith('data:image/') &&
+            (cachedResult.dataUrl === data.resultImageUrl || cachedResult.sourceUrl === data.resultImageUrl);
+          const verificationDataUrl = data.resultImageUrl.startsWith('data:image/')
+            ? data.resultImageUrl
+            : cachedDataUrlMatchesResult ? cachedResult?.dataUrl : undefined;
+          if (verificationDataUrl) {
+            localOutputUrl = await NativeBackendBridge.resolveOutputUrl(data.localPath, verificationDataUrl);
+          }
         }
       }
       const restore = async (key: string, current?: string) => {
+        if (localOutputUrl && current === data.resultImageUrl) return localOutputUrl;
         if (current?.startsWith('/outputs/') || current?.startsWith('data:image/')) return current;
         let keyed: string | null = null;
         if (current) {

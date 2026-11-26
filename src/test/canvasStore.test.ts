@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useCanvasStore } from '../store/canvasStore';
 import { useProjectStore } from '../store/projectStore';
+import { db } from '../db';
 
 // Mock DB updates so test runs fast in memory
 vi.mock('../db', () => ({
@@ -30,6 +31,47 @@ describe('Canvas Store (Infinite Canvas Logic)', () => {
     const { nodes, edges } = useCanvasStore.getState();
     expect(nodes).toEqual([]);
     expect(edges).toEqual([]);
+  });
+
+  it('keeps selection subscriptions stable during pointer-frequency position changes', () => {
+    const store = useCanvasStore.getState();
+    const draggedId = store.addNode({ x: 0, y: 0, title: 'Dragged' });
+    const untouchedId = useCanvasStore.getState().addNode({ x: 500, y: 0, title: 'Untouched' });
+    useCanvasStore.getState().setSelectedNodeId(draggedId);
+    const before = useCanvasStore.getState();
+    const selectedIds = before.selectedNodeIds;
+    const untouchedNode = before.nodes.find((node) => node.id === untouchedId);
+
+    useCanvasStore.getState().onNodesChange([
+      { type: 'position', id: draggedId, position: { x: 30, y: 45 }, dragging: true },
+    ]);
+
+    const after = useCanvasStore.getState();
+    expect(after.selectedNodeIds).toBe(selectedIds);
+    expect(after.selectedNodeId).toBe(draggedId);
+    expect(after.nodes.find((node) => node.id === untouchedId)).toBe(untouchedNode);
+    expect(after.nodes.find((node) => node.id === draggedId)?.position).toEqual({ x: 30, y: 45 });
+  });
+
+  it('persists viewport changes without scheduling a full graph autosave', async () => {
+    vi.useFakeTimers();
+    const activeProject = {
+      id: 'viewport-project', name: 'Viewport test', nodeCount: 0, createdAt: 1, updatedAt: 1,
+      viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [],
+    };
+    useProjectStore.setState({ activeProject } as any);
+    vi.mocked(db.projects.update).mockClear();
+    const triggerSave = vi.spyOn(useCanvasStore.getState(), 'triggerAutoSave');
+
+    useCanvasStore.getState().setViewport({ x: 120, y: -36, zoom: 0.8 });
+    expect(triggerSave).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(db.projects.update).toHaveBeenCalledWith('viewport-project', {
+      viewport: { x: 120, y: -36, zoom: 0.8 },
+      updatedAt: expect.any(Number),
+    });
+    vi.useRealTimers();
   });
 
   it('should add a spatial generation node with custom parameters', () => {

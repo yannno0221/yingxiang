@@ -70,10 +70,16 @@ function nativeBackendPlugin(): Plugin {
               '.gif': 'image/gif',
             };
             const stat = fs.statSync(filePath);
-            res.writeHead(200, {
+            const headers: Record<string, string | number> = {
               'Content-Type': mimeTypes[ext] || 'application/octet-stream',
               'Content-Length': stat.size,
-            });
+            };
+            const verifyOutputHash = new URL(url, 'http://localhost').searchParams.get('verify') === 'sha256';
+            if (req.method === 'HEAD' && verifyOutputHash) {
+              try { headers['X-Content-SHA256'] = await FileService.getOutputFileSha256(filePath); }
+              catch { res.writeHead(404); res.end(); return; }
+            }
+            res.writeHead(200, headers);
             if (req.method === 'HEAD') res.end();
             else fs.createReadStream(filePath).pipe(res);
             return;

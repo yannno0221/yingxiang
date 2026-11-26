@@ -972,6 +972,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               <img
                 src={renderedImageUrl}
                 alt={nodeData.params.prompt}
+                loading="lazy"
+                decoding="async"
                 className={`w-full object-contain ${aspectStyle}`}
                 onError={handleImageLoadError}
               />

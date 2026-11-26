@@ -270,6 +270,43 @@ export class SqliteService {
     }
   }
 
+  static updateProjectViewport(
+    projectId: string,
+    viewport: { x: number; y: number; zoom: number },
+    updatedAt = Date.now(),
+  ): { success: boolean; message: string } {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(projectId || '') ||
+        !viewport || !Number.isFinite(viewport.x) || !Number.isFinite(viewport.y) || !Number.isFinite(viewport.zoom)) {
+      return { success: false, message: 'Invalid project viewport' };
+    }
+    this.initDatabase();
+    const viewportJson = JSON.stringify({ x: viewport.x, y: viewport.y, zoom: viewport.zoom });
+    if (this.dbInstance) {
+      try {
+        const result = this.dbInstance.prepare('UPDATE projects SET viewport = ?, updated_at = ? WHERE id = ?')
+          .run(viewportJson, updatedAt, projectId);
+        return result.changes > 0
+          ? { success: true, message: 'Project viewport updated' }
+          : { success: false, message: 'Project not found' };
+      } catch (error: any) {
+        return { success: false, message: error?.message || 'Project viewport update failed' };
+      }
+    }
+
+    try {
+      const backupFile = path.resolve(path.dirname(this.dbPath), `project_${projectId}.json`);
+      if (!fs.existsSync(backupFile)) return { success: false, message: 'Project not found' };
+      const payload = JSON.parse(fs.readFileSync(backupFile, 'utf8'));
+      if (!payload?.project || payload.project.id !== projectId) return { success: false, message: 'Project not found' };
+      payload.project.viewport = { x: viewport.x, y: viewport.y, zoom: viewport.zoom };
+      payload.project.updatedAt = updatedAt;
+      fs.writeFileSync(backupFile, JSON.stringify(payload, null, 2), 'utf8');
+      return { success: true, message: 'Project viewport updated' };
+    } catch (error: any) {
+      return { success: false, message: error?.message || 'Project viewport update failed' };
+    }
+  }
+
   /** Delete a project snapshot while retaining generated files and other projects. */
   static deleteProject(projectId: string): { success: boolean; message: string } {
     if (!/^[a-zA-Z0-9_-]{1,128}$/.test(projectId || '')) return { success: false, message: 'Invalid project ID' };

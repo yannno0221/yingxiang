@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Layers,
   AlignHorizontalDistributeCenter,
@@ -36,9 +36,18 @@ const STYLE_PRESETS = [
   { name: '暗黑写实科幻', prompt: 'dark sci-fi cinematic realism, atmospheric haze, ultra-detailed mech textures, Unreal Engine 5 render' },
 ];
 
-export const BatchActionBar: React.FC = () => {
+const BatchActionBarComponent: React.FC = () => {
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
-  const nodes = useCanvasStore(useShallow((s) => s.nodes.filter((node) => s.selectedNodeIds.includes(node.id))));
+  // Selection UI needs node data, not pointer-frequency positions. Preserve
+  // this selector result while selected nodes are being dragged.
+  const selectedNodeData = useCanvasStore(useShallow((s) => {
+    const selected = new Set(s.selectedNodeIds);
+    return s.nodes.filter((node) => selected.has(node.id)).map((node) => node.data);
+  }));
+  const selectedNodes = useMemo(() => {
+    const selected = new Set(selectedNodeIds);
+    return useCanvasStore.getState().nodes.filter((node) => selected.has(node.id));
+  }, [selectedNodeIds, selectedNodeData]);
   const alignSelectedNodes = useCanvasStore((s) => s.alignSelectedNodes);
   const deleteSelectedNodes = useCanvasStore((s) => s.deleteSelectedNodes);
   const batchGenerate = useCanvasStore((s) => s.batchGenerate);
@@ -81,11 +90,10 @@ export const BatchActionBar: React.FC = () => {
     return null;
   }
 
-  const selectedNodes = nodes;
-  const idleCount = selectedNodes.filter(
-    (n) => n.data.status === 'idle' || n.data.status === 'error'
+  const idleCount = selectedNodeData.filter(
+    (data) => data.status === 'idle' || data.status === 'error'
   ).length;
-  const readyCount = selectedNodes.filter((n) => Boolean(n.data.resultImageUrl)).length;
+  const readyCount = selectedNodeData.filter((data) => Boolean(data.resultImageUrl)).length;
 
   const handleAlignHorizontal = () => {
     alignSelectedNodes('horizontal');
@@ -713,3 +721,5 @@ export const BatchActionBar: React.FC = () => {
     </>
   );
 };
+
+export const BatchActionBar = React.memo(BatchActionBarComponent);

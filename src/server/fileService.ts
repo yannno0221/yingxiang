@@ -1,4 +1,5 @@
 import fs from 'fs';
+import crypto from 'node:crypto';
 import path from 'path';
 import { execFile } from 'child_process';
 import os from 'node:os';
@@ -46,6 +47,42 @@ async function readResponseLimited(response: Response, maxBytes: number): Promis
 
 export class FileService {
   private static defaultOutputDir = '';
+  private static outputHashCache = new Map<string, { size: number; modifiedAt: number; changedAt: number; sha256: string }>();
+  private static outputHashPending = new Map<string, Promise<string>>();
+
+  static async getOutputFileSha256(filePath: string): Promise<string> {
+    const outputRoot = path.resolve(this.getOutputDir());
+    const resolvedPath = path.resolve(filePath);
+    const relative = path.relative(outputRoot, resolvedPath);
+    if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw new Error('Output hash path is outside the output directory');
+
+    const stat = await fs.promises.stat(resolvedPath);
+    if (!stat.isFile()) throw new Error('Output hash target is not a file');
+    const key = process.platform === 'win32' ? resolvedPath.toLowerCase() : resolvedPath;
+    const cached = this.outputHashCache.get(key);
+    if (cached && cached.size === stat.size && cached.modifiedAt === stat.mtimeMs && cached.changedAt === stat.ctimeMs) return cached.sha256;
+    const pending = this.outputHashPending.get(key);
+    if (pending) return pending;
+
+    const hashPromise = new Promise<string>((resolve, reject) => {
+      const hash = crypto.createHash('sha256');
+      const stream = fs.createReadStream(resolvedPath);
+      stream.on('data', (chunk) => hash.update(chunk));
+      stream.on('error', reject);
+      stream.on('end', () => resolve(hash.digest('hex')));
+    }).then(async (sha256) => {
+      const after = await fs.promises.stat(resolvedPath);
+      if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || after.ctimeMs !== stat.ctimeMs) throw new Error('Output file changed during hash verification');
+      this.outputHashCache.set(key, { size: stat.size, modifiedAt: stat.mtimeMs, changedAt: stat.ctimeMs, sha256 });
+      if (this.outputHashCache.size > 256) {
+        const firstKey = this.outputHashCache.keys().next().value;
+        if (firstKey) this.outputHashCache.delete(firstKey);
+      }
+      return sha256;
+    }).finally(() => this.outputHashPending.delete(key));
+    this.outputHashPending.set(key, hashPromise);
+    return hashPromise;
+  }
 
   /**
    * Get current output directory

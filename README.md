@@ -47,9 +47,12 @@
 
 ---
 
-### 5. 桌面卡顿与自适应工具栏修复（1.1.2）
+### 5. 桌面卡顿与图片存储性能修复（1.1.3）
 
-- 窄窗口下画布工具栏保持原有左右分组；根据两组控件的实测自然宽度整体缩放，强制禁止项目名和节点数被 flex 压成竖排，也不缩放画布节点和整屏界面。
+- 拖动节点时稳定选中节点订阅，避免每个指针事件都重建选择列表和无关工具栏；智能对齐直接扫描节点并减少逐帧临时对象。
+- 平移/缩放只增量保存视口元数据，不再每次把完整节点图重写到 IndexedDB 与 SQLite；生图阶段进度仅更新内存，完成后再保存。
+- 当前图片若与已有输出文件 SHA-256 完全匹配，则将重复 Base64 结果/变体迁移为文件 URL并清理对应缓存；不同图像或缺失文件保持原样。大图使用异步解码与懒加载。
+- 保留原窗口和工具栏 UI；窄窗工具栏按控件自然宽度缩放，不缩放画布节点和整屏界面。
 - 桌面端保留 Windows 原生标题栏和窗口边框，工程大厅恢复原有网格布局。
 - 大厅升级时只清理三个已知内置示例工程；个人工程保留。参考图最多两张，按图一/图二顺序进入云端图片编辑或 ComfyUI 工作流。
 - 历史图库可以筛选本画布、其他画布或所有画布；反推节点同时提供英文提示词及中文译本。
@@ -81,7 +84,7 @@ npm.cmd run build
 - 只构建未安装目录：`npm.cmd run desktop:dir`
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
-- 安装包输出到 `release/AI-Infinite-Canvas-1.1.2-x64-Setup.exe`（约 119.5 MiB，未签名）。
+- 安装包输出到 `release/AI-Infinite-Canvas-1.1.3-x64-Setup.exe`（约 119.5 MiB，未签名）。
 - 当前工作区后续重打包的 Windows x64 安装包 SHA-256 记录在 HANDOFF.md 最新补充中；安装器未签名。
 - 交付前已运行全量测试、生产构建、Electron 安装器构建及打包版 smoke；测试数据和输出路径均使用隔离临时目录。
 
@@ -132,8 +135,8 @@ npm.cmd run smoke:desktop:lifecycle -- `
 
 ```json
 {
-  "version": "1.1.2",
-  "downloadUrl": "https://downloads.example.com/AI-Infinite-Canvas-1.1.2-x64-Setup.exe",
+  "version": "1.1.3",
+  "downloadUrl": "https://downloads.example.com/AI-Infinite-Canvas-1.1.3-x64-Setup.exe",
   "releaseNotes": "更新说明"
 }
 ```

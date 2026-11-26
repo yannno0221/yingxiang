@@ -763,3 +763,12 @@ d:\image agent\
 - 桌面安装器：`release/AI-Infinite-Canvas-1.1.2-x64-Setup.exe`，125279243 字节（约 119.5 MiB）；SHA-256：`FB4C8AD951BA957E07EACFDA913F9ECEF98188FAF250576786E1B57D309A88B3`；Authenticode 状态：未签名。
 - 最终验证：`npm.cmd test` **63 个测试文件、420 项全部通过**；`npm.cmd run build` 成功；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 成功（实际启动打包版 Electron，并验证本地 API、SQLite 与隔离输出目录）。`git diff --check` 通过。
 - 本次没有在当前账户运行安装器或卸载器，也没有改动用户项目和输出数据；需要用户手动运行安装器后，当前应用才会升级到 1.1.2。生命周期首装/升级/卸载仍留待可丢弃 Windows 账户或 Sandbox 验收。
+
+### 2026-11-26 补充：画布卡顿根因复核与 1.1.3 性能修复
+
+- 对用户当前 1.1.2 安装做只读核对：画布 SQLite 只有 2 个节点、0 条边，但节点 JSON 合计约 43.36 MB；两张图的当前结果与变体均重复内嵌 Data URI，并且对应输出文件已存在，文件字节与内嵌图片一致。该安装源 IndexedDB 文件约 686 MB。Renderer 私有内存约 244.5 MiB，GPU 子进程私有内存约 247 MiB。说明卡顿不需要“几百节点”才会出现：当前最大的已证实问题是图片 Base64 被重复装入状态/数据库、图像解码和绘制叠加；并非单纯节点数量过多。
+- 代码热路径也确认了多个放大器：节点位置每次指针更新都会重建全量选中 ID 列表；智能吸附每个拖动事件为全部节点重新 map/filter 并产生临时比较数组/对象；画布 onMoveEnd 对每次平移/缩放结束都触发完整节点/边自动保存与整图 SQLite JSON 同步；生图每次流式进度此前也会安排全图自动保存。上述路径可放大 UI 更新、内存复制、JSON 序列化与 SQLite 写入成本。
+- 1.1.3 修复：拖动时只保留稳定选中状态并避免无关工具栏刷新；智能吸附改为直接遍历 React Flow 节点、避免每帧临时数组/对象；平移/缩放以 250ms 防抖只更新 IndexedDB/SQLite 视口元数据，不重写图；生图进度仅改运行态内存，任务完成后再持久化；结果图启用 `loading="lazy"`、`decoding="async"`。
+- 对既有图片去重采取保守的逐字节校验：只有输出文件 SHA-256 与当前 Data URI 一致才迁移为轻量 `/outputs/` URL，并清理对应重复缓存项；哈希只在迁移校验请求中计算并按文件指纹缓存。变体索引缺失时按最新变体兼容处理；内容不一致、输出缺失、抠图或历史变体继续保留原图，防止引用错图/破图。未删除任何输出图片、工程或用户配置。
+- 验证：`npm.cmd test` **63 个测试文件、427 项全部通过**；`npm.cmd run build`、`npm.cmd run desktop:package`、`npm.cmd run smoke:desktop` 均通过；`git diff --check` 通过。桌面冒烟使用独立临时数据库/输出目录。
+- 1.1.3 安装器：`release/AI-Infinite-Canvas-1.1.3-x64-Setup.exe`，125280509 字节（约 119.5 MiB），SHA-256：`51491C0F529C4D64E64BE00CF2064D036047C9F6EE73C7CCD1B4ACB288F5DB70`，未签名。当前用户安装器未运行；运行后首次打开才会启用这些修复和安全的数据 URI 迁移。自动生命周期安装/卸载验收仍未做。

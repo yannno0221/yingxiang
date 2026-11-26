@@ -131,13 +131,7 @@ const CanvasInner: React.FC = () => {
         width: node.data?.width || node.measured?.width || node.width || 420,
         height: node.data?.height || node.measured?.height || node.height || 480,
       },
-      allNodes.map((n) => ({
-        id: n.id,
-        position: n.position,
-        width: n.data?.width || (n as any).measured?.width || n.width || 420,
-        height: n.data?.height || (n as any).measured?.height || n.height || 480,
-        hidden: n.hidden,
-      })),
+      allNodes,
       { snapThreshold, enabled: smartGuidesEnabled }
     );
 
@@ -658,7 +652,7 @@ const CanvasInner: React.FC = () => {
     >
       <CanvasHeader />
       <ContextToolbar />
-      <BatchActionBar />
+      {selectedNodeIds.length > 1 && <BatchActionBar />}
 
       {contextMenu && (
         <CanvasContextMenu

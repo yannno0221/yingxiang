@@ -2,7 +2,7 @@ import React from 'react';
 import { useViewport } from '@xyflow/react';
 import { useCanvasStore } from '../../store/canvasStore';
 
-export const SmartGuideOverlay: React.FC = () => {
+const SmartGuideOverlayComponent: React.FC = () => {
   const activeGuideLines = useCanvasStore((s) => s.activeGuideLines);
   const { x, y, zoom } = useViewport();
 
@@ -133,3 +133,5 @@ export const SmartGuideOverlay: React.FC = () => {
     </div>
   );
 };
+
+export const SmartGuideOverlay = React.memo(SmartGuideOverlayComponent);

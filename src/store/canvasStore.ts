@@ -198,9 +198,20 @@ export interface CanvasState {
 }
 
 let saveDebounceTimer: any = null;
+let viewportSaveDebounceTimer: any = null;
 const generationTasks = new Map<string, { controller: AbortController; previousStatus: CanvasNodeData['status']; previousError?: string }>();
 let historyPast: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 let historyFuture: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
+
+const sameIds = (left: string[], right: string[]) =>
+  left.length === right.length && left.every((id, index) => id === right[index]);
+
+const sameGuideLines = (left: SmartGuideLine[], right: SmartGuideLine[]) =>
+  left.length === right.length && left.every((line, index) => {
+    const candidate = right[index];
+    return line.id === candidate.id && line.type === candidate.type && line.position === candidate.position &&
+      line.label === candidate.label && line.start === candidate.start && line.end === candidate.end;
+  });
 
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   nodes: [],
@@ -220,7 +231,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   activeAnnotationNodeId: null,
   annotationDrafts: {},
 
-  setActiveGuideLines: (guides) => set({ activeGuideLines: guides }),
+  setActiveGuideLines: (guides) => set((state) =>
+    sameGuideLines(state.activeGuideLines, guides) ? state : { activeGuideLines: guides }
+  ),
   setAnnotationDraft: (nodeId, draft) => set((state) => ({ annotationDrafts: { ...state.annotationDrafts, [nodeId]: draft } })),
   clearAnnotationDraft: (nodeId) => set((state) => { const annotationDrafts = { ...state.annotationDrafts }; delete annotationDrafts[nodeId]; return { annotationDrafts }; }),
   startNodeAnnotation: (nodeId) => {
@@ -370,6 +383,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   onNodesChange: (changes) => {
+    const selectionMayHaveChanged = changes.some((change) =>
+      change.type === 'select' || change.type === 'add' || change.type === 'remove' || change.type === 'replace'
+    );
     set((state) => {
       // 1. Detect if any groupFrameNode moved and calculate delta
       const childDeltas = new Map<string, { dx: number; dy: number }>();
@@ -409,14 +425,20 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         });
       }
 
-      // Calculate current selected nodes from updated node list
+      // Position/dimension updates arrive at pointer frequency. Keep the
+      // selected-id array stable unless React Flow reports a selection change.
+      if (!selectionMayHaveChanged) return { nodes: updatedNodes };
+
       const selectedNodes = updatedNodes.filter((n) => n.selected);
       const selectedIds = selectedNodes.map((n) => n.id);
+      const selectedIdsChanged = !sameIds(state.selectedNodeIds, selectedIds);
 
       return {
         nodes: updatedNodes,
-        selectedNodeIds: selectedIds,
-        selectedNodeId: selectedIds.length > 0 ? selectedIds[0] : null,
+        ...(selectedIdsChanged ? {
+          selectedNodeIds: selectedIds,
+          selectedNodeId: selectedIds.length > 0 ? selectedIds[0] : null,
+        } : {}),
       };
     });
     if (changes.some((change) => change.type === 'remove' || change.type === 'add')) {
@@ -591,24 +613,35 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   setSelectedNodeId: (id) =>
-    set((state) => ({
-      selectedNodeId: id,
-      selectedNodeIds: id ? [id] : [],
-      nodes: state.nodes.map((n) => ({
-        ...n,
-        selected: n.id === id,
-      })),
-    })),
+    set((state) => {
+      const selectedNodeIds = id ? [id] : [];
+      const nodes = state.nodes.map((node) => {
+        const selected = node.id === id;
+        return node.selected === selected ? node : { ...node, selected };
+      });
+      if (state.selectedNodeId === id && sameIds(state.selectedNodeIds, selectedNodeIds) && nodes.every((node, index) => node === state.nodes[index])) {
+        return state;
+      }
+      return { selectedNodeId: id, selectedNodeIds, nodes };
+    }),
 
   setSelectedNodeIds: (ids) =>
-    set((state) => ({
-      selectedNodeIds: ids,
-      selectedNodeId: ids.length > 0 ? ids[0] : null,
-      nodes: state.nodes.map((n) => ({
-        ...n,
-        selected: ids.includes(n.id),
-      })),
-    })),
+    set((state) => {
+      const selectedNodeIds = [...new Set(ids)];
+      const selectedSet = new Set(selectedNodeIds);
+      const nodes = state.nodes.map((node) => {
+        const selected = selectedSet.has(node.id);
+        return node.selected === selected ? node : { ...node, selected };
+      });
+      if (sameIds(state.selectedNodeIds, selectedNodeIds) && nodes.every((node, index) => node === state.nodes[index])) {
+        return state;
+      }
+      return {
+        selectedNodeIds,
+        selectedNodeId: selectedNodeIds.length > 0 ? selectedNodeIds[0] : null,
+        nodes,
+      };
+    }),
 
   clearSelection: () =>
     set((state) => ({
@@ -620,8 +653,26 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   setSelectionMode: (mode) => set({ selectionMode: mode }),
 
   setViewport: (vp) => {
+    const previous = get().viewport;
+    if (previous.x === vp.x && previous.y === vp.y && previous.zoom === vp.zoom) return;
     set({ viewport: vp });
-    get().triggerAutoSave();
+    const projectId = useProjectStore.getState().activeProject?.id;
+    if (!projectId) return;
+    if (viewportSaveDebounceTimer) clearTimeout(viewportSaveDebounceTimer);
+    viewportSaveDebounceTimer = setTimeout(async () => {
+      viewportSaveDebounceTimer = null;
+      if (useProjectStore.getState().activeProject?.id !== projectId) return;
+      const updatedAt = Date.now();
+      try {
+        await db.projects.update(projectId, { viewport: vp, updatedAt });
+        if (db.projectCards) await db.projectCards.update(projectId, { viewport: vp, updatedAt });
+        if (DesktopAdapter.isDesktop) {
+          void NativeBackendBridge.updateSqliteViewport(projectId, vp, updatedAt);
+        }
+      } catch (error) {
+        console.warn('Viewport save failed:', error);
+      }
+    }, 250);
   },
 
   addNode: (options = {}) => {
@@ -2122,12 +2173,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const controller = new AbortController();
     generationTasks.set(nodeId, { controller, previousStatus: node.data.status, previousError: node.data.error });
     const settings = useSettingsStore.getState();
+    // Keep transient generation state in memory; persist once when the task finishes.
     get().updateNodeData(nodeId, {
       status: 'generating',
       progress: 10,
       statusText: '正在解析构图与模型参数...',
       error: undefined,
-    });
+    }, false);
 
     try {
       const effectiveParams = {
@@ -2153,7 +2205,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         },
         (progress, statusText) => {
           if (!controller.signal.aborted && generationTasks.get(nodeId)?.controller === controller) {
-            get().updateNodeData(nodeId, { progress, statusText });
+            get().updateNodeData(nodeId, { progress, statusText }, false);
           }
         },
         controller.signal

@@ -19,7 +19,7 @@ import { ImageProcessor } from '../../services/imageProcessor';
 import { CompareModal } from './CompareModal';
 import { ColorPaletteModal } from './ColorPaletteModal';
 
-export const ContextToolbar: React.FC = () => {
+const ContextToolbarComponent: React.FC = () => {
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const selectedContext = useCanvasStore(useShallow((s) => {
@@ -237,3 +237,5 @@ export const ContextToolbar: React.FC = () => {
     </>
   );
 };
+
+export const ContextToolbar = React.memo(ContextToolbarComponent);

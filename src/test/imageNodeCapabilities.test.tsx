@@ -40,6 +40,14 @@ describe('ImageNode model capability controls', () => {
     expect(screen.getByRole('button', { name: /立即生成图像/ })).toHaveClass('image-generation-primary-action');
   });
 
+  it('loads finished full-resolution images lazily and decodes them asynchronously', () => {
+    const imageData = { ...node.data, status: 'success', resultImageUrl: 'data:image/png;base64,aW1hZ2U=' };
+    render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={imageData} selected /></ReactFlowProvider></ToastProvider>);
+    const image = screen.getByRole('img', { name: 'test prompt' });
+    expect(image).toHaveAttribute('loading', 'lazy');
+    expect(image).toHaveAttribute('decoding', 'async');
+  });
+
   it('shows ordered reference images without unverified role or weight controls', () => {
     const referenceData = {
       ...node.data,

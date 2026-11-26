@@ -47,7 +47,7 @@ import { CanvasEdgeType } from '../../types';
 import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { getStudioUiScale } from '../../services/responsiveUi';
 
-export const CanvasHeader: React.FC = () => {
+const CanvasHeaderComponent: React.FC = () => {
   const activeProject = useProjectStore((s) => s.activeProject);
   const closeProject = useProjectStore((s) => s.closeProject);
   const addNode = useCanvasStore((s) => s.addNode);
@@ -542,3 +542,5 @@ export const CanvasHeader: React.FC = () => {
     </>
   );
 };
+
+export const CanvasHeader = React.memo(CanvasHeaderComponent);

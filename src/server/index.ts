@@ -110,11 +110,17 @@ export function createBackendServer(options: BackendServerOptions = {}) {
       if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
         const extension = path.extname(filePath).toLowerCase();
         const stat = fs.statSync(filePath);
-        res.writeHead(200, {
+        const headers: Record<string, string | number> = {
           'Content-Type': MIME_TYPES[extension] || 'application/octet-stream',
           'Content-Length': stat.size,
           'X-Content-Type-Options': 'nosniff',
-        });
+        };
+        const verifyOutputHash = new URL(requestUrl, 'http://localhost').searchParams.get('verify') === 'sha256';
+        if (req.method === 'HEAD' && verifyOutputHash) {
+          try { headers['X-Content-SHA256'] = await FileService.getOutputFileSha256(filePath); }
+          catch { sendJson(res, 404, { error: 'Image not found' }); return; }
+        }
+        res.writeHead(200, headers);
         if (req.method === 'HEAD') res.end();
         else fs.createReadStream(filePath).pipe(res);
         return;

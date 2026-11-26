@@ -225,6 +225,8 @@ describe('Project Management Pro & Canvas Quick Search', () => {
         title: '测试节点',
       });
 
+      // Transient progress updates should not autosave the whole graph.
+      const updateNodeDataSpy = vi.spyOn(useCanvasStore.getState(), 'updateNodeData');
       // Mock generateImage with progress updates
       vi.spyOn(AIService, 'generateImage').mockImplementationOnce(
         async (params, config, onProgress) => {
@@ -246,6 +248,10 @@ describe('Project Management Pro & Canvas Quick Search', () => {
       const updated = useCanvasStore.getState().nodes.find((n) => n.id === node);
       expect(updated?.data.status).toBe('success');
       expect(updated?.data.resultImageUrl).toBe('https://example.com/res.png');
+      const transientUpdates = updateNodeDataSpy.mock.calls.filter(([, partial]) => typeof partial.statusText === 'string');
+      expect(transientUpdates).toHaveLength(3);
+      expect(transientUpdates.every(([, , persist]) => persist === false)).toBe(true);
+      updateNodeDataSpy.mockRestore();
     });
   });
 });

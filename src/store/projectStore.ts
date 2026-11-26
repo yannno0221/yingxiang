@@ -196,11 +196,15 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         }
         const proj = { ...storedProject, nodes, thumbnailUrl };
         if (imageUrlsChanged || thumbnailUrl !== storedProject.thumbnailUrl) {
-          await db.projects.update(id, {
-            nodes,
-            thumbnailUrl,
-            nodeCount: nodes.length,
-            updatedAt: Date.now(),
+          const updatedAt = Date.now();
+          await db.transaction('rw', db.projects, db.projectCards, async () => {
+            await db.projects.update(id, {
+              nodes,
+              thumbnailUrl,
+              nodeCount: nodes.length,
+              updatedAt,
+            });
+            await db.projectCards.update(id, { thumbnailUrl, nodeCount: nodes.length, updatedAt });
           });
           if (DesktopAdapter.isDesktop) {
             void NativeBackendBridge.syncToSqlite({

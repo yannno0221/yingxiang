@@ -1,5 +1,6 @@
 // @vitest-environment node
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -67,15 +68,39 @@ describe('Packaged desktop backend server', () => {
       outputDir,
     });
 
-    const outputHead = await fetch(`${baseUrl}/outputs/result.png`, { method: 'HEAD' });
+    const outputHead = await fetch(`${baseUrl}/outputs/result.png?verify=sha256`, { method: 'HEAD' });
     expect(outputHead.status).toBe(200);
     expect(outputHead.headers.get('content-length')).toBe('4');
+    expect(outputHead.headers.get('x-content-sha256')).toBe(crypto.createHash('sha256').update(Buffer.from([137, 80, 78, 71])).digest('hex'));
     expect(await outputHead.arrayBuffer()).toHaveProperty('byteLength', 0);
 
     const output = await fetch(`${baseUrl}/outputs/result.png`);
     expect(output.status).toBe(200);
     expect(output.headers.get('content-type')).toBe('image/png');
     expect(Buffer.from(await output.arrayBuffer())).toEqual(Buffer.from([137, 80, 78, 71]));
+  });
+
+  it('updates viewport metadata in SQLite without syncing the node graph', async () => {
+    const initialProject = {
+      project: { id: 'viewport-project', title: 'Viewport project', viewport: { x: 0, y: 0, zoom: 1 }, createdAt: 1, updatedAt: 1 },
+      nodes: [],
+      edges: [],
+    };
+    const syncResponse = await fetch(baseUrl + '/api/native/sqlite/sync', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(initialProject),
+    });
+    expect(syncResponse.status).toBe(200);
+
+    const viewport = { x: 240, y: -80, zoom: 0.6 };
+    const updateResponse = await fetch(baseUrl + '/api/native/sqlite/project/viewport', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId: 'viewport-project', viewport, updatedAt: 10 }),
+    });
+    expect(updateResponse.status).toBe(200);
+    expect(await updateResponse.json()).toMatchObject({ success: true });
+
+    const projectResponse = await fetch(baseUrl + '/api/native/sqlite/project?id=viewport-project');
+    expect((await projectResponse.json()).data.project.viewport).toEqual(viewport);
   });
 
   it('rejects cross-origin requests and only exposes safe output files', async () => {

@@ -59,6 +59,26 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       getSpy.mockRestore();
     });
 
+    it('migrates the latest inline image to its byte-verified output file when the legacy variation index is absent', async () => {
+      const inline = PlaceholderGenerator.createSvg('legacy output', '1:1');
+      const resolveOutput = vi.spyOn(NativeBackendBridge, 'resolveOutputUrl').mockResolvedValue('/outputs/legacy.png');
+      const node = {
+        id: 'legacy-output-node',
+        data: {
+          resultImageUrl: inline,
+          localPath: 'D:\\AI Infinite Canvas\\User\\outputs\\legacy.png',
+          variations: [{ id: 'latest', imageUrl: inline }],
+        },
+      };
+
+      const [restored] = await ImageCacheService.restoreProjectNodes([node]);
+
+      expect(resolveOutput).toHaveBeenCalledWith(node.data.localPath, inline);
+      expect(restored.data.resultImageUrl).toBe('/outputs/legacy.png');
+      expect(restored.data.variations[0].imageUrl).toBe('/outputs/legacy.png');
+      resolveOutput.mockRestore();
+    });
+
     it('fetches and stores remote image bytes before considering a URL recoverable', async () => {
       (ImageCacheService as any).memoryCache.clear();
       const blob = new (window as any).Blob(['cached-pixel'], { type: 'image/png' });
@@ -166,7 +186,7 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       await db.cachedImages.put({ id: 'disk-node::original', dataUrl: unrelated, mimeType: 'image/svg+xml', createdAt: 1 });
 
       const restored = await ImageCacheService.restoreProjectNodes([node]);
-      expect(resolveSpy).toHaveBeenCalledWith(node.data.localPath);
+      expect(resolveSpy).toHaveBeenCalledWith(node.data.localPath, result);
       expect(restored[0].data.resultImageUrl).toBe(outputUrl);
       expect(restored[0].data.variations[0].imageUrl).toBe(outputUrl);
       await ImageCacheService.pruneOutputBackedCaches(restored);

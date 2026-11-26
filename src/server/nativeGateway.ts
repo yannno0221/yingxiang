@@ -140,6 +140,13 @@ export class NativeGateway {
         return true;
       }
 
+      if (pathname === '/api/native/sqlite/project/viewport' && req.method === 'POST') {
+        const body = await parseBody();
+        const result = SqliteService.updateProjectViewport(body.projectId, body.viewport, body.updatedAt);
+        sendJson(result.success ? 200 : 400, result);
+        return true;
+      }
+
       if (pathname === '/api/native/sqlite/project' && req.method === 'DELETE') {
         const id = searchParams.get('id');
         if (!id) { sendJson(400, { error: 'Missing id query parameter' }); return true; }
