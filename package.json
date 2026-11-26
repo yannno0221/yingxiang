@@ -15,7 +15,8 @@
     "desktop:package": "npm run build:desktop && electron-builder --win nsis",
     "smoke:desktop": "node desktop/smoke-test.mjs",
     "smoke:desktop:lifecycle": "node desktop/installer-lifecycle-test.cjs",
-    "desktop:package:signed": "npm run build:desktop && electron-builder --win nsis --config.forceCodeSigning=true"
+    "desktop:package:signed": "npm run build:desktop && electron-builder --win nsis --config.forceCodeSigning=true",
+    "smoke:web": "vitest run src/test/publicWebServer.test.ts"
   },
   "dependencies": {
     "@types/jszip": "^3.4.0",

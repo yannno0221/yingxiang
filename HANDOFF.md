@@ -772,3 +772,9 @@ d:\image agent\
 - 对既有图片去重采取保守的逐字节校验：只有输出文件 SHA-256 与当前 Data URI 一致才迁移为轻量 `/outputs/` URL，并清理对应重复缓存项；哈希只在迁移校验请求中计算并按文件指纹缓存。变体索引缺失时按最新变体兼容处理；内容不一致、输出缺失、抠图或历史变体继续保留原图，防止引用错图/破图。未删除任何输出图片、工程或用户配置。
 - 验证：`npm.cmd test` **63 个测试文件、427 项全部通过**；`npm.cmd run build`、`npm.cmd run desktop:package`、`npm.cmd run smoke:desktop` 均通过；`git diff --check` 通过。桌面冒烟使用独立临时数据库/输出目录。
 - 1.1.3 安装器：`release/AI-Infinite-Canvas-1.1.3-x64-Setup.exe`，125280509 字节（约 119.5 MiB），SHA-256：`51491C0F529C4D64E64BE00CF2064D036047C9F6EE73C7CCD1B4ACB288F5DB70`，未签名。当前用户安装器未运行；运行后首次打开才会启用这些修复和安全的数据 URI 迁移。自动生命周期安装/卸载验收仍未做。
+### 2026-11-26 补充：Web 端 1.1.3 生产服务验收
+
+- Web 与 Electron 共用画布 UI 及 1.1.3 性能修复；浏览器中的项目和图像数据存于当前网站来源的 IndexedDB。Vite 本地开发服务器提供仅用于回环开发环境的原生模拟网关；公网生产 Web 不开放文件系统、SQLite、MCP 或本机 CLI 能力。
+- 修复公网生产服务对未知 `/api/*` 路由错误返回 `index.html` 的行为：目前统一返回带 `no-store` 的 JSON 404，健康检查也明确禁缓存；这使浏览器 `NativeBackendBridge` 能正确识别不支持的桌面接口并降级。
+- 新增 `npm.cmd run smoke:web`，以隔离 dist 临时目录启动真实 `server/prodServer.js`，验收首页、SPA 深链、JS 静态资源、生产版本健康信息、桌面原生 API 404 及代理目标校验。实际 1.1.3 dist 服务另行启动验证：首页/子路由 200、版本 1.1.3、桌面原生 API 404。
+- 本次验证：`npm.cmd test` **64 个测试文件、430 项通过**；`npm.cmd run build` 成功；`npm.cmd run smoke:web` **3 项通过**；`git diff --check` 通过。没有配置公网域名/服务器，因此这属于生产服务本机验收，并非公网部署验收。

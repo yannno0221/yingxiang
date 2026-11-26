@@ -15,7 +15,7 @@ const __dirname = path.dirname(__filename);
 const APP_VERSION = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8')).version;
 
 const PORT = Number(process.env.PORT || 8080);
-const DIST_DIR = path.resolve(__dirname, '../dist');
+const DIST_DIR = path.resolve(process.env.WEB_DIST_DIR || path.resolve(__dirname, '../dist'));
 
 const collabSecret = process.env.COLLAB_SECRET || '';
 const collabAdminToken = process.env.COLLAB_ADMIN_TOKEN || '';
@@ -52,7 +52,7 @@ const server = http.createServer(async (req, res) => {
 
   // 2. Health check
   if (url === '/api/health' || url === '/healthz') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(JSON.stringify({ status: 'healthy', uptime: process.uptime(), version: APP_VERSION, collaboration: { enabled: Boolean(collabSecret), activeRooms: collabGateway.activeRooms() } }));
     return;
   }
@@ -95,8 +95,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // 5. Static Asset Serving (SPA fallback to index.html)
+  // Public browser mode deliberately has no desktop filesystem, SQLite, MCP,
+  // or native-agent gateway. Return JSON 404 instead of the SPA HTML so feature
+  // detection and clients can degrade cleanly.
   const requestedPath = new URL(url, 'http://localhost').pathname;
+  if (requestedPath.startsWith('/api/')) {
+    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(JSON.stringify({ error: 'This API is not available in public web mode; browser data is stored in IndexedDB.' }));
+    return;
+  }
+
+  // 5. Static Asset Serving (SPA fallback to index.html)
   let filePath = resolvePathWithin(DIST_DIR, requestedPath);
   if (!filePath || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST_DIR, 'index.html');

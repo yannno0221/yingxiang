@@ -149,7 +149,7 @@ npm.cmd run smoke:desktop:lifecycle -- `
 npm.cmd run dev
 ```
 
-在浏览器打开 `http://localhost:5173`。Web 与 Electron 共用 React/画布界面源码；Web 使用浏览器 IndexedDB 保存项目，Electron 另有本地 SQLite 镜像和原生文件/窗口能力。
+在浏览器打开 `http://localhost:5173`。Web 与 Electron 共用 React/画布界面和 1.1.3 性能修复；本地 Vite 开发服务额外提供仅绑定回环来源的文件/SQLite 开发网关。浏览器项目仍以 IndexedDB 为主，Electron 才有 Windows 原生窗口、文件选择与 CLI 能力。
 
 **生产构建/服务：**
 
@@ -158,7 +158,15 @@ npm.cmd run build
 npm.cmd start
 ```
 
-`npm.cmd start` 启动 `server/prodServer.js`，为生产静态前端提供应用/API 服务。发布到公网前，按前文配置 `AI_PROXY_ALLOWED_HOSTS` 并以 HTTPS 同源部署；桌面版的 Explorer、原生文件夹对话框、本机 CLI 与 Electron 窗口控制不会出现在普通浏览器网页中。
+`npm.cmd start` 启动 `server/prodServer.js`，提供静态前端、受限 AI API 代理和可选的令牌协同。公网 Web 项目的持久化位置是用户自己的浏览器 IndexedDB（按网站来源隔离），不写入服务器 SQLite；桌面专用 `/api/native/*` 在公网 Web 服务中明确返回 JSON 404，避免与 SPA 页面混淆。桌面版 Explorer、原生文件夹对话框、本机 CLI 与 Electron 窗口控制不会出现在普通网页中。
+
+验证 Web 生产服务路由：
+
+```powershell
+npm.cmd run smoke:web
+```
+
+正式公网部署使用 Docker/Node 服务（或等效 Node 后端），并配置 `AI_PROXY_ALLOWED_HOSTS`、HTTPS 同源与必要的认证/访问控制。仅部署 Vite 静态目录到 Vercel 等静态托管时，不会自动提供本仓库 Node API 代理或协同服务。
 
 ### WorkBuddy / CodeBuddy 本地 Agent 排错
 
