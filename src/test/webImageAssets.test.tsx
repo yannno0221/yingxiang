@@ -73,14 +73,16 @@ describe('Web original/preview image assets', () => {
     expect(await db.imageAssetRefs.get('key:legacy-node')).toMatchObject({ assetId: reference.slice('web-image://'.length) });
   });
 
-  it('keeps an uncacheable image visible without persisting its Data URI', async () => {
+  it('does not decode the full-size source when thumbnail storage fails', async () => {
     const source = 'data:image/png;base64,aGVsbG8=';
-    vi.spyOn(WebImageAssetService, 'store').mockRejectedValue(new Error('QuotaExceededError'));
+    const store = vi.spyOn(WebImageAssetService, 'store').mockRejectedValue(new Error('QuotaExceededError'));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     render(<CanvasImage src={source} alt="Fallback image" />);
-    await waitFor(() => expect(screen.getByAltText('Fallback image')).toHaveAttribute('src', source));
+    await waitFor(() => expect(store).toHaveBeenCalled());
+    expect(screen.getByAltText('Fallback image')).not.toHaveAttribute('src', source);
     expect(await db.cachedImages.toArray()).toEqual([]);
   });
+
 
   it('renders the compact preview rendition from an asset ref and revokes its temporary object URL', async () => {
     const reference = await WebImageAssetService.store(new Blob(['original'], { type: 'image/png' }));

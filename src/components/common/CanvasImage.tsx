@@ -51,9 +51,9 @@ export const CanvasImage = React.forwardRef<HTMLImageElement, CanvasImageProps>(
       }
     }).catch((error) => {
       console.warn('Could not load stored image asset:', error);
-      // Preserve visibility for uncacheable cross-origin URLs or storage quota failures.
-      // The canvas save guard prevents this inline/remote fallback from entering project JSON.
-      if (!cancelled && !isAsset) setResolvedSrc(src);
+      // Only explicit original-rendition views may fall back to the source URL.
+      // Normal canvas and gallery thumbnails must never decode a full-size source on storage failure.
+      if (!cancelled && !isAsset && rendition === 'original') setResolvedSrc(src);
     });
     return () => {
       cancelled = true;
