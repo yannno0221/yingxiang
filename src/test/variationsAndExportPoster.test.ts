@@ -42,10 +42,13 @@ describe('Node Variations History, Favorites & Canvas Poster Export', () => {
 
       let node = useCanvasStore.getState().nodes.find((n) => n.id === nodeId);
       expect(node?.data.resultImageUrl).toBe('https://example.com/v1.png');
+      expect(node?.data.resultPrompt).toBe('Concept car initial version');
+      expect(node?.data.variations?.[0].prompt).toBe('Concept car initial version');
       expect(node?.data.variations?.length).toBe(1);
       expect(node?.data.activeVariationIndex).toBe(0);
 
       // 2nd Generation (Iteration)
+      useCanvasStore.getState().updateNodeParams(nodeId, { prompt: 'Concept car initial version, electric racing coupe' });
       vi.spyOn(AIService, 'generateImage').mockResolvedValueOnce({
         imageUrl: 'https://example.com/v2.png',
         effectiveRatio: '16:9',
@@ -58,6 +61,9 @@ describe('Node Variations History, Favorites & Canvas Poster Export', () => {
 
       node = useCanvasStore.getState().nodes.find((n) => n.id === nodeId);
       expect(node?.data.resultImageUrl).toBe('https://example.com/v2.png');
+      expect(node?.data.resultPrompt).toBe('Concept car initial version, electric racing coupe');
+      expect(node?.data.variations?.[0].prompt).toBe('Concept car initial version');
+      expect(node?.data.variations?.[1].prompt).toBe('Concept car initial version, electric racing coupe');
       expect(node?.data.variations?.length).toBe(2);
       expect(node?.data.activeVariationIndex).toBe(1);
 
@@ -65,6 +71,7 @@ describe('Node Variations History, Favorites & Canvas Poster Export', () => {
       useCanvasStore.getState().switchNodeVariation(nodeId, 0);
       node = useCanvasStore.getState().nodes.find((n) => n.id === nodeId);
       expect(node?.data.resultImageUrl).toBe('https://example.com/v1.png');
+      expect(node?.data.resultPrompt).toBe('Concept car initial version');
       expect(node?.data.activeVariationIndex).toBe(0);
     });
 

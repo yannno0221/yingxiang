@@ -215,6 +215,13 @@ export class AIService {
     };
   }
 
+  private static formatProxyAllowlistError(baseUrl: string, message: string): string {
+    if (!/target host|allow.?list/i.test(message)) return message;
+    let host = '自定义服务域名';
+    try { host = new URL(baseUrl).hostname || host; } catch {}
+    return `公网 Web 代理未放行 API 域名 ${host}。请在站点部署环境的 AI_PROXY_ALLOWED_HOSTS 中加入该主机名（逗号分隔）并重新部署；网页不能自行放宽服务器代理。`;
+  }
+
   /**
    * Resilient fetcher that automatically routes remote API requests through local Vite
    * proxy middleware in browser mode to completely bypass CORS preflight restrictions.
@@ -715,7 +722,7 @@ export class AIService {
             errData?.error?.message ||
             errData?.message ||
             `API 请求错误: HTTP ${response.status} ${response.statusText}`;
-          throw new Error(errorMsg);
+          throw new Error(this.formatProxyAllowlistError(baseUrl, errorMsg));
         }
 
         onProgress?.(85, `正在转换与封装输出格式 (${effectiveFormat.toUpperCase()})...`);
@@ -1194,7 +1201,6 @@ export class AIService {
           message: '认证失败: API Key 无效或未授权 (HTTP 401)',
         };
       }
-
       if (response.status === 429) {
         return {
           ok: false,
@@ -1202,6 +1208,12 @@ export class AIService {
           status: 429,
           message: '请求受限: 账户配额耗尽或触发调用频率限制 (HTTP 429)',
         };
+      }
+
+      if (response.status === 403) {
+        const errorData = await response.json().catch(() => ({}));
+        const providerMessage = errorData?.error?.message || errorData?.message || `HTTP 403 ${response.statusText}`;
+        return { ok: false, latencyMs, status: 403, message: this.formatProxyAllowlistError(baseUrl, providerMessage) };
       }
 
       // If /models returned 404/405 (some private relays only expose /images/generations)
@@ -1328,6 +1340,11 @@ export class AIService {
             message: '认证失败: Claude x-api-key 无效 (HTTP 401)',
           };
         }
+        if (response.status === 403) {
+          const errData = await response.json().catch(() => ({}));
+          const providerMessage = errData?.error?.message || errData?.message || `HTTP 403 ${response.statusText}`;
+          return { ok: false, latencyMs, status: 403, message: this.formatProxyAllowlistError(baseUrl, providerMessage) };
+        }
         if (response.status === 429) {
           return {
             ok: false,
@@ -1371,6 +1388,12 @@ export class AIService {
           status: 401,
           message: '认证失败: API Key 无效或未授权 (HTTP 401)',
         };
+      }
+
+      if (response.status === 403) {
+        const errorData = await response.json().catch(() => ({}));
+        const providerMessage = errorData?.error?.message || errorData?.message || `HTTP 403 ${response.statusText}`;
+        return { ok: false, latencyMs, status: 403, message: this.formatProxyAllowlistError(baseUrl, providerMessage) };
       }
 
       if (response.status === 429) {
@@ -1699,7 +1722,7 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
         } catch {
           errMsg = errText.slice(0, 100) || errMsg;
         }
-        return { ok: false, models: [], message: `拉取失败: ${errMsg}` };
+        return { ok: false, models: [], message: `拉取失败: ${this.formatProxyAllowlistError(baseUrl, errMsg)}` };
       }
 
       const rawText = await res.text();
@@ -1728,7 +1751,8 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
 
       return { ok: true, models: unique, capabilities: catalog.capabilities, message: `成功拉取 ${unique.length} 个可用模型` };
     } catch (err: any) {
-      return { ok: false, models: [], message: `拉取失败: ${err?.message || err}` };
+      const errorMessage = err?.message || String(err);
+      return { ok: false, models: [], message: `拉取失败: ${this.formatProxyAllowlistError(baseUrl, errorMessage)}` };
     }
   }
 }

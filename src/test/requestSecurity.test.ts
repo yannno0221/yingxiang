@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import http from 'node:http';
-import { isLocalRequest, proxyRequest, resolvePathWithin } from '../../server/requestSecurity.js';
+import { getAllowedProxyHosts, isLocalRequest, proxyRequest, resolvePathWithin } from '../../server/requestSecurity.js';
 
 function request(remoteAddress: string, origin?: string) {
   return { socket: { remoteAddress }, headers: { host: '127.0.0.1:5173', ...(origin ? { origin } : {}) } } as any;
@@ -11,6 +11,13 @@ describe('request and native endpoint security', () => {
     expect(isLocalRequest(request('127.0.0.1', 'http://127.0.0.1:5173'))).toBe(true);
     expect(isLocalRequest(request('::ffff:127.0.0.1', 'http://attacker.example'))).toBe(false);
     expect(isLocalRequest(request('192.168.1.20', 'http://127.0.0.1:5173'))).toBe(false);
+  });
+
+  it('adds explicit custom provider hosts without dropping the built-in provider allowlist', () => {
+    expect(getAllowedProxyHosts('www.sub-coco.com,images.example.test')).toEqual([
+      'api.openai.com', 'api.anthropic.com', 'api.deepseek.com', 'api.siliconflow.cn', 'api.openrouter.ai',
+      'www.sub-coco.com', 'images.example.test',
+    ]);
   });
 
   it('keeps requested static files inside the configured output root', () => {

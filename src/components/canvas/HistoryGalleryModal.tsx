@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, Copy, Download, Images, Maximize2, PanelRight, Search, Star, Trash2, X } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useProjectStore } from '../../store/projectStore';
@@ -46,7 +47,8 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const [previewSpaceHeld, setPreviewSpaceHeld] = useState(false);
   const [previewImageLoaded, setPreviewImageLoaded] = useState(false);
   const previewViewportRef = useRef<HTMLDivElement>(null);
-  const previewDragRef = useRef({ active: false, pointerId: -1, startX: 0, startY: 0, originX: 0, originY: 0 });
+  const previewDragRef = useRef({ active: false, pointerId: -1, startX: 0, startY: 0, originX: 0, originY: 0, moved: false });
+  const suppressPreviewClickRef = useRef(false);
   const previewSpaceRef = useRef(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteConfirmAssets, setDeleteConfirmAssets] = useState<HistoryGalleryAsset[] | null>(null);
@@ -216,6 +218,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
       prompt: item.prompt,
       title: `${item.nodeTitle.replace(/ \(.*\)/, '')} (图库引入)`,
       resultImageUrl: item.url,
+      resultPrompt: item.prompt || undefined,
     });
     toast('已将图片放置到画布', 'success');
   };
@@ -352,15 +355,34 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
     if (!previewSpaceRef.current || event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    previewDragRef.current = { active: true, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: previewPan.x, originY: previewPan.y };
+    previewDragRef.current = { active: true, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: previewPan.x, originY: previewPan.y, moved: false };
   };
   const handlePreviewPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const drag = previewDragRef.current;
     if (!drag.active || drag.pointerId !== event.pointerId) return;
+    if (Math.abs(event.clientX - drag.startX) + Math.abs(event.clientY - drag.startY) > 3) drag.moved = true;
     setPreviewPan({ x: drag.originX + event.clientX - drag.startX, y: drag.originY + event.clientY - drag.startY });
   };
   const handlePreviewPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (previewDragRef.current.pointerId === event.pointerId) previewDragRef.current.active = false;
+    if (previewDragRef.current.pointerId !== event.pointerId) return;
+    const didMove = previewDragRef.current.moved;
+    previewDragRef.current.active = false;
+    // Pointer capture retargets the browser's trailing click to the viewport. Consume it
+    // so releasing a Space-drag never looks like a deliberate blank-area dismiss.
+    if (didMove) {
+      suppressPreviewClickRef.current = true;
+      window.setTimeout(() => { suppressPreviewClickRef.current = false; }, 0);
+    }
+  };
+
+  const handlePreviewBlankClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressPreviewClickRef.current) {
+      suppressPreviewClickRef.current = false;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (event.target === event.currentTarget) setPreviewItem(null);
   };
 
   useEffect(() => {
@@ -551,14 +573,14 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
                         {isSelected && <Check className="h-3 w-3" />}
                       </button>
                       {item.isFavorite && <Star className="absolute right-1.5 top-1.5 h-3.5 w-3.5 fill-[var(--color-accent)] text-[var(--color-accent)] drop-shadow" />}
-                      <div className="absolute inset-x-0 bottom-0 flex translate-y-full items-center justify-center gap-1 bg-[var(--color-paper)]/95 p-1 transition-transform group-hover:translate-y-0 group-focus-within:translate-y-0">
+                      <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-1 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper)]/95 p-1 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                         <button type="button" aria-label="放置到画布" onClick={(event) => { event.stopPropagation(); handleAddToCanvas(item); }} className="studio-primary-action rounded p-1" title="放置到画布中央">
                           <Images className="h-3 w-3" />
                         </button>
-                        <button type="button" aria-label="复制提示词" onClick={(event) => void handleCopyPrompt(item, event)} className="studio-control-muted rounded border p-1" title="复制提示词">
+                        <button type="button" aria-label="复制提示词" onClick={(event) => void handleCopyPrompt(item, event)} disabled={!item.prompt} className="studio-control-muted rounded border p-1 disabled:opacity-40" title="复制提示词">
                           {copiedId === item.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                         </button>
-                        <button type="button" aria-label="下载图片" onClick={(event) => { event.stopPropagation(); ImageProcessor.download(item.url, `canvas_asset_${item.id}.png`); }} className="studio-control-muted rounded border p-1" title="下载图片">
+                        <button type="button" aria-label="下载图片" onClick={(event) => { event.stopPropagation(); void ImageProcessor.download(item.url, `canvas_asset_${item.id}.png`); }} className="studio-control-muted rounded border p-1" title="下载图片">
                           <Download className="h-3 w-3" />
                         </button>
                         <button type="button" aria-label="删除图片" onClick={(event) => { event.stopPropagation(); handleDelete([item]); }} className="studio-control-muted rounded border p-1 hover:text-[var(--color-bad)]" title="删除图片">
@@ -596,27 +618,28 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
         </div>
       )}
 
-      {previewItem && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-3 sm:p-6" onClick={() => setPreviewItem(null)}>
-          <section role="dialog" aria-modal="true" aria-label="图片原图预览" className="relative flex h-[94dvh] w-[96vw] max-w-[1440px] flex-col overflow-hidden rounded-lg border border-white/15 bg-[var(--color-paper-2)] text-[var(--color-ink)] shadow-2xl" onClick={(event) => event.stopPropagation()}>
+      {previewItem && createPortal(
+        <div data-testid="history-gallery-preview-backdrop" className="fixed inset-0 flex items-center justify-center bg-black/90 p-3 sm:p-6" style={{ zIndex: 2147483647 }} onClick={handlePreviewBlankClick}>
+          <section role="dialog" aria-modal="true" aria-label="图片原图预览" className="relative flex h-[94dvh] w-[96vw] max-w-[1440px] flex-col overflow-hidden rounded-lg border border-white/15 bg-[var(--color-paper-2)] text-[var(--color-ink)] shadow-2xl" onClick={(event) => { event.stopPropagation(); if (!(event.target as HTMLElement).closest('button, a, input, select, textarea, img')) setPreviewItem(null); }}>
             <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-rule)] px-3 py-2">
               <div className="min-w-0"><p className="truncate text-xs font-medium">{previewItem.nodeTitle}</p><p className="truncate text-[10px] text-[var(--color-muted)]">原图预览 · {previewZoom.toFixed(1)}×</p></div>
               <div className="flex shrink-0 items-center gap-2 text-[10px] text-[var(--color-muted)]"><span className="hidden md:inline">Alt+滚轮缩放 · 空格+拖拽移动 · 滚轮上下查看</span><button type="button" onClick={() => { setPreviewZoom(1); setPreviewPan({ x: 0, y: 0 }); }} className="studio-control-muted rounded border px-2 py-1">重置</button><button type="button" onClick={() => setPreviewItem(null)} aria-label="关闭预览" className="studio-control-muted rounded border p-1.5"><X className="h-4 w-4" /></button></div>
             </header>
-            <div ref={previewViewportRef} className={'relative min-h-0 min-w-0 flex-1 overflow-hidden overscroll-contain bg-black ' + (previewSpaceHeld ? 'cursor-grab active:cursor-grabbing' : 'cursor-default')} onClick={(event) => { if (event.target === event.currentTarget) setPreviewItem(null); }} onWheel={handlePreviewWheel} onPointerDown={handlePreviewPointerDown} onPointerMove={handlePreviewPointerMove} onPointerUp={handlePreviewPointerUp} onPointerCancel={handlePreviewPointerUp}>
+            <div ref={previewViewportRef} className={'relative min-h-0 min-w-0 flex-1 overflow-hidden overscroll-contain bg-black ' + (previewSpaceHeld ? 'cursor-grab active:cursor-grabbing' : 'cursor-default')} onClick={handlePreviewBlankClick} onWheel={handlePreviewWheel} onPointerDown={handlePreviewPointerDown} onPointerMove={handlePreviewPointerMove} onPointerUp={handlePreviewPointerUp} onPointerCancel={handlePreviewPointerUp}>
               {!previewImageLoaded && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center text-xs text-white/60">正在加载原图…</div>}
-              <div className="absolute inset-0 flex items-center justify-center" onClick={(event) => { if (event.target === event.currentTarget) setPreviewItem(null); }} style={{ transform: 'translate(' + previewPan.x + 'px, ' + previewPan.y + 'px) scale(' + previewZoom + ')', transformOrigin: 'center center' }}>
-                <CanvasImage src={previewItem.url} rendition="original" alt={previewItem.prompt} draggable={false} onLoad={() => setPreviewImageLoaded(true)} onError={async (event) => { event.currentTarget.src = await ImageCacheService.recoverImage(previewItem.url, previewItem.prompt); setPreviewImageLoaded(true); }} className="max-h-[calc(94dvh-150px)] max-w-[calc(96vw-48px)] select-none object-contain" />
+              <div className="absolute inset-0 flex items-center justify-center" onClick={handlePreviewBlankClick} style={{ transform: 'translate(' + previewPan.x + 'px, ' + previewPan.y + 'px) scale(' + previewZoom + ')', transformOrigin: 'center center' }}>
+                <CanvasImage src={previewItem.url} rendition="original" alt={previewItem.prompt || previewItem.nodeTitle} draggable={false} onDragStart={(event) => event.preventDefault()} onLoad={() => setPreviewImageLoaded(true)} onError={async (event) => { event.currentTarget.src = await ImageCacheService.recoverImage(previewItem.url, previewItem.prompt); setPreviewImageLoaded(true); }} className="max-h-[calc(94dvh-150px)] max-w-[calc(96vw-48px)] select-none object-contain" />
               </div>
               {previewIndex > 0 && <button type="button" aria-label="上一张图片" onClick={() => navigatePreview(-1)} className="absolute left-3 top-1/2 z-20 -translate-y-1/2 rounded-full border border-white/20 bg-black/55 p-2 text-white hover:bg-black/80"><ChevronLeft className="h-6 w-6" /></button>}
               {previewIndex >= 0 && previewIndex < filteredAssets.length - 1 && <button type="button" aria-label="下一张图片" onClick={() => navigatePreview(1)} className="absolute right-3 top-1/2 z-20 -translate-y-1/2 rounded-full border border-white/20 bg-black/55 p-2 text-white hover:bg-black/80"><ChevronRight className="h-6 w-6" /></button>}
             </div>
             <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-[var(--color-rule)] px-3 py-2.5">
-              <div className="min-w-0"><p className="truncate text-[11px] font-medium">{previewItem.prompt || '无提示词'}</p><p className="mt-1 text-[10px] text-[var(--color-muted)]">{previewIndex >= 0 ? (previewIndex + 1) + ' / ' + filteredAssets.length : ''}</p></div>
+              <div className="min-w-0 flex-1"><p className="truncate text-[11px] font-medium">{previewItem.nodeTitle}</p><p className="mt-1 line-clamp-2 max-h-10 overflow-y-auto text-[10px] leading-4 text-[var(--color-muted)]" title={previewItem.prompt}>{previewItem.prompt || '导入图片 · 未记录生成提示词'}</p><p className="mt-1 text-[10px] text-[var(--color-muted)]">{previewIndex >= 0 ? (previewIndex + 1) + ' / ' + filteredAssets.length : ''}</p></div>
               <button type="button" onClick={() => handleAddToCanvas(previewItem)} className="shrink-0 studio-primary-action rounded px-2.5 py-1.5 text-[11px] font-semibold">放置到画布</button>
             </footer>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

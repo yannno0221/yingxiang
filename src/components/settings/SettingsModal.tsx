@@ -3,7 +3,6 @@ import {
   X,
   Palette,
   KeyRound,
-  Sliders,
   Folder,
   FolderOpen,
   Upload,
@@ -35,7 +34,6 @@ import { WALLPAPER_PRESETS } from '../../assets/presets';
 import { useToast } from '../common/Toast';
 import { DesktopAdapter } from '../../services/desktopAdapter';
 import { NativeBackendBridge, NativeHealthInfo } from '../../services/nativeBackendBridge';
-import { AspectRatio, Quality, ImageFormat } from '../../types';
 import { ConnectionTestResult } from '../../services/api';
 import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { WallpaperField } from '../common/WallpaperField';
@@ -74,6 +72,7 @@ export const SettingsModal: React.FC = () => {
   const [isFetchingTextModels, setIsFetchingTextModels] = useState(false);
   const [textModelFetchMsg, setTextModelFetchMsg] = useState<string | null>(null);
   const [nativeInfo, setNativeInfo] = useState<NativeHealthInfo | null>(null);
+  const isPublicWebMode = !nativeInfo;
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [isChoosingOutputDirectory, setIsChoosingOutputDirectory] = useState(false);
 
@@ -88,10 +87,6 @@ export const SettingsModal: React.FC = () => {
   }, [isSettingsOpen]);
 
   // Generation defaults
-  const defaultModel = useSettingsStore((s) => s.defaultModel);
-  const defaultRatio = useSettingsStore((s) => s.defaultRatio);
-  const defaultQuality = useSettingsStore((s) => s.defaultQuality);
-  const defaultFormat = useSettingsStore((s) => s.defaultFormat);
 
   // 1. Image Generation Engine credentials
   const imageApiKey = useSettingsStore((s) => s.imageApiKey);
@@ -395,17 +390,7 @@ export const SettingsModal: React.FC = () => {
               </span>
             </button>
 
-            <button
-              onClick={() => setActiveTab('defaults')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
-                activeTab === 'defaults'
-                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5 text-slate-300" />
-              <span>生图参数预设</span>
-            </button>
+
 
             <button
               onClick={() => setActiveTab('system')}
@@ -458,11 +443,7 @@ export const SettingsModal: React.FC = () => {
                   {updateCheckResult?.status === 'current' && <p role="status" className="mt-3 rounded-md border border-[var(--color-ok)] bg-[var(--color-ok-soft)] px-3 py-2 text-xs text-[var(--color-ok)]">当前已是清单中的最新版本 v{updateCheckResult.latestVersion}。</p>}
                   {updateCheckResult?.status === 'available' && <div role="status" className="mt-3 rounded-md border border-[var(--color-cool)] bg-[var(--color-cool-soft)] p-3 text-xs text-[var(--color-ink)]"><p className="font-semibold">发现新版本 v{updateCheckResult.latestVersion}</p>{updateCheckResult.manifest.releaseNotes && <p className="mt-1 whitespace-pre-wrap text-[var(--color-ink-2)]">{updateCheckResult.manifest.releaseNotes}</p>}<button type="button" onClick={() => void DesktopAdapter.openExternal(updateCheckResult.manifest.downloadUrl)} className="studio-primary-action mt-3 inline-flex min-h-9 items-center gap-2 rounded-md border px-3 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><DownloadCloud className="h-3.5 w-3.5" />打开安装包下载</button></div>}
                 </div>
-                <details className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-4 text-xs text-[var(--color-ink-2)]">
-                  <summary className="cursor-pointer font-medium text-[var(--color-ink)]">发布者如何提供更新清单</summary>
-                  <pre className="mt-3 overflow-x-auto rounded-md bg-[var(--color-paper-3)] p-3 text-[10px] leading-relaxed">{JSON.stringify({ version: '1.1.2', downloadUrl: 'https://downloads.example.com/AI-Infinite-Canvas-Setup.exe', releaseNotes: '本次更新说明' }, null, 2)}</pre>
-                  <p className="mt-2 leading-relaxed">把 JSON 放在 HTTPS 静态地址，并将下载地址指向已签名安装包。没有发布清单时，仍可沿用“下载新版安装器并直接运行”的手动升级方式；卸载程序会另行保留本地数据。</p>
-                </details>
+
               </section>
             )}
 
@@ -790,9 +771,10 @@ export const SettingsModal: React.FC = () => {
                                 : 'bg-red-950/40 border-red-500/40 text-red-300'
                             }`}
                           >
-                            <span>{imageTestResult.message}</span>
+                            <span title={imageTestResult.message}>{imageTestResult.message}</span>
                           </div>
                         )}
+                        {imageTestResult?.status === 403 && imageTestResult.message.includes('AI_PROXY_ALLOWED_HOSTS') && <p role="note" className="text-[10px] leading-relaxed text-slate-400">把完整主机名加入公网站点部署环境的 AI_PROXY_ALLOWED_HOSTS 后重启/重新部署。网页不会自动放宽代理域名限制。</p>}
                       </div>
                     </div>
                   ) : (
@@ -954,6 +936,8 @@ export const SettingsModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => updateSettings({ agentExecutionMode: 'desktop-agent' })}
+                        disabled={isPublicWebMode}
+                        title={isPublicWebMode ? '公网 Web 无法访问本机 CLI；请使用桌面版或本机开发服务' : undefined}
                         className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
                           agentExecutionMode === 'desktop-agent'
                             ? 'bg-white text-black shadow-sm'
@@ -964,6 +948,7 @@ export const SettingsModal: React.FC = () => {
                         <span>模式 B：本机 CLI / Agent 账号托管</span>
                       </button>
                     </div>
+                    {isPublicWebMode && <p role="note" className="px-1 text-[10px] leading-relaxed text-slate-400">公网 Web 运行在浏览器沙箱中，无法访问本机 CLI、进程或 127.0.0.1 服务。要使用本机账号，请打开桌面版，或在本机运行 Web 开发服务。</p>}
                   </div>
 
                   {agentExecutionMode === 'desktop-agent' ? (
@@ -1021,7 +1006,7 @@ export const SettingsModal: React.FC = () => {
                       {/* Communication Channel (Bridge Type) */}
                       {desktopAgentType === 'codebuddy-cli' ? (
                         <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-slate-300">
-                          固定调用本机 <span className="font-mono text-white">codebuddy --print</span>，复用当前 Windows 用户的中国站 CLI 登录和模型配置。这个 CLI 版本的 ACP authenticate 会卡住，所以不把 ACP 暴露为可选路径。
+                          {isPublicWebMode ? <>公网 Web 无法访问本机进程；此连接需要桌面版或本机开发服务。<span className="font-mono text-white">codebuddy --print</span> 只会在本机服务端执行。</> : <>固定调用本机 <span className="font-mono text-white">codebuddy --print</span>，复用当前 Windows 用户的中国站 CLI 登录和模型配置。这个 CLI 版本的 ACP authenticate 会卡住，所以不把 ACP 暴露为可选路径。</>}
                         </div>
                       ) : (
                         <div className="space-y-2">
@@ -1085,7 +1070,7 @@ export const SettingsModal: React.FC = () => {
                         </div>
                         <p className="text-[11px] text-slate-400 leading-relaxed">
                           {desktopAgentType === 'codebuddy-cli'
-                            ? '当前接入是 CodeBuddy CLI，不是 WorkBuddy。它使用当前 Windows 用户的中国站 CLI 登录；模型由 CodeBuddy CLI 配置，实际额度由 CodeBuddy 账号管理。由于 ACP authenticate 在当前 CLI 版本会超时，CodeBuddy 固定走本机 CLI 管道。'
+                            ? isPublicWebMode ? '公网网页运行在浏览器沙箱中，不能调用这台电脑上的 CodeBuddy CLI。请使用桌面版，或在本机通过 Vite 开发服务打开画布。' : '当前接入是 CodeBuddy CLI，不是 WorkBuddy。它使用当前 Windows 用户的中国站 CLI 登录；模型由 CodeBuddy CLI 配置，实际额度由 CodeBuddy 账号管理。由于 ACP authenticate 在当前 CLI 版本会超时，CodeBuddy 固定走本机 CLI 管道。'
                             : desktopAgentType === 'workbuddy'
                             ? 'WorkBuddy 127.0.0.1:18488 仅提供桌面端健康探测，不提供聊天接口；此旧连接不能作为聊天服务。'
                             : desktopAgentType === 'custom-local'
@@ -1099,11 +1084,12 @@ export const SettingsModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={handleTestDesktopAgent}
-                          disabled={isTestingDesktopAgent}
+                          disabled={isTestingDesktopAgent || isPublicWebMode}
+                          title={isPublicWebMode ? '公网 Web 无法连接本机 Agent/CLI' : undefined}
                           className="px-3 py-1.5 rounded-lg bg-white text-black font-semibold text-xs hover:bg-neutral-200 transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
                         >
                           <Activity className={`w-3.5 h-3.5 ${isTestingDesktopAgent ? 'animate-spin' : ''}`} />
-                          <span>{isTestingDesktopAgent ? '探测中...' : desktopAgentType === 'codebuddy-cli' ? '检查 CodeBuddy CLI' : '探测本地 Agent 状态'}</span>
+                          <span>{isTestingDesktopAgent ? '探测中...' : isPublicWebMode ? '公网 Web 不支持本机 Agent' : desktopAgentType === 'codebuddy-cli' ? '检查 CodeBuddy CLI' : '探测本地 Agent 状态'}</span>
                         </button>
 
                         {desktopAgentTestResult && (
@@ -1581,69 +1567,6 @@ export const SettingsModal: React.FC = () => {
 
             {/* ========================================================= */}
             {/* TAB 3: GENERATION DEFAULTS                                */}
-            {/* ========================================================= */}
-            {activeTab === 'defaults' && (
-              <div className="space-y-5">
-
-                {/* Aspect Ratio */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <label className="text-white font-medium">默认生图画幅比例 (Aspect Ratio)</label>
-                    <span className="text-[10px] text-slate-500">支持在节点上随时无损切换</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['auto', '1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9'] as AspectRatio[]).map((r) => (
-                      <button
-                        key={r}
-                        onClick={() => updateSettings({ defaultRatio: r })}
-                        className={`py-2 rounded-lg border text-center transition-colors text-xs font-mono ${
-                          defaultRatio === r
-                            ? 'bg-white/15 border-white text-white font-medium'
-                            : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
-                        }`}
-                      >
-                        {r === 'auto' ? 'AUTO (自适应)' : r}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Quality */}
-                <div className="space-y-2">
-                  <label className="text-white font-medium text-xs block">默认渲染画质 (Render Quality)</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['low', 'standard', 'high'] as Quality[]).map((q) => (
-                      <button
-                        key={q}
-                        onClick={() => updateSettings({ defaultQuality: q })}
-                        className={`py-2 rounded-lg border text-center transition-colors text-xs ${
-                          defaultQuality === q
-                            ? 'bg-white/15 border-white text-white font-medium'
-                            : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
-                        }`}
-                      >
-                        {q === 'low' && '低显存速览 (Low)'}
-                        {q === 'standard' && '标准均衡 (Standard)'}
-                        {q === 'high' && '高清精修 (High/HD)'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Global Fallback Model */}
-                <div className="space-y-1.5 pt-2 border-t border-white/10">
-                  <label className="text-white font-medium text-xs block">全局生图默认引擎模型</label>
-                  <input
-                    type="text"
-                    value={defaultModel}
-                    onChange={(e) => updateSettings({ defaultModel: e.target.value })}
-                    placeholder="输入全局默认生图模型 (如 dall-e-3 或 gpt-image-2.6)"
-                    className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none"
-                  />
-                </div>
-              </div>
-            )}
-
             {/* ========================================================= */}
             {/* TAB 4: STORAGE & NATIVE BACKEND SUITE                     */}
             {/* ========================================================= */}

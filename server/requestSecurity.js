@@ -4,6 +4,7 @@ import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 
+const DEFAULT_ALLOWED_PROXY_HOSTS = ['api.openai.com','api.anthropic.com','api.deepseek.com','api.siliconflow.cn','api.openrouter.ai'];
 const MAX_REQUEST_BYTES = 64 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 128 * 1024 * 1024;
 const proxyWindows = new Map();
@@ -48,6 +49,11 @@ export function resolvePathWithin(root, requestedPath) {
   const candidate = path.resolve(base, decoded.replace(/^[/\\]+/, ''));
   const relative = path.relative(base, candidate);
   return relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) ? null : candidate;
+}
+
+export function getAllowedProxyHosts(configuredHosts = process.env.AI_PROXY_ALLOWED_HOSTS || '') {
+  const extras = String(configuredHosts).split(',').map((host) => host.trim()).filter(Boolean);
+  return [...new Set([...DEFAULT_ALLOWED_PROXY_HOSTS, ...extras])];
 }
 
 function matchesAllowedHost(host, allowlist) {
@@ -100,7 +106,7 @@ export async function proxyRequest(req, res, rawUrl, options = {}) {
     let size = 0;
     for await (const chunk of req) { size += chunk.length; if (size > MAX_REQUEST_BYTES) { res.writeHead(413, {'Content-Type':'application/json'}); res.end(JSON.stringify({error:{message:'Request body exceeds 64 MiB'}})); return; } chunks.push(chunk); }
     const body = Buffer.concat(chunks);
-    const allowlist = options.allowedHosts || (process.env.AI_PROXY_ALLOWED_HOSTS || 'api.openai.com,api.anthropic.com,api.deepseek.com,api.siliconflow.cn,api.openrouter.ai').split(',').map((host) => host.trim()).filter(Boolean);
+    const allowlist = options.allowedHosts || getAllowedProxyHosts();
     const target = await resolveTarget(rawUrl, !!options.allowLocalTargets, allowlist);
     const transport = target.url.protocol === 'https:' ? https : http;
     const headers = {};

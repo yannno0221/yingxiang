@@ -7,9 +7,9 @@ import { applyThemeMode, getStoredThemeMode, normalizeThemeMode } from '../servi
 
 interface SettingsState extends AppSettings {
   isSettingsOpen: boolean;
-  settingsTab: 'appearance' | 'api' | 'defaults' | 'system' | 'updates';
-  setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'defaults' | 'system' | 'updates') => void;
-  setSettingsTab: (tab: 'appearance' | 'api' | 'defaults' | 'system' | 'updates') => void;
+  settingsTab: 'appearance' | 'api' | 'system' | 'updates';
+  setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'system' | 'updates') => void;
+  setSettingsTab: (tab: 'appearance' | 'api' | 'system' | 'updates') => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   toggleThemeMode: () => void;
   loadSettings: () => Promise<void>;

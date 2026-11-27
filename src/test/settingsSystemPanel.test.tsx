@@ -22,7 +22,17 @@ describe('System settings status panel', () => {
     expect(screen.queryByText('原生 MCP stdio 与实时协同网关')).not.toBeInTheDocument();
     expect(screen.queryByText('标准 MCP stdio 子进程通道')).not.toBeInTheDocument();
     expect(screen.queryByText('WebSocket 实时协同服务')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '生图参数预设' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '版本与更新' }));
+    expect(screen.queryByText('发布者如何提供更新清单')).toBeNull();
   });
+  it('explains and disables the local CodeBuddy CLI connector in public Web mode', async () => {
+    useSettingsStore.setState({ settingsTab: 'api', agentExecutionMode: 'desktop-agent', desktopAgentType: 'codebuddy-cli' });
+    render(<ToastProvider><SettingsModal /></ToastProvider>);
+    expect(await screen.findByRole('note')).toHaveTextContent('无法访问本机 CLI、进程或 127.0.0.1 服务');
+    expect(screen.getByRole('button', { name: /模式 B：本机 CLI/ })).toBeDisabled();
+  });
+
   it('chooses and immediately applies an output folder without manual path entry', async () => {
     const selectedPath = 'D:\\Studio\\AI Canvas';
     const nativeInfo: any = {

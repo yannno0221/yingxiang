@@ -91,6 +91,7 @@ export interface CanvasState {
     sourceImageUrl?: string;
     title?: string;
     resultImageUrl?: string;
+    resultPrompt?: string;
     edgeLabel?: string;
     mediaType?: 'image' | 'video';
     resultVideoUrl?: string;
@@ -730,6 +731,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         title,
         status: (resultImageUrl || resultVideoUrl) ? 'success' : 'idle',
         resultImageUrl,
+        resultPrompt: options.resultPrompt || (resultImageUrl && prompt && !prompt.startsWith('Imported: ') ? prompt : undefined),
         sourceImageUrl,
         mediaType,
         resultVideoUrl,
@@ -2259,15 +2261,16 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         existingVariations.push({
           id: 'var-prev-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
           imageUrl: node.data.resultImageUrl,
-          prompt: node.data.params.prompt,
+          prompt: node.data.resultPrompt || node.data.params.prompt,
           createdAt: node.data.completedAt || node.data.createdAt,
           aspectRatio: node.data.params.aspectRatio,
         });
       }
+      const generatedPrompt = effectiveParams.prompt || node.data.params.prompt;
       existingVariations.push({
         id: 'var-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
         imageUrl: durableImageUrl,
-        prompt: node.data.params.prompt,
+        prompt: generatedPrompt,
         createdAt: Date.now(),
         aspectRatio: result.effectiveRatio,
       });
@@ -2277,6 +2280,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         progress: 100,
         statusText: undefined,
         resultImageUrl: durableImageUrl,
+        resultPrompt: generatedPrompt,
         completedAt: Date.now(),
         variations: existingVariations,
         activeVariationIndex: existingVariations.length - 1,
@@ -2307,6 +2311,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const targetVar = node.data.variations[index];
     get().updateNodeData(nodeId, {
       resultImageUrl: targetVar.imageUrl,
+      resultPrompt: targetVar.prompt || node.data.resultPrompt || node.data.params.prompt,
       activeVariationIndex: index,
     });
     get().triggerAutoSave();
@@ -2347,6 +2352,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       parentId: nodeId,
       sourceImageUrl: targetVar.imageUrl,
       resultImageUrl: targetVar.imageUrl,
+      resultPrompt: targetVar.prompt,
       title: `${node.data.title.replace(' (Root)', '').slice(0, 10)} (分支 V${variationIndex + 1})`,
       edgeLabel: `🌿 变体分支 V${variationIndex + 1}`,
     });

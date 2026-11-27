@@ -32,6 +32,10 @@ describe('InfiniteCanvas Full Render & Multi-Select', () => {
       </ToastProvider>
     );
     expect(container).toBeDefined();
+    const header = container.querySelector('.canvas-header') as HTMLElement;
+    expect(header.style.left).toBe('50%');
+    expect(header.style.transform).toContain('translateX(-50%)');
+    expect(header.style.transformOrigin.replace(/\s+/g, ' ').trim()).toBe('center top');
   });
 
   it('drops a history gallery image onto the canvas as a new node', async () => {

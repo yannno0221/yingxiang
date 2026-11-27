@@ -150,6 +150,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   progress?: number;
   statusText?: string;
   resultImageUrl?: string;
+  resultPrompt?: string; // Prompt snapshot associated with the currently displayed generated result
   originalImageUrl?: string; // Backup before cutout
   hasCutout?: boolean;
   error?: string;

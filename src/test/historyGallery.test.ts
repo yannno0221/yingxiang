@@ -24,6 +24,14 @@ describe('History gallery assets', () => {
     expect(assets.map((asset) => asset.url)).toHaveLength(3);
   });
 
+  it('keeps the prompt snapshot associated with a result after the node prompt changes and across project reloads', () => {
+    const reopenedNode = { id: 'reopened-node', data: { title: 'Generated portrait', resultImageUrl: 'asset-result', resultPrompt: 'Prompt used for this image', params: { prompt: 'A later draft prompt' } } };
+    const assets = collectHistoryGalleryAssets([reopenedNode]);
+    expect(assets[0].prompt).toBe('Prompt used for this image');
+    const imported = collectHistoryGalleryAssets([{ id: 'imported', data: { title: 'photo.jpg', resultImageUrl: 'asset-imported', params: { prompt: 'Imported: photo' } } }]);
+    expect(imported[0].prompt).toBe('');
+  });
+
   it('removes selected images from node results and variations while restoring the next available variation', () => {
     const original = {
       id: 'node-a',

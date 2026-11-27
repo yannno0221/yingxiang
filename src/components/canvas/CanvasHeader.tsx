@@ -105,7 +105,9 @@ const CanvasHeaderComponent: React.FC = () => {
       const naturalContentWidth = primaryGroup.offsetWidth + toolsGroup.offsetWidth + 30;
       const availableWidth = Math.max(1, (header.parentElement?.clientWidth || window.innerWidth) - 28);
       const scale = getStudioUiScale(availableWidth, naturalContentWidth);
-      header.style.transform = `scale(${scale})`;
+      header.style.left = '50%';
+      header.style.transform = `translateX(-50%) scale(${scale})`;
+      header.style.transformOrigin = 'top center';
 
       const bottom = header.getBoundingClientRect().bottom;
       document.documentElement.style.setProperty('--studio-toolbar-bottom', `${Math.ceil(bottom + 10)}px`);

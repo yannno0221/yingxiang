@@ -100,6 +100,17 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
       expect(res.message).toContain('未配置生图 API Key');
     });
 
+    it('explains that a public Web deployment must explicitly allow the configured provider host', async () => {
+      const robustFetch = vi.spyOn(AIService, 'robustFetch').mockResolvedValue(new Response(JSON.stringify({ error: { message: 'Target host is not in the proxy allowlist' } }), { status: 403 }));
+      try {
+        const result = await AIService.testImageApiConnection({ apiKey: 'test-key', baseUrl: 'https://www.sub-coco.com/v1', model: 'gpt-image-2' });
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(403);
+        expect(result.message).toContain('www.sub-coco.com');
+        expect(result.message).toContain('AI_PROXY_ALLOWED_HOSTS');
+      } finally { robustFetch.mockRestore(); }
+    });
+
     it('should probe /models successfully and verify model availability', async () => {
       const fetchMock = vi.fn().mockResolvedValue({
         ok: true,
@@ -411,6 +422,16 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
       expect(res.ok).toBe(false);
       expect(res.models).toEqual([]);
       expect(res.message).toContain('请先填写 API Key');
+    });
+
+    it('explains public proxy allowlist failures when fetching models from a custom provider', async () => {
+      const robustFetch = vi.spyOn(AIService, 'robustFetch').mockResolvedValue(new Response(JSON.stringify({ error: { message: 'Target host is not in the proxy allowlist' } }), { status: 403 }));
+      try {
+        const result = await AIService.fetchAvailableModels({ apiKey: 'test-key', baseUrl: 'https://www.sub-coco.com/v1' });
+        expect(result.ok).toBe(false);
+        expect(result.message).toContain('www.sub-coco.com');
+        expect(result.message).toContain('AI_PROXY_ALLOWED_HOSTS');
+      } finally { robustFetch.mockRestore(); }
     });
 
     it('should fetch and deduplicate model list from OpenAI-compatible endpoint', async () => {

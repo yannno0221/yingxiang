@@ -71,9 +71,16 @@ export function collectHistoryGalleryAssets(nodes: GalleryNode[], project?: { id
     const data = node.data;
     if (!data) return;
 
+    const resultUrl = data.resultImageUrl || data.annotationPreviewUrl;
+    const variations = Array.isArray(data.variations) ? data.variations : [];
+    const activeVariation = variations[data.activeVariationIndex ?? variations.length - 1];
+    const resultPrompt = data.resultPrompt || activeVariation?.prompt ||
+      variations.find((variation: any) => variation.imageUrl === resultUrl)?.prompt ||
+      (typeof data.params?.prompt === 'string' && !data.params.prompt.startsWith('Imported: ') ? data.params.prompt : '');
+
     add({
-      url: data.resultImageUrl || data.annotationPreviewUrl,
-      prompt: data.params?.prompt || data.title || '',
+      url: resultUrl,
+      prompt: resultPrompt,
       nodeTitle: data.title || '生图节点',
       nodeId: node.id,
       model: data.params?.model,

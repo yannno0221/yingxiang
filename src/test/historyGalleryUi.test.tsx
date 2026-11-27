@@ -75,6 +75,9 @@ describe('History gallery drawer', () => {
     expect(styles).toContain('grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr))');
     const card = container.querySelector('article[draggable="true"]');
     expect(card).toBeTruthy();
+    const actionStrip = card!.querySelector('[aria-label="复制提示词"]')?.parentElement;
+    expect(actionStrip?.className).toContain('top-1.5');
+    expect(actionStrip?.className).not.toContain('translate-y-full');
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
     fireEvent.dragStart(card!, { dataTransfer });
     expect(dataTransfer.setData).toHaveBeenCalledWith(HISTORY_GALLERY_DRAG_TYPE, expect.stringContaining('data:image/png;base64,result'));
@@ -214,7 +217,7 @@ describe('History gallery drawer', () => {
       { id: 'gallery-first', sha256: '', originalBlob: firstOriginal, previewBlob: new Blob(['thumb-1'], { type: 'image/webp' }), mimeType: 'image/png', previewMimeType: 'image/webp', width: 4096, height: 3072, createdAt: 10 },
       { id: 'gallery-next', sha256: '', originalBlob: nextOriginal, previewBlob: new Blob(['thumb-2'], { type: 'image/webp' }), mimeType: 'image/jpeg', previewMimeType: 'image/webp', width: 2048, height: 2048, createdAt: 9 },
     ]);
-    const firstNode = { ...imageNode, data: { ...imageNode.data, title: 'First image', resultImageUrl: firstRef, params: { ...imageNode.data.params, prompt: 'First prompt' } } } as any;
+    const firstNode = { ...imageNode, data: { ...imageNode.data, title: 'First image', resultImageUrl: firstRef, resultPrompt: 'First prompt', params: { ...imageNode.data.params, prompt: 'Later prompt edit' } } } as any;
     const nextNode = { ...imageNode, id: 'gallery-node-next', data: { ...imageNode.data, title: 'Next image', resultImageUrl: nextRef, params: { ...imageNode.data.params, prompt: 'Next prompt' } } } as any;
     useCanvasStore.setState({ nodes: [firstNode, nextNode], edges: [] });
     useProjectStore.setState({ activeProjectId: 'current', activeProject: { id: 'current', name: 'Current canvas', nodes: [firstNode, nextNode], edges: [], createdAt: 1, updatedAt: 2, viewport: { x: 0, y: 0, zoom: 1 } } as any, projects: [] });
@@ -227,6 +230,9 @@ describe('History gallery drawer', () => {
     await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/webp' })));
     expect(globalThis.URL.createObjectURL).not.toHaveBeenCalledWith(firstOriginal);
     fireEvent.click(thumbnail.closest('article')!);
+    const backdrop = screen.getByTestId('history-gallery-preview-backdrop');
+    expect(backdrop.parentElement).toBe(document.body);
+    expect(backdrop).toHaveStyle({ zIndex: '2147483647' });
     const dialog = await screen.findByRole('dialog', { name: '图片原图预览' });
     await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalledWith(firstOriginal));
     const viewport = dialog.querySelector('.overscroll-contain') as HTMLDivElement;
@@ -243,14 +249,19 @@ describe('History gallery drawer', () => {
     fireEvent.pointerMove(viewport, { pointerId: 4, clientX: 160, clientY: 180 });
     fireEvent.pointerUp(viewport, { pointerId: 4, button: 0, clientX: 160, clientY: 180 });
     fireEvent.keyUp(window, { code: 'Space', key: ' ' });
+    fireEvent.click(viewport);
+    expect(screen.getByRole('dialog', { name: '图片原图预览' })).toBeInTheDocument();
     expect(imageStage.style.transform).not.toBe(beforePan);
     const beforeWheelPan = imageStage.style.transform;
     fireEvent.wheel(viewport, { deltaY: 90, deltaX: 0 });
     expect(imageStage.style.transform).not.toBe(beforeWheelPan);
 
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    await waitFor(() => expect(within(dialog).getByText('Next image')).toBeInTheDocument());
+    await waitFor(() => expect(within(dialog).getAllByText('Next image').length).toBeGreaterThan(0));
     await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalledWith(nextOriginal));
+    const previewImage = dialog.querySelector('img[alt="Next prompt"]')!;
+    fireEvent.click(previewImage);
+    expect(screen.getByRole('dialog', { name: '图片原图预览' })).toBeInTheDocument();
     const activeStage = dialog.querySelector('div[style*="transform:"]') as HTMLDivElement;
     fireEvent.click(activeStage);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '图片原图预览' })).toBeNull());

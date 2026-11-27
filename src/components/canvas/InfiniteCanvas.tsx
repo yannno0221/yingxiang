@@ -615,6 +615,7 @@ const CanvasInner: React.FC = () => {
         prompt: historyAsset.prompt,
         title: historyAsset.title + ' (图库引入)',
         resultImageUrl: historyAsset.url,
+        resultPrompt: historyAsset.prompt || undefined,
       });
       toast('已将历史图库图片放入画布', 'success');
       return;
