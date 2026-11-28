@@ -4,7 +4,7 @@ import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 
-const DEFAULT_ALLOWED_PROXY_HOSTS = ['api.openai.com','api.anthropic.com','api.deepseek.com','api.siliconflow.cn','api.openrouter.ai'];
+const DEFAULT_ALLOWED_PROXY_HOSTS = ['api.openai.com','api.anthropic.com','api.deepseek.com','api.siliconflow.cn','api.openrouter.ai','www.sub-coco.com'];
 const MAX_REQUEST_BYTES = 64 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 128 * 1024 * 1024;
 const proxyWindows = new Map();

@@ -795,3 +795,9 @@ d:\image agent\
 - 图库原图查看器通过 portal 渲染到 `document.body` 顶层；空格拖拽产生的 pointer-capture click 会被抑制，不再误关闭；点击图片不关闭，点击非图片空白区域关闭。四个图库操作按钮改为右上角独立悬浮，未激活时不与图片名混排；图片名称和提示词显示在缩略图下方。
 - 新增 `resultPrompt` 图片结果提示词快照：生图完成时与结果/变体一起保存，切换变体、图库放置/拖入画布和分支时同步；旧工程优先从对应变体恢复提示词，并跳过 `Imported:` 文件占位文案。验证覆盖 IndexedDB 保存、关闭/重开工程后的图库提示词读取。
 - 最终验证（2026-11-27）：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **66 个测试文件、444 项全部通过**；`npm.cmd run build` 成功（1749 modules）；`npm.cmd run smoke:web` **3 项通过**；`git diff --check` 通过。没有在公网上修改部署环境变量，也没有执行真实外部供应商 API 请求。
+### 2026-11-28 补充：公网自定义生图服务主机
+
+- 将用户当前配置的 `www.sub-coco.com` 加入严格精确的生产代理默认允许主机；原有官方主机仍保留，公网 DNS 必须解析为公网 IP，通配符/私网目标仍不放行。其他自定义服务仍可通过 `AI_PROXY_ALLOWED_HOSTS` 追加。
+- 生图 API、模型列表拉取的代理 allowlist 403 会显示该域名及配置提示；README 更新了部署配置方法。回归测试覆盖默认域与额外允许域。
+- CodeBuddy 是运行在用户电脑的本机 CLI。公网生产 Web 不具备调用用户电脑进程的本地后端；本机 Web 开发模式由 Vite 网关承载该能力，`start-web.bat` 指向 `http://localhost:5173/`。本轮没有从执行环境成功启动本机服务，因此未做真实 CodeBuddy 登录/聊天现场验证，也没有访问用户保存于公网站点来源下的浏览器 API Key。
+- 验收：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **66 个测试文件、444 项通过**；生产构建成功（1749 modules）；`smoke:web` 3 项通过；`git diff --check` 通过。需重新部署生产 Node 服务后，白名单变更才会在现有公网站点生效。

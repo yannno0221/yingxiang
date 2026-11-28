@@ -13,8 +13,9 @@ describe('request and native endpoint security', () => {
     expect(isLocalRequest(request('192.168.1.20', 'http://127.0.0.1:5173'))).toBe(false);
   });
 
-  it('adds explicit custom provider hosts without dropping the built-in provider allowlist', () => {
-    expect(getAllowedProxyHosts('www.sub-coco.com,images.example.test')).toEqual([
+  it('allows the configured image API host by default and preserves explicit extra hosts', () => {
+    expect(getAllowedProxyHosts()).toContain('www.sub-coco.com');
+    expect(getAllowedProxyHosts('images.example.test')).toEqual([
       'api.openai.com', 'api.anthropic.com', 'api.deepseek.com', 'api.siliconflow.cn', 'api.openrouter.ai',
       'www.sub-coco.com', 'images.example.test',
     ]);

@@ -74,7 +74,7 @@ npm.cmd run build
 ```
 
 ### 3. 公网部署的 API 代理 allowlist
-生产服务器默认只允许 OpenAI、Anthropic、DeepSeek、SiliconFlow 和 OpenRouter 官方 API 域名，目标主机必须解析到公网 IP。若使用自定义供应商，请在 Node 服务部署环境设置 `AI_PROXY_ALLOWED_HOSTS` 为逗号分隔的精确域名（可包含子域名），然后重启/重新部署；网页端不能自行扩展服务器 allowlist。内置官方域名会保留，环境变量用于追加可信主机。例如截图中的服务可设为 `AI_PROXY_ALLOWED_HOSTS=www.sub-coco.com`。仅在确认服务可信且确实使用该主机时才添加；不要加入环回地址、内网地址或通配符。
+生产服务器默认允许 OpenAI、Anthropic、DeepSeek、SiliconFlow、OpenRouter，以及截图中配置的 `www.sub-coco.com`，目标主机必须解析到公网 IP。其他自定义供应商可在 Node 服务部署环境中通过 `AI_PROXY_ALLOWED_HOSTS` 追加精确域名（支持子域名），网页端不能自行扩展代理白名单；追加后重启/重新部署服务。不要加入环回地址、内网地址或通配符。
 
 桌面开发服务仅绑定 `127.0.0.1`；原生文件、MCP 与本地 Agent 接口只接受本机同源请求。公网生产服务器不会启用旧版未鉴权协同 WebSocket；只有完成下方身份认证与房间令牌配置后才会开放协同。
 
