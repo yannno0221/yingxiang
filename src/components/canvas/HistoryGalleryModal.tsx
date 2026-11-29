@@ -572,19 +572,19 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
                       >
                         {isSelected && <Check className="h-3 w-3" />}
                       </button>
-                      {item.isFavorite && <Star className="absolute right-1.5 top-1.5 h-3.5 w-3.5 fill-[var(--color-accent)] text-[var(--color-accent)] drop-shadow" />}
-                      <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-1 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper)]/95 p-1 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                        <button type="button" aria-label="放置到画布" onClick={(event) => { event.stopPropagation(); handleAddToCanvas(item); }} className="studio-primary-action rounded p-1" title="放置到画布中央">
-                          <Images className="h-3 w-3" />
+                      {item.isFavorite && <div className="absolute bottom-2 left-2 z-10 flex h-7 w-7 items-center justify-center rounded-md border border-white/40 bg-black/85 text-white shadow-lg" aria-label="已收藏" title="已收藏"><Star className="h-4 w-4 fill-current" /></div>}
+                      <div aria-label="图片操作" className="absolute right-2 top-2 z-10 flex items-center gap-1.5 rounded-lg border border-white/45 bg-neutral-950/95 p-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.55)] backdrop-blur-sm">
+                        <button type="button" aria-label="放置到画布" onClick={(event) => { event.stopPropagation(); handleAddToCanvas(item); }} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/40 bg-white text-black shadow-sm transition-colors hover:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-white" title="放置到画布中央">
+                          <Images className="h-4 w-4" />
                         </button>
-                        <button type="button" aria-label="复制提示词" onClick={(event) => void handleCopyPrompt(item, event)} disabled={!item.prompt} className="studio-control-muted rounded border p-1 disabled:opacity-40" title="复制提示词">
-                          {copiedId === item.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                        <button type="button" aria-label="复制提示词" onClick={(event) => void handleCopyPrompt(item, event)} disabled={!item.prompt} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/35 bg-neutral-800 text-white transition-colors hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40" title="复制提示词">
+                          {copiedId === item.id ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                         </button>
-                        <button type="button" aria-label="下载图片" onClick={(event) => { event.stopPropagation(); void ImageProcessor.download(item.url, `canvas_asset_${item.id}.png`); }} className="studio-control-muted rounded border p-1" title="下载图片">
-                          <Download className="h-3 w-3" />
+                        <button type="button" aria-label="下载图片" onClick={(event) => { event.stopPropagation(); void ImageProcessor.download(item.url, `canvas_asset_${item.id}.png`); }} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/35 bg-neutral-800 text-white transition-colors hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-white" title="下载图片">
+                          <Download className="h-4 w-4" />
                         </button>
-                        <button type="button" aria-label="删除图片" onClick={(event) => { event.stopPropagation(); handleDelete([item]); }} className="studio-control-muted rounded border p-1 hover:text-[var(--color-bad)]" title="删除图片">
-                          <Trash2 className="h-3 w-3" />
+                        <button type="button" aria-label="删除图片" onClick={(event) => { event.stopPropagation(); handleDelete([item]); }} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/35 bg-neutral-800 text-white transition-colors hover:border-white hover:bg-white hover:text-black focus-visible:outline-2 focus-visible:outline-white" title="删除图片">
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </div>

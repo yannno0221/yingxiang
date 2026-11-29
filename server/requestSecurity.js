@@ -56,9 +56,25 @@ export function getAllowedProxyHosts(configuredHosts = process.env.AI_PROXY_ALLO
   return [...new Set([...DEFAULT_ALLOWED_PROXY_HOSTS, ...extras])];
 }
 
-function matchesAllowedHost(host, allowlist) {
+function allowedHostName(entry) {
+  let candidate = String(entry || '').trim();
+  if (!candidate) return '';
+  candidate = candidate.replace(/^([a-z][a-z0-9+.-]*:\/\/)\*\./i, '$1').replace(/^\*\./, '');
+  const bareHost = candidate.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/, 1)[0];
+  if (net.isIP(normalizeHost(bareHost))) return normalizeHost(bareHost);
+  try { return normalizeHost(new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate) ? candidate : 'http://' + candidate).hostname); }
+  catch { return ''; }
+}
+
+export function matchesAllowedHost(host, allowlist) {
   const target = normalizeHost(host);
-  return allowlist.some((entry) => { const allowed = normalizeHost(entry.trim().replace(/^\*\./, '')); return allowed && (target === allowed || target.endsWith('.' + allowed)); });
+  return allowlist.some((entry) => {
+    // Port belongs to the endpoint URL, not the allowlist identity. This lets
+    // a trusted host use its documented non-default port without widening the
+    // host allowlist or relaxing public-address checks.
+    const allowed = allowedHostName(entry);
+    return allowed && (target === allowed || target.endsWith('.' + allowed));
+  });
 }
 
 async function resolveTarget(rawUrl, allowLocalTargets, allowlist) {

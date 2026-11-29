@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { collectHistoryGalleryAssets, mergeHistoryGalleryAssets, parseHistoryGalleryDragPayload, removeHistoryAssetsFromNodes } from '../services/historyGallery';
 
 describe('History gallery assets', () => {
-  it('collects unique result, variation, and source images with stable drag-safe identity', () => {
+  it('collects generated results and variations but excludes source references', () => {
     const assets = collectHistoryGalleryAssets([
       {
         id: 'node-a',
         data: {
           title: 'Root',
           resultImageUrl: 'data:image/png;base64,result',
+          annotationPreviewUrl: 'data:image/png;base64,annotation-draft',
           params: { prompt: 'A scene', model: 'model-a', sourceImageUrl: 'data:image/png;base64,source' },
           variations: [
             { id: 'var-1', imageUrl: 'data:image/png;base64,var', prompt: 'Variant', createdAt: 12 },
@@ -19,9 +20,9 @@ describe('History gallery assets', () => {
       },
     ]);
 
-    expect(assets.map((asset) => asset.kind)).toEqual(['variation', 'result', 'source']);
+    expect(assets.map((asset) => asset.kind)).toEqual(['variation', 'result']);
     expect(new Set(assets.map((asset) => asset.id)).size).toBe(assets.length);
-    expect(assets.map((asset) => asset.url)).toHaveLength(3);
+    expect(assets.map((asset) => asset.url)).toEqual(['data:image/png;base64,var', 'data:image/png;base64,result']);
   });
 
   it('keeps the prompt snapshot associated with a result after the node prompt changes and across project reloads', () => {

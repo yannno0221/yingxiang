@@ -23,10 +23,10 @@ export const DesktopTitleBar: React.FC = () => {
   if (!bridge) return null;
 
   return (
-    <header className="app-brand-strip" aria-label="AI 无限画布应用标题栏">
+    <header className="app-brand-strip" aria-label="应象应用标题栏">
       <div className="app-brand-strip__identity">
         <span className="app-brand-strip__mark"><img src="/icon.ico" alt="" width="18" height="18" /></span>
-        <span className="app-brand-strip__name">AI 无限画布</span>
+        <span className="app-brand-strip__name">应象</span>
       </div>
     </header>
   );

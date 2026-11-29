@@ -1,7 +1,7 @@
 {
   "name": "ai-infinite-canvas",
   "private": true,
-  "version": "1.1.4",
+  "version": "1.1.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -56,8 +56,8 @@
   "main": "desktop-build/main.cjs",
   "build": {
     "appId": "com.ai.infinitecanvas.desktop",
-    "productName": "AI Infinite Canvas",
-    "artifactName": "AI-Infinite-Canvas-${version}-${arch}-Setup.${ext}",
+    "productName": "应象",
+    "artifactName": "应象-${version}-${arch}-Setup.${ext}",
     "directories": {
       "output": "release"
     },
@@ -86,13 +86,14 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "AI Infinite Canvas",
-      "deleteAppDataOnUninstall": false
+      "shortcutName": "应象",
+      "deleteAppDataOnUninstall": false,
+      "include": "desktop/installer-rebrand.nsh"
     },
     "electronDownload": {
       "mirror": "https://npmmirror.com/mirrors/electron/"
     }
   },
-  "description": "本地优先的 AI 无限画布桌面工作台",
-  "author": "AI Infinite Canvas"
+  "description": "应象 - 本地优先的 AI 视觉创作桌面工作台",
+  "author": "应象"
 }

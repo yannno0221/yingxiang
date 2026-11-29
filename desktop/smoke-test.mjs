@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const appExecutable = path.resolve('release/win-unpacked/AI Infinite Canvas.exe');
+const appExecutable = path.resolve('release/win-unpacked/应象.exe');
 if (!fs.existsSync(appExecutable)) throw new Error(`Packaged desktop executable is missing: ${appExecutable}`);
 
 const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-canvas-desktop-smoke-'));
@@ -53,7 +53,7 @@ try {
   const rendererResponse = await fetch(`${backendUrl}/`);
   assert.equal(rendererResponse.status, 200);
   assert.match(rendererResponse.headers.get('content-type') || '', /text\/html/);
-  assert.match(await rendererResponse.text(), /AI Infinite Canvas|root/i);
+  assert.match(await rendererResponse.text(), /应象|root/i);
 
   const nativeApiResponse = await fetch(`${backendUrl}/api/native/fs/output-dir`);
   assert.equal(nativeApiResponse.status, 200);

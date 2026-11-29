@@ -566,7 +566,7 @@ export class ImageProcessor {
       padding,
       footerY
     );
-    ctx.fillText('AI Infinite Canvas Workbench', canvasWidth / scale - padding - 180, footerY);
+    ctx.fillText('应象', canvasWidth / scale - padding - 180, footerY);
     ctx.restore();
 
     const dataUrl = canvas.toDataURL('image/png');

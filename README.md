@@ -1,4 +1,4 @@
-# AI 无限画布桌面工作台 (AI Infinite Canvas)
+# 应象（AI Infinite Canvas Workbench）
 
 > 基于 [PRD.md](./PRD.md) 规格说明书与架构蓝图实现的本地优先、隐私掌控、专业级 AI 视觉创作桌面工作台。
 
@@ -60,6 +60,8 @@
 
 ### 6. 桌面端 Blob 资产与轻量预览（1.1.4）
 
+产品名称为 **应象**。版本 1.1.5 沿用既有 Electron 应用 ID，并继续使用 %APPDATA%\AI Infinite Canvas 用户数据目录，覆盖升级后保留原工程、SQLite、密钥和 IndexedDB。
+
 - Electron 现在与 Web 共用 IndexedDB Blob 资产库：节点/参考图/变体用轻量 `web-image://` 引用，原图按需读取，普通画布、图库和工程卡片只请求最长边不超过 1024px 的预览。
 - 旧桌面工程打开时会把可迁移的 Data URI 安全转成 Blob 资产；成功后更新 IndexedDB 和 SQLite 镜像。存储失败时保留在内存中的图片并暂停工程/SQLite 同步，不把大 Data URI 回退写入工程。
 - 桌面生成结果的 `/outputs/` 原图继续以用户输出目录中的文件为准；IndexedDB 只留预览 Blob 与文件 URL，不复制第二份大原图。导出或图像处理等明确的原图操作仍可读取完整文件。
@@ -80,9 +82,9 @@ npm.cmd run build
 ```
 
 ### 3. 公网部署的 API 代理 allowlist
-生产服务器默认允许 OpenAI、Anthropic、DeepSeek、SiliconFlow、OpenRouter，以及截图中配置的 `www.sub-coco.com`，目标主机必须解析到公网 IP。其他自定义供应商可在 Node 服务部署环境中通过 `AI_PROXY_ALLOWED_HOSTS` 追加精确域名（支持子域名），网页端不能自行扩展代理白名单；追加后重启/重新部署服务。不要加入环回地址、内网地址或通配符。
+生产服务器默认允许 OpenAI、Anthropic、DeepSeek、SiliconFlow、OpenRouter，以及当前配置的 `www.sub-coco.com`，目标主机必须解析到公网 IP。其他自定义供应商可在 Node 服务部署环境中通过 `AI_PROXY_ALLOWED_HOSTS` 追加主机名；白名单按主机名匹配，不限制该主机使用的 API 端口，URL 中的自定义端口会原样转发。网页端不能自行扩展代理白名单；追加后重启/重新部署服务。不要加入环回地址、内网地址或通配符。
 
-桌面开发服务仅绑定 `127.0.0.1`；原生文件、MCP 与本地 Agent 接口只接受本机同源请求。公网生产服务器不会启用旧版未鉴权协同 WebSocket；只有完成下方身份认证与房间令牌配置后才会开放协同。
+桌面开发服务仅绑定 `127.0.0.1`；原生文件、MCP 与本地 Agent 接口只接受本机同源请求。公网生产服务器不会启用旧版未鉴权协同 WebSocket；只有完成下方身份认证与房间令牌配置后才会开放协同。 API Base URL 中的 `:端口` 会保留并用于上游请求；若连通测试显示 `CERT_REVOKED`，需要服务商修复 TLS 证书，客户端不会关闭证书校验。
 
 ### 4. Windows 桌面客户端
 
@@ -90,7 +92,7 @@ npm.cmd run build
 - 只构建未安装目录：`npm.cmd run desktop:dir`
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
-- 安装包输出到 `release/AI-Infinite-Canvas-1.1.4-x64-Setup.exe`（未签名，实际大小与 SHA-256 以 HANDOFF.md 最新验收记录为准）。
+- 安装包输出到 `release/应象-1.1.5-x64-Setup.exe`（未签名，实际大小与 SHA-256 以 HANDOFF.md 最新验收记录为准）。
 - 当前工作区后续重打包的 Windows x64 安装包 SHA-256 记录在 HANDOFF.md 最新补充中；安装器未签名。
 - 交付前已运行全量测试、生产构建、Electron 安装器构建及打包版 smoke；测试数据和输出路径均使用隔离临时目录。
 
@@ -118,7 +120,7 @@ Remove-Item Env:WIN_CSC_LINK
 Remove-Item Env:WIN_CSC_KEY_PASSWORD
 ```
 
-CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\AI-Infinite-Canvas-1.1.4-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
+CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\应象-1.1.5-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
 
 ### 全新账户安装、升级与卸载验收
 
@@ -128,21 +130,21 @@ CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流
 
 ```powershell
 npm.cmd run smoke:desktop:lifecycle -- `
-  --previous .\release\AI-Infinite-Canvas-1.1.3-x64-Setup.exe `
-  --current .\release\AI-Infinite-Canvas-1.1.4-x64-Setup.exe
+  --previous .\release\AI-Infinite-Canvas-1.1.4-x64-Setup.exe `
+  --current .\release\应象-1.1.5-x64-Setup.exe
 ```
 
 脚本会在 `%TEMP%` 下创建唯一隔离安装目录，安装 `--previous` 指定的旧版、写入 SQLite 测试工程和输出 marker，再升级到 `--current` 指定的新版并验证用户数据保留；随后卸载、重装并再次复验，同时检查开始菜单与桌面快捷方式已移除。此验收应在干净、可丢弃的 Windows 用户/VM 中执行，不替代人工 UI 检查。
 ### 5. Windows 桌面更新与版本检查
 
 - 在工作区改完源码后，已经安装的程序不会自动变化。运行 `npm.cmd run desktop:package` 生成新版安装器，然后**直接运行新版安装器覆盖升级**；不需要先卸载，项目数据库、设置和图片目录会保留在原位置。
-- 当前版本的发行包为 `release/AI-Infinite-Canvas-1.1.4-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
+- 当前版本的发行包为 `release/应象-1.1.5-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
 - 设置 →「版本与更新」可配置 HTTPS JSON 更新清单；按钮会对比版本并打开安装包下载地址，**不会静默下载或安装**。清单结构示例：
 
 ```json
 {
-  "version": "1.1.4",
-  "downloadUrl": "https://downloads.example.com/AI-Infinite-Canvas-1.1.4-x64-Setup.exe",
+  "version": "1.1.5",
+  "downloadUrl": "https://downloads.example.com/应象-1.1.5-x64-Setup.exe",
   "releaseNotes": "更新说明"
 }
 ```
@@ -155,7 +157,7 @@ npm.cmd run smoke:desktop:lifecycle -- `
 npm.cmd run dev
 ```
 
-在浏览器打开 `http://localhost:5173`。Web 与 Electron 共用 React/画布界面和 1.1.3 性能修复；1.1.4 将 Blob 原图/轻量预览及安全迁移扩展到 Electron。桌面 `/outputs/` 原图仍以磁盘文件为准，仅缓存预览；本地 Vite 开发服务提供回环来源的文件/SQLite 网关。
+在浏览器打开 `http://localhost:5173`。Web 与 Electron 共用 React/画布界面和 1.1.3 性能修复；1.1.4 将 Blob 原图/轻量预览及安全迁移扩展到 Electron，1.1.5 将产品显示名称改为“应象”并兼容旧用户数据目录。桌面 `/outputs/` 原图仍以磁盘文件为准，仅缓存预览；本地 Vite 开发服务提供回环来源的文件/SQLite 网关。
 
 **生产构建/服务：**
 

@@ -690,6 +690,7 @@ export const SettingsModal: React.FC = () => {
                           placeholder="https://api.openai.com/v1"
                           className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-white focus:outline-none transition-colors"
                         />
+                        <p className="text-[10px] leading-relaxed text-slate-400">支持自定义端口与路径，例如 http://127.0.0.1:7860/v1。公网 Web 端需在代理白名单中配置域名；桌面端/本机开发模式可连接本机服务。</p>
                       </div>
 
                       {/* CC Switch-style Dynamic Image Model Selector */}
@@ -765,7 +766,7 @@ export const SettingsModal: React.FC = () => {
                         </button>
                         {imageTestResult && (
                           <div
-                            className={`text-[11px] px-2.5 py-1 rounded-md border font-mono truncate max-w-full ${
+                            className={`text-[11px] px-2.5 py-1 rounded-md border font-mono whitespace-normal break-words max-w-full sm:max-w-[28rem] ${
                               imageTestResult.ok
                                 ? 'bg-white/10 border-white/20 text-white'
                                 : 'bg-red-950/40 border-red-500/40 text-red-300'
@@ -774,7 +775,7 @@ export const SettingsModal: React.FC = () => {
                             <span title={imageTestResult.message}>{imageTestResult.message}</span>
                           </div>
                         )}
-                        {imageTestResult?.status === 403 && imageTestResult.message.includes('AI_PROXY_ALLOWED_HOSTS') && <p role="note" className="text-[10px] leading-relaxed text-slate-400">把完整主机名加入公网站点部署环境的 AI_PROXY_ALLOWED_HOSTS 后重启/重新部署。网页不会自动放宽代理域名限制。</p>}
+                        {imageTestResult?.status === 403 && imageTestResult.message.includes('AI_PROXY_ALLOWED_HOSTS') && <p role="note" className="text-[10px] leading-relaxed text-slate-400">把 API 主机名加入公网站点部署环境的 AI_PROXY_ALLOWED_HOSTS 后重启/重新部署（无需写端口）。网页不会自动放宽代理域名限制。</p>}
                       </div>
                     </div>
                   ) : (

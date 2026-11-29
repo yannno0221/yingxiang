@@ -215,11 +215,43 @@ export class AIService {
     };
   }
 
+  private static normalizeBaseUrl(value?: string): string {
+    const raw = (value || 'https://api.openai.com/v1').trim();
+    const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : 'https://' + raw;
+    let parsed: URL;
+    try { parsed = new URL(withProtocol); } catch { throw new Error('Base URL 格式无效，请使用 http(s)://主机[:端口][/v1]'); }
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error('Base URL 仅支持 HTTP/HTTPS 主机、端口与路径，不要填写账号、查询参数或片段');
+    }
+    const pathname = parsed.pathname.replace(/\/+$/, '');
+    return parsed.origin + pathname;
+  }
+
+  private static async readUpstreamError(response: Response): Promise<string> {
+    const text = await response.text().catch(() => '');
+    if (!text) return '';
+    try {
+      const parsed = JSON.parse(text);
+      const message = parsed?.error?.message || parsed?.message || parsed?.error || '';
+      if (typeof message === 'string' && message.trim()) return message.trim().slice(0, 240);
+    } catch {}
+    return text.replace(/\s+/g, ' ').trim().slice(0, 240);
+  }
+
+  private static formatEndpointFailure(prefix: string, response: Response, upstreamDetail: string): string {
+    if (/\bCERT_REVOKED\b|certificate (?:has been )?revoked/i.test(upstreamDetail)) {
+      return '上游 TLS 证书已吊销（CERT_REVOKED）。请服务商修复/更换证书或提供有效的 HTTPS 域名；应用不会绕过证书校验。';
+    }
+    const status = 'HTTP ' + response.status + (response.statusText ? ' ' + response.statusText : '');
+    const detail = upstreamDetail && !upstreamDetail.includes(status) ? ' · ' + upstreamDetail : '';
+    return prefix + ': ' + status + detail;
+  }
+
   private static formatProxyAllowlistError(baseUrl: string, message: string): string {
     if (!/target host|allow.?list/i.test(message)) return message;
     let host = '自定义服务域名';
     try { host = new URL(baseUrl).hostname || host; } catch {}
-    return `公网 Web 代理未放行 API 域名 ${host}。请在站点部署环境的 AI_PROXY_ALLOWED_HOSTS 中加入该主机名（逗号分隔）并重新部署；网页不能自行放宽服务器代理。`;
+    return `公网 Web 代理未放行 API 域名 ${host}。请在站点部署环境的 AI_PROXY_ALLOWED_HOSTS 中加入该主机名（逗号分隔）并重新部署。白名单按主机名匹配，不限制端口；网页不能自行放宽服务器代理。`;
   }
 
   /**
@@ -529,7 +561,7 @@ export class AIService {
   ): Promise<GenerateImageResponse> {
     const { prompt, model, sourceImageUrl } = params;
     const apiKey = config.apiKey?.trim();
-    const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const baseUrl = this.normalizeBaseUrl(config.baseUrl);
 
     // Resolve all parameters with prompt taking absolute priority over UI settings
     const {
@@ -866,7 +898,7 @@ export class AIService {
     }
   ): Promise<{ content: string; reply?: string; suggestedPrompts: string[]; usage?: MessageUsage }> {
     const apiKey = config.apiKey?.trim();
-    const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     const model = config.model || 'gpt-4o';
     const protocol = config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
     const resolvedMessages = await Promise.all(messages.map(async (message) => message.imageUrl
@@ -1158,7 +1190,7 @@ export class AIService {
       };
     }
 
-    const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     const model = config.model || 'dall-e-3';
     const start = performance.now();
 
@@ -1211,8 +1243,7 @@ export class AIService {
       }
 
       if (response.status === 403) {
-        const errorData = await response.json().catch(() => ({}));
-        const providerMessage = errorData?.error?.message || errorData?.message || `HTTP 403 ${response.statusText}`;
+        const providerMessage = await this.readUpstreamError(response) || `HTTP 403 ${response.statusText}`;
         return { ok: false, latencyMs, status: 403, message: this.formatProxyAllowlistError(baseUrl, providerMessage) };
       }
 
@@ -1254,19 +1285,21 @@ export class AIService {
             message: '请求受限: 账户额度不足或触发限流 (HTTP 429)',
           };
         }
+        const upstreamDetail = await this.readUpstreamError(genRes);
         return {
           ok: false,
           latencyMs: genLatency,
           status: genRes.status,
-          message: `生图端点异常: HTTP ${genRes.status} ${genRes.statusText}`,
+          message: this.formatEndpointFailure('生图端点异常', genRes, upstreamDetail),
         };
       }
 
+      const upstreamDetail = await this.readUpstreamError(response);
       return {
         ok: false,
         latencyMs,
         status: response.status,
-        message: `端点响应异常: HTTP ${response.status} ${response.statusText}`,
+        message: this.formatEndpointFailure('端点响应异常', response, upstreamDetail),
       };
     } catch (err: any) {
       const latencyMs = Math.round(performance.now() - start);
@@ -1297,7 +1330,7 @@ export class AIService {
       };
     }
 
-    const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     const model =
       config.model ||
       (config.protocol === 'anthropic-claude' ? 'claude-3-5-sonnet-20241022' : 'gpt-4o');
@@ -1484,7 +1517,7 @@ export class AIService {
   }> {
     if (imageUrl.startsWith('web-image://')) imageUrl = (await ImageCacheService.getCachedDataUrl(imageUrl)) || imageUrl;
     const apiKey = config.apiKey?.trim();
-    const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     const model = config.model?.trim() || 'gpt-4o';
     const protocol =
       config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
@@ -1658,7 +1691,7 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
       return { ok: false, models: [], message: '请先填写 API Key' };
     }
 
-    const baseUrl = (config.baseUrl?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     const protocol =
       config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
 

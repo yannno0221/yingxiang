@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import http from 'node:http';
-import { getAllowedProxyHosts, isLocalRequest, proxyRequest, resolvePathWithin } from '../../server/requestSecurity.js';
+import { getAllowedProxyHosts, isLocalRequest, matchesAllowedHost, proxyRequest, resolvePathWithin } from '../../server/requestSecurity.js';
 
 function request(remoteAddress: string, origin?: string) {
   return { socket: { remoteAddress }, headers: { host: '127.0.0.1:5173', ...(origin ? { origin } : {}) } } as any;
@@ -19,6 +19,12 @@ describe('request and native endpoint security', () => {
       'api.openai.com', 'api.anthropic.com', 'api.deepseek.com', 'api.siliconflow.cn', 'api.openrouter.ai',
       'www.sub-coco.com', 'images.example.test',
     ]);
+  });
+
+  it('matches allowlisted hosts with optional scheme and port without restricting the requested port', () => {
+    expect(matchesAllowedHost('api.vendor.test', ['api.vendor.test:8443'])).toBe(true);
+    expect(matchesAllowedHost('api.vendor.test', ['https://api.vendor.test:9443/v1'])).toBe(true);
+    expect(matchesAllowedHost('other.vendor.test', ['api.vendor.test:8443'])).toBe(false);
   });
 
   it('keeps requested static files inside the configured output root', () => {
@@ -99,6 +105,36 @@ describe('request and native endpoint security', () => {
       expect((await response.json()).error.message).toContain('originate from this server');
     } finally {
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
+  it('forwards requests to a custom local API port unchanged', async () => {
+    const upstream = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ id: 'port-model' }] }));
+    });
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    const upstreamAddress = upstream.address();
+    if (!upstreamAddress || typeof upstreamAddress === 'string') throw new Error('No upstream test port');
+
+    const proxy = http.createServer((req, res) => {
+      void proxyRequest(req, res, String(req.headers['x-target-url']), { allowLocalTargets: true });
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const proxyAddress = proxy.address();
+    if (!proxyAddress || typeof proxyAddress === 'string') throw new Error('No proxy test port');
+
+    try {
+      const response = await fetch('http://127.0.0.1:' + proxyAddress.port + '/v1/models', {
+        headers: { 'x-target-url': 'http://127.0.0.1:' + upstreamAddress.port + '/v1/models' },
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ data: [{ id: 'port-model' }] });
+    } finally {
+      await Promise.all([
+        new Promise<void>((resolve) => proxy.close(() => resolve())),
+        new Promise<void>((resolve) => upstream.close(() => resolve())),
+      ]);
     }
   });
 });

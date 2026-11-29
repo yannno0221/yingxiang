@@ -71,7 +71,8 @@ export function collectHistoryGalleryAssets(nodes: GalleryNode[], project?: { id
     const data = node.data;
     if (!data) return;
 
-    const resultUrl = data.resultImageUrl || data.annotationPreviewUrl;
+    // The gallery lists generated results/variations, not source references or annotation drafts.
+    const resultUrl = data.resultImageUrl;
     const variations = Array.isArray(data.variations) ? data.variations : [];
     const activeVariation = variations[data.activeVariationIndex ?? variations.length - 1];
     const resultPrompt = data.resultPrompt || activeVariation?.prompt ||
@@ -107,14 +108,6 @@ export function collectHistoryGalleryAssets(nodes: GalleryNode[], project?: { id
       });
     }
 
-    add({
-      url: data.params?.sourceImageUrl,
-      prompt: data.params?.prompt || '上游源图参考',
-      nodeTitle: `${data.title || '生图节点'} (源图参考)`,
-      nodeId: node.id,
-      timestamp: data.createdAt || 0,
-      kind: 'source',
-    });
   });
 
   return assets.sort((left, right) => right.timestamp - left.timestamp);

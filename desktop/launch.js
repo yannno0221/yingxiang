@@ -9,7 +9,7 @@ const http = require('http');
 
 const PORT = 5173;
 const APP_URL = `http://localhost:${PORT}/`;
-const APP_TITLE = 'AI 无限画布桌面工作台';
+const APP_TITLE = '应象';
 
 // Candidates for system browser engines in app mode
 const CANDIDATES = [
@@ -54,7 +54,7 @@ function checkServerReady(url, maxRetries = 20) {
 
 async function main() {
   console.log('====================================================');
-  console.log('  🎨 AI 无限画布桌面工作台 (Desktop Client Launcher) ');
+  console.log('  🎨 应象 (Desktop Client Launcher) ');
   console.log('====================================================');
 
   const browserPath = findBrowserBinary();

@@ -2,8 +2,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
 const { createBackendServer } = require('./backend.cjs');
-
-const PRODUCT_NAME = 'AI Infinite Canvas';
+const { PRODUCT_NAME, resolveUserDataDirectory } = require('./identity.cjs');
 const DESKTOP_PORT = Number(process.env.AI_CANVAS_DESKTOP_PORT || 17351);
 const isSmokeTest = app.commandLine.hasSwitch('smoke-test');
 let mainWindow = null;
@@ -16,6 +15,9 @@ app.setAppUserModelId('com.ai.infinitecanvas.desktop');
 
 if (isSmokeTest && process.env.AI_CANVAS_SMOKE_USER_DATA) {
   app.setPath('userData', process.env.AI_CANVAS_SMOKE_USER_DATA);
+} else {
+  // Keep the pre-rebrand profile so existing projects, SQLite, credentials and IndexedDB remain available.
+  app.setPath('userData', resolveUserDataDirectory(app.getPath('appData')));
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -90,7 +92,7 @@ async function createMainWindow() {
 
   Menu.setApplicationMenu(null);
   const window = new BrowserWindow({
-    title: 'AI 无限画布桌面工作台',
+    title: '应象',
     width: 1440,
     height: 920,
     minWidth: 1024,

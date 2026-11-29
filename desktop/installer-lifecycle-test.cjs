@@ -6,8 +6,9 @@ const net = require('node:net');
 const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 
-const PRODUCT_NAME = 'AI Infinite Canvas';
+const { PRODUCT_NAME, LEGACY_PRODUCT_NAME, resolveUserDataDirectory } = require('./identity.cjs');
 const APP_EXECUTABLE = `${PRODUCT_NAME}.exe`;
+const LEGACY_APP_EXECUTABLE = `${LEGACY_PRODUCT_NAME}.exe`;
 const PRODUCT_PACKAGE = 'ai-infinite-canvas';
 const UNINSTALL_REGISTRIES = [
   'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
@@ -78,13 +79,15 @@ function runChecked(command, args, description, options = {}) {
 
 function hasCurrentUserInstallation() {
   for (const registryRoot of UNINSTALL_REGISTRIES) {
-    const registry = spawnSync('reg.exe', ['query', registryRoot, '/s', '/f', PRODUCT_NAME], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 15_000,
-    });
-    if (registry.error) throw new Error(`Cannot inspect uninstall registry ${registryRoot}: ${registry.error.message}`);
-    if (registry.status === 0) return true;
+    for (const productName of [PRODUCT_NAME, LEGACY_PRODUCT_NAME]) {
+      const registry = spawnSync('reg.exe', ['query', registryRoot, '/s', '/f', productName], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 15_000,
+      });
+      if (registry.error) throw new Error(`Cannot inspect uninstall registry ${registryRoot}: ${registry.error.message}`);
+      if (registry.status === 0) return true;
+    }
   }
   return false;
 }
@@ -93,17 +96,19 @@ function assertNoExistingInstallationOrProcess() {
     throw new Error(`A registered ${PRODUCT_NAME} installation exists for this Windows account. Use a fresh disposable account; no installer was run.`);
   }
 
-  const taskList = spawnSync('tasklist.exe', ['/FO', 'CSV', '/NH', '/FI', `IMAGENAME eq ${APP_EXECUTABLE}`], {
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 15_000,
-  });
-  if (taskList.error) throw new Error(`Cannot inspect running desktop processes: ${taskList.error.message}`);
-  if ((taskList.stdout || '').toLowerCase().includes(APP_EXECUTABLE.toLowerCase())) {
-    throw new Error(`A ${PRODUCT_NAME} process is running for this Windows account. Close it and use a fresh disposable account; no installer was run.`);
+  for (const executable of [APP_EXECUTABLE, LEGACY_APP_EXECUTABLE]) {
+    const taskList = spawnSync('tasklist.exe', ['/FO', 'CSV', '/NH', '/FI', `IMAGENAME eq ${executable}`], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 15_000,
+    });
+    if (taskList.error) throw new Error(`Cannot inspect running desktop processes: ${taskList.error.message}`);
+    if ((taskList.stdout || '').toLowerCase().includes(executable.toLowerCase())) {
+      throw new Error(`A ${PRODUCT_NAME} process is running for this Windows account. Close it and use a fresh disposable account; no installer was run.`);
+    }
   }
 
-  const userDataDirectory = path.join(process.env.APPDATA, PRODUCT_NAME);
+  const userDataDirectory = resolveUserDataDirectory(process.env.APPDATA);
   if (fs.existsSync(userDataDirectory)) {
     throw new Error(`Existing application data was found at ${userDataDirectory}. Use a fresh disposable Windows account; no installer was run.`);
   }
@@ -287,7 +292,7 @@ async function main() {
 
     runningApp = await startInstalledApp(installDirectory, testPort);
     appDataDirectory = path.dirname(path.dirname(runningApp.health.database.filePath));
-    const expectedAppData = path.resolve(process.env.APPDATA, PRODUCT_NAME);
+    const expectedAppData = path.resolve(resolveUserDataDirectory(process.env.APPDATA));
     assert.equal(path.resolve(appDataDirectory).toLowerCase(), expectedAppData.toLowerCase(), 'Electron userData must remain in the current Windows profile');
     databasePath = runningApp.health.database.filePath;
     await verifyOrSeedProject(runningApp.baseUrl, project);
@@ -338,11 +343,13 @@ async function main() {
     assert.equal(fs.readFileSync(outputMarkerPath, 'utf8'), project.marker);
     assertNoRegisteredInstallation();
 
-    for (const shortcut of [
-      path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${PRODUCT_NAME}.lnk`),
-      path.join(os.homedir(), 'Desktop', `${PRODUCT_NAME}.lnk`),
-    ]) {
-      assert.equal(fs.existsSync(shortcut), false, `Uninstall left a shortcut behind: ${shortcut}`);
+    for (const shortcutName of [PRODUCT_NAME, LEGACY_PRODUCT_NAME]) {
+      for (const shortcut of [
+        path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', shortcutName + '.lnk'),
+        path.join(os.homedir(), 'Desktop', shortcutName + '.lnk'),
+      ]) {
+        assert.equal(fs.existsSync(shortcut), false, `Uninstall left a shortcut behind: ${shortcut}`);
+      }
     }
 
     console.log(`Installer lifecycle acceptance passed (${previousVersion} -> ${currentVersion} -> uninstall -> reinstall).`);

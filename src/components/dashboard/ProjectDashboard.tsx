@@ -193,7 +193,7 @@ export const ProjectDashboard: React.FC = () => {
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="text-base font-semibold tracking-tight text-[var(--color-ink)]">
-                AI 无限画布桌面工作台
+                应象
               </h1>
               <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)]">
                 v{APP_VERSION}

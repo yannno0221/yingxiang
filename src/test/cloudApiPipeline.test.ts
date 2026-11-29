@@ -108,6 +108,7 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
         expect(result.status).toBe(403);
         expect(result.message).toContain('www.sub-coco.com');
         expect(result.message).toContain('AI_PROXY_ALLOWED_HOSTS');
+        expect(result.message).toContain('不限制端口');
       } finally { robustFetch.mockRestore(); }
     });
 
@@ -134,6 +135,27 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
       expect(res.status).toBe(200);
       expect(res.modelFound).toBe(true);
       expect(res.message).toContain('模型 [dall-e-3] 已确认就绪');
+    });
+
+    it('preserves a custom HTTP port in the image API probe URL', async () => {
+      const robustFetch = vi.spyOn(AIService, 'robustFetch').mockResolvedValue(new Response(JSON.stringify({ data: [{ id: 'port-image-model' }] }), { status: 200 }));
+      try {
+        const result = await AIService.testImageApiConnection({ apiKey: 'port-key', baseUrl: 'http://127.0.0.1:18765/v1/', model: 'port-image-model' });
+        expect(result.ok).toBe(true);
+        expect(robustFetch).toHaveBeenCalledWith('http://127.0.0.1:18765/v1/models', expect.objectContaining({ method: 'GET' }));
+      } finally { robustFetch.mockRestore(); }
+    });
+
+    it('shows upstream certificate revocation detail instead of only a generic 502', async () => {
+      const robustFetch = vi.spyOn(AIService, 'robustFetch').mockResolvedValue(new Response(JSON.stringify({ error: { message: 'certificate revoked' } }), { status: 502, statusText: 'Bad Gateway' }));
+      try {
+        const result = await AIService.testImageApiConnection({ apiKey: 'tls-key', baseUrl: 'https://www.sub-coco.com:9443/v1' });
+        expect(result.ok).toBe(false);
+        expect(result.status).toBe(502);
+        expect(result.message).toContain('CERT_REVOKED');
+        expect(result.message).toContain('不会绕过证书校验');
+        expect(robustFetch).toHaveBeenCalledWith('https://www.sub-coco.com:9443/v1/models', expect.anything());
+      } finally { robustFetch.mockRestore(); }
     });
 
     it('should report 401 when API Key is unauthorized', async () => {
@@ -431,6 +453,7 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
         expect(result.ok).toBe(false);
         expect(result.message).toContain('www.sub-coco.com');
         expect(result.message).toContain('AI_PROXY_ALLOWED_HOSTS');
+        expect(result.message).toContain('不限制端口');
       } finally { robustFetch.mockRestore(); }
     });
 

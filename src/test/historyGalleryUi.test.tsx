@@ -76,7 +76,10 @@ describe('History gallery drawer', () => {
     const card = container.querySelector('article[draggable="true"]');
     expect(card).toBeTruthy();
     const actionStrip = card!.querySelector('[aria-label="复制提示词"]')?.parentElement;
-    expect(actionStrip?.className).toContain('top-1.5');
+    expect(actionStrip?.className).toContain('top-2');
+    expect(actionStrip?.className).toContain('bg-neutral-950/95');
+    expect(actionStrip?.className).not.toContain('opacity-0');
+    expect(actionStrip?.querySelectorAll('button')).toHaveLength(4);
     expect(actionStrip?.className).not.toContain('translate-y-full');
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
     fireEvent.dragStart(card!, { dataTransfer });

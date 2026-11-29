@@ -1,4 +1,4 @@
-# AI 无限画布桌面工作台 (AI Infinite Canvas Workbench)
+# 应象 (AI Infinite Canvas Workbench)
 ## 项目跨窗口上下文交接文档 (Project Context & Handoff Document)
 
 > 本文档由各窗口迭代沉淀生成，旨在为后续会话窗口提供完整的项目演进历史、技术架构、功能清单、测试基准以及后续推进方向。
@@ -818,3 +818,12 @@ d:\image agent\
 - 版本升至 `1.1.4`。最终验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **66 个测试文件、454 项全部通过**；`npm.cmd run build` 成功（1749 modules）；`npm.cmd run smoke:web` **3 项通过**；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 成功（打包版 Electron、Renderer、原生 API、SQLite 与隔离输出目录）；`git diff --check` 通过。
 - 安装包：`release/AI-Infinite-Canvas-1.1.4-x64-Setup.exe`，125,285,347 字节；SHA-256：`72D84C5189A91055EC19CCB0911CBCFAE9DFA300B7C08A4D499DACE4F58011CE`；Authenticode 未签名。electron-builder 的 `win-unpacked.tmp` 重命名遇到 `EPERM` 后自动回退复制/删除，打包及随后 smoke 均成功。
 - 当前账户已有已安装客户端和真实 `%APPDATA%` 数据；本轮未运行安装器/卸载器，也没有覆盖升级现有安装。未完成安装生命周期验收及真实用户数据升级后的 UI 现场验收；需要在可丢弃 Windows 用户/VM 中运行 1.1.3→1.1.4 验收，现有账户继续保持原状。
+### 2026-11-30 补充：API 自定义端口、历史图库过滤与应象品牌
+
+- 生图 API Base URL 会规范化输入，但保留用户指定的 HTTP/HTTPS 协议、端口和路径；接受不带协议的主机/端口写法并默认 HTTPS。连通性测试显示上游错误细节；证书吊销时明确指出是服务商 TLS 问题，不降低证书校验。公网代理 allowlist 按主机名匹配，因此允许主机可通过自定义端口访问；仍要求目标 DNS 全为公网地址，桌面/本机开发的受限代理才允许环回/私网目标。
+- 历史图库不再把上游 `sourceImageUrl` 或局部标注草稿列为生成资产，只显示生成结果与变体。图库卡片操作按钮改为常驻、高对比、较大触控目标，并保留键盘焦点样式。
+- 应用显示名称改为“应象”，版本升至 1.1.5；固定 Electron appId 和原 `%APPDATA%\AI Infinite Canvas` 数据目录以兼容覆盖升级。生命周期检查同时识别旧/新名称和旧/新进程，避免重命名后误判为干净账户。
+- 最终验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **67 个测试文件、461 项全部通过**；`npm.cmd run build` 成功（1749 modules）；`npm.cmd run smoke:web` **3 项通过**；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 成功（打包 Electron、Renderer、本地 API、SQLite 与隔离输出目录）；`git diff --check` 通过。
+- 安装包：`release/应象-1.1.5-x64-Setup.exe`，125,285,085 字节；SHA-256：`4BB0F2B44AFDBD4F42C32753FF9C6DB2ECD38435AA6106ABFF11A424EA7ADCEE`；Authenticode 未签名。electron-builder 的临时目录重命名遇到 `EPERM` 后已回退复制/删除并成功打包。
+- 本机无凭据 TLS 握手复测 `www.sub-coco.com:443`：Windows Schannel 返回 `CRYPT_E_REVOKED (0x80092010)`，curl 退出码 35；这是上游服务器证书被吊销，不是端口过滤或客户端证书校验配置问题。客户端不会绕过 TLS 校验，服务商修复/更换有效证书后才可成功连接。
+- 打包客户端隔离 smoke 已通过；未对 Administrator 现有安装运行安装器、升级或卸载，避免触碰真实 `%APPDATA%` 工程数据。真实用户数据升级后的现场 UI 验收及首装—升级—卸载生命周期验收仍待可丢弃 Windows 账户/VM。
