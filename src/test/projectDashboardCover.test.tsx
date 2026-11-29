@@ -13,7 +13,7 @@ const metadata: any = {
 const storedProject: any = {
   ...metadata, nodes: [{
     id: 'image-1', type: 'imageNode',
-    data: { title: '湖畔日出', status: 'success', createdAt: 1, completedAt: 5, resultImageUrl: 'data:image/png;base64,generated' },
+    data: { title: '湖畔日出', status: 'success', createdAt: 1, completedAt: 5, resultImageUrl: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=' },
   }], edges: [],
 };
 
@@ -41,9 +41,12 @@ describe('Project dashboard cover editor', () => {
     fireEvent.click(screen.getByRole('button', { name: '设置封面 封面 UI 测试工程' }));
     const dialog = await screen.findByRole('dialog', { name: '设置封面：封面 UI 测试工程' });
     fireEvent.click(screen.getByRole('button', { name: '选为封面：湖畔日出' }));
-    await waitFor(() => expect(useProjectStore.getState().updateProjectMeta).toHaveBeenCalledWith(metadata.id, {
-      thumbnailUrl: 'data:image/png;base64,generated', thumbnailSource: 'manual',
-    }));
+    await waitFor(() => expect(useProjectStore.getState().updateProjectMeta).toHaveBeenCalledWith(metadata.id, expect.objectContaining({
+      thumbnailUrl: expect.stringMatching(/^web-image:\/\//), thumbnailSource: 'manual',
+    })));
+    const updateProjectMeta = useProjectStore.getState().updateProjectMeta as any;
+    const coverUrl = updateProjectMeta.mock.calls.at(-1)?.[1].thumbnailUrl;
+    expect(await db.imageAssets.get(coverUrl.replace('web-image://', ''))).toBeTruthy();
     expect(dialog).toBeTruthy();
   });
 

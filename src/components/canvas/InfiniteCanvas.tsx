@@ -172,6 +172,9 @@ const CanvasInner: React.FC = () => {
     void ImageCacheService.restoreProjectNodes(activeProject.nodes || []).then((nodes) => {
       if (cancelled) return;
       initCanvas(nodes, activeProject.edges || [], activeProject.viewport);
+      if (nodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || activeProject.thumbnailUrl?.startsWith('data:image/')) {
+        useCanvasStore.setState({ isSaving: false, saveStatusText: '图片仍未安全存储，已暂停工程同步' });
+      }
       if (activeProject.viewport) flow.setViewport(activeProject.viewport);
       // Only legacy HTTP image assets need an offline-cache warm-up. Local
       // output URLs are already durable and should not trigger a full-project

@@ -40,7 +40,7 @@ describe('Web original/preview image assets', () => {
     const reference = await WebImageAssetService.store(original, 'node-test');
     expect(reference.startsWith('web-image://')).toBe(true);
     const record = await db.imageAssets.get(reference.slice('web-image://'.length));
-    expect(record?.originalBlob.size).toBe(4096);
+    expect(record?.originalBlob?.size).toBe(4096);
     expect(record?.previewBlob?.type).toBe('image/webp');
     expect(Array.from(new Uint8Array(await (await WebImageAssetService.getBlob(reference, 'original'))!.arrayBuffer()))).toEqual(Array(4096).fill(0));
     expect((await WebImageAssetService.getBlob(reference, 'preview'))?.type).toBe('image/webp');
@@ -64,6 +64,15 @@ describe('Web original/preview image assets', () => {
     expect(await db.cachedImages.get('quota-node')).toBeUndefined();
   });
 
+  it('does not use a large Data URI as an IndexedDB reference lookup key', async () => {
+    const getReference = vi.spyOn(db.imageAssetRefs, 'get');
+    const largeDataUrl = 'data:image/png;base64,' + 'A'.repeat(1024 * 1024);
+
+    await expect(WebImageAssetService.findReference(largeDataUrl)).resolves.toBeNull();
+    await expect(ImageCacheService.getCachedDataUrl(largeDataUrl)).resolves.toBe(largeDataUrl);
+    expect(getReference).not.toHaveBeenCalled();
+  });
+
   it('routes legacy Web Data URLs into Blob asset storage and clears matching Base64 cache rows', async () => {
     const dataUrl = 'data:image/png;base64,aGVsbG8=';
     await db.cachedImages.put({ id: 'legacy-node', dataUrl, mimeType: 'image/png', createdAt: 1 });
@@ -84,7 +93,53 @@ describe('Web original/preview image assets', () => {
   });
 
 
-  it('renders the compact preview rendition from an asset ref and revokes its temporary object URL', async () => {
+  it('keeps desktop output originals file-backed while caching a compact preview', async () => {
+    window.__IS_DESKTOP__ = true;
+    const original = new Blob(['desktop-output-original'], { type: 'image/png' });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, blob: async () => original } as Response);
+    const source = '/outputs/2026-11-29/generated.png';
+    const reference = await WebImageAssetService.store(source, 'desktop-output');
+    const reused = await WebImageAssetService.store(source, 'desktop-output-card');
+    const record = await db.imageAssets.get(reference.slice('web-image://'.length));
+
+    expect(reused).toBe(reference);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(record?.originalBlob).toBeUndefined();
+    expect(record?.originalUrl).toBe(source);
+    expect(record?.previewBlob?.type).toBe('image/webp');
+    const resolvedOriginal = await WebImageAssetService.getBlob(reference, 'original');
+    expect(resolvedOriginal && await resolvedOriginal.text()).toBe('desktop-output-original');
+  });
+
+  it('renders a desktop output URL from its compact preview without copying the original', async () => {
+    window.__IS_DESKTOP__ = true;
+    const original = new Blob(['large-desktop-output'], { type: 'image/png' });
+    const source = '/outputs/2026-11-29/large.png';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, blob: async () => original } as Response);
+    const createUrl = vi.fn().mockReturnValue('blob:desktop-output-preview');
+    Object.defineProperty(globalThis.URL, 'createObjectURL', { configurable: true, value: createUrl });
+    Object.defineProperty(globalThis.URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+
+    const view = render(<CanvasImage src={source} alt="Desktop output" loading="eager" />);
+    await waitFor(() => expect(screen.getByAltText('Desktop output')).toHaveAttribute('src', 'blob:desktop-output-preview'));
+    const record = (await db.imageAssets.toArray()).find((asset) => asset.originalUrl === source);
+    expect(record?.originalBlob).toBeUndefined();
+    expect(createUrl).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/webp' }));
+    view.unmount();
+  });
+
+  it('does not fall back to a large original when a desktop preview is missing', async () => {
+    window.__IS_DESKTOP__ = true;
+    await db.imageAssets.put({ id: 'missing-large-preview', sha256: '', originalUrl: '/outputs/large.png', mimeType: 'image/png', width: 4000, height: 3000, createdAt: 1 });
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    const view = render(<CanvasImage src="web-image://missing-large-preview" alt="Missing preview" />);
+    await waitFor(() => expect(screen.getByAltText('Missing preview')).not.toHaveAttribute('src'));
+    expect(fetchMock).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('renders the compact preview rendition in desktop mode and revokes its temporary object URL', async () => {
+    window.__IS_DESKTOP__ = true;
     const reference = await WebImageAssetService.store(new Blob(['original'], { type: 'image/png' }));
     const createUrl = vi.fn().mockReturnValue('blob:test-preview');
     const revokeUrl = vi.fn();

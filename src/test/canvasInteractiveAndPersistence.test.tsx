@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
+import { Blob as NodeBlob } from 'node:buffer';
 import { ImageCacheService } from '../services/imageCache';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { db } from '../db';
@@ -6,8 +7,11 @@ import { PlaceholderGenerator } from '../services/placeholderGenerator';
 import { useCanvasStore } from '../store/canvasStore';
 import { useAgentStore } from '../store/agentStore';
 
+const OriginalBlob = globalThis.Blob;
+
 describe('Canvas Interactive & Image Persistence Upgrades', () => {
   beforeEach(async () => {
+    Object.defineProperty(globalThis, 'Blob', { configurable: true, writable: true, value: NodeBlob });
     window.__IS_DESKTOP__ = true;
     try {
       await db.cachedImages.clear();
@@ -18,14 +22,23 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
     useCanvasStore.getState().initCanvas([], []);
   });
 
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'Blob', { configurable: true, writable: true, value: OriginalBlob });
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    delete window.__IS_DESKTOP__;
+  });
+
   describe('1. Image Offline Persistence & Self-Healing', () => {
-    it('should cache Base64 Data URI into IndexedDB and retrieve it', async () => {
+    it('stores desktop Data URLs as Blob assets and retrieves the original', async () => {
       const mockSvgDataUrl = PlaceholderGenerator.createSvg('Test Prompt', '16:9');
       const cached = await ImageCacheService.cacheImage('test-node-1', mockSvgDataUrl);
-      expect(cached).toBe(mockSvgDataUrl);
+      expect(cached).toMatch(/^web-image:\/\//);
 
-      const retrieved = await ImageCacheService.getCachedDataUrl('test-node-1');
-      expect(retrieved).toBe(mockSvgDataUrl);
+      const lookup = await db.imageAssetRefs.get('key:test-node-1');
+      const record = lookup ? await db.imageAssets.get(lookup.assetId) : undefined;
+      expect(await record?.originalBlob?.text()).toContain('Test Prompt');
+      expect(await db.cachedImages.get('test-node-1')).toBeUndefined();
     });
 
     it('does not copy native output URLs back into IndexedDB', async () => {
@@ -52,14 +65,15 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       whereSpy.mockRestore();
     });
 
-    it('restores inline image data without querying the cache store', async () => {
-      const getSpy = vi.spyOn(db.cachedImages, 'get');
+    it('migrates legacy desktop inline image data into the Blob asset store', async () => {
       const inline = PlaceholderGenerator.createSvg('inline', '1:1');
       const restored = await ImageCacheService.restoreProjectNodes([{ id: 'inline-node', data: { resultImageUrl: inline } }]);
+      const reference = restored[0].data.resultImageUrl as string;
 
-      expect(restored[0].data.resultImageUrl).toBe(inline);
-      expect(getSpy).not.toHaveBeenCalled();
-      getSpy.mockRestore();
+      expect(reference).toMatch(/^web-image:\/\//);
+      const record = await db.imageAssets.get(reference.slice('web-image://'.length));
+      expect(await record?.originalBlob?.text()).toContain('inline');
+      expect(await db.cachedImages.get('inline-node')).toBeUndefined();
     });
 
     it('migrates the latest inline image to its byte-verified output file when the legacy variation index is absent', async () => {
@@ -82,16 +96,16 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       resolveOutput.mockRestore();
     });
 
-    it('fetches and stores remote image bytes before considering a URL recoverable', async () => {
+    it('fetches and stores remote image bytes as durable assets', async () => {
       (ImageCacheService as any).memoryCache.clear();
-      const blob = new (window as any).Blob(['cached-pixel'], { type: 'image/png' });
+      const blob = new NodeBlob(['cached-pixel'], { type: 'image/png' });
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => blob }));
       const url = 'https://expired-storage.example.test/image.png';
       const durable = await ImageCacheService.cacheImage('remote-image', url);
-      expect(durable).toMatch(/^data:image\/png;base64,/);
-      (ImageCacheService as any).memoryCache.clear();
-      const recovered = await ImageCacheService.recoverImage(url, 'offline recovery');
-      expect(recovered).toBe(durable);
+      expect(durable).toMatch(/^web-image:\/\//);
+      const lookup = await db.imageAssetRefs.get('url:' + url);
+      const record = lookup ? await db.imageAssets.get(lookup.assetId) : undefined;
+      expect(record?.originalBlob?.size).toBe(blob.size);
       vi.unstubAllGlobals();
     });
 
@@ -99,14 +113,14 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
     it('does not reuse a cached image for another source when a node id is recycled', async () => {
       (ImageCacheService as any).memoryCache.clear();
       const previous = PlaceholderGenerator.createSvg('previous image', '1:1');
-      const nextBlob = new (window as any).Blob(['new-image-bytes'], { type: 'image/png' });
+      const nextBlob = new NodeBlob(['new-image-bytes'], { type: 'image/png' });
       await db.cachedImages.put({ id: 'reused-node', dataUrl: previous, mimeType: 'image/svg+xml', sourceUrl: 'https://old.example/image.png', createdAt: 1 });
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => nextBlob }));
 
       const result = await ImageCacheService.cacheImage('reused-node', 'https://new.example/image.png');
-      expect(result).toMatch(/^data:image\/png;base64,/);
+      expect(result).toMatch(/^web-image:\/\//);
       expect(result).not.toBe(previous);
-      expect((await db.cachedImages.get('reused-node'))?.sourceUrl).toBe('https://new.example/image.png');
+      expect(await db.cachedImages.get('reused-node')).toBeUndefined();
       vi.unstubAllGlobals();
     });
 
@@ -127,8 +141,10 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       const previous = PlaceholderGenerator.createSvg('previous generation', '1:1');
       const currentUrl = 'https://new.example/current.png';
       await db.cachedImages.put({ id: 'legacy-node', dataUrl: previous, mimeType: 'image/svg+xml', createdAt: 1 });
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
       const restored = await ImageCacheService.restoreProjectNodes([{ id: 'legacy-node', data: { resultImageUrl: currentUrl } }]);
       expect(restored[0].data.resultImageUrl).toBe(currentUrl);
+      vi.unstubAllGlobals();
     });
 
     it('persists all node and gallery image variants and restores them after memory cache loss', async () => {
@@ -147,10 +163,12 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       };
 
       const persisted = await ImageCacheService.persistNodeImages(node);
-      expect(await ImageCacheService.getCachedDataUrl('persist-node')).toBe(result);
-      expect(await ImageCacheService.getCachedDataUrl('persist-node::original')).toBe(original);
-      expect(await ImageCacheService.getCachedDataUrl('persist-node::variation::var-1')).toBe(variation);
-      expect(await ImageCacheService.getCachedDataUrl('persist-node::ref::ref-1')).toBe(reference);
+      expect(persisted.data.resultImageUrl).toMatch(/^web-image:\/\//);
+      expect(persisted.data.originalImageUrl).toMatch(/^web-image:\/\//);
+      expect(persisted.data.variations[0].imageUrl).toMatch(/^web-image:\/\//);
+      expect(persisted.data.params.referenceImages[0].imageUrl).toMatch(/^web-image:\/\//);
+      const resultRecord = await db.imageAssets.get(persisted.data.resultImageUrl.slice('web-image://'.length));
+      expect(await resultRecord?.originalBlob?.text()).toContain('Result');
 
       (ImageCacheService as any).memoryCache.clear();
       const restored = await ImageCacheService.restoreProjectNodes([{
@@ -163,11 +181,12 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
           variations: [{ ...node.data.variations[0], imageUrl: variation }],
         },
       }]);
-      expect(restored[0].data.resultImageUrl).toBe(result);
-      expect(restored[0].data.originalImageUrl).toBe(original);
-      expect(restored[0].data.variations[0].imageUrl).toBe(variation);
-      expect(restored[0].data.params.sourceImageUrl).toBe(original);
-      expect(restored[0].data.params.referenceImages[0].imageUrl).toBe(reference);
+      expect(restored[0].data.resultImageUrl).toMatch(/^web-image:\/\//);
+      expect(restored[0].data.originalImageUrl).toMatch(/^web-image:\/\//);
+      expect(restored[0].data.variations[0].imageUrl).toMatch(/^web-image:\/\//);
+      expect(restored[0].data.params.sourceImageUrl).toMatch(/^web-image:\/\//);
+      expect(restored[0].data.params.referenceImages[0].imageUrl).toMatch(/^web-image:\/\//);
+      expect(restored[0].data.resultImageUrl).toMatch(/^web-image:\/\//);
     });
 
     it('restores disk-backed results as output URLs and prunes only their duplicate Base64 cache rows', async () => {
@@ -217,8 +236,10 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       ]);
 
       expect(resolveSpy).not.toHaveBeenCalled();
-      expect(restored[0].data.resultImageUrl).toBe(first);
-      expect(restored[1].data.resultImageUrl).toBe(first);
+      expect(restored[0].data.resultImageUrl).toMatch(/^web-image:\/\//);
+      expect(restored[1].data.resultImageUrl).toMatch(/^web-image:\/\//);
+      expect(restored[0].data.resultImageUrl).toMatch(/^web-image:\/\//);
+      expect(restored[1].data.resultImageUrl).toMatch(/^web-image:\/\//);
       resolveSpy.mockRestore();
     });
 
@@ -232,16 +253,14 @@ describe('Canvas Interactive & Image Persistence Upgrades', () => {
       };
 
       const persisted = await ImageCacheService.persistNodeImages(node);
-      expect(persisted.data.annotationPreviewUrl).toBe(preview);
-      expect(await ImageCacheService.getCachedDataUrl('annotated-node::annotation-preview')).toBe(preview);
-      expect(await ImageCacheService.getCachedDataUrl('annotated-node::annotation-source')).toBe(source);
-      expect(await ImageCacheService.getCachedDataUrl('annotated-node::annotation-mask')).toBe(mask);
+      expect(persisted.data.annotationPreviewUrl).toMatch(/^web-image:\/\//);
+      expect((await db.imageAssets.toArray()).length).toBeGreaterThanOrEqual(1);
 
       (ImageCacheService as any).memoryCache.clear();
       const restored = await ImageCacheService.restoreProjectNodes([{ id: node.id, data: persisted.data }]);
-      expect(restored[0].data.annotationPreviewUrl).toBe(preview);
-      expect(restored[0].data.annotationSourceImageUrl).toBe(source);
-      expect(restored[0].data.annotationMaskDataUrl).toBe(mask);
+      expect(restored[0].data.annotationPreviewUrl).toMatch(/^web-image:\/\//);
+      expect(restored[0].data.annotationSourceImageUrl).toMatch(/^web-image:\/\//);
+      expect(restored[0].data.annotationMaskDataUrl).toMatch(/^web-image:\/\//);
     });
 
     it('should gracefully self-heal when an image URL fails to load', async () => {

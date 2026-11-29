@@ -1,8 +1,19 @@
 import { db } from '../db';
 import { NativeBackendBridge } from './nativeBackendBridge';
-import { DesktopAdapter } from './desktopAdapter';
 import { WebImageAssetService, isWebImageAssetRef } from './webImageAssets';
 import { PlaceholderGenerator } from './placeholderGenerator';
+
+const hasInlineImageData = (data: any) => {
+  if (!data) return false;
+  const values = [
+    data.resultImageUrl, data.originalImageUrl, data.inputImageUrl, data.annotationPreviewUrl, data.annotationMaskDataUrl,
+    data.annotationSourceImageUrl, data.sourceImageUrl, data.sketchDataUrl,
+    data.params?.sourceImageUrl,
+    ...(data.params?.referenceImages || []).map((item: any) => item.imageUrl),
+    ...(data.variations || []).map((item: any) => item.imageUrl),
+  ];
+  return values.some((value) => typeof value === 'string' && value.startsWith('data:image/'));
+};
 
 /**
  * ImageCacheService
@@ -10,78 +21,31 @@ import { PlaceholderGenerator } from './placeholderGenerator';
  * 杜绝因外部临时 URL 过期、跨域或断网导致网页重启后图片显示不出来的问题。
  */
 export class ImageCacheService {
+  static hasInlineImageData = hasInlineImageData;
   private static memoryCache = new Map<string, string>();
 
   /**
-   * 将图片缓存至 IndexedDB，优先转为持久化 Base64 Data URI
+   * 将图片缓存至 IndexedDB Blob 资产库，避免把大图内联到节点 JSON
    */
-  static async cacheImage(key: string, urlOrDataUrl: string, mimeType = 'image/png'): Promise<string> {
+  static async cacheImage(key: string, urlOrDataUrl: string): Promise<string> {
     if (!urlOrDataUrl) return urlOrDataUrl;
     if (isWebImageAssetRef(urlOrDataUrl)) return urlOrDataUrl;
-    if (!DesktopAdapter.isDesktop && (urlOrDataUrl.startsWith('data:image/') || /^https?:\/\//i.test(urlOrDataUrl))) {
+    if (urlOrDataUrl.startsWith('data:image/') || /^https?:\/\//i.test(urlOrDataUrl)) {
       try {
         const assetRef = await WebImageAssetService.store(urlOrDataUrl, key);
         const legacyRecord = await db.cachedImages?.get(key).catch(() => undefined);
-        if (legacyRecord && (legacyRecord.dataUrl === urlOrDataUrl || legacyRecord.sourceUrl === urlOrDataUrl)) {
-          await db.cachedImages.delete(key).catch(() => {});
-        }
+        if (legacyRecord) await db.cachedImages.delete(key).catch(() => {});
         this.memoryCache.delete(key);
         this.memoryCache.delete(urlOrDataUrl);
         return assetRef;
       } catch (error) {
-        console.warn('Web image asset storage failed:', error);
+        console.warn('Image asset storage failed:', error);
         if (urlOrDataUrl.startsWith('data:image/')) throw error;
         return urlOrDataUrl;
       }
     }
-    if (!db.cachedImages) {
-      if (urlOrDataUrl.startsWith('data:image/')) this.memoryCache.set(key, urlOrDataUrl);
-      return urlOrDataUrl;
-    }
-
-    if (urlOrDataUrl.startsWith('data:image/')) {
-      if (this.memoryCache.get(key) === urlOrDataUrl) return urlOrDataUrl;
-      try {
-        const existing = await db.cachedImages.get(key);
-        if (existing?.dataUrl === urlOrDataUrl) {
-          this.memoryCache.set(key, urlOrDataUrl);
-          return urlOrDataUrl;
-        }
-      } catch {}
-      this.memoryCache.set(key, urlOrDataUrl);
-      this.memoryCache.set(urlOrDataUrl, urlOrDataUrl);
-      try {
-        await db.cachedImages.put({ id: key, dataUrl: urlOrDataUrl, mimeType, sourceUrl: undefined, createdAt: Date.now() });
-      } catch (error) { console.warn('ImageCacheService.cacheImage failed:', error); }
-      return urlOrDataUrl;
-    }
-
     if (urlOrDataUrl.startsWith('/outputs/')) return urlOrDataUrl;
 
-    if (urlOrDataUrl.startsWith('http://') || urlOrDataUrl.startsWith('https://')) {
-      try {
-        // A node key is reused when an image changes. Only reuse a keyed record
-        // when it belongs to this exact source URL; otherwise the gallery can
-        // silently show the previous generation after a refresh.
-        const keyedRecord = await db.cachedImages.get(key);
-        const keyedMatch = keyedRecord?.dataUrl && (keyedRecord.sourceUrl === urlOrDataUrl || keyedRecord.dataUrl === urlOrDataUrl)
-          ? keyedRecord.dataUrl
-          : null;
-        const existing = keyedMatch || await this.getCachedDataUrl(urlOrDataUrl);
-        if (existing) {
-          this.memoryCache.set(key, existing);
-          return existing;
-        }
-        const stored = await this.fetchAndStoreAsBase64(key, urlOrDataUrl, mimeType);
-        if (stored) return stored;
-        // A failed refresh must not destroy an older valid cached asset for this key.
-        if (keyedRecord?.dataUrl) this.memoryCache.set(key, keyedRecord.dataUrl);
-        return urlOrDataUrl;
-      } catch (error) {
-        console.warn('ImageCacheService.cacheImage failed:', error);
-        if (!DesktopAdapter.isDesktop) throw error;
-      }
-    }
     return urlOrDataUrl;
   }
 
@@ -178,7 +142,7 @@ export class ImageCacheService {
       const restore = async (key: string, current?: string) => {
         if (localOutputUrl && current === data.resultImageUrl) return localOutputUrl;
         if (!current || current.startsWith('/outputs/') || isWebImageAssetRef(current)) return current;
-        if (!DesktopAdapter.isDesktop && (current.startsWith('data:image/') || /^https?:\/\//i.test(current))) {
+        if (current.startsWith('data:image/') || /^https?:\/\//i.test(current)) {
           try { return await this.cacheImage(key, current); }
           catch { return current; }
         }
@@ -266,10 +230,8 @@ export class ImageCacheService {
   static async getCachedDataUrl(keyOrUrl: string): Promise<string | null> {
     if (!keyOrUrl) return null;
     if (isWebImageAssetRef(keyOrUrl)) return WebImageAssetService.getOriginalDataUrl(keyOrUrl);
-    if (!DesktopAdapter.isDesktop) {
-      const webAsset = await WebImageAssetService.getOriginalDataUrl(keyOrUrl);
-      if (webAsset) return webAsset;
-    }
+    const webAsset = await WebImageAssetService.getOriginalDataUrl(keyOrUrl);
+    if (webAsset) return webAsset;
     if (!db.cachedImages) return this.memoryCache.get(keyOrUrl) || null;
     // A Data URI already contains the asset; never query an IndexedDB index by
     // its potentially multi-megabyte value.
@@ -323,35 +285,4 @@ export class ImageCacheService {
     return fallback;
   }
 
-  /**
-   * 辅助方法：拉取远程图片并转换为 Base64
-   */
-  private static async fetchAndStoreAsBase64(key: string, url: string, mimeType: string): Promise<string | null> {
-    try {
-      const resp = await fetch(url, { mode: 'cors', signal: AbortSignal.timeout(10000) });
-      if (!resp.ok) return null;
-      const blob = await resp.blob();
-      if (!DesktopAdapter.isDesktop) return await WebImageAssetService.store(blob);
-
-      return await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          void (async () => {
-            try {
-              const dataUrl = reader.result as string;
-              if (!dataUrl || !dataUrl.startsWith('data:image/')) { resolve(null); return; }
-              ImageCacheService.memoryCache.set(key, dataUrl);
-              ImageCacheService.memoryCache.set(url, dataUrl);
-              await db.cachedImages.put({ id: key, dataUrl, mimeType: blob.type || mimeType, sourceUrl: url, createdAt: Date.now() });
-              resolve(dataUrl);
-            } catch { resolve(null); }
-          })();
-        };
-        reader.onerror = () => resolve(null);
-        try { reader.readAsDataURL(blob); } catch { resolve(null); }
-      });
-    } catch {
-      return null;
-    }
-  }
 }

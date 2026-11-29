@@ -96,20 +96,27 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             let thumbnailUrl = latestCover?.imageUrl || project.thumbnailUrl || '';
             if (latestCover?.imageUrl?.startsWith('data:image/')) {
               const coverNode = nodes.find((node: any) => node?.data?.resultImageUrl === latestCover.imageUrl);
-              if (coverNode?.data?.resultImageUrl?.startsWith('/outputs/')) thumbnailUrl = coverNode.data.resultImageUrl;
-              else if (thumbnailUrl.length > 1_000_000) thumbnailUrl = '';
+              if (coverNode?.data?.resultImageUrl?.startsWith('/outputs/') || isWebImageAssetRef(coverNode?.data?.resultImageUrl)) {
+                thumbnailUrl = coverNode.data.resultImageUrl;
+              }
             }
+            if (thumbnailUrl.startsWith('data:image/') || /^https?:\/\//i.test(thumbnailUrl)) {
+              try { thumbnailUrl = await ImageCacheService.cacheImage('project-cover::' + project.id, thumbnailUrl); } catch {}
+            }
+            const hasUnstoredImages = nodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || thumbnailUrl.startsWith('data:image/');
             const updatedAt = Date.now();
-            const metadata = toProjectMetadata({ ...project, thumbnailSource, thumbnailUrl });
+            const metadata = toProjectMetadata({ ...project, thumbnailSource, thumbnailUrl: hasUnstoredImages ? '' : thumbnailUrl });
             const patch: Partial<ProjectMetadata> = {};
             if (project.thumbnailSource !== thumbnailSource) patch.thumbnailSource = thumbnailSource;
-            if (project.thumbnailUrl !== thumbnailUrl) patch.thumbnailUrl = thumbnailUrl;
-            await db.projects.update(project.id, {
-              ...(imageUrlsChanged ? { nodes } : {}),
-              ...patch,
-              ...(imageUrlsChanged || Object.keys(patch).length ? { updatedAt } : {}),
-            });
-            if (imageUrlsChanged && DesktopAdapter.isDesktop) {
+            if (project.thumbnailUrl !== metadata.thumbnailUrl) patch.thumbnailUrl = metadata.thumbnailUrl;
+            if (!hasUnstoredImages) {
+              await db.projects.update(project.id, {
+                ...(imageUrlsChanged ? { nodes } : {}),
+                ...patch,
+                ...(imageUrlsChanged || Object.keys(patch).length ? { updatedAt } : {}),
+              });
+            }
+            if (imageUrlsChanged && !hasUnstoredImages && DesktopAdapter.isDesktop) {
               void NativeBackendBridge.syncToSqlite({
                 project: {
                   id: project.id,
@@ -130,20 +137,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       }
 
       cards = await db.projectCards.toArray();
-      if (!DesktopAdapter.isDesktop) {
-        cards = await Promise.all(cards.map(async (card) => {
-          if (!card.thumbnailUrl?.startsWith('data:image/')) return card;
-          try {
-            const thumbnailUrl = await ImageCacheService.cacheImage('project-cover::' + card.id, card.thumbnailUrl);
-            await db.projectCards.update(card.id, { thumbnailUrl });
-            await db.projects.update(card.id, { thumbnailUrl });
-            return { ...card, thumbnailUrl };
-          } catch (error) {
-            console.warn('Could not move Web project cover into Blob storage:', error);
-            return card;
-          }
-        }));
-      }
+      cards = await Promise.all(cards.map(async (card) => {
+        if (!card.thumbnailUrl?.startsWith('data:image/')) return card;
+        try {
+          const thumbnailUrl = await ImageCacheService.cacheImage('project-cover::' + card.id, card.thumbnailUrl);
+          await db.projectCards.update(card.id, { thumbnailUrl });
+          await db.projects.update(card.id, { thumbnailUrl });
+          return { ...card, thumbnailUrl };
+        } catch (error) {
+          console.warn('Could not move project cover into Blob storage:', error);
+          return { ...card, thumbnailUrl: '' };
+        }
+      }));
       try { localStorage.removeItem('last_active_project_id'); } catch {}
       set({
         projects: cards.sort((a, b) => b.updatedAt - a.updatedAt),
@@ -198,7 +203,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const imageUrlsChanged = nodes.some((node, index) => {
           const previous = sourceNodes[index]?.data || {};
           const current = node.data || {};
-          if (['resultImageUrl', 'originalImageUrl', 'annotationPreviewUrl', 'annotationMaskDataUrl', 'annotationSourceImageUrl'].some((key) => previous[key] !== current[key])) return true;
+          if (['resultImageUrl', 'originalImageUrl', 'sourceImageUrl', 'inputImageUrl', 'sketchDataUrl', 'annotationPreviewUrl', 'annotationMaskDataUrl', 'annotationSourceImageUrl'].some((key) => previous[key] !== current[key])) return true;
           if (previous.params?.sourceImageUrl !== current.params?.sourceImageUrl) return true;
           const previousRefs = previous.params?.referenceImages || [];
           if ((current.params?.referenceImages || []).some((reference: any, referenceIndex: number) => reference.imageUrl !== previousRefs[referenceIndex]?.imageUrl)) return true;
@@ -214,8 +219,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           const restoredCover = coverIndex >= 0 ? nodes[coverIndex]?.data?.resultImageUrl : undefined;
           if (restoredCover && (restoredCover.startsWith('/outputs/') || isWebImageAssetRef(restoredCover))) thumbnailUrl = restoredCover;
         }
+        if (thumbnailUrl && (thumbnailUrl.startsWith('data:image/') || /^https?:\/\//i.test(thumbnailUrl))) {
+          try { thumbnailUrl = await ImageCacheService.cacheImage('project-cover::' + id, thumbnailUrl); } catch {}
+        }
         const proj = { ...storedProject, nodes, thumbnailUrl };
-        if (imageUrlsChanged || thumbnailUrl !== storedProject.thumbnailUrl) {
+        const hasUnstoredImages = nodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || Boolean(thumbnailUrl?.startsWith('data:image/'));
+        if ((imageUrlsChanged || thumbnailUrl !== storedProject.thumbnailUrl) && !hasUnstoredImages) {
           const updatedAt = Date.now();
           await db.transaction('rw', db.projects, db.projectCards, async () => {
             await db.projects.update(id, {

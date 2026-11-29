@@ -1,4 +1,5 @@
 import { db, WebImageAssetRecord } from '../db';
+import { DesktopAdapter } from './desktopAdapter';
 
 export const WEB_IMAGE_ASSET_PREFIX = 'web-image://';
 export type WebImageAssetReference = string & { readonly __webImageAssetReference: unique symbol };
@@ -9,6 +10,9 @@ export const isWebImageAssetRef = (value?: string | null): value is WebImageAsse
 
 const assetIdFromRef = (value: string) => value.slice(WEB_IMAGE_ASSET_PREFIX.length);
 const assetRef = (id: string) => WEB_IMAGE_ASSET_PREFIX + id;
+const isOutputUrl = (value: string) => value.startsWith('/outputs/');
+const isLookupUrl = (value: string) => /^https?:\/\//i.test(value) || isOutputUrl(value);
+const isDesktopOutputUrl = (value: string) => isOutputUrl(value) && DesktopAdapter.isDesktop;
 const MAX_PREVIEW_EDGE = 1024;
 const PREVIEW_QUALITY = 0.82;
 
@@ -83,7 +87,7 @@ async function createPreview(originalBlob: Blob): Promise<{ previewBlob?: Blob; 
     const width = bitmap.width;
     const height = bitmap.height;
     const scale = Math.min(1, MAX_PREVIEW_EDGE / Math.max(width, height));
-    if (scale >= 1) return { width, height };
+    if (scale >= 1) return { previewBlob: originalBlob, previewMimeType: originalBlob.type || 'image/webp', width, height };
     const targetWidth = Math.max(1, Math.round(width * scale));
     const targetHeight = Math.max(1, Math.round(height * scale));
     let previewBlob: Blob;
@@ -126,7 +130,8 @@ export class WebImageAssetService {
 
   static async findReference(keyOrUrl: string): Promise<string | null> {
     if (keyOrUrl.startsWith(WEB_IMAGE_ASSET_PREFIX)) return keyOrUrl;
-    const lookupKey = keyOrUrl.startsWith('http://') || keyOrUrl.startsWith('https://')
+    if (keyOrUrl.startsWith('data:image/')) return null;
+    const lookupKey = isLookupUrl(keyOrUrl)
       ? 'url:' + keyOrUrl
       : 'key:' + keyOrUrl;
     const reference = await db.imageAssetRefs?.get(lookupKey);
@@ -140,10 +145,21 @@ export class WebImageAssetService {
     }
     const sourceKey = typeof source === 'string' ? source : null;
     if (sourceKey) {
+      // A desktop /outputs file is already the durable original. Reuse its
+      // preview-only asset record rather than copying the full output into
+      // IndexedDB every time a node or gallery card is mounted.
+      if (isDesktopOutputUrl(sourceKey)) {
+        const existing = await db.imageAssetRefs?.get('url:' + sourceKey);
+        const existingRecord = existing ? await db.imageAssets?.get(existing.assetId) : undefined;
+        if (existingRecord) {
+          await this.linkLookups(existingRecord.id, cacheKey, sourceKey);
+          return assetRef(existingRecord.id);
+        }
+      }
       const pending = this.pendingSources.get(sourceKey);
       if (pending) {
         const reference = await pending;
-        if (cacheKey) await this.linkLookups(assetIdFromRef(reference), cacheKey, sourceKey.startsWith('http') ? sourceKey : undefined);
+        if (cacheKey) await this.linkLookups(assetIdFromRef(reference), cacheKey, isLookupUrl(sourceKey) ? sourceKey : undefined);
         return reference;
       }
     }
@@ -151,19 +167,20 @@ export class WebImageAssetService {
       const originalBlob = await toBlob(source);
       // Hash only small assets: Blob.arrayBuffer duplicates the complete payload in JS memory.
       const hash = originalBlob.size <= 2 * 1024 * 1024 ? await sha256(originalBlob) : '';
-      if (hash && db.imageAssets) {
-        const existing = await db.imageAssets.where('sha256').equals(hash).first();
+      if (hash && db.imageAssets && !isDesktopOutputUrl(sourceKey || '')) {
+        const existing = await db.imageAssets.where('sha256').equals(hash).filter((record) => Boolean(record.originalBlob)).first();
         if (existing) {
-          await this.linkLookups(existing.id, cacheKey, sourceKey?.startsWith('http') ? sourceKey : undefined);
+          await this.linkLookups(existing.id, cacheKey, sourceKey && isLookupUrl(sourceKey) ? sourceKey : undefined);
           return assetRef(existing.id);
         }
       }
       const preview = await createPreview(originalBlob);
       const id = globalThis.crypto?.randomUUID?.() || ('asset-' + Date.now() + '-' + Math.random().toString(36).slice(2));
+      const keepOriginalBlob = !sourceKey || !isDesktopOutputUrl(sourceKey);
       const record: WebImageAssetRecord = {
         id,
         sha256: hash,
-        originalBlob,
+        ...(keepOriginalBlob ? { originalBlob } : { originalUrl: sourceKey! }),
         previewBlob: preview.previewBlob,
         mimeType: originalBlob.type || 'application/octet-stream',
         previewMimeType: preview.previewMimeType,
@@ -173,7 +190,7 @@ export class WebImageAssetService {
       };
       await db.transaction('rw', db.imageAssets, db.imageAssetRefs, async () => {
         await db.imageAssets.put(record);
-        await this.linkLookups(id, cacheKey, sourceKey?.startsWith('http') ? sourceKey : undefined);
+        await this.linkLookups(id, cacheKey, sourceKey && isLookupUrl(sourceKey) ? sourceKey : undefined);
       });
       return assetRef(id);
     });
@@ -188,7 +205,17 @@ export class WebImageAssetService {
     if (!isWebImageAssetRef(reference) || !db.imageAssets) return null;
     const record = await db.imageAssets.get(assetIdFromRef(reference));
     if (!record) return null;
-    return rendition === 'preview' ? (record.previewBlob || record.originalBlob) : record.originalBlob;
+    if (rendition === 'preview') {
+      if (record.previewBlob) return record.previewBlob;
+      if (record.width && record.height && Math.max(record.width, record.height) <= MAX_PREVIEW_EDGE) {
+        if (record.originalBlob) return record.originalBlob;
+        if (record.originalUrl) return toBlob(record.originalUrl);
+      }
+      return null;
+    }
+    if (record.originalBlob) return record.originalBlob;
+    if (record.originalUrl) return toBlob(record.originalUrl);
+    return null;
   }
 
   static async createObjectUrl(reference: string, rendition: WebImageRendition = 'preview'): Promise<string | null> {

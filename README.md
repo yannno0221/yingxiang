@@ -58,6 +58,12 @@
 - 历史图库可以筛选本画布、其他画布或所有画布；反推节点同时提供英文提示词及中文译本。
 - 设置中的版本检查读取 HTTPS JSON 清单并由用户确认下载；安装更新需要运行新版安装器，不会静默替换现有安装。
 
+### 6. 桌面端 Blob 资产与轻量预览（1.1.4）
+
+- Electron 现在与 Web 共用 IndexedDB Blob 资产库：节点/参考图/变体用轻量 `web-image://` 引用，原图按需读取，普通画布、图库和工程卡片只请求最长边不超过 1024px 的预览。
+- 旧桌面工程打开时会把可迁移的 Data URI 安全转成 Blob 资产；成功后更新 IndexedDB 和 SQLite 镜像。存储失败时保留在内存中的图片并暂停工程/SQLite 同步，不把大 Data URI 回退写入工程。
+- 桌面生成结果的 `/outputs/` 原图继续以用户输出目录中的文件为准；IndexedDB 只留预览 Blob 与文件 URL，不复制第二份大原图。导出或图像处理等明确的原图操作仍可读取完整文件。
+
 ---
 
 ## 🚀 启动与运行指南
@@ -84,7 +90,7 @@ npm.cmd run build
 - 只构建未安装目录：`npm.cmd run desktop:dir`
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
-- 安装包输出到 `release/AI-Infinite-Canvas-1.1.3-x64-Setup.exe`（约 119.5 MiB，未签名）。
+- 安装包输出到 `release/AI-Infinite-Canvas-1.1.4-x64-Setup.exe`（未签名，实际大小与 SHA-256 以 HANDOFF.md 最新验收记录为准）。
 - 当前工作区后续重打包的 Windows x64 安装包 SHA-256 记录在 HANDOFF.md 最新补充中；安装器未签名。
 - 交付前已运行全量测试、生产构建、Electron 安装器构建及打包版 smoke；测试数据和输出路径均使用隔离临时目录。
 
@@ -112,7 +118,7 @@ Remove-Item Env:WIN_CSC_LINK
 Remove-Item Env:WIN_CSC_KEY_PASSWORD
 ```
 
-CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\AI-Infinite-Canvas-1.1.1-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
+CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\AI-Infinite-Canvas-1.1.4-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
 
 ### 全新账户安装、升级与卸载验收
 
@@ -122,21 +128,21 @@ CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流
 
 ```powershell
 npm.cmd run smoke:desktop:lifecycle -- `
-  --previous .\release\AI-Infinite-Canvas-1.0.1-x64-Setup.exe `
-  --current .\release\AI-Infinite-Canvas-1.1.1-x64-Setup.exe
+  --previous .\release\AI-Infinite-Canvas-1.1.3-x64-Setup.exe `
+  --current .\release\AI-Infinite-Canvas-1.1.4-x64-Setup.exe
 ```
 
 脚本会在 `%TEMP%` 下创建唯一隔离安装目录，安装 `--previous` 指定的旧版、写入 SQLite 测试工程和输出 marker，再升级到 `--current` 指定的新版并验证用户数据保留；随后卸载、重装并再次复验，同时检查开始菜单与桌面快捷方式已移除。此验收应在干净、可丢弃的 Windows 用户/VM 中执行，不替代人工 UI 检查。
 ### 5. Windows 桌面更新与版本检查
 
 - 在工作区改完源码后，已经安装的程序不会自动变化。运行 `npm.cmd run desktop:package` 生成新版安装器，然后**直接运行新版安装器覆盖升级**；不需要先卸载，项目数据库、设置和图片目录会保留在原位置。
-- 当前版本的发行包为 `release/AI-Infinite-Canvas-1.1.1-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
+- 当前版本的发行包为 `release/AI-Infinite-Canvas-1.1.4-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
 - 设置 →「版本与更新」可配置 HTTPS JSON 更新清单；按钮会对比版本并打开安装包下载地址，**不会静默下载或安装**。清单结构示例：
 
 ```json
 {
-  "version": "1.1.3",
-  "downloadUrl": "https://downloads.example.com/AI-Infinite-Canvas-1.1.3-x64-Setup.exe",
+  "version": "1.1.4",
+  "downloadUrl": "https://downloads.example.com/AI-Infinite-Canvas-1.1.4-x64-Setup.exe",
   "releaseNotes": "更新说明"
 }
 ```
@@ -149,7 +155,7 @@ npm.cmd run smoke:desktop:lifecycle -- `
 npm.cmd run dev
 ```
 
-在浏览器打开 `http://localhost:5173`。Web 与 Electron 共用 React/画布界面和 1.1.3 性能修复；本地 Vite 开发服务额外提供仅绑定回环来源的文件/SQLite 开发网关。浏览器项目仍以 IndexedDB 为主，Electron 才有 Windows 原生窗口、文件选择与 CLI 能力。
+在浏览器打开 `http://localhost:5173`。Web 与 Electron 共用 React/画布界面和 1.1.3 性能修复；1.1.4 将 Blob 原图/轻量预览及安全迁移扩展到 Electron。桌面 `/outputs/` 原图仍以磁盘文件为准，仅缓存预览；本地 Vite 开发服务提供回环来源的文件/SQLite 网关。
 
 **生产构建/服务：**
 

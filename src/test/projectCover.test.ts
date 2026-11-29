@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import { db } from '../db';
 import { getLatestProjectCover, inferProjectThumbnailSource, collectProjectCoverChoices } from '../services/projectCovers';
+import { ImageCacheService } from '../services/imageCache';
 import { useProjectStore } from '../store/projectStore';
 
 describe('Project cover selection and automatic cover flow', () => {
@@ -40,12 +41,15 @@ describe('Project cover selection and automatic cover flow', () => {
       ],
     };
     vi.spyOn(db.projects, 'toArray').mockResolvedValueOnce([project]);
+    vi.spyOn(ImageCacheService, 'restoreProjectNodes').mockResolvedValue(project.nodes.map((node: any) => ({
+      ...node, data: { ...node.data, resultImageUrl: `web-image://${node.id}` },
+    })) as any);
     const updateSpy = vi.spyOn(db.projects, 'update').mockResolvedValue(1 as any);
 
     await useProjectStore.getState().loadProjects();
 
-    expect(useProjectStore.getState().projects[0]).toMatchObject({ thumbnailUrl: 'data:image/png;base64,newer', thumbnailSource: 'auto' });
-    expect(updateSpy).toHaveBeenCalledWith(project.id, expect.objectContaining({ thumbnailUrl: 'data:image/png;base64,newer', thumbnailSource: 'auto' }));
+    expect(useProjectStore.getState().projects[0]).toMatchObject({ thumbnailUrl: 'web-image://newer', thumbnailSource: 'auto' });
+    expect(updateSpy).toHaveBeenCalledWith(project.id, expect.objectContaining({ thumbnailUrl: 'web-image://newer', thumbnailSource: 'auto' }));
   });
 
   it('restores the most recent project image when automatic cover mode is selected', async () => {

@@ -4,7 +4,9 @@ import { ProjectData, ProjectMetadata, ChatSession, MCPServerConfig, AppSettings
 export interface WebImageAssetRecord {
   id: string;
   sha256: string;
-  originalBlob: Blob;
+  originalBlob?: Blob;
+  /** Desktop output-backed assets keep the original in the output directory. */
+  originalUrl?: string;
   previewBlob?: Blob;
   mimeType: string;
   previewMimeType?: string;
@@ -49,7 +51,7 @@ export class WorkbenchDatabase extends Dexie {
     this.version(5).stores({
       projectCards: 'id, name, updatedAt, createdAt',
     });
-    // Keep Web originals and compact canvas previews as binary Blobs, outside node graphs.
+    // Keep original image assets and compact canvas previews as binary Blobs, outside node graphs.
     this.version(6).stores({
       imageAssets: 'id, sha256, createdAt',
     });

@@ -1,6 +1,5 @@
 import React, { ImgHTMLAttributes, useEffect, useRef, useState } from 'react';
 import { WebImageAssetService, WebImageRendition, isWebImageAssetRef } from '../../services/webImageAssets';
-import { DesktopAdapter } from '../../services/desktopAdapter';
 
 export interface CanvasImageProps extends ImgHTMLAttributes<HTMLImageElement> {
   src?: string;
@@ -12,12 +11,12 @@ export const CanvasImage = React.forwardRef<HTMLImageElement, CanvasImageProps>(
   const [nearViewportSource, setNearViewportSource] = useState<string | null>(loading !== 'lazy' ? (src || null) : null);
   const [resolvedSrc, setResolvedSrc] = useState<string | undefined>();
   const isAsset = isWebImageAssetRef(src);
-  const isManagedWebImage = !DesktopAdapter.isDesktop && Boolean(src) && (isAsset || src?.startsWith('data:image/') || src?.startsWith('/outputs/') || /^https?:\/\//i.test(src || ''));
+  const isManagedImage = Boolean(src) && (isAsset || src?.startsWith('data:image/') || src?.startsWith('/outputs/') || /^https?:\/\//i.test(src || ''));
 
-  const isNearViewport = !isManagedWebImage || loading !== 'lazy' || nearViewportSource === src;
+  const isNearViewport = !isManagedImage || loading !== 'lazy' || nearViewportSource === src;
 
   useEffect(() => {
-    if (!isManagedWebImage || loading !== 'lazy') {
+    if (!isManagedImage || loading !== 'lazy') {
       setNearViewportSource(src || null);
       return;
     }
@@ -34,13 +33,13 @@ export const CanvasImage = React.forwardRef<HTMLImageElement, CanvasImageProps>(
     }, { rootMargin: '240px' });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [isManagedWebImage, loading, src]);
+  }, [isManagedImage, loading, src]);
 
   useEffect(() => {
     let cancelled = false;
     let objectUrl: string | null = null;
     setResolvedSrc(undefined);
-    if (!isManagedWebImage || !isNearViewport || !src) return () => { cancelled = true; };
+    if (!isManagedImage || !isNearViewport || !src) return () => { cancelled = true; };
     const assetRefPromise = isAsset ? Promise.resolve(src) : WebImageAssetService.store(src);
     void assetRefPromise.then((assetRef) => WebImageAssetService.createObjectUrl(assetRef, rendition)).then((url) => {
       if (!url) throw new Error('图片资产不存在');
@@ -59,9 +58,9 @@ export const CanvasImage = React.forwardRef<HTMLImageElement, CanvasImageProps>(
       cancelled = true;
       if (objectUrl && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(objectUrl);
     };
-  }, [isAsset, isManagedWebImage, isNearViewport, rendition, src]);
+  }, [isAsset, isManagedImage, isNearViewport, rendition, src]);
 
-  const finalSrc = isManagedWebImage ? resolvedSrc : src;
+  const finalSrc = isManagedImage ? resolvedSrc : src;
   const assignRef = (element: HTMLImageElement | null) => {
     imageRef.current = element;
     if (typeof forwardedRef === 'function') forwardedRef(element);

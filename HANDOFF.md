@@ -809,3 +809,12 @@ d:\image agent\
 - 本次复验：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **66 个测试文件、444 项全部通过**；`npm.cmd run build` 成功（1749 modules）；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 通过，实际启动打包版 Electron 并验证 Renderer、桌面桥接、本地 API、SQLite 与隔离输出目录；`npm.cmd run smoke:web` **3 项通过**。
 - 本次重建的 1.1.3 安装包为 `release/AI-Infinite-Canvas-1.1.3-x64-Setup.exe`，125,285,543 字节，SHA-256：`443C10E1099689F96432632A26BA905547FA343B22E0FFAD0072E27D1F004285`；Authenticode 状态为未签名。打包期间 electron-builder 的 `win-unpacked.tmp` 目录重命名遇到 `EPERM`，自动回退到复制/删除后完成；随后桌面冒烟验收通过。
 - 验收范围说明：本次确认了打包版启动与隔离后端，不等同于人工交互回归或安装生命周期验收。下一步是在隔离的 Windows 用户/VM 中用 1.1.2 与 1.1.3 安装包运行 `npm.cmd run smoke:desktop:lifecycle -- --previous <1.1.2安装包> --current <1.1.3安装包>`，验证升级、卸载和重装的数据保留及快捷方式清理。
+### 2026-11-29 补充：桌面端 Blob 图片资产与轻量预览（1.1.4）
+
+- 针对 Web 端已完成、桌面端尚未接入的同一类卡顿/存储问题，将 `web-image://` 资产迁移、原图 Blob/轻量预览 Blob、按可见性懒加载及临时 Object URL 生命周期扩展到 Electron。普通节点、图库、工程卡片不再把完整 Data URI 直接交给 `<img>` 解码；预览最长边为 1024px。
+- 桌面 `/outputs/` 原图仍以本地输出目录为权威来源：首次需要预览时只把缩略 Blob 与输出 URL 元数据写入 IndexedDB；不将另一份完整原图 Blob 持久化。显式原图读取、图像处理、复制/导出可按需读取原文件。小于等于 2 MiB 的 Blob 允许按 SHA-256 去重；避免用超大 Data URI 作为 IndexedDB 查找键。
+- 打开旧工程/大厅首次元数据迁移时，将能安全存储的旧 Data URI 转为资产引用，再更新 IndexedDB/SQLite 镜像；如果任一图片或封面资产未能安全迁移，则保留原有用户数据，不落盘部分迁移结果、不将未迁移大图同步进 SQLite，并在画布显示“图片仍未安全存储，已暂停工程同步”。常规画布自动保存也对桌面开启相同安全闸门。工程自动/手动封面与旧节点字段一并迁移。
+- 新增桌面回归测试：Blob 原图和预览存储、输出文件仅保留预览、视口懒加载及预览缺失时禁止回退解码大图、旧 Data URI 迁移、SQLite/工程同步存储失败保护、部分旧工程迁移的原子性、旧封面迁移。
+- 版本升至 `1.1.4`。最终验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **66 个测试文件、454 项全部通过**；`npm.cmd run build` 成功（1749 modules）；`npm.cmd run smoke:web` **3 项通过**；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 成功（打包版 Electron、Renderer、原生 API、SQLite 与隔离输出目录）；`git diff --check` 通过。
+- 安装包：`release/AI-Infinite-Canvas-1.1.4-x64-Setup.exe`，125,285,347 字节；SHA-256：`72D84C5189A91055EC19CCB0911CBCFAE9DFA300B7C08A4D499DACE4F58011CE`；Authenticode 未签名。electron-builder 的 `win-unpacked.tmp` 重命名遇到 `EPERM` 后自动回退复制/删除，打包及随后 smoke 均成功。
+- 当前账户已有已安装客户端和真实 `%APPDATA%` 数据；本轮未运行安装器/卸载器，也没有覆盖升级现有安装。未完成安装生命周期验收及真实用户数据升级后的 UI 现场验收；需要在可丢弃 Windows 用户/VM 中运行 1.1.3→1.1.4 验收，现有账户继续保持原状。

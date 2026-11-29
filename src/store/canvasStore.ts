@@ -214,18 +214,6 @@ const sameGuideLines = (left: SmartGuideLine[], right: SmartGuideLine[]) =>
       line.label === candidate.label && line.start === candidate.start && line.end === candidate.end;
   });
 
-const hasInlineWebImage = (data: any) => {
-  if (DesktopAdapter.isDesktop || !data) return false;
-  const values = [
-    data.resultImageUrl, data.originalImageUrl, data.inputImageUrl, data.annotationPreviewUrl, data.annotationMaskDataUrl,
-    data.annotationSourceImageUrl, data.sourceImageUrl, data.sketchDataUrl,
-    data.params?.sourceImageUrl,
-    ...(data.params?.referenceImages || []).map((item: any) => item.imageUrl),
-    ...(data.variations || []).map((item: any) => item.imageUrl),
-  ];
-  return values.some((value) => typeof value === 'string' && value.startsWith('data:image/'));
-};
-
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   nodes: [],
   edges: [],
@@ -754,7 +742,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       },
     };
 
-    const deferWebImageSave = hasInlineWebImage(newNode.data);
+    const deferImageAssetSave = ImageCacheService.hasInlineImageData(newNode.data);
     set((state) => {
       const nextNodes = [...state.nodes, newNode];
       let nextEdges = state.edges;
@@ -784,7 +772,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       };
     });
 
-    if (!deferWebImageSave) get().triggerAutoSave();
+    if (!deferImageAssetSave) get().triggerAutoSave();
     if (resultImageUrl || sourceImageUrl || referenceImages?.length) {
       const snapshot = get().nodes.find((node) => node.id === id);
       if (snapshot) void ImageCacheService.persistNodeImages(snapshot).then((persisted) => {
@@ -799,9 +787,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         const refsChanged = oldRefs.length === durableRefs.length && durableRefs.some((ref: any, index: number) => ref.imageUrl !== oldRefs[index]?.imageUrl);
         if (persisted.data.params?.sourceImageUrl !== snapshot.data.params?.sourceImageUrl || refsChanged) patch.params = persisted.data.params;
         if (Object.keys(patch).length) get().updateNodeData(id, patch, false);
-        if (deferWebImageSave || Object.keys(patch).length) get().triggerAutoSave();
+        if (deferImageAssetSave || Object.keys(patch).length) get().triggerAutoSave();
       }).catch((error) => {
         console.warn('Failed to persist newly added image node; keeping the oversized payload out of IndexedDB:', error);
+        if (deferImageAssetSave && get().nodes.some((node) => node.id === id && ImageCacheService.hasInlineImageData(node.data))) {
+          set({ isSaving: false, saveStatusText: '图片存储失败，画布工程暂未保存' });
+        }
       });
     }
     return id;
@@ -945,13 +936,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   updateNodeData: (id, partial, persist = true) => {
-    const deferWebImageSave = persist && hasInlineWebImage(partial);
+    const deferImageAssetSave = persist && ImageCacheService.hasInlineImageData(partial);
     set((state) => ({
       nodes: state.nodes.map((n) =>
         n.id === id ? { ...n, data: { ...n.data, ...partial } } : n
       ),
     }));
-    if (persist && !deferWebImageSave) get().triggerAutoSave();
+    if (persist && !deferImageAssetSave) get().triggerAutoSave();
 
     const hasImageAssets = Object.prototype.hasOwnProperty.call(partial, 'resultImageUrl') ||
       Object.prototype.hasOwnProperty.call(partial, 'sourceImageUrl') ||
@@ -1015,7 +1006,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       console.warn('Failed to persist node image assets:', error);
       // Keep an oversized image only in transient UI state after a storage failure;
       // do not serialize it into project IndexedDB or SQLite as an emergency fallback.
-      if (deferWebImageSave && get().nodes.some((node) => node.id === id && hasInlineWebImage(node.data))) {
+      if (deferImageAssetSave && get().nodes.some((node) => node.id === id && ImageCacheService.hasInlineImageData(node.data))) {
         set({ isSaving: false, saveStatusText: '图片存储失败，画布工程暂未保存' });
       }
     });
@@ -2684,7 +2675,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       if (!activeProject) return;
 
       const state = get();
-      if (!DesktopAdapter.isDesktop && state.nodes.some((node) => hasInlineWebImage(node.data))) {
+      if (state.nodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || activeProject.thumbnailUrl?.startsWith('data:image/')) {
         set({ isSaving: false, saveStatusText: '图片仍未安全存储，已暂停工程同步' });
         return;
       }
