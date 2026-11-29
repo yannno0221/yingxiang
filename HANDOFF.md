@@ -801,3 +801,11 @@ d:\image agent\
 - 生图 API、模型列表拉取的代理 allowlist 403 会显示该域名及配置提示；README 更新了部署配置方法。回归测试覆盖默认域与额外允许域。
 - CodeBuddy 是运行在用户电脑的本机 CLI。公网生产 Web 不具备调用用户电脑进程的本地后端；本机 Web 开发模式由 Vite 网关承载该能力，`start-web.bat` 指向 `http://localhost:5173/`。本轮没有从执行环境成功启动本机服务，因此未做真实 CodeBuddy 登录/聊天现场验证，也没有访问用户保存于公网站点来源下的浏览器 API Key。
 - 验收：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **66 个测试文件、444 项通过**；生产构建成功（1749 modules）；`smoke:web` 3 项通过；`git diff --check` 通过。需重新部署生产 Node 服务后，白名单变更才会在现有公网站点生效。
+
+### 2026-11-29 补充：桌面客户端 1.1.3 复验与安装生命周期拦截
+
+- 只读检查确认当前 Windows 账户登记了 AI Infinite Canvas 1.1.3，且 `%APPDATA%\AI Infinite Canvas` 用户数据目录存在；检查时没有运行中的客户端进程。本次没有运行安装器/卸载器，也没有修改现有安装或用户数据。
+- 当前系统为 Windows 10 Home 22H2（Build 19045），不存在 `WindowsSandbox.exe`，DISM 也不识别 `Containers-DisposableClientVM` 功能。使用 1.1.2 与 1.1.3 安装包启动生命周期验收时，安全预检按设计因当前账户已有安装而退出；没有运行任何安装器。完整首装/升级/卸载/重装验收仍需另一个可丢弃 Windows 账户或干净 Windows VM。
+- 本次复验：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **66 个测试文件、444 项全部通过**；`npm.cmd run build` 成功（1749 modules）；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 通过，实际启动打包版 Electron 并验证 Renderer、桌面桥接、本地 API、SQLite 与隔离输出目录；`npm.cmd run smoke:web` **3 项通过**。
+- 本次重建的 1.1.3 安装包为 `release/AI-Infinite-Canvas-1.1.3-x64-Setup.exe`，125,285,543 字节，SHA-256：`443C10E1099689F96432632A26BA905547FA343B22E0FFAD0072E27D1F004285`；Authenticode 状态为未签名。打包期间 electron-builder 的 `win-unpacked.tmp` 目录重命名遇到 `EPERM`，自动回退到复制/删除后完成；随后桌面冒烟验收通过。
+- 验收范围说明：本次确认了打包版启动与隔离后端，不等同于人工交互回归或安装生命周期验收。下一步是在隔离的 Windows 用户/VM 中用 1.1.2 与 1.1.3 安装包运行 `npm.cmd run smoke:desktop:lifecycle -- --previous <1.1.2安装包> --current <1.1.3安装包>`，验证升级、卸载和重装的数据保留及快捷方式清理。
