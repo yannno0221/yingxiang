@@ -827,3 +827,16 @@ d:\image agent\
 - 安装包：`release/应象-1.1.5-x64-Setup.exe`，125,285,085 字节；SHA-256：`4BB0F2B44AFDBD4F42C32753FF9C6DB2ECD38435AA6106ABFF11A424EA7ADCEE`；Authenticode 未签名。electron-builder 的临时目录重命名遇到 `EPERM` 后已回退复制/删除并成功打包。
 - 本机无凭据 TLS 握手复测 `www.sub-coco.com:443`：Windows Schannel 返回 `CRYPT_E_REVOKED (0x80092010)`，curl 退出码 35；这是上游服务器证书被吊销，不是端口过滤或客户端证书校验配置问题。客户端不会绕过 TLS 校验，服务商修复/更换有效证书后才可成功连接。
 - 打包客户端隔离 smoke 已通过；未对 Administrator 现有安装运行安装器、升级或卸载，避免触碰真实 `%APPDATA%` 工程数据。真实用户数据升级后的现场 UI 验收及首装—升级—卸载生命周期验收仍待可丢弃 Windows 账户/VM。
+
+
+### 2026-11-30 补充：图库悬停反白操作、壁纸裁切与大厅可读性（1.1.6）
+
+- 历史图库图片操作条改为默认隐藏，在卡片悬停或键盘聚焦时显示；触屏设备保持常显。操作条与按钮使用跨深浅主题稳定的黑底白色控件，悬停按钮反转为白底黑字。
+- 自定义静态图片壁纸在应用前进入裁切器，可拖动裁切区域、从八个方向调整边界；确认后按原图像素比例输出裁切结果，取消不会替换当前壁纸。视频壁纸继续直接应用。
+- 外观设置为自定义图片/视频壁纸显示背景模糊度 0–40px 与背景遮罩 0–100% 两个滑块；参数即时持久化，模糊壁纸使用轻微放大避免边缘露黑。
+- 大厅页将标题区、数据库状态、小号说明等置于半透明冷灰表面并增强小字对比度；浅色主题的交互状态改用主题令牌，避免白字落在浅色表面。
+- 新增裁切几何边界、交互导出、图库悬停/聚焦、双主题大厅可读性测试；测试中修正 jsdom AbortSignal 与 Node fetch 类型不兼容的取消验证用例。
+- 最终验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **69 个测试文件、467 项全部通过**；`npm.cmd run build` 成功（1750 modules）；`npm.cmd run smoke:web` **3 项通过**；`npm.cmd run desktop:package` 成功；`npm.cmd run smoke:desktop` 成功；`git diff --check` 通过。
+
+- 安装包：`release/应象-1.1.6-x64-Setup.exe`，125,287,277 字节；SHA-256：`DD7B2E70D986E2BA3BDD6B6FBD861AF5D8E2626A2A26A197A4AC52C0DBEC79E3`；Authenticode 未签名。
+- 打包 smoke 使用独立临时用户数据与输出目录；本轮未运行安装器/卸载器或覆盖现有用户安装。

@@ -77,10 +77,14 @@ describe('History gallery drawer', () => {
     expect(card).toBeTruthy();
     const actionStrip = card!.querySelector('[aria-label="复制提示词"]')?.parentElement;
     expect(actionStrip?.className).toContain('top-2');
-    expect(actionStrip?.className).toContain('bg-neutral-950/95');
-    expect(actionStrip?.className).not.toContain('opacity-0');
+    expect(actionStrip?.className).toContain('history-gallery__asset-actions');
+    expect(actionStrip?.className).toContain('bg-black/90');
+    expect(actionStrip?.querySelector('button')?.className).toContain('bg-white');
     expect(actionStrip?.querySelectorAll('button')).toHaveLength(4);
-    expect(actionStrip?.className).not.toContain('translate-y-full');
+    expect(styles).toContain('.history-gallery__asset-card:hover .history-gallery__asset-actions');
+    expect(styles).toContain('.history-gallery__asset-card:focus-within .history-gallery__asset-actions');
+    expect(styles).toContain('opacity: 0; visibility: hidden; pointer-events: none');
+    expect(styles).toContain('@media (hover: none) { .history-gallery__asset-actions');
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
     fireEvent.dragStart(card!, { dataTransfer });
     expect(dataTransfer.setData).toHaveBeenCalledWith(HISTORY_GALLERY_DRAG_TYPE, expect.stringContaining('data:image/png;base64,result'));

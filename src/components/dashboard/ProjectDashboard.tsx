@@ -185,9 +185,9 @@ export const ProjectDashboard: React.FC = () => {
   return (
     <div className="relative min-h-screen w-full flex flex-col p-6 md:p-10 max-w-7xl mx-auto z-10 select-none font-sans text-[var(--color-ink)]">
       {/* Top Console Shell Header */}
-      <header className="flex items-center justify-between pb-6 border-b border-[var(--color-rule)]">
+      <header className="dashboard-surface flex items-center justify-between gap-4 rounded-2xl px-4 pt-4 pb-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-[var(--color-paper-2)] border border-[var(--color-rule)] flex items-center justify-center text-white shadow-sm">
+          <div className="w-10 h-10 rounded-xl bg-[var(--color-paper-2)] border border-[var(--color-rule)] flex items-center justify-center text-[var(--color-ink)] shadow-sm">
             <Sparkles className="w-5 h-5" />
           </div>
           <div>
@@ -199,7 +199,7 @@ export const ProjectDashboard: React.FC = () => {
                 v{APP_VERSION}
               </span>
             </div>
-            <p className="text-xs text-[var(--color-muted)] mt-0.5">
+            <p className="dashboard-microcopy text-xs mt-0.5">
               本地优先
 空间化节点拓扑生图
 全流程视觉资产流水线
@@ -211,7 +211,7 @@ export const ProjectDashboard: React.FC = () => {
           <ThemeToggleButton />
           <button
             onClick={() => setSettingsOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-paper-2)] hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-xs font-medium text-[var(--color-ink-2)] hover:text-white transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-white"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-paper-2)] hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-xs font-medium text-[var(--color-ink-2)] hover:text-[var(--color-ink)] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
             title="换肤与模型服务配置"
           >
             <Settings className="w-3.5 h-3.5 text-[var(--color-muted)]" />
@@ -231,11 +231,11 @@ export const ProjectDashboard: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="搜索工程标题或描述..."
-              className="w-full bg-[var(--color-paper-3)] border border-[var(--color-field-border)] rounded-lg pl-9 pr-3.5 py-1.5 text-xs text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:outline-none focus:border-white/40 transition-colors duration-150"
+              className="w-full bg-[var(--color-paper-3)] border border-[var(--color-field-border)] rounded-lg pl-9 pr-3.5 py-1.5 text-xs text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:outline-none focus:border-[var(--color-focus)] transition-colors duration-150"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-muted)]">
+          <div className="dashboard-surface dashboard-microcopy flex flex-wrap items-center gap-3 rounded-xl px-3 py-2 text-xs">
             <span>共 {projects.length} 个工程</span>
             <span className="flex items-center gap-1.5 text-[var(--color-ink-2)]">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -252,12 +252,12 @@ export const ProjectDashboard: React.FC = () => {
             tabIndex={0}
             onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setShowCreateModal(true); } }}
             onClick={() => setShowCreateModal(true)}
-            className="group min-h-[240px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] rounded-xl border border-dashed border-[var(--color-rule)] hover:border-white/50 bg-[var(--color-paper-2)]/50 hover:bg-[var(--color-paper-2)] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-colors duration-150"
+            className="dashboard-surface group min-h-[240px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] rounded-xl border border-dashed border-[var(--color-rule)] hover:border-[var(--color-rule-2)] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-colors duration-150"
           >
-            <h3 className="mb-2 flex items-center gap-2 font-semibold text-[var(--color-ink)] text-xs group-hover:text-white transition-colors">
+            <h3 className="mb-2 flex items-center gap-2 font-semibold text-[var(--color-ink)] text-xs group-hover:text-[var(--color-ink)] transition-colors">
               <Plus className="h-4 w-4 text-[var(--color-muted)]" />新建无限画布工程
             </h3>
-            <p className="text-[11px] text-[var(--color-muted)] max-w-[200px] leading-relaxed">
+            <p className="dashboard-microcopy text-[11px] max-w-[200px] leading-relaxed">
               开启全新无边界视觉创作空间，支持多节点拓扑连线与参数探索
             </p>
           </div>
@@ -282,7 +282,7 @@ export const ProjectDashboard: React.FC = () => {
                       className="w-full h-full object-cover motion-safe:transition-opacity duration-200" loading="lazy" decoding="async"
                     />
                   ) : (
-                    <div className="flex flex-col items-center justify-center text-[var(--color-muted)] gap-1.5">
+                    <div className="dashboard-microcopy flex flex-col items-center justify-center gap-1.5">
                       <Layers className="w-6 h-6 opacity-40" />
                       <span className="text-[10px] font-mono">空白工程</span>
                     </div>
@@ -335,15 +335,15 @@ export const ProjectDashboard: React.FC = () => {
                 {/* Card Footer Info */}
                 <div className="p-4 flex-1 flex flex-col justify-between">
                   <div>
-                    <h3 className="font-medium text-[var(--color-ink)] text-xs group-hover:text-white transition-colors truncate">
+                    <h3 className="font-medium text-[var(--color-ink)] text-xs group-hover:text-[var(--color-ink)] transition-colors truncate">
                       {project.name}
                     </h3>
-                    <p className="text-[11px] text-[var(--color-muted)] line-clamp-2 mt-1 leading-relaxed">
+                    <p className="dashboard-microcopy text-[11px] line-clamp-2 mt-1 leading-relaxed">
                       {project.description || '未添加描述'}
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between pt-3 mt-3 border-t border-[var(--color-rule)] text-[10px] text-[var(--color-muted)] font-mono">
+                  <div className="flex items-center justify-between pt-3 mt-3 border-t border-[var(--color-rule)] dashboard-microcopy text-[10px] font-mono">
                     <div className="flex items-center gap-1">
                       <Clock className="w-3 h-3 text-[var(--color-muted)]" />
                       <span>
@@ -351,7 +351,7 @@ export const ProjectDashboard: React.FC = () => {
                       </span>
                     </div>
 
-                    <span className="text-[var(--color-ink-2)] group-hover:text-white flex items-center gap-0.5 transition-colors">
+                    <span className="text-[var(--color-ink-2)] group-hover:text-[var(--color-ink)] flex items-center gap-0.5 transition-colors">
                       <span>进入</span>
                       <ExternalLink className="w-2.5 h-2.5" />
                     </span>
@@ -400,7 +400,7 @@ export const ProjectDashboard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-3.5 py-1.5 rounded-lg text-xs text-[var(--color-muted)] hover:text-white hover:bg-[var(--color-paper-3)] transition-colors"
+                  className="px-3.5 py-1.5 rounded-lg text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper-3)] transition-colors"
                 >
                   取消
                 </button>
@@ -467,7 +467,7 @@ export const ProjectDashboard: React.FC = () => {
                   autoFocus
                   value={editProjectData.name}
                   onChange={(e) => setEditProjectData({ ...editProjectData, name: e.target.value })}
-                  className="mt-1.5 w-full bg-[var(--color-paper-3)] border border-[var(--color-rule)] rounded-lg px-3 py-2 text-xs text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:outline-none focus:border-white/40 transition-colors"
+                  className="mt-1.5 w-full bg-[var(--color-paper-3)] border border-[var(--color-rule)] rounded-lg px-3 py-2 text-xs text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:outline-none focus:border-[var(--color-focus)] transition-colors"
                 />
               </div>
 
@@ -477,7 +477,7 @@ export const ProjectDashboard: React.FC = () => {
                   value={editProjectData.desc}
                   onChange={(e) => setEditProjectData({ ...editProjectData, desc: e.target.value })}
                   rows={3}
-                  className="mt-1.5 w-full bg-[var(--color-paper-3)] border border-[var(--color-rule)] rounded-lg px-3 py-2 text-xs text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:outline-none focus:border-white/40 transition-colors resize-none"
+                  className="mt-1.5 w-full bg-[var(--color-paper-3)] border border-[var(--color-rule)] rounded-lg px-3 py-2 text-xs text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:outline-none focus:border-[var(--color-focus)] transition-colors resize-none"
                 />
               </div>
 
@@ -485,7 +485,7 @@ export const ProjectDashboard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setEditProjectData(null)}
-                  className="px-3.5 py-1.5 rounded-lg text-xs text-[var(--color-muted)] hover:text-white hover:bg-[var(--color-paper-3)] transition-colors"
+                  className="px-3.5 py-1.5 rounded-lg text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper-3)] transition-colors"
                 >
                   取消
                 </button>

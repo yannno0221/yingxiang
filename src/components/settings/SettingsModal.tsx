@@ -37,6 +37,7 @@ import { NativeBackendBridge, NativeHealthInfo } from '../../services/nativeBack
 import { ConnectionTestResult } from '../../services/api';
 import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { WallpaperField } from '../common/WallpaperField';
+import { WallpaperCropModal } from '../common/WallpaperCropModal';
 import { checkForUpdates, UpdateCheckResult } from '../../services/updateChecker';
 import { APP_VERSION } from '../../services/appVersion';
 
@@ -47,6 +48,8 @@ export const SettingsModal: React.FC = () => {
   // Appearance settings
   const themeMode = useSettingsStore((s) => s.themeMode || 'dark');
   const wallpaperPreset = useSettingsStore((s) => s.wallpaperPreset);
+  const backgroundBlur = useSettingsStore((s) => s.backgroundBlur ?? 0);
+  const overlayOpacity = useSettingsStore((s) => s.overlayOpacity ?? 0);
   const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
   const canvasEdgeAnimated = useSettingsStore((s) => s.canvasEdgeAnimated ?? true);
   const smartGuidesEnabled = useSettingsStore((s) => s.smartGuidesEnabled ?? true);
@@ -75,6 +78,7 @@ export const SettingsModal: React.FC = () => {
   const isPublicWebMode = !nativeInfo;
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [isChoosingOutputDirectory, setIsChoosingOutputDirectory] = useState(false);
+  const [wallpaperCropSource, setWallpaperCropSource] = useState<string | null>(null);
 
   useEffect(() => {
     if (isSettingsOpen) {
@@ -182,28 +186,35 @@ export const SettingsModal: React.FC = () => {
 
   const handleCustomWallpaperUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 120 * 1024 * 1024) {
-        toast('视频文件较大 (大于120MB)，建议适度压缩以保持顺畅', 'info');
-      }
-
-      const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|ogg)$/i.test(file.name);
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const url = ev.target?.result as string;
-        updateSettings({
-          wallpaperUrl: url,
-          wallpaperPreset: isVideo ? 'custom-video' : 'custom-upload',
-          wallpaperType: isVideo ? 'video' : 'image',
-          videoMuted: true,
-        });
-        toast(
-          isVideo ? '动态视频壁纸已成功应用' : '自定义背景壁纸已成功应用',
-          'success'
-        );
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 120 * 1024 * 1024) {
+      toast('视频文件较大 (大于120MB)，建议适度压缩以保持顺畅', 'info');
     }
+
+    const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|ogg)$/i.test(file.name);
+    const reader = new FileReader();
+    reader.onerror = () => toast('读取壁纸文件失败，请重新选择图片或视频', 'error');
+    reader.onload = (ev) => {
+      const url = ev.target?.result as string;
+      if (!url) {
+        toast('读取壁纸文件失败，请重新选择图片或视频', 'error');
+        return;
+      }
+      if (!isVideo) {
+        setWallpaperCropSource(url);
+        return;
+      }
+      void updateSettings({ wallpaperUrl: url, wallpaperPreset: 'custom-video', wallpaperType: 'video', videoMuted: true });
+      toast('动态视频壁纸已成功应用', 'success');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleWallpaperCropConfirm = (croppedImageUrl: string) => {
+    void updateSettings({ wallpaperUrl: croppedImageUrl, wallpaperPreset: 'custom-upload', wallpaperType: 'image', videoMuted: true });
+    setWallpaperCropSource(null);
+    toast('已应用裁切后的自定义壁纸', 'success');
   };
 
 
@@ -496,20 +507,39 @@ export const SettingsModal: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-rule)] pt-4">
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-[var(--color-ink-2)]">自定义动态背景</p>
-                      <p className="mt-1 text-[10px] text-[var(--color-muted)]">可选 PNG、JPG、WebP 或 MP4 / WebM；默认不会加载旧壁纸。</p>
+                  <div className="space-y-4 border-t border-[var(--color-rule)] pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-[var(--color-ink-2)]">自定义动态背景</p>
+                        <p className="mt-1 text-[10px] text-[var(--color-muted)]">图片上传后可先裁切再应用；视频支持 MP4 / WebM / MOV / OGG。</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--color-rule)] px-2.5 py-1.5 text-[11px] text-[var(--color-ink-2)] hover:bg-[var(--color-paper-3)] focus-within:outline focus-within:outline-2 focus-within:outline-[var(--color-focus)]">
+                          <Upload className="h-3.5 w-3.5" />选择文件
+                          <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,video/ogg" onChange={handleCustomWallpaperUpload} className="sr-only" />
+                        </label>
+                        {wallpaperPreset === 'custom-upload' || wallpaperPreset === 'custom-video' ? (
+                          <button type="button" onClick={() => void updateSettings({ wallpaperUrl: '', wallpaperPreset: 'dot-grid', wallpaperType: 'image', backgroundBlur: 0, overlayOpacity: 0 })} className="rounded-md px-2 py-1.5 text-[11px] text-[var(--color-muted)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">恢复点阵</button>
+                        ) : null}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--color-rule)] px-2.5 py-1.5 text-[11px] text-[var(--color-ink-2)] hover:bg-[var(--color-paper-3)] focus-within:outline focus-within:outline-2 focus-within:outline-[var(--color-focus)]">
-                        <Upload className="h-3.5 w-3.5" />选择文件
-                        <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,video/ogg" onChange={handleCustomWallpaperUpload} className="sr-only" />
+
+                    {(wallpaperPreset === 'custom-upload' || wallpaperPreset === 'custom-video') ? (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-2.5">
+                        <span className="flex items-center justify-between gap-3 text-[11px] font-medium text-[var(--color-ink-2)]"><span>背景模糊度</span><output className="font-mono text-[var(--color-ink)]">{backgroundBlur}px</output></span>
+                        <input aria-label="背景模糊度" type="range" min="0" max="40" step="1" value={backgroundBlur} onChange={(event) => void updateSettings({ backgroundBlur: Number(event.target.value) })} className="mt-2 w-full accent-[var(--color-ink)]" />
+                        <span className="mt-1 block text-[10px] text-[var(--color-muted)]">让自定义图片或视频更柔和，范围 0–40px。</span>
                       </label>
-                      {wallpaperPreset === 'custom-upload' || wallpaperPreset === 'custom-video' ? (
-                        <button type="button" onClick={() => void updateSettings({ wallpaperUrl: '', wallpaperPreset: 'dot-grid', wallpaperType: 'image', backgroundBlur: 0, overlayOpacity: 0 })} className="rounded-md px-2 py-1.5 text-[11px] text-[var(--color-muted)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">恢复点阵</button>
-                      ) : null}
-                    </div>
+                      <label className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-2.5">
+                        <span className="flex items-center justify-between gap-3 text-[11px] font-medium text-[var(--color-ink-2)]"><span>背景遮罩</span><output className="font-mono text-[var(--color-ink)]">{overlayOpacity}%</output></span>
+                        <input aria-label="背景遮罩" type="range" min="0" max="100" step="1" value={overlayOpacity} onChange={(event) => void updateSettings({ overlayOpacity: Number(event.target.value) })} className="mt-2 w-full accent-[var(--color-ink)]" />
+                        <span className="mt-1 block text-[10px] text-[var(--color-muted)]">压低背景亮度，帮助文字和节点保持清晰。</span>
+                        </label>
+                      </div>
+                    ) : (
+                      <p className="rounded-lg border border-dashed border-[var(--color-rule)] px-3 py-2.5 text-[10px] text-[var(--color-muted)]">选择自定义图片或视频后，这里会出现裁切、背景模糊度和背景遮罩选项。</p>
+                    )}
                   </div>
                 </section>
 
@@ -1744,6 +1774,9 @@ export const SettingsModal: React.FC = () => {
           </button>
         </div>
       </div>
+      {wallpaperCropSource && (
+        <WallpaperCropModal imageUrl={wallpaperCropSource} onCancel={() => setWallpaperCropSource(null)} onConfirm={handleWallpaperCropConfirm} />
+      )}
     </div>
   );
 };

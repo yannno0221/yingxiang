@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import http from 'node:http';
+import { transferableAbortController } from 'node:util';
 import { getAllowedProxyHosts, isLocalRequest, matchesAllowedHost, proxyRequest, resolvePathWithin } from '../../server/requestSecurity.js';
 
 function request(remoteAddress: string, origin?: string) {
@@ -70,7 +71,8 @@ describe('request and native endpoint security', () => {
     const proxyAddress = proxy.address();
     if (!proxyAddress || typeof proxyAddress === 'string') throw new Error('No proxy test server address');
 
-    const controller = new AbortController();
+    // Vitest runs in jsdom, whose AbortSignal can be rejected by Node fetch; use Node's transferable controller.
+    const controller = transferableAbortController();
     const proxiedFetch = fetch('http://127.0.0.1:' + proxyAddress.port + '/', {
       headers: { 'x-target-url': 'http://127.0.0.1:' + upstreamAddress.port + '/generation' },
       signal: controller.signal,

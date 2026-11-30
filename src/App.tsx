@@ -50,9 +50,9 @@ export const AppContent: React.FC = () => {
     <div className="relative h-dvh w-full overflow-clip bg-[var(--color-paper)] text-[var(--color-ink)] font-sans">
       {wallpaperUrl ? (
         isVideoWallpaper ? (
-          <video src={wallpaperUrl} autoPlay loop muted={videoMuted} playsInline className="absolute inset-0 z-0 h-full w-full object-cover pointer-events-none" style={{ filter: backgroundBlur ? `blur(${backgroundBlur}px)` : undefined }} />
+          <video src={wallpaperUrl} autoPlay loop muted={videoMuted} playsInline className="absolute inset-0 z-0 h-full w-full object-cover pointer-events-none will-change-transform" style={{ filter: backgroundBlur ? `blur(${backgroundBlur}px)` : undefined, transform: backgroundBlur ? 'scale(1.04)' : undefined }} />
         ) : (
-          <div className="absolute inset-0 z-0 bg-cover bg-center pointer-events-none" style={{ backgroundImage: `url(${wallpaperUrl})`, filter: backgroundBlur ? `blur(${backgroundBlur}px)` : undefined }} />
+          <div className="absolute inset-0 z-0 bg-cover bg-center pointer-events-none will-change-transform" style={{ backgroundImage: `url(${wallpaperUrl})`, filter: backgroundBlur ? `blur(${backgroundBlur}px)` : undefined, transform: backgroundBlur ? 'scale(1.04)' : undefined }} />
         )
       ) : (
         <WallpaperField presetId={wallpaperPreset} />
