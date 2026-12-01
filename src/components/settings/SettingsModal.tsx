@@ -56,8 +56,8 @@ export const SettingsModal: React.FC = () => {
   // Appearance settings
   const themeMode = useSettingsStore((s) => s.themeMode || 'dark');
   const wallpaperPreset = useSettingsStore((s) => s.wallpaperPreset);
+  const wallpaperUrl = useSettingsStore((s) => s.wallpaperUrl);
   const backgroundBlur = useSettingsStore((s) => s.backgroundBlur ?? 0);
-  const overlayOpacity = useSettingsStore((s) => s.overlayOpacity ?? 0);
   const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
   const canvasEdgeAnimated = useSettingsStore((s) => s.canvasEdgeAnimated ?? true);
   const smartGuidesEnabled = useSettingsStore((s) => s.smartGuidesEnabled ?? true);
@@ -527,6 +527,9 @@ export const SettingsModal: React.FC = () => {
                           <Upload className="h-3.5 w-3.5" />选择文件
                           <input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,video/ogg" onChange={handleCustomWallpaperUpload} className="sr-only" />
                         </label>
+                        {wallpaperPreset === 'custom-upload' && wallpaperUrl ? (
+                          <button type="button" onClick={() => setWallpaperCropSource(wallpaperUrl)} className="rounded-md border border-[var(--color-rule)] px-2.5 py-1.5 text-[11px] text-[var(--color-ink-2)] hover:bg-[var(--color-paper-3)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">重新裁切</button>
+                        ) : null}
                         {wallpaperPreset === 'custom-upload' || wallpaperPreset === 'custom-video' ? (
                           <button type="button" onClick={() => void updateSettings({ wallpaperUrl: '', wallpaperPreset: 'dot-grid', wallpaperType: 'image', backgroundBlur: 0, overlayOpacity: 0 })} className="rounded-md px-2 py-1.5 text-[11px] text-[var(--color-muted)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">恢复点阵</button>
                         ) : null}
@@ -534,20 +537,15 @@ export const SettingsModal: React.FC = () => {
                     </div>
 
                     {(wallpaperPreset === 'custom-upload' || wallpaperPreset === 'custom-video') ? (
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-3">
                         <label className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-2.5">
                         <span className="flex items-center justify-between gap-3 text-[11px] font-medium text-[var(--color-ink-2)]"><span>背景模糊度</span><output className="font-mono text-[var(--color-ink)]">{backgroundBlur}px</output></span>
                         <input aria-label="背景模糊度" type="range" min="0" max="40" step="1" value={backgroundBlur} onChange={(event) => void updateSettings({ backgroundBlur: Number(event.target.value) })} className="mt-2 w-full accent-[var(--color-ink)]" />
                         <span className="mt-1 block text-[10px] text-[var(--color-muted)]">让自定义图片或视频更柔和，范围 0–40px。</span>
                       </label>
-                      <label className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-2.5">
-                        <span className="flex items-center justify-between gap-3 text-[11px] font-medium text-[var(--color-ink-2)]"><span>背景遮罩</span><output className="font-mono text-[var(--color-ink)]">{overlayOpacity}%</output></span>
-                        <input aria-label="背景遮罩" type="range" min="0" max="100" step="1" value={overlayOpacity} onChange={(event) => void updateSettings({ overlayOpacity: Number(event.target.value) })} className="mt-2 w-full accent-[var(--color-ink)]" />
-                        <span className="mt-1 block text-[10px] text-[var(--color-muted)]">压低背景亮度，帮助文字和节点保持清晰。</span>
-                        </label>
                       </div>
                     ) : (
-                      <p className="rounded-lg border border-dashed border-[var(--color-rule)] px-3 py-2.5 text-[10px] text-[var(--color-muted)]">选择自定义图片或视频后，这里会出现裁切、背景模糊度和背景遮罩选项。</p>
+                      <p className="rounded-lg border border-dashed border-[var(--color-rule)] px-3 py-2.5 text-[10px] text-[var(--color-muted)]">选择自定义图片后会先进入裁切，按窗口比例取景；应用后仍可随时点「重新裁切」调整。</p>
                     )}
                   </div>
                 </section>
@@ -798,9 +796,9 @@ export const SettingsModal: React.FC = () => {
                           type="button"
                           onClick={handleTestImageConnection}
                           disabled={isTestingImage}
-                          className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+                          className={`px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50 ${isTestingImage ? 'sweep-button' : ''}`}
                         >
-                          <Activity className={`w-3.5 h-3.5 ${isTestingImage ? 'animate-spin text-white' : 'text-slate-400'}`} />
+                          <Activity className={`w-3.5 h-3.5 ${isTestingImage ? 'text-white' : 'text-slate-400'}`} />
                           <span>{isTestingImage ? '正在探测云端 API...' : '测试生图 API 连通性'}</span>
                         </button>
                         {imageTestResult && (
@@ -861,9 +859,9 @@ export const SettingsModal: React.FC = () => {
                             type="button"
                             onClick={handleTestConnection}
                             disabled={isTestingLocal}
-                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5"
+                            className={`px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 ${isTestingLocal ? 'sweep-button' : ''}`}
                           >
-                            <Activity className={`w-3.5 h-3.5 ${isTestingLocal ? 'animate-spin text-white' : 'text-slate-400'}`} />
+                            <Activity className={`w-3.5 h-3.5 ${isTestingLocal ? 'text-white' : 'text-slate-400'}`} />
                             <span>{isTestingLocal ? '探测中...' : '测试连通性'}</span>
                           </button>
                         </div>
@@ -1044,11 +1042,7 @@ export const SettingsModal: React.FC = () => {
                       </div>
 
                       {/* Communication Channel (Bridge Type) */}
-                      {desktopAgentType === 'codebuddy-cli' ? (
-                        <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-slate-300">
-                          {isPublicWebMode ? <>公网 Web 无法访问本机进程；此连接需要桌面版或本机开发服务。<span className="font-mono text-white">codebuddy --print</span> 只会在本机服务端执行。</> : <>固定调用本机 <span className="font-mono text-white">codebuddy --print</span>，复用当前 Windows 用户的中国站 CLI 登录和模型配置。这个 CLI 版本的 ACP authenticate 会卡住，所以不把 ACP 暴露为可选路径。</>}
-                        </div>
-                      ) : (
+                      {desktopAgentType === 'codebuddy-cli' ? null : (
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
                             <label className="text-slate-300 font-medium text-xs block">本地连接方式</label>
@@ -1102,23 +1096,6 @@ export const SettingsModal: React.FC = () => {
                         </div>
                       )}
 
-                      {/* Explanation Banner */}
-                      <div className="p-3 rounded-lg bg-white/5 border border-white/10 text-xs text-slate-300 space-y-1.5">
-                        <div className="flex items-center gap-1.5 text-white font-semibold">
-                          <Sparkles className="w-3.5 h-3.5 text-white" />
-                          <span>{desktopAgentType === 'codebuddy-cli' ? 'CodeBuddy CLI 本机账号连接' : '本机 Agent 连接与协议'}</span>
-                        </div>
-                        <p className="text-[11px] text-slate-400 leading-relaxed">
-                          {desktopAgentType === 'codebuddy-cli'
-                            ? isPublicWebMode ? '公网网页运行在浏览器沙箱中，不能调用这台电脑上的 CodeBuddy CLI。请使用桌面版，或在本机通过 Vite 开发服务打开画布。' : '当前接入是 CodeBuddy CLI，不是 WorkBuddy。它使用当前 Windows 用户的中国站 CLI 登录；模型由 CodeBuddy CLI 配置，实际额度由 CodeBuddy 账号管理。由于 ACP authenticate 在当前 CLI 版本会超时，CodeBuddy 固定走本机 CLI 管道。'
-                            : desktopAgentType === 'workbuddy'
-                            ? 'WorkBuddy 127.0.0.1:18488 仅提供桌面端健康探测，不提供聊天接口；此旧连接不能作为聊天服务。'
-                            : desktopAgentType === 'custom-local'
-                            ? '自定义服务可使用本机 CLI 或真正兼容 OpenAI 的 HTTP。HTTP 必须实际支持 /v1/models 与 /v1/chat/completions。'
-                            : '选择 ACP 适配器或本机 CLI；模型、登录和扣费由相应 Agent 服务商管理。'}
-                        </p>
-                      </div>
-
                       {/* Connectivity Probe */}
                       <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-white/10">
                         <button
@@ -1126,9 +1103,9 @@ export const SettingsModal: React.FC = () => {
                           onClick={handleTestDesktopAgent}
                           disabled={isTestingDesktopAgent || isPublicWebMode}
                           title={isPublicWebMode ? '公网 Web 无法连接本机 Agent/CLI' : undefined}
-                          className="px-3 py-1.5 rounded-lg bg-white text-black font-semibold text-xs hover:bg-neutral-200 transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+                          className={`px-3 py-1.5 rounded-lg bg-white text-black font-semibold text-xs hover:bg-neutral-200 transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50 ${isTestingDesktopAgent ? 'sweep-button' : ''}`}
                         >
-                          <Activity className={`w-3.5 h-3.5 ${isTestingDesktopAgent ? 'animate-spin' : ''}`} />
+                          <Activity className="w-3.5 h-3.5" />
                           <span>{isTestingDesktopAgent ? '探测中...' : isPublicWebMode ? '公网 Web 不支持本机 Agent' : desktopAgentType === 'codebuddy-cli' ? '检查 CodeBuddy CLI' : '探测本地 Agent 状态'}</span>
                         </button>
 
@@ -1338,9 +1315,9 @@ export const SettingsModal: React.FC = () => {
                           type="button"
                           onClick={handleTestAgentConnection}
                           disabled={isTestingAgent}
-                          className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+                          className={`px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50 ${isTestingAgent ? 'sweep-button' : ''}`}
                         >
-                          <Activity className={`w-3.5 h-3.5 ${isTestingAgent ? 'animate-spin text-white' : 'text-slate-400'}`} />
+                          <Activity className={`w-3.5 h-3.5 ${isTestingAgent ? 'text-white' : 'text-slate-400'}`} />
                           <span>{isTestingAgent ? '正在探测 Agent 服务...' : '测试 Agent 助手连通性'}</span>
                         </button>
                         {agentTestResult && (
@@ -1584,9 +1561,9 @@ export const SettingsModal: React.FC = () => {
                       type="button"
                       onClick={handleTestTextConnection}
                       disabled={isTestingText}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+                      className={`px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1.5 disabled:opacity-50 ${isTestingText ? 'sweep-button' : ''}`}
                     >
-                      <Activity className={`w-3.5 h-3.5 ${isTestingText ? 'animate-spin text-white' : 'text-slate-400'}`} />
+                      <Activity className={`w-3.5 h-3.5 ${isTestingText ? 'text-white' : 'text-slate-400'}`} />
                       <span>{isTestingText ? '正在探测反推服务...' : '测试文本/反推模型连通性'}</span>
                     </button>
                     {textTestResult && (

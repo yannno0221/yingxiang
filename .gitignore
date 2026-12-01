@@ -34,6 +34,9 @@ data/
 tmp/
 .temp/
 
+# Local agent workspace memory
+.workbuddy/
+
 # Packaged desktop client
 desktop-build/
 release/

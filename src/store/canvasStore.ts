@@ -204,6 +204,19 @@ const generationTasks = new Map<string, { controller: AbortController; previousS
 let historyPast: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 let historyFuture: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 
+/**
+ * 画布实体 ID 生成器。
+ * 旧实现是 `Date.now() + 0..999 随机数`，批量建节点（矩阵展开、批量复制）时
+ * 同一毫秒内可能撞号，导致 React Flow 节点身份冲突、排版与保存错乱。
+ * 这里追加进程内单调序号 + 36 进制随机后缀，保证同一会话绝对唯一。
+ */
+let entitySequence = 0;
+const createEntityId = (prefix: string): string => {
+  entitySequence = (entitySequence + 1) % 0xffffff;
+  const random = Math.random().toString(36).slice(2, 8);
+  return `${prefix}-${Date.now()}-${entitySequence.toString(36)}-${random}`;
+};
+
 const sameIds = (left: string[], right: string[]) =>
   left.length === right.length && left.every((id, index) => id === right[index]);
 
@@ -692,7 +705,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       referenceImages,
     } = options;
 
-    const id = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = createEntityId('node');
     const settings = useSettingsStore.getState();
 
     const initialReferenceImages: ReferenceImageItem[] = referenceImages
@@ -800,7 +813,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   addStickyNote: (params = {}) => {
     get().takeSnapshot();
-    const id = `note-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = createEntityId('note');
     let targetX = params.x;
     let targetY = params.y;
 
@@ -836,7 +849,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   addTextNode: (params = {}) => {
     get().takeSnapshot();
-    const id = `text-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = createEntityId('text');
     const settings = useSettingsStore.getState();
     let targetX = params.x;
     let targetY = params.y;
@@ -898,7 +911,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   addSketchNode: (params = {}) => {
     get().takeSnapshot();
-    const id = `sketch-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = createEntityId('sketch');
     let targetX = params.x;
     let targetY = params.y;
 
@@ -1123,7 +1136,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
     get().takeSnapshot();
 
-    const id = `palette-note-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = createEntityId('palette-note');
     const targetX = sourceNode.position.x;
     const targetY = sourceNode.position.y + (sourceNode.data.height || 480) + 60;
 
@@ -1299,7 +1312,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       }
     }
 
-    const newId = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const newId = createEntityId('node');
     const pastedNode: Node<CanvasNodeData> = {
       id: newId,
       type: 'imageNode',
@@ -1325,7 +1338,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (!node) return null;
     get().takeSnapshot();
 
-    const newId = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const newId = createEntityId('node');
     const dupNode: Node<CanvasNodeData> = {
       id: newId,
       type: 'imageNode',
@@ -1851,7 +1864,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       frameY = (-vp.y + 150) / (vp.zoom || 1);
     }
 
-    const frameId = `frame-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const frameId = createEntityId('frame');
     const frameNode: Node<any> = {
       id: frameId,
       type: 'groupFrameNode',
@@ -2250,7 +2263,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       const existingVariations: ImageVariation[] = node.data.variations ? [...node.data.variations] : [];
       if (node.data.resultImageUrl && !node.data.annotationMaskDataUrl && !existingVariations.some((v) => v.imageUrl === node.data.resultImageUrl)) {
         existingVariations.push({
-          id: 'var-prev-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+          id: createEntityId('var-prev'),
           imageUrl: node.data.resultImageUrl,
           prompt: node.data.resultPrompt || node.data.params.prompt,
           createdAt: node.data.completedAt || node.data.createdAt,
@@ -2259,7 +2272,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       }
       const generatedPrompt = effectiveParams.prompt || node.data.params.prompt;
       existingVariations.push({
-        id: 'var-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+        id: createEntityId('var'),
         imageUrl: durableImageUrl,
         prompt: generatedPrompt,
         createdAt: Date.now(),
@@ -2396,7 +2409,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       undefined;
 
     permutations.forEach((perm, idx) => {
-      const childId = `node-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`;
+      const childId = createEntityId('node-' + idx);
       createdNodeIds.push(childId);
 
       const pos = positions[idx] || {
@@ -2456,7 +2469,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       const frameW = Math.max(360, maxX - minX + 80);
       const frameH = Math.max(260, maxY - minY + 100);
 
-      frameId = `frame-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      frameId = createEntityId('frame');
       const frameNode: Node<any> = {
         id: frameId,
         type: 'groupFrameNode',

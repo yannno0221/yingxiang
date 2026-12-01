@@ -877,3 +877,17 @@ d:\image agent\
 - 安装包：`release/应象-1.1.7-x64-Setup.exe`，125,289,217 字节（约 119.49 MiB）；SHA-256：`B24AA26E74353FE930F0C8814000D1BC031F6511C8BB0A562FBBA6AF23A6C64F`；Authenticode 未签名。需用户手动运行安装器覆盖升级，首次启动即触发空间自愈。
 - 仍待处理（环境受限，非代码问题）：① 首装—升级—卸载生命周期验收仍需可丢弃 Windows 账户或干净 VM；② 真实用户数据升级到 1.1.7 后的现场 UI 复核需用户在安装后确认数据库大小回落至 1 MB 以内。
 - 观察项（未处理，需下轮确认）：IndexedDB Blob 目录 195.12 MB 中存在 20 MB / 16.77 MB 级大 Blob，而输出目录仅 31 MB、活动数据中 0 处 `data:image`。怀疑是 1.1.4 之前写入的原图 Blob 及 LevelDB BlobDB 未压缩回收的孤儿数据；LevelDB 内部回收不受应用层控制，若要清理只能重建相关对象存储，属破坏性操作，建议先在可丢弃环境验证收益再决定。
+
+### 2026-12-01 补充：开屏动画、品牌标记统一与壁纸取景（1.2.0）
+
+- **开屏动画**（`src/components/common/SplashScreen.tsx` + `src/splash.css`）按用户提供的线稿样片复刻节奏：圆点弹跳落定（0–520ms）→ 线条自圆点向右延伸、镜头延迟 180ms 跟随且行程只有线速一半（520–2180ms）→ 线条贯穿画面、圆点收束融入（至 2400ms）→ Logo 轮廓自中线向上下裁切展开并逐段描线（2300–3450ms）→ 定格到 4450ms → 上下纸面分别向上/向下拉开露出大厅（4450–5650ms）。样片结尾拉开仅约 0.55s，本实现放慢到 1.2s 并加入定格呼吸，其余段落保持原速。
+- 结构上采用「两块 50% 高紙面各自承载一张 100vh 全屏舞台」的做法，两块内容坐标系一致，拉开时 Logo 与线条自然随纸面分离；`prefers-reduced-motion` 直接跳过，任意键或点击可跳过（220ms 淡出）。全部动画由 CSS 变量驱动，JS 只负责跳过与卸载。
+- **品牌标记**：新增 `BrandMark`（`solid` / `outline` 两态，路径数据取自 `应象反白_logo.svg` 并改用 `currentColor`）；大厅头部替换掉原 `Sparkles` 占位图标；开屏用描边态 + `pathLength=1` 的 `stroke-dashoffset` 实现真实逐段绘制。favicon 由内联的紫色通用图标换成 `public/brand-mark.svg`。
+- **应用图标**：原来的 `icon.ico` 是通用的「节点连线」占位图。用 Electron 渲染「圆角深色底 + 实心品牌标记」，由 16/24/32/48/64/128/256 七个原生尺寸 PNG 帧合成 ICO（28,689 字节），同时替换根目录与 `public/` 两份。
+- **设置-模型与API**：移除 CodeBuddy CLI 的「固定调用本机 codebuddy --print…」说明盒与「CodeBuddy CLI 本机账号连接」解释卡片。
+- **设置-外观**：移除「背景遮罩」滑块（该设置此前已被 store 强制归零，属死 UI）；壁纸改为真正的「先裁切再应用」——裁切框默认按当前窗口宽高比取景，裁切结果直接铺满窗口不再被 `background-size: cover` 二次裁切；应用后仍可点「重新裁切」调整。背景模糊度（0–40px）保留。
+- **连通性探测按钮**：五个测试按钮不再旋转图标，改为 `.sweep-button` 高光沿按钮从左往右循环流动，`prefers-reduced-motion` 下停用。
+- **顺带修复的真实缺陷**：`canvasStore` 的实体 ID 生成是 `Date.now() + 0..999 随机数`，批量建节点（矩阵展开、批量复制）同一毫秒内会撞号，进而导致 React Flow 节点身份冲突与画框 Auto-Layout 把两个节点摆到同一坐标。本次全量跑就复现了 `motionAndAutoLayout` 的偶发失败。改为 `createEntityId()`（进程内单调序号 + 36 进制随机后缀）统一生成 node/note/text/sketch/palette-note/frame/variant ID，并新增 `entityIdUniqueness` 回归测试（300 个节点 + 60 便签 + 60 文本节点 ID 全唯一）。
+- 视觉自检方式：用 Electron 以真实渲染逐帧抓图（深/浅两套主题 + 高光按钮冻结相位）核对构图、描线过程与拉开节奏；不是人工真机交互回归。
+- 最终验证（2026-12-01）：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **72 个测试文件、479 项全部通过**；`npm.cmd run build` 成功（1750 modules）；`git diff --check` 通过。
+- 版本升至 `1.2.0`。安装包：`release/应象-1.2.0-x64-Setup.exe`；SHA-256 与字节数见下方打包记录。安装后首次启动即可看到新开屏与任务栏图标。

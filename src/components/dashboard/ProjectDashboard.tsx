@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CanvasImage } from '../common/CanvasImage';
+import { BrandMark } from '../common/BrandMark';
 import {
   Plus,
   Layers,
   Clock,
   Trash2,
   FolderPlus,
-  Sparkles,
   Settings,
   Search,
   ExternalLink,
@@ -188,7 +188,7 @@ export const ProjectDashboard: React.FC = () => {
       <header className="dashboard-surface flex items-center justify-between gap-4 rounded-2xl px-4 pt-4 pb-4">
         <div className="flex items-center gap-3.5">
           <div className="w-10 h-10 rounded-xl bg-[var(--color-paper-2)] border border-[var(--color-rule)] flex items-center justify-center text-[var(--color-ink)] shadow-sm">
-            <Sparkles className="w-5 h-5" />
+            <BrandMark className="h-6 w-6" title="应象" />
           </div>
           <div>
             <div className="flex items-center gap-2.5">

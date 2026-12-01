@@ -403,3 +403,27 @@ body {
 [data-theme="light"] [class*="hover:bg-white"]:hover { background-color: var(--color-toolbar-hover) !important; }
 [data-theme="light"] [class*="focus:border-white"]:focus { border-color: var(--color-focus) !important; }
 [data-theme="light"] [class*="shadow-black"] { --tw-shadow-color: var(--color-label-shadow) !important; }
+
+/* ============================================================
+   连通性探测按钮：探测中由高光沿按钮从左往右循环流动（不再旋转图标）
+   ============================================================ */
+.sweep-button { position: relative; overflow: hidden; isolation: isolate; }
+.sweep-button > * { position: relative; z-index: 1; }
+.sweep-button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 28%, color-mix(in oklab, currentColor 30%, transparent) 50%, transparent 72%);
+  transform: translateX(-100%);
+  animation: testSweepFlow 1.5s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+  will-change: transform;
+}
+@keyframes testSweepFlow {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sweep-button::after { animation: none; opacity: 0; }
+}

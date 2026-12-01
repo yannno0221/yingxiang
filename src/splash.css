@@ -1,0 +1,217 @@
+/* ============================================================
+   应象 · 开屏动画（Splash）
+   时间轴（毫秒）：
+     0     背景纸面淡入
+     0-520 圆点弹跳落定
+     520-2180 线条向右延伸，镜头同步跟随（镜头延迟 180ms、行程更短）
+     2050-2400 圆点收束、融入线条
+     2300-3450 Logo 轮廓自中线向上下两侧绘制
+     3450-4450 定格
+     4450-5650 上下纸面拉开，露出大厅
+   全部通过 CSS 变量驱动，JS 只负责跳过与卸载。
+   ============================================================ */
+
+.splash {
+  --splash-line-delay: 520ms;
+  --splash-line-dur: 1660ms;
+  --splash-pan-delay: 700ms;
+  --splash-pan-dur: 1480ms;
+  --splash-dot-dur: 2400ms;
+  --splash-logo-clip-delay: 2300ms;
+  --splash-logo-clip-dur: 460ms;
+  --splash-logo-scale-delay: 2280ms;
+  --splash-logo-scale-dur: 1180ms;
+  --splash-draw-delay: 2320ms;
+  --splash-draw-dur: 920ms;
+  --splash-split-delay: 4450ms;
+  --splash-split-dur: 1200ms;
+  --splash-dot-size: clamp(10px, 1.6vw, 22px);
+  --splash-logo-size: clamp(160px, 22vw, 340px);
+
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  background: transparent;
+  cursor: default;
+}
+
+.splash--leaving {
+  animation: splashFadeOut 220ms ease-out both;
+}
+
+/* 上下两块纸面：各占 50%，内部承载一张全屏舞台，靠裁切组成完整画面 */
+.splash__half {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  overflow: hidden;
+  background: var(--color-paper);
+  will-change: transform;
+}
+
+.splash__half--top {
+  top: 0;
+  animation: splashHalfUp var(--splash-split-dur) cubic-bezier(0.76, 0, 0.24, 1) var(--splash-split-delay) both;
+}
+
+.splash__half--bottom {
+  bottom: 0;
+  animation: splashHalfDown var(--splash-split-dur) cubic-bezier(0.76, 0, 0.24, 1) var(--splash-split-delay) both;
+}
+
+.splash__stage {
+  position: absolute;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+}
+
+.splash__half--top .splash__stage {
+  top: 0;
+}
+
+.splash__half--bottom .splash__stage {
+  bottom: 0;
+}
+
+/* 细网格底纹，呼应样片的线稿纸 */
+.splash__grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.32;
+  background-image:
+    repeating-linear-gradient(to right, var(--color-rule) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(to bottom, var(--color-rule) 0 1px, transparent 1px 32px);
+}
+
+/* 世界层：承载圆点与线条，整层做镜头平移 */
+.splash__world {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 0;
+  animation: splashPan var(--splash-pan-dur) cubic-bezier(0.45, 0.02, 0.35, 1) var(--splash-pan-delay) both;
+  will-change: transform;
+}
+
+.splash__dot {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: var(--splash-dot-size);
+  height: var(--splash-dot-size);
+  border-radius: 999px;
+  background: var(--color-ink);
+  transform: translate(-50%, -50%) scale(0);
+  animation: splashDot var(--splash-dot-dur) linear both;
+}
+
+.splash__line {
+  position: absolute;
+  left: 50%;
+  top: -1px;
+  width: 100vw;
+  height: 2px;
+  background: var(--color-ink);
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: splashLine var(--splash-line-dur) cubic-bezier(0.33, 0.02, 0.32, 1) var(--splash-line-delay) both;
+  will-change: transform;
+}
+
+/* Logo：先自中线向上下裁切展开，再逐段描线绘制 */
+.splash__logo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--splash-logo-size);
+  height: var(--splash-logo-size);
+  color: var(--color-ink);
+  clip-path: inset(50% 0 50% 0);
+  animation:
+    splashLogoClip var(--splash-logo-clip-dur) cubic-bezier(0.3, 0, 0.2, 1) var(--splash-logo-clip-delay) both,
+    splashLogoScale var(--splash-logo-scale-dur) cubic-bezier(0.22, 0.61, 0.36, 1) var(--splash-logo-scale-delay) both;
+  will-change: clip-path, transform;
+}
+
+.splash__logo path,
+.splash__logo circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 5;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: splashDraw var(--splash-draw-dur) ease-in-out both;
+}
+
+.splash__logo .brand-mark__ring--outer { animation-delay: calc(var(--splash-draw-delay) + 120ms); }
+.splash__logo .brand-mark__ring--inner { animation-delay: calc(var(--splash-draw-delay) + 240ms); }
+.splash__logo .brand-mark__dot { animation-delay: calc(var(--splash-draw-delay) + 360ms); }
+
+@keyframes splashHalfUp {
+  from { transform: translateY(0); }
+  to { transform: translateY(-100%); }
+}
+
+@keyframes splashHalfDown {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+
+@keyframes splashPan {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50vw); }
+}
+
+@keyframes splashDot {
+  0% { transform: translate(-50%, -50%) scale(0); animation-timing-function: cubic-bezier(0.34, 1.32, 0.64, 1); }
+  12% { transform: translate(-50%, -50%) scale(1.22); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  18% { transform: translate(-50%, -50%) scale(0.9); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  24% { transform: translate(-50%, -50%) scale(1); animation-timing-function: linear; }
+  78% { transform: translate(-50%, -50%) scale(1); animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+  96% { transform: translate(-50%, -50%) scale(0.16); animation-timing-function: linear; }
+  100% { transform: translate(-50%, -50%) scale(0); }
+}
+
+@keyframes splashLine {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes splashLogoClip {
+  from { clip-path: inset(50% 0 50% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes splashLogoScale {
+  from { transform: translate(-50%, -50%) scale(0.94); }
+  to { transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes splashDraw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes splashFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash__half--top,
+  .splash__half--bottom,
+  .splash__world,
+  .splash__dot,
+  .splash__line,
+  .splash__logo,
+  .splash__logo path,
+  .splash__logo circle {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+  }
+}

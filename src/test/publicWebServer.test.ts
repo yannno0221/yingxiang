@@ -90,7 +90,7 @@ describe('public production Web server', () => {
     const health = await fetch(baseUrl + '/api/health');
     expect(health.status).toBe(200);
     expect(health.headers.get('cache-control')).toBe('no-store');
-    expect(await health.json()).toMatchObject({ status: 'healthy', version: '1.1.7' });
+    expect(await health.json()).toMatchObject({ status: 'healthy', version: '1.2.0' });
 
     const nativeHealth = await fetch(baseUrl + '/api/native/health');
     expect(nativeHealth.status).toBe(404);

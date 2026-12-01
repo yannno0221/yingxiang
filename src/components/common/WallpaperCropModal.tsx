@@ -14,6 +14,31 @@ const MIN_CROP_SIZE = 48;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
+/**
+ * 在当前舞台内取一个符合目标宽高比的最大居中裁切框。
+ * 传入窗口宽高比时，裁切结果正好铺满窗口，不再被背景 cover 二次裁切。
+ */
+export const computeAspectCrop = (
+  bounds: { width: number; height: number },
+  aspect: number,
+): CropRect => {
+  const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : bounds.width / Math.max(1, bounds.height);
+  let width = bounds.width;
+  let height = width / safeAspect;
+  if (height > bounds.height) {
+    height = bounds.height;
+    width = height * safeAspect;
+  }
+  width = Math.max(MIN_CROP_SIZE, Math.min(width, bounds.width));
+  height = Math.max(MIN_CROP_SIZE, Math.min(height, bounds.height));
+  return {
+    x: Math.max(0, (bounds.width - width) / 2),
+    y: Math.max(0, (bounds.height - height) / 2),
+    width,
+    height,
+  };
+};
+
 export const normalizeRect = (rect: CropRect, bounds: { width: number; height: number }): CropRect => {
   const width = clamp(rect.width, MIN_CROP_SIZE, bounds.width);
   const height = clamp(rect.height, MIN_CROP_SIZE, bounds.height);
@@ -25,8 +50,7 @@ export const normalizeRect = (rect: CropRect, bounds: { width: number; height: n
   };
 };
 
-export const resizeRect = (initial: CropRect, direction: ResizeDirection, dx: number, dy: number, bounds: { width: number; height: number }): CropRect => {
-  let left = initial.x;
+export const resizeRect = (initial: CropRect, direction: ResizeDirection, dx: number, dy: number, bounds: { width: number; height: number }): CropRect => {  let left = initial.x;
   let top = initial.y;
   let right = initial.x + initial.width;
   let bottom = initial.y + initial.height;
@@ -60,8 +84,10 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({ imageUrl
     setStageSize(nextSize);
     setCrop((current) => {
       if (!current) {
-        const inset = Math.min(24, rect.width * 0.06, rect.height * 0.06);
-        return { x: inset, y: inset, width: Math.max(MIN_CROP_SIZE, rect.width - inset * 2), height: Math.max(MIN_CROP_SIZE, rect.height - inset * 2) };
+        const viewportAspect = typeof window !== 'undefined' && window.innerHeight
+          ? window.innerWidth / window.innerHeight
+          : rect.width / rect.height;
+        return computeAspectCrop({ width: rect.width, height: rect.height }, viewportAspect);
       }
       if (!previous.width || !previous.height || Math.abs(previous.width - rect.width) < 1 || Math.abs(previous.height - rect.height) < 1) return normalizeRect(current, rect);
       return normalizeRect({
@@ -152,7 +178,7 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({ imageUrl
         <header className="flex items-center justify-between gap-3 border-b border-[var(--color-rule)] px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold">裁切自定义壁纸</h2>
-            <p className="mt-1 text-[11px] text-[var(--color-ink-2)]">拖动白色裁切框选择要保留的区域，确认后才会替换当前壁纸。</p>
+            <p className="mt-1 text-[11px] text-[var(--color-ink-2)]">拖动白色裁切框选择要保留的区域，默认按窗口比例取景；确认后才会替换当前壁纸。</p>
           </div>
           <button type="button" onClick={onCancel} aria-label="关闭裁切壁纸" className="studio-control-muted flex h-8 w-8 items-center justify-center rounded-md border"><X className="h-4 w-4" /></button>
         </header>
@@ -179,6 +205,18 @@ export const WallpaperCropModal: React.FC<WallpaperCropModalProps> = ({ imageUrl
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-rule)] px-5 py-3">
           <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-ink-2)]"><Move className="h-3.5 w-3.5" />拖动框体或四角调整范围</span>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (!stageSize.width || !stageSize.height) return;
+                const viewportAspect = typeof window !== 'undefined' && window.innerHeight ? window.innerWidth / window.innerHeight : stageSize.width / stageSize.height;
+                setCrop(computeAspectCrop(stageSize, viewportAspect));
+              }}
+              disabled={!imageReady}
+              className="studio-control-muted rounded-md border px-3 py-2 text-[11px] disabled:opacity-50"
+            >
+              按窗口比例
+            </button>
             <button type="button" onClick={onCancel} className="studio-control-muted rounded-md border px-3 py-2 text-[11px]">取消</button>
             <button type="button" onClick={handleConfirm} disabled={!imageReady || !crop} className="studio-primary-action inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-[11px] disabled:cursor-not-allowed disabled:opacity-50"><Check className="h-3.5 w-3.5" />应用裁切</button>
           </div>

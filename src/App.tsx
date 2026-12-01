@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 
 const ProjectDashboard = lazy(() => import('./components/dashboard/ProjectDashboard').then((module) => ({ default: module.ProjectDashboard })));
 const InfiniteCanvas = lazy(() => import('./components/canvas/InfiniteCanvas').then((module) => ({ default: module.InfiniteCanvas })));
@@ -16,6 +16,7 @@ import { useSettingsStore } from './store/settingsStore';
 import { useAgentStore } from './store/agentStore';
 import { applyThemeMode } from './services/themeMode';
 import { WallpaperField } from './components/common/WallpaperField';
+import { SplashScreen } from './components/common/SplashScreen';
 
 export const AppContent: React.FC = () => {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
@@ -75,9 +76,11 @@ export const AppContent: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  const [splashDone, setSplashDone] = useState(false);
   return (
     <ToastProvider>
       <AppContent />
+      {!splashDone && <SplashScreen onComplete={() => setSplashDone(true)} />}
     </ToastProvider>
   );
 };
