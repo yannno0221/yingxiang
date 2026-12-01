@@ -864,6 +864,7 @@ d:\image agent\
 
 - `SqliteService` 新增 `getSpaceUsage()`（页级统计）、`reclaimSpace()`（阈值或强制 VACUUM，并顺带把库切换为 `auto_vacuum=INCREMENTAL`）、`trimFreelistAfterSync()`（同步提交后受限增量回收：最多 256 页、60 秒节流，避免拖慢自动保存）。
 - 启动时自动自愈：`initDatabase()` 在空闲页 ≥ 8 MB 且占比 ≥ 25% 时执行一次 VACUUM（失败不影响数据库可用）。用户的 41.39 MB 空闲页将在安装 1.1.7 后首次启动时被自动回收。
+- 实测证据：把用户真实 `workspace.sqlite` 逐字节复制到临时目录后执行同一套 `auto_vacuum=INCREMENTAL` + `VACUUM`，文件从 **43,466,752 字节（41.45 MB）降到 69,632 字节（68 KB）**，`page_count` 10612 → 17、`freelist` 10596 → 0，数据仍是 1 工程 / 6 节点 / 4 连线全部完好。原件未被改动。
 - 网关新增 `GET /api/native/sqlite/space` 与 `POST /api/native/sqlite/maintenance`；`NativeBackendBridge.reclaimSqliteSpace()`；设置 → 本地单文件 SQLite 卡片显示可回收空间并提供「回收磁盘空间」按钮，文件大小改为自适应 B/KB/MB/GB 显示。
 - 新增 `src/test/sqliteSpaceReclaim.test.ts`（3 项）：真实临时库写入重数据 → 迁移为轻量引用 → 断言 freelist 增长 → 回收后文件缩小且节点数据完整、`auto_vacuum` 转为 2；低于阈值时跳过且第二次回收报告「已紧凑」；网关 GET/POST 路由贯通。
 - 工具链：`desktop/smoke-test.mjs` 支持 `AI_CANVAS_DESKTOP_APP_DIR`（指定非标准打包目录）与 `AI_CANVAS_SMOKE_EXTRA_ARGS`（透传 Electron 开关）。本机打包时 electron-builder 清理 `release/win-unpacked`（91 文件）被环境批量删除保护拦截，改用 `--config.directories.output=release-build` 独立目录出包，产物再复制回 `release/`；`release-build/` 已加入 `.gitignore`。
