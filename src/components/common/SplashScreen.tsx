@@ -7,8 +7,8 @@ import {
 } from './BrandMark';
 import '../../splash.css';
 
-/** 开屏总时长，与 splash.css 的时间轴保持一致 */
-export const SPLASH_TOTAL_MS = 5650;
+/** 开屏总时长，与 splash.css 的时间轴保持一致（3.95s） */
+export const SPLASH_TOTAL_MS = 3950;
 const SPLASH_LEAVE_MS = 220;
 
 const prefersReducedMotion = (): boolean => {

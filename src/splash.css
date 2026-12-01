@@ -1,30 +1,30 @@
 /* ============================================================
    应象 · 开屏动画（Splash）
    时间轴（毫秒）：
-     0     背景纸面淡入
-     0-520 圆点弹跳落定
-     520-2180 线条向右延伸，镜头同步跟随（镜头延迟 180ms、行程更短）
-     2050-2400 圆点收束、融入线条
-     2300-3450 Logo 轮廓自中线向上下两侧绘制
-     3450-4450 定格
-     4450-5650 上下纸面拉开，露出大厅
+     0      纸面与网格就位
+     0-410  圆点弹跳落定
+     420-1570 线条向右延伸，镜头延迟 160ms、半速跟随
+     1250-1700 圆点收束、融入线条
+     1760-2830 Logo 轮廓自中线向上下两侧绘制
+     2830-3050 定格
+     3050-3950 上下纸面拉开，露出大厅
    全部通过 CSS 变量驱动，JS 只负责跳过与卸载。
    ============================================================ */
 
 .splash {
-  --splash-line-delay: 520ms;
-  --splash-line-dur: 1660ms;
-  --splash-pan-delay: 700ms;
-  --splash-pan-dur: 1480ms;
-  --splash-dot-dur: 2400ms;
-  --splash-logo-clip-delay: 2300ms;
-  --splash-logo-clip-dur: 460ms;
-  --splash-logo-scale-delay: 2280ms;
-  --splash-logo-scale-dur: 1180ms;
-  --splash-draw-delay: 2320ms;
-  --splash-draw-dur: 920ms;
-  --splash-split-delay: 4450ms;
-  --splash-split-dur: 1200ms;
+  --splash-line-delay: 420ms;
+  --splash-line-dur: 1150ms;
+  --splash-pan-delay: 580ms;
+  --splash-pan-dur: 990ms;
+  --splash-dot-dur: 1700ms;
+  --splash-logo-clip-delay: 1760ms;
+  --splash-logo-clip-dur: 420ms;
+  --splash-logo-scale-delay: 1740ms;
+  --splash-logo-scale-dur: 900ms;
+  --splash-draw-delay: 1800ms;
+  --splash-draw-dur: 760ms;
+  --splash-split-delay: 3050ms;
+  --splash-split-dur: 900ms;
   --splash-dot-size: clamp(10px, 1.6vw, 22px);
   --splash-logo-size: clamp(160px, 22vw, 340px);
 
@@ -148,9 +148,9 @@
   animation: splashDraw var(--splash-draw-dur) ease-in-out both;
 }
 
-.splash__logo .brand-mark__ring--outer { animation-delay: calc(var(--splash-draw-delay) + 120ms); }
-.splash__logo .brand-mark__ring--inner { animation-delay: calc(var(--splash-draw-delay) + 240ms); }
-.splash__logo .brand-mark__dot { animation-delay: calc(var(--splash-draw-delay) + 360ms); }
+.splash__logo .brand-mark__ring--outer { animation-delay: calc(var(--splash-draw-delay) + 90ms); }
+.splash__logo .brand-mark__ring--inner { animation-delay: calc(var(--splash-draw-delay) + 180ms); }
+.splash__logo .brand-mark__dot { animation-delay: calc(var(--splash-draw-delay) + 270ms); }
 
 @keyframes splashHalfUp {
   from { transform: translateY(0); }
@@ -172,7 +172,7 @@
   12% { transform: translate(-50%, -50%) scale(1.22); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
   18% { transform: translate(-50%, -50%) scale(0.9); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
   24% { transform: translate(-50%, -50%) scale(1); animation-timing-function: linear; }
-  78% { transform: translate(-50%, -50%) scale(1); animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+  74% { transform: translate(-50%, -50%) scale(1); animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
   96% { transform: translate(-50%, -50%) scale(0.16); animation-timing-function: linear; }
   100% { transform: translate(-50%, -50%) scale(0); }
 }

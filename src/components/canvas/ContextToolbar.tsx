@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
   FolderOpen,
@@ -18,6 +18,7 @@ import { useToast } from '../common/Toast';
 import { ImageProcessor } from '../../services/imageProcessor';
 import { CompareModal } from './CompareModal';
 import { ColorPaletteModal } from './ColorPaletteModal';
+import { clampToolbarPosition } from './toolbarPosition';
 
 const ContextToolbarComponent: React.FC = () => {
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
@@ -41,6 +42,26 @@ const ContextToolbarComponent: React.FC = () => {
   const [hasCopied, setHasCopied] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
+  // 工具栏实际尺寸：用于把浮层夹在视口内，避免靠近右/上边缘时被压缩或越界
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarSize, setToolbarSize] = useState({ width: 0, height: 0 });
+
+  useLayoutEffect(() => {
+    const element = toolbarRef.current;
+    if (!element) {
+      setToolbarSize((current) => (current.width === 0 && current.height === 0 ? current : { width: 0, height: 0 }));
+      return;
+    }
+    const measure = () => {
+      const next = { width: element.offsetWidth, height: element.offsetHeight };
+      setToolbarSize((current) => (current.width === next.width && current.height === next.height ? current : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [selectedNode?.id, activeAnnotationNodeId, hasCopied]);
 
   // If multiple nodes are selected, let BatchActionBar handle the UI instead
   if (selectedNodeIds.length > 1) {
@@ -88,8 +109,7 @@ const ContextToolbarComponent: React.FC = () => {
     }
   };
 
-  const handleCopyOrDownload = async () => {
-    if (!selectedNode.data.resultImageUrl) return;
+  const handleCopyOrDownload = async () => {    if (!selectedNode.data.resultImageUrl) return;
 
     const ok = await ImageProcessor.copyImageToClipboard(selectedNode.data.resultImageUrl);
     if (ok) {
@@ -103,16 +123,26 @@ const ContextToolbarComponent: React.FC = () => {
     }
   };
 
+  // 浮层用 translate(-50%, -100%) 对齐节点顶部中心，必须夹在视口内：
+  // 否则节点靠近右侧时光标位置换算出的 left 会把可用宽度压到几像素，
+  // 按钮文字被逐字换行（历史上就是这里导致「扩图/标注」竖排错乱）。
+  const viewport = {
+    width: typeof window !== 'undefined' ? window.innerWidth : 1440,
+    height: typeof window !== 'undefined' ? window.innerHeight : 900,
+  };
+  const { x: toolbarLeft, y: toolbarTop } = clampToolbarPosition(screenPos, toolbarSize, viewport);
+
   return (
     <>
       <div
+        ref={toolbarRef}
         style={{
           position: 'fixed',
-          left: `${screenPos.x}px`,
-          top: `${screenPos.y}px`,
+          left: `${toolbarLeft}px`,
+          top: `${toolbarTop}px`,
           transform: 'translate(-50%, -100%)',
         }}
-        className="z-50 pointer-events-auto flex items-center gap-1 p-1.5 rounded-xl studio-node-toolbar animate-in fade-in zoom-in-95 duration-150 text-xs font-sans select-none"
+        className="z-50 pointer-events-auto flex w-max max-w-[calc(100vw-24px)] flex-wrap items-center justify-center gap-1 p-1.5 rounded-xl studio-node-toolbar animate-in fade-in zoom-in-95 duration-150 text-xs font-sans select-none"
       >
         {/* ↔️ 画幅外扩 (Outpaint) - 首要高能操作 */}
         <button

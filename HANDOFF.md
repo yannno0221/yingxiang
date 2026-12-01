@@ -893,3 +893,16 @@ d:\image agent\
 - 最终验证（2026-12-01）：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **72 个测试文件、480 项全部通过**；`npm.cmd run build` 成功（1750 modules）；`npm.cmd run smoke:desktop` 对打包产物通过；`git diff --check` 通过。
 - 版本升至 `1.2.0`。安装包：`release/应象-1.2.0-x64-Setup.exe`，125,125,880 字节（约 119.33 MiB）；SHA-256：`F1A72010F39976A6A68BF59CED1EE6C7E768F7AB5C378C64EBF927B44560C406`；Authenticode 未签名。安装后首次启动即可看到新开屏与新的任务栏图标。
 - 打包备注：electron-builder 清空既有 `release-build*/win-unpacked` 仍会被环境批量删除保护拦截，因此每次打包改用一个全新的输出目录（本次 `release-build-120b`），产物再复制到 `release/`；`.gitignore` 已改为忽略 `release-build*/`。
+
+### 2026-12-01 补充：连线可见度、节点浮动工具栏错乱与开屏节奏收紧（1.2.1）
+
+- **连线未选中太淡**：`--color-edge` 的透明度从 0.3 / 0.38 提到 0.62 / 0.66（深/浅主题），`edge-dormant-normal` 的 `opacity` 从 0.65 提回 1、线宽 1.8px → 2px。未选中连线现在清晰可辨，选中态仍保持发光虚线与 3px 线宽，两态对比依然成立。
+- **节点浮动工具栏错乱（真 Bug）**：`ContextToolbar` 是 `position: fixed` + 只有 `left/top` + `translate(-50%,-100%)`。浏览器对这类元素做 shrink-to-fit，可用宽度 = 容器宽 − left；节点越靠右，可用宽度越小，按钮被压到几像素，中文逐字换行成竖排（截图里的「扩/图」「标/注」）。修复分三层：
+  1. 容器加 `w-max`（`width: max-content`）+ `max-w-[calc(100vw-24px)]` + `flex-wrap`，彻底绕开 shrink-to-fit；
+  2. 新增 `clampToolbarPosition()`（`src/components/canvas/toolbarPosition.ts`），按实测工具栏尺寸把中心点夹进视口（左右各留 12px，顶部不下沉到视口外），配合 `ResizeObserver` 在内容变化后重新测量；
+  3. `.studio-node-toolbar > button` 加 `flex: 0 0 auto` 与 `white-space: nowrap`，按钮永不参与收缩。
+  `BatchActionBar` 同类隐患（底部居中的 fixed 浮层）一并加 `w-max` + 换行。该工具栏由所有图片节点共用，修一处即覆盖图片/演化/扩图等全部节点形态。
+- **开屏节奏**：总时长 5.65s → **3.95s**。线条延伸 1660→1150ms（延迟 520→420）、镜头跟随 1480→990ms、圆点收束 2400→1700ms、Logo 描线 920→760ms（起始 2320→1800）、定格 1000→220ms、拉开 1200→**900ms**。用户要求「开头点变线」和「最后拉开」更快，但拉开仍比原样片（0.55s）慢，保留可读性。
+- 验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **73 个测试文件、486 项通过**（新增 `contextToolbarLayout` 6 项）；`npm.cmd run build` 成功；打包 + `smoke:desktop` 通过。开屏与工具栏均用 Electron 加载真实编译 CSS 抓帧核对（工具栏靠右不再竖排）。
+- 安装包：`release/应象-1.2.1-x64-Setup.exe`，125,126,152 字节，SHA-256 `440B139AC986974315CF7CADBB1C79F62FFD4232955EF3EB3AB0E63325E79560`，未签名。
+- 桌面图标说明：用户已安装 1.2.0，安装目录 exe 与本机构建 SHA-256 完全一致（`92F7E2B0…`），说明新图标已嵌入 exe；桌面仍显示旧图标属于 Windows 图标缓存未刷新，需重启 Explorer 或清理 `iconcache_*.db`。

@@ -222,7 +222,7 @@ const BatchActionBarComponent: React.FC = () => {
 
   return (
     <>
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 p-1 rounded-xl bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.15))] shadow-2xl text-xs font-sans text-[var(--color-ink,#f1f5f9)] animate-in fade-in slide-in-from-bottom-3 duration-150">
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex w-max max-w-[calc(100vw-24px)] flex-wrap items-center justify-center gap-1.5 p-1 rounded-xl bg-[var(--color-paper-2,#161a24)] border border-[var(--color-rule,rgba(255,255,255,0.15))] shadow-2xl text-xs font-sans text-[var(--color-ink,#f1f5f9)] animate-in fade-in slide-in-from-bottom-3 duration-150">
         {/* Selection Badge */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] text-[var(--color-ink-2,#cbd5e1)] font-mono text-[11px] border border-[var(--color-rule,rgba(255,255,255,0.1))]">
           <Layers className="w-3.5 h-3.5 text-white/90" />
