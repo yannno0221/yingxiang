@@ -349,7 +349,7 @@ describe('Format and Selection Defense System', () => {
       const { container } = render(
         <ReactFlowProvider>
           <ToastProvider>
-            <ImageNode id="img-node-1" data={mockData} selected={false} />
+            <ImageNode id="img-node-1" data={mockData} selected />
           </ToastProvider>
         </ReactFlowProvider>
       );

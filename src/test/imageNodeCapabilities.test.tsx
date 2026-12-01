@@ -30,7 +30,7 @@ describe('ImageNode model capability controls', () => {
     expect(fs.readFileSync('src/components/canvas/ImageNode.tsx', 'utf8')).toContain('studio-node--selected');
     expect(container.firstElementChild).toHaveClass('studio-node--selected');
     expect(container.firstElementChild).toHaveClass('studio-node--selected');
-    fireEvent.click(screen.getByRole('button', { name: '展开参数' }));
+    fireEvent.click(screen.getByRole('button', { name: '参数' }));
 
     expect(document.querySelector('.image-output-controls__split')).toBeTruthy();
     expect(screen.getByRole('group', { name: '输出分辨率' })).toBeTruthy();
@@ -72,7 +72,7 @@ describe('ImageNode model capability controls', () => {
 
   it('shows model-declared sizes/formats and persists node selections', () => {
     const view = render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
-    fireEvent.click(screen.getByRole('button', { name: '展开参数' }));
+    fireEvent.click(screen.getByRole('button', { name: '参数' }));
     expect(screen.getByRole('button', { name: '4K' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'AVIF' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'MEDIUM' })).toBeTruthy();

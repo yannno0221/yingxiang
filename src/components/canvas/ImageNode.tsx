@@ -542,6 +542,22 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
   const [promptInput, setPromptInput] = useState(nodeData.params.prompt);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  // 节点在画布上只显示图片与名称；双击名称进入行内改名
+  const [isRenamingTitle, setIsRenamingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(nodeData.title);
+  useEffect(() => {
+    if (!isRenamingTitle) setTitleDraft(nodeData.title);
+  }, [nodeData.title, isRenamingTitle]);
+
+  const commitTitle = () => {
+    const next = titleDraft.trim();
+    setIsRenamingTitle(false);
+    if (!next || next === nodeData.title) {
+      setTitleDraft(nodeData.title);
+      return;
+    }
+    useCanvasStore.getState().updateNodeData(id, { title: next });
+  };
   const [showMotionModal, setShowMotionModal] = useState(false);
   const [showMatrixModal, setShowMatrixModal] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
@@ -586,7 +602,10 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   // Close model menu when clicked outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement;
+      const insideMenu = modelMenuRef.current?.contains(target);
+      const isModelChip = Boolean(target.closest?.('[data-model-chip]'));
+      if (!insideMenu && !isModelChip) {
         setShowModelMenu(false);
       }
     };
@@ -707,208 +726,79 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         className="!w-4 !h-4 !bg-[var(--color-paper-3)] !border-2 !border-white/80 -ml-2 transition-transform hover:scale-125 pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2 before:rounded-full before:pointer-events-auto"
       />
 
-      {/* Node Header Strip */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--color-rule)] studio-node-header bg-[var(--color-paper-3)]/40 rounded-t-xl">
-        <div className="flex items-center gap-2 min-w-0">
-          <div
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              nodeData.status === 'generating'
-                ? 'bg-[var(--color-cool)] animate-pulse'
-                : nodeData.status === 'success'
-                ? 'bg-[var(--color-ok)]'
-                : nodeData.status === 'error'
-                ? 'bg-[var(--color-bad)]'
-                : 'bg-[var(--color-muted)]'
-            }`}
+      {/* Node Title Row: 画布上只保留名称，双击可改名 */}
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--color-rule)] studio-node-header bg-[var(--color-paper-3)]/40 rounded-t-xl">
+        <span
+          className={`w-2 h-2 rounded-full shrink-0 ${
+            nodeData.status === 'generating'
+              ? 'bg-[var(--color-cool)] animate-pulse'
+              : nodeData.status === 'success'
+              ? 'bg-[var(--color-ok)]'
+              : nodeData.status === 'error'
+              ? 'bg-[var(--color-bad)]'
+              : 'bg-[var(--color-muted)]'
+          }`}
+          aria-hidden="true"
+        />
+        {isRenamingTitle ? (
+          <input
+            autoFocus
+            value={titleDraft}
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onBlur={commitTitle}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') commitTitle();
+              if (event.key === 'Escape') {
+                setTitleDraft(nodeData.title);
+                setIsRenamingTitle(false);
+              }
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+            className="min-w-0 flex-1 rounded bg-[var(--color-paper)] px-1.5 py-0.5 text-xs font-medium text-[var(--color-ink)] outline-none ring-1 ring-[var(--color-focus)] nodrag nopan"
+            aria-label="节点名称"
           />
-          <span className="text-xs font-medium text-[var(--color-ink)] tracking-tight truncate max-w-[150px]">
+        ) : (
+          <span
+            role="textbox"
+            tabIndex={0}
+            title="双击重命名"
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              setTitleDraft(nodeData.title);
+              setIsRenamingTitle(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'F2' || event.key === 'Enter') {
+                event.stopPropagation();
+                setTitleDraft(nodeData.title);
+                setIsRenamingTitle(true);
+              }
+            }}
+            className="min-w-0 flex-1 cursor-text truncate text-xs font-medium tracking-tight text-[var(--color-ink)] outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
+          >
             {nodeData.title}
           </span>
-          {nodeData.parentId && (
-            <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--color-paper-3)] text-[var(--color-muted)] border border-[var(--color-rule)] font-mono">
-              衍生
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* Model indicator pill */}
-          <button
-            type="button"
-            onClick={() => setShowModelMenu((v) => !v)}
-            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-ink-2)] hover:text-white border border-[var(--color-rule)] max-w-[90px] truncate transition-colors"
-            title={`生图模型: ${currentModel} (点击切换)`}
-          >
-            {currentModel}
-          </button>
-
-          {promptOverrides.ratio ? (
-            <span
-              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-white border border-white/20 font-medium"
-              title="提示词中指定了画幅比例"
-            >
-              词控:{effectiveRatio}
-            </span>
-          ) : (
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-muted)] border border-[var(--color-rule)]">
-              {nodeData.params.aspectRatio === 'auto' ? '自定比例' : nodeData.params.aspectRatio}
-            </span>
-          )}
-
-          {nodeData.params.isOutpaint && (
-            <span
-              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white text-black font-semibold flex items-center gap-1 shadow-sm"
-              title="当前节点处于画幅外扩延伸模式"
-            >
-              <Maximize2 className="w-2.5 h-2.5 text-black" />
-              <span>扩图</span>
-            </span>
-          )}
-
-          {effectiveEngine === 'local' ? (
-            <span
-              className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-cool)] border border-[var(--color-rule)] flex items-center gap-1 font-mono font-medium"
-              title="本地 ComfyUI"
-            >
-              <Zap className="w-2.5 h-2.5 text-[var(--color-cool)]" />
-              ComfyUI
-            </span>
-          ) : (
-            <span
-              className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-muted)] border border-[var(--color-rule)] flex items-center gap-1 font-mono"
-              title="云端 API"
-            >
-              <Cloud className="w-2.5 h-2.5 text-[var(--color-muted)]" />
-              云端
-            </span>
-          )}
-
-          <button
-            onClick={() => deleteNode(id)}
-            className="p-1 rounded text-[var(--color-muted)] hover:text-[var(--color-bad)] hover:bg-[var(--color-bad-soft)] transition-colors"
-            title="删除节点"
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
-        </div>
+        )}
+        {nodeData.parentId && (
+          <span className="shrink-0 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-1.5 py-0.2 font-mono text-[10px] text-[var(--color-muted)]">
+            衍生
+          </span>
+        )}
+        <button
+          onClick={() => deleteNode(id)}
+          className="shrink-0 rounded p-1 text-[var(--color-muted)] opacity-0 transition-opacity hover:bg-[var(--color-bad-soft)] hover:text-[var(--color-bad)] focus-visible:opacity-100 group-hover:opacity-100"
+          title="删除节点"
+          aria-label="删除节点"
+        >
+          <Trash2 className="w-3 h-3" />
+        </button>
       </div>
 
       {/* Main Content Area */}
-      <div className="p-3.5 space-y-3">
-        {/* Ordered reference rail: image order is the input contract. */}
-        {orderedReferenceImages.length && orderedReferenceImages.length > 0 && !nodeData.params.isOutpaint ? (
-          <div className="image-reference-rail space-y-2 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[var(--color-ink-2)]">
-                <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
-                <span>参考图</span>
-                <span className="rounded border border-[var(--color-rule-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-muted)]">{orderedReferenceImages.length}</span>
-              </div>
-              <span className="text-[10px] text-[var(--color-muted)]">按顺序发送</span>
-            </div>
-            <div className="space-y-1.5">
-              {orderedReferenceImages.map((ref, idx) => (
-                <div key={ref.id || `ref_${idx}`} className="image-reference-card flex items-center gap-2 rounded-md border p-2">
-                  <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">{idx === 0 ? "图一" : idx === 1 ? "图二" : `图${idx + 1}`}</span>
-                  <CanvasImage src={ref.imageUrl} alt={ref.title || `参考图 ${idx + 1}`} className="h-9 w-9 shrink-0 rounded object-cover border border-[var(--color-rule)] bg-black/40" loading="lazy" decoding="async" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[11px] font-medium text-[var(--color-ink)]">{ref.title || `参考源 ${idx + 1}`}</div>
-                    <div className="mt-0.5 text-[10px] text-[var(--color-muted)]">提示词中的图{idx === 0 ? "一" : idx === 1 ? "二" : idx + 1}</div>
-                  </div>
-                  <button type="button" onClick={() => removeReferenceImage(id, ref.id)} className="studio-control-muted flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors hover:text-[var(--color-bad)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]" title="移除参考图" aria-label={`移除参考图 ${idx + 1}`}><Trash2 className="h-3 w-3" /></button>
-                </div>
-              ))}
-            </div>
-            <p className="text-[10px] leading-relaxed text-[var(--color-muted)]">从左到右固定为图一、图二……；连接节点的先后决定输入顺序。</p>
-          </div>
-        ) : nodeData.params.sourceImageUrl && !nodeData.params.isOutpaint ? (
-          <div className="image-reference-card flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs text-[var(--color-ink-2)]">
-            <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">图一</span>
-            <span className="truncate">继承上游参考图</span>
-            <CanvasImage src={nodeData.params.sourceImageUrl} alt="图一参考图" className="ml-auto h-7 w-7 shrink-0 rounded border border-[var(--color-rule)] object-cover" loading="lazy" decoding="async" />
-          </div>
-        ) : null}
-        {/* Dedicated Outpainting Configuration Panel */}
-        {nodeData.params.isOutpaint && (
-          <div className="p-3 rounded-lg bg-[var(--color-paper-3)] border border-white/20 space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-white">
-              <div className="flex items-center gap-1.5">
-                <Maximize2 className="w-3.5 h-3.5 text-white" />
-                <span>画幅外扩设置 (Outpainting)</span>
-              </div>
-              {nodeData.params.sourceImageUrl && (
-                <div className="flex items-center gap-1.5 text-[10px] text-neutral-400 font-mono">
-                  <span>母图</span>
-                  <CanvasImage
-                    src={nodeData.params.sourceImageUrl}
-                    alt="Outpaint Source"
-                    className="w-4 h-4 rounded object-cover border border-white/30"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Outpaint Direction Selection */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-neutral-400">
-                <span>扩图方向</span>
-                <span className="text-[10px] font-mono text-white">
-                  {nodeData.params.outpaintDirection || 'all'}
-                </span>
-              </div>
-              <div className="grid grid-cols-5 gap-1">
-                {OUTPAINT_DIRECTIONS.map((dir) => {
-                  const isSel = (nodeData.params.outpaintDirection || 'all') === dir.value;
-                  return (
-                    <button
-                      key={dir.value}
-                      type="button"
-                      onClick={() => updateParams(id, { outpaintDirection: dir.value })}
-                      className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center font-medium ${
-                        isSel
-                          ? 'bg-white text-black font-bold border-white shadow-sm'
-                          : 'bg-black/40 text-neutral-400 hover:text-white border-white/10'
-                      }`}
-                    >
-                      {dir.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Outpaint Scale / Ratio Selection */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-neutral-400">
-                <span>扩图大小 / 画幅</span>
-                <span className="text-[10px] font-mono text-white">
-                  {nodeData.params.outpaintScale || '1.5x'}
-                </span>
-              </div>
-              <div className="grid grid-cols-5 gap-1">
-                {OUTPAINT_SCALES.map((sc) => {
-                  const isSel = (nodeData.params.outpaintScale || '1.5x') === sc.value;
-                  return (
-                    <button
-                      key={sc.value}
-                      type="button"
-                      onClick={() => updateParams(id, { outpaintScale: sc.value })}
-                      className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center font-mono font-medium ${
-                        isSel
-                          ? 'bg-white text-black font-bold border-white shadow-sm'
-                          : 'bg-black/40 text-neutral-400 hover:text-white border-white/10'
-                      }`}
-                    >
-                      {sc.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
+      <div className="p-3.5 flex flex-col gap-3">
         {/* Display Image, Video, or Status Placeholder */}
+        <div className="order-1">
         {(nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl)) || (nodeData.status === 'idle' && nodeData.annotationPreviewUrl) ? (
           <div className="relative rounded-lg overflow-hidden border border-[var(--color-rule)] group/img bg-[var(--color-paper-3)]">
             {nodeData.mediaType === 'video' && nodeData.resultVideoUrl ? (
@@ -1073,11 +963,128 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           </div>
         ) : null}
 
+        </div>
+
+        {selected && (
+          <div className="order-2 space-y-3">
+        {/* Ordered reference rail: image order is the input contract. */}
+        {orderedReferenceImages.length && orderedReferenceImages.length > 0 && !nodeData.params.isOutpaint ? (
+          <div className="image-reference-rail space-y-2 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[var(--color-ink-2)]">
+                <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
+                <span>参考图</span>
+                <span className="rounded border border-[var(--color-rule-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-muted)]">{orderedReferenceImages.length}</span>
+              </div>
+              <span className="text-[10px] text-[var(--color-muted)]">按顺序发送</span>
+            </div>
+            <div className="space-y-1.5">
+              {orderedReferenceImages.map((ref, idx) => (
+                <div key={ref.id || `ref_${idx}`} className="image-reference-card flex items-center gap-2 rounded-md border p-2">
+                  <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">{idx === 0 ? "图一" : idx === 1 ? "图二" : `图${idx + 1}`}</span>
+                  <CanvasImage src={ref.imageUrl} alt={ref.title || `参考图 ${idx + 1}`} className="h-9 w-9 shrink-0 rounded object-cover border border-[var(--color-rule)] bg-black/40" loading="lazy" decoding="async" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[11px] font-medium text-[var(--color-ink)]">{ref.title || `参考源 ${idx + 1}`}</div>
+                    <div className="mt-0.5 text-[10px] text-[var(--color-muted)]">提示词中的图{idx === 0 ? "一" : idx === 1 ? "二" : idx + 1}</div>
+                  </div>
+                  <button type="button" onClick={() => removeReferenceImage(id, ref.id)} className="studio-control-muted flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors hover:text-[var(--color-bad)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]" title="移除参考图" aria-label={`移除参考图 ${idx + 1}`}><Trash2 className="h-3 w-3" /></button>
+                </div>
+              ))}
+            </div>
+            <p className="text-[10px] leading-relaxed text-[var(--color-muted)]">从左到右固定为图一、图二……；连接节点的先后决定输入顺序。</p>
+          </div>
+        ) : nodeData.params.sourceImageUrl && !nodeData.params.isOutpaint ? (
+          <div className="image-reference-card flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs text-[var(--color-ink-2)]">
+            <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">图一</span>
+            <span className="truncate">继承上游参考图</span>
+            <CanvasImage src={nodeData.params.sourceImageUrl} alt="图一参考图" className="ml-auto h-7 w-7 shrink-0 rounded border border-[var(--color-rule)] object-cover" loading="lazy" decoding="async" />
+          </div>
+        ) : null}
+        {/* Dedicated Outpainting Configuration Panel */}
+        {nodeData.params.isOutpaint && (
+          <div className="p-3 rounded-lg bg-[var(--color-paper-3)] border border-white/20 space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-white">
+              <div className="flex items-center gap-1.5">
+                <Maximize2 className="w-3.5 h-3.5 text-white" />
+                <span>画幅外扩设置 (Outpainting)</span>
+              </div>
+              {nodeData.params.sourceImageUrl && (
+                <div className="flex items-center gap-1.5 text-[10px] text-neutral-400 font-mono">
+                  <span>母图</span>
+                  <CanvasImage
+                    src={nodeData.params.sourceImageUrl}
+                    alt="Outpaint Source"
+                    className="w-4 h-4 rounded object-cover border border-white/30"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Outpaint Direction Selection */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                <span>扩图方向</span>
+                <span className="text-[10px] font-mono text-white">
+                  {nodeData.params.outpaintDirection || 'all'}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {OUTPAINT_DIRECTIONS.map((dir) => {
+                  const isSel = (nodeData.params.outpaintDirection || 'all') === dir.value;
+                  return (
+                    <button
+                      key={dir.value}
+                      type="button"
+                      onClick={() => updateParams(id, { outpaintDirection: dir.value })}
+                      className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center font-medium ${
+                        isSel
+                          ? 'bg-white text-black font-bold border-white shadow-sm'
+                          : 'bg-black/40 text-neutral-400 hover:text-white border-white/10'
+                      }`}
+                    >
+                      {dir.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Outpaint Scale / Ratio Selection */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                <span>扩图大小 / 画幅</span>
+                <span className="text-[10px] font-mono text-white">
+                  {nodeData.params.outpaintScale || '1.5x'}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {OUTPAINT_SCALES.map((sc) => {
+                  const isSel = (nodeData.params.outpaintScale || '1.5x') === sc.value;
+                  return (
+                    <button
+                      key={sc.value}
+                      type="button"
+                      onClick={() => updateParams(id, { outpaintScale: sc.value })}
+                      className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center font-mono font-medium ${
+                        isSel
+                          ? 'bg-white text-black font-bold border-white shadow-sm'
+                          : 'bg-black/40 text-neutral-400 hover:text-white border-white/10'
+                      }`}
+                    >
+                      {sc.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Prompt Input Area */}
-        <div className="space-y-2">
+        <div className="flex flex-col gap-2">
           {/* Model Selector Strip */}
-          <div className="relative" ref={modelMenuRef}>
-            <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-xs">
+          <div className="relative order-3 h-0" ref={modelMenuRef}>
+            <div className="hidden">
               <div className="flex items-center gap-2 min-w-0">
                 <Cpu className="w-3.5 h-3.5 text-white/80 shrink-0" />
                 <div className="flex flex-col min-w-0">
@@ -1199,24 +1206,46 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             )}
           </div>
 
-          <div className="flex items-center justify-between text-xs text-[var(--color-muted)]">
-            <span className="font-medium text-[var(--color-ink-2)]">生图提示词 (Prompt)</span>
+                    <div className="order-2 flex flex-wrap items-center gap-1.5">
             <button
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className="text-[11px] text-white/80 hover:text-white hover:underline flex items-center gap-1 transition-colors"
+              type="button"
+              onClick={() => setShowAdvanced(true)}
+              className="flex items-center gap-1 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 text-[10px] text-[var(--color-ink-2)] transition-colors hover:text-white"
+              title="选择画幅比例"
             >
-              <Sliders className="w-3 h-3" />
-              <span>{showAdvanced ? '收起配置' : '展开参数'}</span>
+            <button
+              type="button"
+              data-model-chip="true"
+              onClick={() => setShowModelMenu(!showModelMenu)}
+              className="flex items-center gap-1 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 text-[10px] text-[var(--color-ink-2)] transition-colors hover:text-white"
+              title={`生图模型: ${currentModel}（点击切换）`}
+            >
+              <span className="text-[var(--color-muted)]">模型</span>
+              <span className="max-w-[110px] truncate font-mono text-[var(--color-ink)]">{currentModel}</span>
+              <ChevronDown className={`h-3 w-3 shrink-0 text-[var(--color-muted)] transition-transform ${showModelMenu ? 'rotate-180' : ''}`} />
             </button>
+              <span className="text-[var(--color-muted)]">比例</span>
+              <span className="font-mono text-[var(--color-ink)]">{effectiveRatio}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] transition-colors ${showAdvanced ? 'border-white bg-white text-black' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-ink-2)] hover:text-white'}`}
+              title="画质、分辨率、输出格式与模型专用参数"
+            >
+              <Sliders className="h-3 w-3" />
+              <span>参数</span>
+            </button>
+            <span className="ml-auto font-mono text-[10px] text-[var(--color-muted)]">Ctrl + Enter 生成</span>
           </div>
 
           <textarea
             value={promptInput}
             onChange={handlePromptChange}
             onMouseDown={(e) => e.stopPropagation()}
-            placeholder="输入画面构想…（提示词可指定比例、画质和 1K / 2K / 4K 分辨率）"
-            rows={3}
-            className="w-full text-xs bg-[var(--color-paper-3)] border border-[var(--color-rule)] rounded-lg p-2.5 text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:outline-none focus:border-white/50 transition-colors resize-none font-sans select-text nodrag nopan nowheel"
+            placeholder="描述你想生成的画面…（Ctrl + Enter 直接生成）"
+            rows={5}
+            className="order-1 min-h-[116px] w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5 text-xs text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-white/50 focus:outline-none font-sans select-text nodrag nopan nowheel"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                 handleGenerate(e as any);
@@ -1226,7 +1255,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
           {/* Matrix Syntax Pill */}
           {matrixResult.hasMatrix && matrixResult.totalCombinations > 1 && (
-            <div className="flex items-center justify-between p-2 rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-cool)]/30 text-[11px]">
+            <div className="order-4 flex items-center justify-between rounded-lg border border-[var(--color-cool)]/30 bg-[var(--color-paper-3)] p-2 text-[11px]">
               <div className="flex items-center gap-1.5 truncate">
                 <Sparkles className="w-3 h-3 text-[var(--color-cool)] shrink-0" />
                 <span className="font-medium text-[var(--color-cool)]">
@@ -1246,7 +1275,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
           {/* Prompt Priority Active Notice */}
           {promptOverrides.ratio && (
-            <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--color-paper-3)] border border-white/20 text-white text-[10px] font-mono">
+            <div className="order-5 flex items-center gap-1.5 rounded border border-white/20 bg-[var(--color-paper-3)] px-2 py-1 font-mono text-[10px] text-white">
               <Sparkles className="w-3 h-3 shrink-0 text-white/80" />
               <div className="truncate">
                 <span>词控优先: </span>
@@ -1435,6 +1464,9 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             </>
           )}
         </button>
+          </div>
+        )}
+
       </div>
 
       {/* Downstream Connector (Source Handle) */}
