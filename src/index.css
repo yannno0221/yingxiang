@@ -148,13 +148,16 @@ body {
    React Flow Edge & Flowing Light Pulse Effects (Hallmark Monochrome Studio)
    ========================================================================= */
 
-/* Edge Normal (Dormant) State: strictly no animation, no glow, pure minimal line */
+/* Edge Normal (Dormant) State: strictly no animation, no glow, pure minimal line.
+   双层描边：主题色线芯 + 反向外沿，保证压在任何壁纸/照片上边界都有可见对比。 */
 .react-flow__edge.edge-dormant-normal .react-flow__edge-path {
   stroke: var(--color-edge) !important;
-  stroke-width: 2px !important;
+  stroke-width: 2.2px !important;
   stroke-dasharray: none !important;
   animation: none !important;
-  filter: none !important;
+  filter:
+    drop-shadow(0 0 0.5px var(--color-edge-halo))
+    drop-shadow(0 0 1.4px var(--color-edge-halo)) !important;
   opacity: 1 !important;
   transition: stroke 0.2s ease, stroke-width 0.2s ease, opacity 0.2s ease;
 }
