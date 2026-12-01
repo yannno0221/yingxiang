@@ -704,6 +704,14 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     modelCapabilities,
   });
 
+  // 节点宽度跟随图片真实比例：以「高 460px」为基准换算，再夹到可读区间
+  const nodeWidth = React.useMemo(() => {
+    const ratio = imageSize && imageSize.height > 0 ? imageSize.width / imageSize.height : 1;
+    const raw = 460 * ratio;
+    if (!Number.isFinite(raw) || raw <= 0) return 420;
+    return Math.round(Math.min(620, Math.max(240, raw)));
+  }, [imageSize]);
+
   let aspectStyle = 'aspect-square';
   if (effectiveRatio === '16:9') aspectStyle = 'aspect-video';
   if (effectiveRatio === '9:16') aspectStyle = 'aspect-[9/16]';
@@ -715,7 +723,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
   return (
     <div
-      className={`group relative w-[420px] select-none overflow-visible font-sans ${selected ? 'studio-node--selected' : ''}`}
+      className={`group relative select-none overflow-visible font-sans ${selected ? 'studio-node--selected' : ''}`}
+      style={{ width: nodeWidth }}
     >
       {/* Upstream Connector (Target Handle) */}
       <Handle
@@ -814,7 +823,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   loop
                   muted={isVideoMuted}
                   playsInline
-                  className={`w-full object-contain ${aspectStyle}`}
+                  className="block w-full object-contain"
                 />
                 <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-[var(--color-paper)]/90 px-1.5 py-0.5 rounded border border-[var(--color-rule)] text-white text-[10px]">
                   <button
@@ -873,7 +882,12 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 className={`w-full object-contain ${aspectStyle}`}
                 onLoad={(event) => {
                   const img = event.currentTarget as HTMLImageElement;
-                  if (img.naturalWidth && img.naturalHeight) setImageSize({ width: img.naturalWidth, height: img.naturalHeight });
+                  if (img.naturalWidth && img.naturalHeight) {
+                    setImageSize({ width: img.naturalWidth, height: img.naturalHeight });
+                    const ratio = img.naturalWidth / img.naturalHeight;
+                    const nextWidth = Math.round(Math.min(620, Math.max(240, 460 * ratio)));
+                    if (nextWidth !== nodeData.width) useCanvasStore.getState().updateNodeData(id, { width: nextWidth });
+                  }
                 }}
                 onError={handleImageLoadError}
               />

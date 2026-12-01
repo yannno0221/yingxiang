@@ -939,3 +939,11 @@ d:\image agent\
 - 新增 `src/test/nodeNaming.test.ts`（4 项：图片序号、文本独立序号、显式名称优先、删除后复用空号）；`nodeCollapsedUi` 与 `formatAndSelectionDefense` 里查询改到 `document`（面板已 portal）。
 - 验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **76 个测试文件、498 项通过**；`npm.cmd run build` 成功；打包 + `smoke:desktop` 通过。
 - 安装包：`release/应象-1.4.0-x64-Setup.exe`，125,127,123 字节，SHA-256 `55121CEB8C6180F532F9CB59A272BEBF65BDE8E276769265A097D6B737DE0027`，未签名。
+
+### 2026-12-01 补充：节点宽度随图片比例自适应 + 文本节点统一视觉（1.5.0）
+
+- **宽度自适应**：图片节点不再固定 420px。以「高 460px」为基准按真实宽高比换算宽度，夹在 240–620 之间（9:16 → 259px，1:1 → 460px，16:9 → 620px）；图片加载后把换算结果写回 `data.width`，保证顶部浮动工具栏居中、下游节点排布与自动布局用的都是新宽度。
+- 有图时图片按自身比例撑开（去掉固定 `aspect-*` 框），只在生成中/失败等无图状态才用比例占位框。
+- **文本节点统一**：去掉卡片外壳与标题栏底色分隔线，与图片节点同为「一行说明 + 内容」，模型选择胶囊保留在说明行右侧。
+- 验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **76 个测试文件、498 项通过**；`npm.cmd run build` 成功；打包 + `smoke:desktop` 通过。三种比例做了真实渲染核对。
+- 安装包：`release/应象-1.5.0-x64-Setup.exe`，125,127,216 字节，SHA-256 `F1D841BF7C5BD95B997098157660BB6F659A392DC764D1360F5DA24B36C0B118`，未签名。

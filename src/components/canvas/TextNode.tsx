@@ -199,11 +199,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
 
   return (
     <div
-      className={`group relative rounded-xl bg-[var(--color-paper-2)] border w-[420px] select-none font-sans overflow-visible transition-colors duration-150 shadow-2xl ${
-        selected
-          ? 'studio-node--selected'
-          : 'border-[var(--color-rule)] hover:border-[var(--color-rule-2)]'
-      }`}
+      className={`group relative w-[420px] select-none overflow-visible font-sans ${selected ? 'studio-node--selected' : ''}`}
     >
       {/* Target Handle: Connect from upstream image node */}
       <Handle
@@ -215,7 +211,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
       />
 
       {/* Node Header Strip */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--color-rule)] studio-node-header bg-[var(--color-paper-3)]/40 rounded-t-xl">
+      <div className="flex items-center justify-between gap-2 px-0.5 pb-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <div
             className={`w-2 h-2 rounded-full shrink-0 ${
