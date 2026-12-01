@@ -19,7 +19,7 @@
   --wallpaper-grid: oklch(84% 0.008 250 / 0.09);
   --color-scrollbar: oklch(78% 0.008 250 / 0.24);
   --color-scrollbar-hover: oklch(89% 0.006 250 / 0.38);
-  --color-edge: oklch(80% 0.008 250 / 0.62);
+  --color-edge: oklch(90% 0.004 250 / 0.72);
   --color-edge-active: oklch(98% 0.004 250);
   --color-edge-glow-soft: oklch(94% 0.008 250 / 0.28);
   --color-edge-glow: oklch(96% 0.006 250 / 0.58);
@@ -65,7 +65,7 @@
   --wallpaper-veil: oklch(98% 0.004 250 / 0.1);
   --color-scrollbar: oklch(42% 0.008 250 / 0.24);
   --color-scrollbar-hover: oklch(33% 0.01 250 / 0.42);
-  --color-edge: oklch(42% 0.008 250 / 0.66);
+  --color-edge: oklch(30% 0.01 250 / 0.72);
   --color-edge-active: oklch(27% 0.012 250);
   --color-edge-glow-soft: oklch(32% 0.012 250 / 0.2);
   --color-edge-glow: oklch(32% 0.012 250 / 0.3);

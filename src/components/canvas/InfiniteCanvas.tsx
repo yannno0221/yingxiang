@@ -93,25 +93,27 @@ const CanvasInner: React.FC = () => {
           className: 'react-flow__edge edge-selected-active animated',
           style: {
             ...e.style,
-            stroke: '#ffffff',
+            stroke: 'var(--color-edge-active)',
             strokeWidth: 3,
-            filter: 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.45))',
+            filter: 'drop-shadow(0 0 6px var(--color-edge-glow-strong)) drop-shadow(0 0 12px var(--color-edge-glow))',
             opacity: 1,
           },
         };
       }
 
-      // 常态：一直保持不发光的正常静止状态
+      // 常态：始终不发光的静止连线，但必须清晰可读。
+      // 这里直接用主题令牌（而不是写死的 rgba），深浅两套主题都成立：
+      // 之前的 0.25 白色 + opacity 0.65 叠加后只剩约 0.16 不透明度，几乎看不见。
       return {
         ...e,
         animated: false,
         className: 'react-flow__edge edge-dormant-normal',
         style: {
           ...e.style,
-          stroke: 'rgba(255, 255, 255, 0.25)',
+          stroke: 'var(--color-edge)',
           strokeWidth: 2,
           filter: 'none',
-          opacity: 0.65,
+          opacity: 1,
         },
       };
     });
@@ -715,7 +717,7 @@ const CanvasInner: React.FC = () => {
         defaultEdgeOptions={{
           type: canvasEdgeType,
           animated: false,
-          style: { stroke: 'rgba(255, 255, 255, 0.25)', strokeWidth: 2 },
+          style: { stroke: 'var(--color-edge)', strokeWidth: 2 },
         }}
         className="touch-none"
       >

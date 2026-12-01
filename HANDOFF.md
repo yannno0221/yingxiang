@@ -906,3 +906,12 @@ d:\image agent\
 - 验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **73 个测试文件、486 项通过**（新增 `contextToolbarLayout` 6 项）；`npm.cmd run build` 成功；打包 + `smoke:desktop` 通过。开屏与工具栏均用 Electron 加载真实编译 CSS 抓帧核对（工具栏靠右不再竖排）。
 - 安装包：`release/应象-1.2.1-x64-Setup.exe`，125,126,152 字节，SHA-256 `440B139AC986974315CF7CADBB1C79F62FFD4232955EF3EB3AB0E63325E79560`，未签名。
 - 桌面图标说明：用户已安装 1.2.0，安装目录 exe 与本机构建 SHA-256 完全一致（`92F7E2B0…`），说明新图标已嵌入 exe；桌面仍显示旧图标属于 Windows 图标缓存未刷新，需重启 Explorer 或清理 `iconcache_*.db`。
+
+### 2026-12-01 补充：连线不可见的真正根因与修复（1.2.2）
+
+- **上一轮没修好的原因**：1.2.1 只改了 `--color-edge` 令牌和 CSS `!important`，但 `InfiniteCanvas.renderedEdges` 给每条连线写了**内联样式** `stroke: 'rgba(255,255,255,0.25)'` + `opacity: 0.65`。`stroke` 被 CSS 的 `!important` 盖住了，但 **`opacity` 没有 `!important`，内联值胜出**，于是实际不透明度 ≈ 0.25 × 0.65 ≈ 0.16，浅色主题下几乎是隐形；选中态还写死了 `#ffffff`，在浅色画布上同样看不见。
+- **1.2.2 修复**：连线样式不再写死颜色，改为直接引用主题令牌——常态 `stroke: var(--color-edge)` / `opacity: 1`；选中态 `stroke: var(--color-edge-active)` + 主题化 drop-shadow；`defaultEdgeOptions.style` 同步改令牌；CSS 兜底规则补 `opacity: 1 !important`。令牌本身再提一档：深色 `oklch(90% 0.004 250 / 0.72)`、浅色 `oklch(30% 0.01 250 / 0.72)`，保证压在照片/大图上依然可读。
+- 用 Electron 把「旧样式 / 新令牌 / 纯色」三条曲线分别压在深、浅两套繁忙背景上做对照渲染：旧样式在浅色主题下基本不可见，新令牌两套主题都清晰。
+- 新增 `src/test/edgeVisibility.test.ts`（4 项）：禁止写死 `rgba(255,255,255,0.25)` 与 `#ffffff`、要求使用令牌、要求两套主题的 alpha ≥ 0.7、要求 CSS 兜底带 `!important`。
+- 验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **74 个测试文件、490 项通过**；`npm.cmd run build` 成功；打包 + `smoke:desktop` 通过。
+- 安装包：`release/应象-1.2.2-x64-Setup.exe`，125,126,070 字节，SHA-256 `53D172DA433E95916A977D6D03BA35860EA6540D63D6E166C8A719E8EFF3EF9E`，未签名。

@@ -155,7 +155,7 @@ body {
   stroke-dasharray: none !important;
   animation: none !important;
   filter: none !important;
-  opacity: 1;
+  opacity: 1 !important;
   transition: stroke 0.2s ease, stroke-width 0.2s ease, opacity 0.2s ease;
 }
 
