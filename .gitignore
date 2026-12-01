@@ -37,3 +37,5 @@ tmp/
 # Packaged desktop client
 desktop-build/
 release/
+# Alternate electron-builder output (used when the sandbox blocks cleaning release/win-unpacked)
+release-build/

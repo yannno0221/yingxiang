@@ -5,7 +5,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const appExecutable = path.resolve('release/win-unpacked/应象.exe');
+// Allow CI/builds that package into an alternate output directory to point the
+// smoke test at their unpacked app; defaults to the standard release folder.
+const appDirectory = path.resolve(process.env.AI_CANVAS_DESKTOP_APP_DIR || 'release/win-unpacked');
+const appExecutable = path.join(appDirectory, '应象.exe');
 if (!fs.existsSync(appExecutable)) throw new Error(`Packaged desktop executable is missing: ${appExecutable}`);
 
 const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-canvas-desktop-smoke-'));
@@ -14,7 +17,10 @@ const readyFile = path.join(tempDirectory, 'renderer-ready.txt');
 const userDataDirectory = path.join(tempDirectory, 'user-data');
 const outputDirectory = path.join(tempDirectory, 'outputs');
 fs.mkdirSync(userDataDirectory, { recursive: true });
-const child = spawn(appExecutable, ['--smoke-test'], {
+// Headless CI machines and restricted sandboxes may not host a GPU process.
+// Allow passing extra Electron switches (e.g. AI_CANVAS_SMOKE_EXTRA_ARGS="--disable-gpu").
+const extraArgs = (process.env.AI_CANVAS_SMOKE_EXTRA_ARGS || '').split(/\s+/).filter(Boolean);
+const child = spawn(appExecutable, ['--smoke-test', ...extraArgs], {
   cwd: path.dirname(appExecutable),
   windowsHide: true,
   stdio: ['ignore', 'pipe', 'pipe'],

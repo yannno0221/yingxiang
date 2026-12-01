@@ -41,6 +41,14 @@ import { WallpaperCropModal } from '../common/WallpaperCropModal';
 import { checkForUpdates, UpdateCheckResult } from '../../services/updateChecker';
 import { APP_VERSION } from '../../services/appVersion';
 
+const formatStorageSize = (bytes: number): string => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${bytes} B`;
+};
+
 export const SettingsModal: React.FC = () => {
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
@@ -77,6 +85,7 @@ export const SettingsModal: React.FC = () => {
   const [nativeInfo, setNativeInfo] = useState<NativeHealthInfo | null>(null);
   const isPublicWebMode = !nativeInfo;
   const [isBackingUp, setIsBackingUp] = useState(false);
+  const [isReclaiming, setIsReclaiming] = useState(false);
   const [isChoosingOutputDirectory, setIsChoosingOutputDirectory] = useState(false);
   const [wallpaperCropSource, setWallpaperCropSource] = useState<string | null>(null);
 
@@ -1674,24 +1683,45 @@ export const SettingsModal: React.FC = () => {
                         {nativeInfo?.database?.engine || 'node:sqlite'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      disabled={isBackingUp}
-                      onClick={async () => {
-                        setIsBackingUp(true);
-                        const res = await NativeBackendBridge.createSqliteBackup();
-                        setIsBackingUp(false);
-                        if (res.success) {
-                          toast(`已成功创建物理快照备份 (${(res.size / 1024).toFixed(1)} KB)`, 'success');
-                        } else {
-                          toast('创建备份失败', 'error');
-                        }
-                      }}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white text-[11px] font-medium transition-colors border border-white/10 disabled:opacity-50"
-                    >
-                      <HardDrive className="w-3 h-3" />
-                      <span>{isBackingUp ? '正在导出...' : '创建备份快照'}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isReclaiming || !nativeInfo}
+                        onClick={async () => {
+                          setIsReclaiming(true);
+                          const res = await NativeBackendBridge.reclaimSqliteSpace(true);
+                          setIsReclaiming(false);
+                          toast(
+                            res.message || (res.success ? '数据库空间回收完成' : '数据库空间回收失败'),
+                            res.success ? (res.reclaimedBytes > 0 ? 'success' : 'info') : 'error',
+                          );
+                          const health = await NativeBackendBridge.checkHealth();
+                          if (health.available && health.info) setNativeInfo(health.info);
+                        }}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white text-[11px] font-medium transition-colors border border-white/10 disabled:opacity-45"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${isReclaiming ? 'animate-spin' : ''}`} />
+                        <span>{isReclaiming ? '回收中...' : '回收磁盘空间'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBackingUp}
+                        onClick={async () => {
+                          setIsBackingUp(true);
+                          const res = await NativeBackendBridge.createSqliteBackup();
+                          setIsBackingUp(false);
+                          if (res.success) {
+                            toast(`已成功创建物理快照备份 (${formatStorageSize(res.size)})`, 'success');
+                          } else {
+                            toast('创建备份失败', 'error');
+                          }
+                        }}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white text-[11px] font-medium transition-colors border border-white/10 disabled:opacity-50"
+                      >
+                        <HardDrive className="w-3 h-3" />
+                        <span>{isBackingUp ? '正在导出...' : '创建备份快照'}</span>
+                      </button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-3 gap-2 py-1">
                     <div className="p-2 rounded-lg bg-black/40 border border-white/5">
@@ -1704,7 +1734,7 @@ export const SettingsModal: React.FC = () => {
                       <div className="text-[10px] text-slate-500 font-mono">数据库大小</div>
                       <div className="text-xs font-mono text-emerald-400 font-semibold mt-0.5">
                         {nativeInfo?.database?.fileSizeBytes
-                          ? `${(nativeInfo.database.fileSizeBytes / 1024).toFixed(1)} KB`
+                          ? formatStorageSize(nativeInfo.database.fileSizeBytes)
                           : '动态自愈中'}
                       </div>
                     </div>
@@ -1715,6 +1745,11 @@ export const SettingsModal: React.FC = () => {
                       </div>
                     </div>
                   </div>
+                  {(nativeInfo?.database?.reclaimableBytes ?? 0) > 0 && (
+                    <p className="text-[11px] text-slate-400" data-testid="sqlite-reclaimable-hint">
+                      检测到 {formatStorageSize(nativeInfo?.database?.reclaimableBytes ?? 0)} 空闲页（图片迁移为轻量引用后的历史碎片），点击上方「回收磁盘空间」可立即释放。
+                    </p>
+                  )}
                   <p className="text-[11px] text-slate-500">
                     画布操作自动热备写入本地独立单文件 SQLite，彻底消除清理浏览器缓存导致工程丢失的顾虑。
                   </p>

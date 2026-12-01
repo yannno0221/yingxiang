@@ -177,6 +177,21 @@ export class NativeGateway {
         return true;
       }
 
+      if (pathname === '/api/native/sqlite/space' && req.method === 'GET') {
+        sendJson(200, { success: true, space: SqliteService.getSpaceUsage() });
+        return true;
+      }
+
+      if (pathname === '/api/native/sqlite/maintenance' && req.method === 'POST') {
+        const body = await parseBody();
+        const result = SqliteService.reclaimSpace({
+          force: body?.force !== false,
+          reason: typeof body?.reason === 'string' ? body.reason : 'manual',
+        });
+        sendJson(200, result);
+        return true;
+      }
+
       // 4. MCP Stdio / Tools operations
       if (pathname === '/api/native/mcp/connect' && req.method === 'POST') {
         const body = await parseBody();

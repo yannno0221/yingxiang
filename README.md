@@ -66,6 +66,12 @@
 - 旧桌面工程打开时会把可迁移的 Data URI 安全转成 Blob 资产；成功后更新 IndexedDB 和 SQLite 镜像。存储失败时保留在内存中的图片并暂停工程/SQLite 同步，不把大 Data URI 回退写入工程。
 - 桌面生成结果的 `/outputs/` 原图继续以用户输出目录中的文件为准；IndexedDB 只留预览 Blob 与文件 URL，不复制第二份大原图。导出或图像处理等明确的原图操作仍可读取完整文件。
 
+### 7. 本地 SQLite 空间回收（1.1.7）
+
+- 旧版曾把整张图片 Base64 写入 `nodes.data_json`。迁移为 `web-image://` / `/outputs/` 轻量引用后，数据库里的空闲页只会进入 freelist，SQLite 物理文件不会自己缩小：实际上曾出现 41.45 MB 文件里 41.39 MB 是空闲页、有效数据仅 0.06 MB 的情况。
+- 1.1.7 在启动时按阈值（空闲页 ≥ 8 MB 且占比 ≥ 25%）自动执行一次 VACUUM 自愈，并把数据库切换为 `auto_vacuum=INCREMENTAL`；此后每次同步只做受限增量回收（最多 256 页、60 秒节流），避免自动保存造成文件持续膨胀。
+- 设置 →「本地单文件 SQLite 数据库」显示可回收空间，并提供「回收磁盘空间」按钮手动触发；回收前数据不受影响，回收只重排页，不删除任何工程、节点或图片。
+
 ---
 
 ## 🚀 启动与运行指南
@@ -92,7 +98,7 @@ npm.cmd run build
 - 只构建未安装目录：`npm.cmd run desktop:dir`
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
-- 安装包输出到 `release/应象-1.1.6-x64-Setup.exe`（未签名，实际大小与 SHA-256 以 HANDOFF.md 最新验收记录为准）。
+- 安装包输出到 `release/应象-1.1.7-x64-Setup.exe`（未签名，实际大小与 SHA-256 以 HANDOFF.md 最新验收记录为准）。
 - 当前工作区后续重打包的 Windows x64 安装包 SHA-256 记录在 HANDOFF.md 最新补充中；安装器未签名。
 - 交付前已运行全量测试、生产构建、Electron 安装器构建及打包版 smoke；测试数据和输出路径均使用隔离临时目录。
 
@@ -120,7 +126,7 @@ Remove-Item Env:WIN_CSC_LINK
 Remove-Item Env:WIN_CSC_KEY_PASSWORD
 ```
 
-CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\应象-1.1.6-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
+CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\应象-1.1.7-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
 
 ### 全新账户安装、升级与卸载验收
 
@@ -130,21 +136,24 @@ CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流
 
 ```powershell
 npm.cmd run smoke:desktop:lifecycle -- `
-  --previous .\release\应象-1.1.5-x64-Setup.exe `
-  --current .\release\应象-1.1.6-x64-Setup.exe
+  --previous .\release\应象-1.1.6-x64-Setup.exe `
+  --current .\release\应象-1.1.7-x64-Setup.exe
 ```
 
 脚本会在 `%TEMP%` 下创建唯一隔离安装目录，安装 `--previous` 指定的旧版、写入 SQLite 测试工程和输出 marker，再升级到 `--current` 指定的新版并验证用户数据保留；随后卸载、重装并再次复验，同时检查开始菜单与桌面快捷方式已移除。此验收应在干净、可丢弃的 Windows 用户/VM 中执行，不替代人工 UI 检查。
 ### 5. Windows 桌面更新与版本检查
 
 - 在工作区改完源码后，已经安装的程序不会自动变化。运行 `npm.cmd run desktop:package` 生成新版安装器，然后**直接运行新版安装器覆盖升级**；不需要先卸载，项目数据库、设置和图片目录会保留在原位置。
-- 当前版本的发行包为 `release/应象-1.1.6-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
+- 若构建环境的安全策略不允许清空 `release/win-unpacked`，可改用独立输出目录：`npx electron-builder --win nsis --config.directories.output=release-build`，再把 `release-build/应象-<版本>-x64-Setup.exe` 复制回 `release/`。
+- 打包后的无头冒烟在受限环境需要清除 `ELECTRON_RUN_AS_NODE` 并追加 Electron 开关：
+  `$env:AI_CANVAS_SMOKE_EXTRA_ARGS="--no-sandbox --disable-gpu"; Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue; npm.cmd run smoke:desktop`。用 `AI_CANVAS_DESKTOP_APP_DIR` 可指向非默认打包目录。
+- 当前版本的发行包为 `release/应象-1.1.7-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
 - 设置 →「版本与更新」可配置 HTTPS JSON 更新清单；按钮会对比版本并打开安装包下载地址，**不会静默下载或安装**。清单结构示例：
 
 ```json
 {
-  "version": "1.1.6",
-  "downloadUrl": "https://downloads.example.com/应象-1.1.6-x64-Setup.exe",
+  "version": "1.1.7",
+  "downloadUrl": "https://downloads.example.com/应象-1.1.7-x64-Setup.exe",
   "releaseNotes": "更新说明"
 }
 ```

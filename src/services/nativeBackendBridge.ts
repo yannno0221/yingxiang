@@ -18,6 +18,9 @@ export interface NativeHealthInfo {
     projectsCount: number;
     nodesCount: number;
     edgesCount: number;
+    reclaimableBytes?: number;
+    freePageRatio?: number;
+    autoVacuumMode?: number;
   };
 }
 
@@ -300,6 +303,33 @@ export class NativeBackendBridge {
       // ignore
     }
     return { success: false, backupPath: '', size: 0 };
+  }
+
+  /**
+   * Reclaim free pages inside the local SQLite file (VACUUM) after legacy
+   * Base64 image payloads were migrated to lightweight asset references.
+   */
+  static async reclaimSqliteSpace(force = true): Promise<{
+    success: boolean;
+    message: string;
+    skipped?: boolean;
+    beforeBytes: number;
+    afterBytes: number;
+    reclaimedBytes: number;
+  }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/sqlite/maintenance`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force, reason: 'manual' }),
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // ignore
+    }
+    return { success: false, message: '数据库空间回收失败', beforeBytes: 0, afterBytes: 0, reclaimedBytes: 0 };
   }
 
   /**

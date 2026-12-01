@@ -32,6 +32,28 @@ export interface SqliteEdgeRecord {
   data?: string;
 }
 
+export interface SqliteSpaceUsage {
+  pageSize: number;
+  pageCount: number;
+  freePageCount: number;
+  totalBytes: number;
+  usedBytes: number;
+  freeBytes: number;
+  /** 0 = none, 1 = full, 2 = incremental */
+  autoVacuumMode: number;
+  freeRatio: number;
+}
+
+export interface SqliteReclaimResult {
+  success: boolean;
+  message: string;
+  skipped: boolean;
+  beforeBytes: number;
+  afterBytes: number;
+  reclaimedBytes: number;
+  space: SqliteSpaceUsage | null;
+}
+
 export interface DatabaseStats {
   engine: 'node:sqlite' | 'file-json';
   filePath: string;
@@ -40,12 +62,25 @@ export interface DatabaseStats {
   nodesCount: number;
   edgesCount: number;
   sessionsCount: number;
+  /** 空闲页可回收字节数；仅 node:sqlite 引擎提供 */
+  reclaimableBytes?: number;
+  /** 空闲页占比 0~1；仅 node:sqlite 引擎提供 */
+  freePageRatio?: number;
+  autoVacuumMode?: number;
 }
 
 export class SqliteService {
   private static dbInstance: any = null;
   private static dbPath: string = path.resolve(process.cwd(), 'data', 'workspace.sqlite');
   private static isInitialized = false;
+  private static lastTrimAt = 0;
+
+  /** 自动回收阈值：至少这么多空闲字节 + 至少这么高的空闲页占比才做一次完整 VACUUM */
+  private static readonly AUTO_RECLAIM_MIN_BYTES = 8 * 1024 * 1024;
+  private static readonly AUTO_RECLAIM_MIN_RATIO = 0.25;
+  /** 每次同步后最多回收的页数（受限增量回收，避免拖慢自动保存） */
+  private static readonly TRIM_PAGES_PER_SYNC = 256;
+  private static readonly TRIM_MIN_INTERVAL_MS = 60 * 1000;
 
   /**
    * Get database physical file path
@@ -99,6 +134,13 @@ export class SqliteService {
         this.dbInstance = new sqliteModule.DatabaseSync(this.dbPath);
         this.createTablesSqlite();
         this.isInitialized = true;
+        // 历史版本把整张图 Base64 写进 nodes.data_json，迁移为轻量引用后仅留下空闲页。
+        // 启动时按阈值回收一次，避免数据库文件长期虚高占用用户磁盘。
+        try {
+          this.reclaimSpace({ reason: 'startup' });
+        } catch {
+          // 回收失败不影响数据库可用性
+        }
         return;
       }
     } catch {
@@ -163,6 +205,163 @@ export class SqliteService {
         created_at INTEGER NOT NULL
       );
     `);
+  }
+
+  private static readPragmaNumber(name: string): number {
+    if (!this.dbInstance) return 0;
+    try {
+      const row = this.dbInstance.prepare(`PRAGMA ${name}`).get();
+      if (!row) return 0;
+      const value = (row as any)[name] ?? Object.values(row as any)[0];
+      return Number(value) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private static physicalSize(): number {
+    try {
+      return fs.existsSync(this.dbPath) ? fs.statSync(this.dbPath).size : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * 读取当前数据库的页级空间占用（含空闲页 / 可回收字节）。
+   * 未启用 node:sqlite 时返回 null。
+   */
+  static getSpaceUsage(): SqliteSpaceUsage | null {
+    this.initDatabase();
+    if (!this.dbInstance) return null;
+
+    const pageSize = this.readPragmaNumber('page_size');
+    const pageCount = this.readPragmaNumber('page_count');
+    const freePageCount = this.readPragmaNumber('freelist_count');
+    if (!pageSize || !pageCount) return null;
+
+    const totalBytes = pageSize * pageCount;
+    const freeBytes = pageSize * freePageCount;
+
+    return {
+      pageSize,
+      pageCount,
+      freePageCount,
+      totalBytes,
+      usedBytes: Math.max(totalBytes - freeBytes, 0),
+      freeBytes,
+      autoVacuumMode: this.readPragmaNumber('auto_vacuum'),
+      freeRatio: pageCount > 0 ? freePageCount / pageCount : 0,
+    };
+  }
+
+  /**
+   * 回收数据库空闲页。
+   *
+   * 历史版本曾把整张图片 Base64 写入 nodes.data_json，迁移为 web-image:// / outputs
+   * 轻量引用后，DELETE 释放的页只会进入 freelist，数据库物理文件不会自动缩小。
+   * 本方法按阈值（或强制）执行 VACUUM，并把数据库切换为增量自动回收模式，
+   * 以便后续同步产生的碎片可以被受限回收。
+   */
+  static reclaimSpace(options: {
+    force?: boolean;
+    minFreeBytes?: number;
+    minFreeRatio?: number;
+    reason?: string;
+  } = {}): SqliteReclaimResult {
+    this.initDatabase();
+    const beforeBytes = this.physicalSize();
+    const space = this.getSpaceUsage();
+
+    const skippedResult = (message: string): SqliteReclaimResult => ({
+      success: true,
+      message,
+      skipped: true,
+      beforeBytes,
+      afterBytes: beforeBytes,
+      reclaimedBytes: 0,
+      space,
+    });
+
+    if (!this.dbInstance || !space) {
+      return { ...skippedResult('当前环境未启用 node:sqlite 引擎，无需回收'), success: false };
+    }
+
+    const minFreeBytes = options.minFreeBytes ?? this.AUTO_RECLAIM_MIN_BYTES;
+    const minFreeRatio = options.minFreeRatio ?? this.AUTO_RECLAIM_MIN_RATIO;
+    const force = options.force === true;
+
+    if (space.freePageCount === 0 && space.autoVacuumMode === 2) {
+      return skippedResult('数据库已紧凑，无需回收');
+    }
+    if (!force && (space.freeBytes < minFreeBytes || space.freeRatio < minFreeRatio)) {
+      return skippedResult('空闲页未达到回收阈值');
+    }
+
+    try {
+      try {
+        this.dbInstance.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      } catch {
+        // 非 WAL 模式无需 checkpoint
+      }
+
+      if (space.autoVacuumMode !== 2) {
+        try {
+          this.dbInstance.exec('PRAGMA auto_vacuum = INCREMENTAL');
+        } catch {
+          // 旧库不允许切换时仍继续 VACUUM 回收当前空闲页
+        }
+      }
+
+      this.dbInstance.exec('VACUUM');
+
+      const afterSpace = this.getSpaceUsage();
+      const afterBytes = this.physicalSize();
+      const reclaimedBytes = Math.max(beforeBytes - afterBytes, 0);
+      const label = options.reason === 'startup' ? '启动自愈' : '手动回收';
+
+      return {
+        success: true,
+        message: reclaimedBytes > 0
+          ? `${label}完成，已回收 ${(reclaimedBytes / 1024 / 1024).toFixed(2)} MB 磁盘空间`
+          : `${label}完成，数据库已处于紧凑状态`,
+        skipped: false,
+        beforeBytes,
+        afterBytes,
+        reclaimedBytes,
+        space: afterSpace,
+      };
+    } catch (error: any) {
+      return {
+        success: false,
+        message: `数据库空间回收失败: ${error?.message || String(error)}`,
+        skipped: false,
+        beforeBytes,
+        afterBytes: this.physicalSize(),
+        reclaimedBytes: 0,
+        space: this.getSpaceUsage(),
+      };
+    }
+  }
+
+  /**
+   * 同步写入后做一次受限增量回收，避免自动保存反复 DELETE/INSERT 造成文件持续膨胀。
+   * 受时间节流与页数上限约束，正常情况下开销可忽略。
+   */
+  private static trimFreelistAfterSync() {
+    if (!this.dbInstance) return;
+    const now = Date.now();
+    if (now - this.lastTrimAt < this.TRIM_MIN_INTERVAL_MS) return;
+
+    const freePageCount = this.readPragmaNumber('freelist_count');
+    if (freePageCount < this.TRIM_PAGES_PER_SYNC) return;
+
+    this.lastTrimAt = now;
+    try {
+      this.dbInstance.exec(`PRAGMA incremental_vacuum(${this.TRIM_PAGES_PER_SYNC})`);
+    } catch {
+      // 未处于增量模式时该指令无效，等待下一次完整回收
+    }
   }
 
   /**
@@ -252,6 +451,7 @@ export class SqliteService {
 
         this.dbInstance.exec('COMMIT');
         transactionStarted = false;
+        this.trimFreelistAfterSync();
         return { success: true, message: `已成功同步至本地 SQLite 数据库: ${project.id}` };
       } catch (err: any) {
         if (transactionStarted) { try { this.dbInstance.exec('ROLLBACK'); } catch {} }
@@ -470,7 +670,6 @@ export class SqliteService {
     if (fs.existsSync(this.dbPath)) {
       fileSizeBytes = fs.statSync(this.dbPath).size;
     }
-
     let projectsCount = 0;
     let nodesCount = 0;
     let edgesCount = 0;
@@ -500,6 +699,8 @@ export class SqliteService {
       } catch {}
     }
 
+    const space = this.dbInstance ? this.getSpaceUsage() : null;
+
     return {
       engine: this.dbInstance ? 'node:sqlite' : 'file-json',
       filePath: this.dbPath,
@@ -508,6 +709,9 @@ export class SqliteService {
       nodesCount,
       edgesCount,
       sessionsCount,
+      reclaimableBytes: space?.freeBytes ?? 0,
+      freePageRatio: space?.freeRatio ?? 0,
+      autoVacuumMode: space?.autoVacuumMode ?? 0,
     };
   }
 }

@@ -562,8 +562,10 @@ d:\image agent\
 - **环境**：Windows 11 / PowerShell / Node.js v22.22.2
 - **桌面客户端启动**：`npm.cmd run desktop` 或双击 `start-desktop.bat`（秒级弹开独立原生桌面窗口）
 - **Web 端服务启动**：`npm.cmd run dev` 或双击 `start-web.bat`（后台运行于 `http://localhost:5173/`）
-- **测试运行**：`npm.cmd test` (`vitest run`，当前验证为 **45 个测试文件、321 个测试用例全部通过**)
+- **测试运行**：`npm.cmd test` (`vitest run`，当前验证为 **70 个测试文件、470 个测试用例全部通过**)
 - **构建打包**：`npm.cmd run build` (`tsc && vite build`，0 警告 0 报错，产物位于 `dist/`)
+- **桌面安装器**：`npm.cmd run desktop:package`；若环境阻止清空 `release/win-unpacked`，改用 `npx electron-builder --win nsis --config.directories.output=release-build`
+- **桌面冒烟**：`npm.cmd run smoke:desktop`（无头/受限沙箱需要先清除 `ELECTRON_RUN_AS_NODE`，并设 `AI_CANVAS_SMOKE_EXTRA_ARGS="--no-sandbox --disable-gpu"`）
 
 ---
 
@@ -840,3 +842,37 @@ d:\image agent\
 
 - 安装包：`release/应象-1.1.6-x64-Setup.exe`，125,287,277 字节；SHA-256：`DD7B2E70D986E2BA3BDD6B6FBD861AF5D8E2626A2A26A197A4AC52C0DBEC79E3`；Authenticode 未签名。
 - 打包 smoke 使用独立临时用户数据与输出目录；本轮未运行安装器/卸载器或覆盖现有用户安装。
+
+### 2026-12-01 补充：真实用户数据现场验收与 SQLite 空间回收（1.1.7）
+
+**现场状态（只读核对，未运行安装器/卸载器，未改动任何用户数据）**
+
+- 当前 Administrator 账户已登记并正在运行 **应象 1.1.6**（4 个客户端进程），安装目录 `D:\无限画布\AI Infinite Canvas\ai-infinite-canvas`。此前窗口记录的「用户尚未升级到最新版」已由用户手动升级解决。
+- 用户数据：`%APPDATA%\AI Infinite Canvas` 中 SQLite 41.45 MB、IndexedDB 198.48 MB、输出目录 31 MB（4 个文件，仅 2026-11-25 一天）。相比 1.1.2 期的 IndexedDB 约 686 MB / 更早的 1.91 GB，Blob 资产迁移在真实数据上确实生效。
+
+**数据维度验收结论（通过）**
+
+- 迁移正确性：SQLite `nodes` 6 行、`edges` 4 行、1 个工程。每个节点记录的 JSON 仅 543–3137 字节，`data:image` 出现 **0** 次，`web-image://` 与 `/outputs/` 引用正常。说明 1.1.4 的「Data URI → Blob 资产 + 文件 URL」迁移在真实工程上完整落地，没有残留内嵌 Base64。
+- IndexedDB 中 `web-image` 引用 1349 处、`data:image` 0 处；两份历史开发端口来源（63340 / 63804）各仅约 0.02 MB，不构成负担。
+
+**发现的缺陷：数据库文件长期虚高 41 MB**
+
+- `workspace.sqlite` 物理 41.45 MB 中，`page_size` 4096、`page_count` 10612、`freelist_count` **10596** —— 即 **41.39 MB 是空闲页，有效数据仅 0.06 MB**。
+- 根因：迁移把大字段删除后，释放的页只进入 freelist，全工程从未执行 `VACUUM`（代码库中此前不存在任何 vacuum/checkpoint 调用）；同时 `syncProject` 每次自动保存都是「整工程 DELETE + 全量 INSERT」，会持续产生碎片。
+
+**1.1.7 修复**
+
+- `SqliteService` 新增 `getSpaceUsage()`（页级统计）、`reclaimSpace()`（阈值或强制 VACUUM，并顺带把库切换为 `auto_vacuum=INCREMENTAL`）、`trimFreelistAfterSync()`（同步提交后受限增量回收：最多 256 页、60 秒节流，避免拖慢自动保存）。
+- 启动时自动自愈：`initDatabase()` 在空闲页 ≥ 8 MB 且占比 ≥ 25% 时执行一次 VACUUM（失败不影响数据库可用）。用户的 41.39 MB 空闲页将在安装 1.1.7 后首次启动时被自动回收。
+- 网关新增 `GET /api/native/sqlite/space` 与 `POST /api/native/sqlite/maintenance`；`NativeBackendBridge.reclaimSqliteSpace()`；设置 → 本地单文件 SQLite 卡片显示可回收空间并提供「回收磁盘空间」按钮，文件大小改为自适应 B/KB/MB/GB 显示。
+- 新增 `src/test/sqliteSpaceReclaim.test.ts`（3 项）：真实临时库写入重数据 → 迁移为轻量引用 → 断言 freelist 增长 → 回收后文件缩小且节点数据完整、`auto_vacuum` 转为 2；低于阈值时跳过且第二次回收报告「已紧凑」；网关 GET/POST 路由贯通。
+- 工具链：`desktop/smoke-test.mjs` 支持 `AI_CANVAS_DESKTOP_APP_DIR`（指定非标准打包目录）与 `AI_CANVAS_SMOKE_EXTRA_ARGS`（透传 Electron 开关）。本机打包时 electron-builder 清理 `release/win-unpacked`（91 文件）被环境批量删除保护拦截，改用 `--config.directories.output=release-build` 独立目录出包，产物再复制回 `release/`；`release-build/` 已加入 `.gitignore`。
+
+**最终验证（2026-12-01）**
+
+- `npm.cmd test -- --maxWorkers=1 --minWorkers=1` **70 个测试文件、470 项全部通过**；`npm.cmd run build` 成功（1750 modules）；`npm.cmd run smoke:web` **3 项通过**；`npm.cmd run desktop:package` 流程改用独立输出目录后成功；`npm.cmd run smoke:desktop` 通过（打包版 Electron、Renderer、原生 API、SQLite、隔离输出目录）。
+- 冒烟环境说明：本会话 `ELECTRON_RUN_AS_NODE=1` 会让打包版以纯 Node 启动（报 `bad option: --smoke-test`），且受限沙箱无法托管 Chromium GPU 进程（`gpu_process_host` exit_code=5 → FATAL）。同一会话下 1.1.6 旧产物同样复现，确认与本次改动无关。可用组合：清空该环境变量并以 `AI_CANVAS_SMOKE_EXTRA_ARGS="--no-sandbox --disable-gpu"` 运行。这只影响本机无头冒烟，不影响真实桌面使用。
+
+- 安装包：`release/应象-1.1.7-x64-Setup.exe`，125,289,217 字节（约 119.49 MiB）；SHA-256：`B24AA26E74353FE930F0C8814000D1BC031F6511C8BB0A562FBBA6AF23A6C64F`；Authenticode 未签名。需用户手动运行安装器覆盖升级，首次启动即触发空间自愈。
+- 仍待处理（环境受限，非代码问题）：① 首装—升级—卸载生命周期验收仍需可丢弃 Windows 账户或干净 VM；② 真实用户数据升级到 1.1.7 后的现场 UI 复核需用户在安装后确认数据库大小回落至 1 MB 以内。
+- 观察项（未处理，需下轮确认）：IndexedDB Blob 目录 195.12 MB 中存在 20 MB / 16.77 MB 级大 Blob，而输出目录仅 31 MB、活动数据中 0 处 `data:image`。怀疑是 1.1.4 之前写入的原图 Blob 及 LevelDB BlobDB 未压缩回收的孤儿数据；LevelDB 内部回收不受应用层控制，若要清理只能重建相关对象存储，属破坏性操作，建议先在可丢弃环境验证收益再决定。
