@@ -182,7 +182,7 @@ describe('Canvas Store (Infinite Canvas Logic)', () => {
 
     const pastedNode = nodes.find((n) => n.id === pastedId);
     expect(pastedNode?.position).toEqual({ x: 500, y: 300 });
-    expect(pastedNode?.data.title).toContain('副本');
+    expect(pastedNode?.data.title).toBe('图片节点 1');
     expect(pastedNode?.data.params.prompt).toBe('Cyberpunk landscape');
     expect(pastedNode?.data.parentId).toBeUndefined(); // Lineage detached on paste
   });
@@ -204,7 +204,7 @@ describe('Canvas Store (Infinite Canvas Logic)', () => {
     const dupNode = nodes.find((n) => n.id === dupId);
     expect(dupNode?.position.x).toBe(140);
     expect(dupNode?.position.y).toBe(140);
-    expect(dupNode?.data.title).toContain('副本');
+    expect(dupNode?.data.title).toBe('图片节点 1');
   });
 
   it('should tidy up layout and horizontally align lineage tree', () => {

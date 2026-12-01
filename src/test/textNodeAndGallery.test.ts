@@ -195,10 +195,12 @@ describe('Text Node, Vision Reversal, GPT-Image 2.6 Formats & History Gallery', 
       expect(node?.position).toEqual({ x: 100, y: 200 });
       expect(node?.data.title).toBe('测试反推节点');
       expect(node?.data.inputImageUrl).toBe('https://example.com/source.png');
+      expect(node?.data.prompt).toBe('');
+      expect(node?.data.hasRun).toBe(false);
       expect(node?.data.status).toBe('idle');
     });
 
-    it('connects imageNode to textNode and injects inputImageUrl with 👁️ label', () => {
+    it('connects imageNode to textNode, injects inputImageUrl and the default reverse instruction', () => {
       const store = useCanvasStore.getState();
       const imgNodeId = store.addNode({
         x: 0,
@@ -223,15 +225,53 @@ describe('Text Node, Vision Reversal, GPT-Image 2.6 Formats & History Gallery', 
       const updatedTextNode = useCanvasStore.getState().nodes.find((n) => n.id === textNodeId);
       expect(updatedTextNode?.data.inputImageUrl).toBe('https://example.com/result.png');
       expect(updatedTextNode?.data.parentId).toBe(imgNodeId);
+      expect(updatedTextNode?.data.prompt).toBe('根据此图反推出提示词');
+      expect(updatedTextNode?.data.hasRun).toBe(false);
 
       const edge = useCanvasStore.getState().edges.find(
         (e) => e.source === imgNodeId && e.target === textNodeId
       );
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('视觉反推源');
+      expect(edge?.label).toBeUndefined();
+      expect(edge?.style?.stroke).toBe('var(--color-edge)');
     });
 
-    it('connects textNode to imageNode and injects extractedPrompt with a clear label', () => {
+    it('derives a textNode from an imageNode with default reverse instruction and single clean edge', () => {
+      const store = useCanvasStore.getState();
+      const imgNodeId = store.addNode({
+        x: 0,
+        y: 0,
+        resultImageUrl: 'https://example.com/source-img.png',
+      });
+      const textNodeId = store.addTextNode({
+        x: 500,
+        y: 0,
+        parentId: imgNodeId,
+      });
+
+      const textNode = useCanvasStore.getState().nodes.find((n) => n.id === textNodeId);
+      expect(textNode?.data.title).toBe('文本节点 1');
+      expect(textNode?.data.inputImageUrl).toBe('https://example.com/source-img.png');
+      expect(textNode?.data.prompt).toBe('根据此图反推出提示词');
+      expect(useCanvasStore.getState().edges.filter((e) => e.source === imgNodeId && e.target === textNodeId)).toHaveLength(1);
+    });
+
+    it('evolves an imageNode from a textNode safely without throwing', () => {
+      const store = useCanvasStore.getState();
+      const textNodeId = store.addTextNode({
+        x: 0,
+        y: 0,
+        extractedPrompt: 'cinematic misty pine forest at sunrise',
+      });
+
+      const childId = store.evolveFromNode(textNodeId);
+      expect(childId).toBeTruthy();
+      const childNode = useCanvasStore.getState().nodes.find((n) => n.id === childId);
+      expect(childNode?.data.title).toBe('图片节点 1');
+      expect(childNode?.data.params.prompt).toBe('cinematic misty pine forest at sunrise');
+    });
+
+    it('connects textNode to imageNode and injects extractedPrompt', () => {
       const store = useCanvasStore.getState();
       const textNodeId = store.addTextNode({
         x: 0,
@@ -262,7 +302,8 @@ describe('Text Node, Vision Reversal, GPT-Image 2.6 Formats & History Gallery', 
         (e) => e.source === textNodeId && e.target === downstreamImgId
       );
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('提示词注入');
+      expect(edge?.label).toBeUndefined();
+      expect(edge?.style?.stroke).toBe('var(--color-edge-active)');
     });
   });
 });

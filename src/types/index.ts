@@ -391,9 +391,13 @@ export interface WorkflowMacro {
 export interface CanvasTextNodeData extends Record<string, unknown> {
   title: string;
   inputImageUrl?: string;
+  /** 用户写进浮层的指令/文本 */
+  prompt?: string;
   extractedPrompt: string;
   extractedPromptZh?: string;
   analysis?: string;
+  /** 是否已经运行过至少一次；运行后框里才显示内容 */
+  hasRun?: boolean;
   status: NodeStatus;
   statusText?: string;
   error?: string;

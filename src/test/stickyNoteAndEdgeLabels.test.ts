@@ -49,13 +49,12 @@ describe('Sticky Note Node & Edge Evolution Labels', () => {
     });
   });
 
-  describe('Edge Lineage Badges & Labels', () => {
-    it('should attach edgeLabel to connection edge between parent and child nodes', () => {
+  describe('Clean lineage edges without text badges', () => {
+    it('creates a plain themed edge between parent and child nodes', () => {
       const parentId = useCanvasStore.getState().addNode({
         x: 100,
         y: 100,
         prompt: 'Cyberpunk landscape',
-        title: '根节点',
       });
 
       const childId = useCanvasStore.getState().addNode({
@@ -63,8 +62,6 @@ describe('Sticky Note Node & Edge Evolution Labels', () => {
         y: 100,
         prompt: 'Evolved night version',
         parentId,
-        title: '子衍生节点',
-        edgeLabel: '🌿 图生图衍生',
       });
 
       const { edges } = useCanvasStore.getState();
@@ -72,34 +69,37 @@ describe('Sticky Note Node & Edge Evolution Labels', () => {
       const edge = edges[0];
       expect(edge.source).toBe(parentId);
       expect(edge.target).toBe(childId);
-      expect(edge.label).toBe('🌿 图生图衍生');
-      expect(edge.style?.stroke).toBe('rgba(255, 255, 255, 0.55)');
+      expect(edge.label).toBeUndefined();
+      expect(edge.labelStyle).toBeUndefined();
+      expect(edge.labelBgStyle).toBeUndefined();
+      expect(edge.style?.stroke).toBe('var(--color-edge)');
+      expect(edge.style?.strokeWidth).toBe(2);
     });
 
-    it('should stamp correct edge labels on evolveFromNode', () => {
+    it('evolves a child node with the default picture-node name', () => {
       const parentId = useCanvasStore.getState().addNode({
         x: 100,
         y: 100,
         prompt: 'Original prompt',
         resultImageUrl: 'https://example.com/art.png',
-        title: 'Parent',
       });
 
       const childId = useCanvasStore.getState().evolveFromNode(parentId, 'Evolved prompt');
       expect(childId).toBeTruthy();
 
+      const childNode = useCanvasStore.getState().nodes.find((node) => node.id === childId);
+      expect(childNode?.data.title).toBe('图片节点 2');
       const edge = useCanvasStore.getState().edges.find((e) => e.source === parentId && e.target === childId);
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('🌿 图生图衍生');
+      expect(edge?.label).toBeUndefined();
     });
 
-    it('should create outpaint child node and stamp ↔️ 画幅外扩演化 lineage edge', () => {
+    it('creates an outpaint child node with the default picture-node name', () => {
       const parentId = useCanvasStore.getState().addNode({
         x: 100,
         y: 100,
         prompt: 'Original cyberpunk city',
         resultImageUrl: 'https://example.com/city.png',
-        title: 'Cyberpunk City',
       });
 
       const childId = useCanvasStore.getState().outpaintFromNode(parentId);
@@ -107,6 +107,7 @@ describe('Sticky Note Node & Edge Evolution Labels', () => {
 
       const childNode = useCanvasStore.getState().nodes.find((n) => n.id === childId);
       expect(childNode).toBeDefined();
+      expect(childNode?.data.title).toBe('图片节点 2');
       expect(childNode?.data.params.isOutpaint).toBe(true);
       expect(childNode?.data.params.outpaintDirection).toBe('all');
       expect(childNode?.data.params.outpaintScale).toBe('1.5x');
@@ -115,8 +116,7 @@ describe('Sticky Note Node & Edge Evolution Labels', () => {
 
       const edge = useCanvasStore.getState().edges.find((e) => e.source === parentId && e.target === childId);
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('↔️ 画幅外扩演化');
-      expect(edge?.style?.stroke).toBe('rgba(255, 255, 255, 0.55)');
+      expect(edge?.label).toBeUndefined();
     });
   });
 });

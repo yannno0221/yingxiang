@@ -14,7 +14,7 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
     });
   });
 
-  it('assigns ordered image inputs and edge labels onConnect', () => {
+  it('assigns ordered image inputs and clean edges onConnect', () => {
     // 1. Create two upstream reference nodes
     const styleSourceId = useCanvasStore.getState().addNode({
       title: '赛博霓虹画风',
@@ -47,7 +47,8 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
 
     let edges = useCanvasStore.getState().edges;
     const styleEdge = edges.find((e) => e.source === styleSourceId && e.target === targetNodeId);
-    expect(styleEdge?.label).toBe('图一参考');
+    expect(styleEdge?.label).toBeUndefined();
+    expect(styleEdge?.style?.stroke).toBe('var(--color-edge)');
 
     // 4. Connect Second Reference (Composition)
     useCanvasStore.getState().onConnect({
@@ -64,7 +65,7 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
 
     edges = useCanvasStore.getState().edges;
     const compEdge = edges.find((e) => e.source === compSourceId && e.target === targetNodeId);
-    expect(compEdge?.label).toBe('图二参考');
+    expect(compEdge?.label).toBeUndefined();
   });
 
   it('does not accept a third image reference on an already full generation node', () => {

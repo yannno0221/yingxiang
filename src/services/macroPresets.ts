@@ -375,11 +375,7 @@ export function instantiateWorkflowMacro(
       target: newTarget,
       type: 'smoothstep',
       animated: true,
-      style: { stroke: '#6366f1', strokeWidth: 3 },
-      label: (edge as any).label || undefined,
-      labelStyle: { fill: '#c7d2fe', fontSize: 10, fontWeight: 500 },
-      labelBgStyle: { fill: '#1e1b4b', fillOpacity: 0.9, rx: 6, ry: 6 },
-      labelBgPadding: [6, 4] as [number, number],
+      style: { stroke: 'var(--color-edge)', strokeWidth: 2 },
     };
   });
 

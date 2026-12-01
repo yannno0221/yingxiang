@@ -1,39 +1,38 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { CanvasImage } from '../common/CanvasImage';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Handle, Position } from '@xyflow/react';
 import {
   Sparkles,
   RefreshCw,
-  Copy,
-  Check,
   Trash2,
   AlertTriangle,
-  Upload,
   ArrowRight,
-  Cpu,
-  ChevronDown,
-  Layers,
-  FileText,
   DownloadCloud,
+  Square,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { CanvasTextNodeData } from '../../types';
-import { useCanvasStore } from '../../store/canvasStore';
+import { useCanvasStore, TEXT_REVERSE_DEFAULT_PROMPT } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { AIService } from '../../services/api';
+import { CanvasImage } from '../common/CanvasImage';
 import { useToast } from '../common/Toast';
-import { DesktopAdapter } from '../../services/desktopAdapter';
-import { WebImageAssetService } from '../../services/webImageAssets';
+import { NodeParamChip, NodeParamOption } from './NodeParamChip';
 
+/**
+ * 文本节点：画布上就是一个空白的框。
+ * 点击后浮出输入面板——左下角选模型，右下角运行。
+ * 运行一次之后，框里显示这次的提示词内容。
+ */
 const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const nodeData = data as CanvasTextNodeData;
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
-  const addNode = useCanvasStore((s) => s.addNode);
 
   const globalTextModel = useSettingsStore((s) => s.textModel);
   const availableTextModels = useSettingsStore((s) => s.availableTextModels);
   const fetchTextModels = useSettingsStore((s) => s.fetchTextModels);
-  const updateSettings = useSettingsStore((s) => s.updateSettings);
   const textModelApiKey = useSettingsStore((s) => s.textModelApiKey);
   const textModelBaseUrl = useSettingsStore((s) => s.textModelBaseUrl);
   const textModelProtocol = useSettingsStore((s) => s.textModelProtocol);
@@ -42,102 +41,92 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const { toast } = useToast();
 
   const currentModel = nodeData.model || globalTextModel || 'gpt-4o';
-  const [showModelMenu, setShowModelMenu] = useState(false);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
-  const [isReversing, setIsReversing] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [customModelText, setCustomModelText] = useState('');
-  const modelMenuRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(false);
+  const [isRenamingTitle, setIsRenamingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(nodeData.title);
 
-  // Close dropdown on outside click
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
-        setShowModelMenu(false);
-      }
-    };
-    if (showModelMenu) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showModelMenu]);
+    if (!isRenamingTitle) setTitleDraft(nodeData.title);
+  }, [nodeData.title, isRenamingTitle]);
 
-  // Model switch
+  const promptValue = nodeData.prompt || '';
+  const resultText = (nodeData.extractedPrompt || '').trim();
+  const hasRun = Boolean(nodeData.hasRun);
+  // 运行过一次才在框里显示内容：反推结果优先，纯文本节点则显示用户写下的提示词。
+  const displayText = resultText || (hasRun ? promptValue.trim() : '');
+  const isGenerating = nodeData.status === 'generating';
+  const hasInputImage = Boolean(nodeData.inputImageUrl);
+
   const handleModelChange = (newModel: string) => {
     const trimmed = newModel.trim();
     if (!trimmed) return;
     updateNodeData(id, { model: trimmed });
-    updateSettings({ textModel: trimmed });
-    setShowModelMenu(false);
     setCustomModelText('');
-    toast(`文本节点反推模型已设为: ${trimmed}`, 'info');
+    toast(`文本模型已设为: ${trimmed}`, 'info');
   };
 
-  // Pull online models
-  const handlePullOnlineModels = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handlePullOnlineModels = async (event: React.MouseEvent) => {
+    event.stopPropagation();
     setIsFetchingModels(true);
     try {
       const res = await fetchTextModels();
-      if (res.ok) {
-        toast(res.message, 'success');
-      } else {
-        toast(res.message, 'error');
-      }
+      toast(res.message, res.ok ? 'success' : 'error');
     } finally {
       setIsFetchingModels(false);
     }
   };
 
-  // Upload local image directly into node
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file && file.type.startsWith('image/')) {
-      if (!DesktopAdapter.isDesktop) {
-        void WebImageAssetService.store(file).then((assetRef) => {
-          updateNodeData(id, { inputImageUrl: assetRef, status: 'idle', error: undefined });
-          toast('参考图已安全保存，可点击反推！', 'info');
-        }).catch((error) => {
-          console.warn('Could not store Web text-node image:', error);
-          toast('浏览器无法保存此图片，请检查网站存储空间或图片格式', 'error');
-        });
-        e.target.value = '';
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const url = ev.target?.result as string;
-        updateNodeData(id, { inputImageUrl: url, status: 'idle', error: undefined });
-        toast('🖼️ 参考图像已载入文本节点，可点击反推！', 'info');
-      };
-      reader.readAsDataURL(file);
+  const commitTitle = () => {
+    const next = titleDraft.trim();
+    setIsRenamingTitle(false);
+    if (!next || next === nodeData.title) {
+      setTitleDraft(nodeData.title);
+      return;
     }
+    updateNodeData(id, { title: next });
   };
 
-  // Trigger Vision Reverse Prompting
-  const handleReversePrompt = async () => {
-    if (!nodeData.inputImageUrl) {
-      toast('请先连线上游图片节点或上传一张参考图', 'info');
+  const runNode = async () => {
+    if (isGenerating) {
+      updateNodeData(id, { status: 'idle', statusText: undefined });
       return;
     }
 
-    setIsReversing(true);
+    // 以 store 里的最新数据为准：输入框刚改完就点运行时，props 可能还是上一帧的。
+    const liveData = (useCanvasStore.getState().nodes.find((node) => node.id === id)?.data || nodeData) as CanvasTextNodeData;
+    const instruction = String(liveData.prompt || '').trim();
+
+    // 没有上游图片：这就是一段纯文本，运行即把提示词落到框里。
+    if (!liveData.inputImageUrl) {
+      if (!instruction) {
+        toast('先写下要放进文本节点的内容', 'info');
+        return;
+      }
+      updateNodeData(id, {
+        status: 'success',
+        statusText: undefined,
+        error: undefined,
+        extractedPrompt: instruction,
+        hasRun: true,
+      });
+      return;
+    }
+
     updateNodeData(id, {
       status: 'generating',
-      statusText: '正在进行多模态视觉反推解析...',
+      statusText: '正在根据参考图反推提示词…',
       error: undefined,
     });
 
     try {
-      const effectiveApiKey = textModelApiKey || agentApiKey;
-      const effectiveBaseUrl = textModelBaseUrl || agentBaseUrl;
-
-      const result = await AIService.reversePromptFromImage(nodeData.inputImageUrl, {
-        apiKey: effectiveApiKey,
-        baseUrl: effectiveBaseUrl,
+      const result = await AIService.reversePromptFromImage(liveData.inputImageUrl, {
+        apiKey: textModelApiKey || agentApiKey,
+        baseUrl: textModelBaseUrl || agentBaseUrl,
         model: currentModel,
         protocol: textModelProtocol || 'openai-compatible',
+        instruction: instruction || TEXT_REVERSE_DEFAULT_PROMPT,
       });
 
       updateNodeData(id, {
@@ -146,301 +135,312 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
         extractedPrompt: result.prompt,
         extractedPromptZh: result.promptZh || '',
         analysis: result.analysis,
+        hasRun: true,
       });
-      toast('✨ 提示词反推成功！已提取专业生图词', 'success');
     } catch (err: any) {
       updateNodeData(id, {
         status: 'error',
         statusText: undefined,
         error: `反推失败: ${err?.message || err}`,
+        hasRun: true,
       });
       toast(`反推异常: ${err?.message || err}`, 'error');
-    } finally {
-      setIsReversing(false);
     }
   };
 
-  // Copy either language without combining generation prompts.
-  const handleCopy = async (language: 'en' | 'zh') => {
-    const prompt = language === 'en' ? nodeData.extractedPrompt : nodeData.extractedPromptZh;
-    if (!prompt) return;
-    await navigator.clipboard.writeText(prompt);
-    setCopied(true);
-    toast(language === 'en' ? '英文提示词已复制' : '中文提示词已复制', 'success');
-    setTimeout(() => setCopied(false), 1600);
-  };
-
-  // Spawn downstream image node with this prompt
-  const handleSpawnImageNode = () => {
-    const promptToUse = nodeData.extractedPrompt?.trim();
-    if (!promptToUse) {
-      toast('暂无可用的反推提示词，请先执行反推', 'info');
-      return;
-    }
-
+  // 用框里的提示词向右派生生图节点
+  const spawnImageNode = () => {
+    const promptToUse = displayText;
+    if (!promptToUse) return;
     const curNodes = useCanvasStore.getState().nodes;
-    const thisNode = curNodes.find((n) => n.id === id);
-    const posX = thisNode ? thisNode.position.x + 480 : 400;
-    const posY = thisNode ? thisNode.position.y : 200;
-
-    const childId = addNode({
-      x: posX,
-      y: posY,
+    const thisNode = curNodes.find((node) => node.id === id);
+    const childId = useCanvasStore.getState().addNode({
+      x: thisNode ? thisNode.position.x + 480 : 400,
+      y: thisNode ? thisNode.position.y : 200,
       prompt: promptToUse,
       parentId: id,
       sourceImageUrl: nodeData.inputImageUrl,
-      title: `衍生出图 (${nodeData.title.slice(0, 10)})`,
-      edgeLabel: '提示词注入',
     });
-
     void useCanvasStore.getState().triggerGeneration(childId);
-    toast('🎨 已用该提示词创建生图节点并开始生成', 'success');
+    toast('已用该提示词创建图片节点并开始生成', 'success');
   };
 
   return (
     <div
-      className={`group relative w-[420px] select-none overflow-visible font-sans ${selected ? 'studio-node--selected' : ''}`}
+      className={`group relative w-[320px] select-none overflow-visible font-sans studio-node--bare ${selected ? 'studio-node--selected' : ''}`}
     >
-      {/* Target Handle: Connect from upstream image node */}
       <Handle
         type="target"
         position={Position.Left}
         id="target"
-        title="连接上游生图节点，传入待反推参考图"
-        className="!w-4 !h-4 !bg-[var(--color-paper-3)] !border-2 !border-[var(--color-rule-2)] -ml-2 transition-transform hover:scale-125 hover:border-[var(--color-rule-2)] pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2 before:rounded-full before:pointer-events-auto"
+        title="接入上游图片，用它的画面反推提示词"
+        className="!w-4 !h-4 !bg-[var(--color-paper-3)] !border-2 !border-[var(--color-rule-2)] -ml-2 transition-transform hover:scale-125 pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2 before:rounded-full before:pointer-events-auto"
       />
 
-      {/* Node Header Strip */}
-      <div className="flex items-center justify-between gap-2 px-0.5 pb-1.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <div
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              nodeData.status === 'generating'
-                ? 'bg-[var(--color-ok)] animate-pulse'
-                : nodeData.status === 'success'
-                ? 'bg-[var(--color-ok)]'
-                : nodeData.status === 'error'
-                ? 'bg-[var(--color-bad)]'
-                : 'bg-[var(--color-muted)]'
-            }`}
-          />
-          <div className="flex items-center gap-1.5 truncate">
-            <FileText className="w-3.5 h-3.5 text-[var(--color-ok)] shrink-0" />
-            <span className="text-xs font-medium text-[var(--color-ink)] tracking-tight truncate max-w-[140px]">
-              {nodeData.title || '视觉反推提示词'}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* Model Selector Bar */}
-          <div className="relative" ref={modelMenuRef}>
-            <button
-              type="button"
-              onClick={() => setShowModelMenu(!showModelMenu)}
-              className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--color-paper-3)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] border border-[var(--color-rule)] flex items-center gap-1 max-w-[130px] truncate transition-colors"
-              title={`当前反推模型: ${currentModel} (点击切换)`}
-            >
-              <Cpu className="w-2.5 h-2.5 text-[var(--color-ok)] shrink-0" />
-              <span className="truncate">{currentModel}</span>
-              <ChevronDown className={`w-2.5 h-2.5 text-[var(--color-muted)] transition-transform ${showModelMenu ? 'rotate-180' : ''}`} />
-            </button>
-
-            {/* Model Selection Dropdown */}
-            {showModelMenu && (
-              <div className="absolute right-0 top-full mt-1.5 w-64 z-50 rounded-xl bg-[var(--color-paper-2)] backdrop-blur-xl border border-[var(--color-rule)] p-2.5 shadow-lg text-xs space-y-2 animate-in fade-in-0 duration-150">
-                <div className="flex items-center justify-between pb-1.5 border-b border-[var(--color-rule)] text-[11px] text-[var(--color-muted)]">
-                  <span>反推提示词模型</span>
-                  <button
-                    type="button"
-                    onClick={handlePullOnlineModels}
-                    disabled={isFetchingModels}
-                    className="text-[10px] text-[var(--color-ink)]/80 hover:text-[var(--color-ink)] flex items-center gap-1 transition-colors"
-                  >
-                    <DownloadCloud className="w-3 h-3" />
-                    <span>{isFetchingModels ? '拉取中...' : '在线拉取'}</span>
-                  </button>
-                </div>
-
-                {/* Online models */}
-                {availableTextModels && availableTextModels.length > 0 ? (
-                  <div>
-                    <div className="text-[10px] text-[var(--color-ok)] font-mono font-medium px-1 mb-1">
-                      在线检测模型 ({availableTextModels.length})
-                    </div>
-                    <div className="max-h-36 overflow-y-auto space-y-0.5 pr-1">
-                      {availableTextModels.map((m) => {
-                        const isCur = currentModel === m;
-                        return (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => handleModelChange(m)}
-                            className={`w-full px-2 py-1.5 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
-                              isCur
-                                ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)] font-semibold shadow-sm'
-                                : 'text-[var(--color-ink)] hover:bg-[var(--color-toolbar-hover)]'
-                            }`}
-                          >
-                            <span className="truncate">{m}</span>
-                            {isCur && <Check className="w-3 h-3 text-[var(--color-accent-ink)] shrink-0 ml-1" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-2 text-center text-[11px] text-[var(--color-muted)]">
-                    暂未拉取在线模型，可点击右上角【在线拉取】或在下方直接输入模型名称
-                  </div>
-                )}
-
-                {/* Custom Model Input */}
-                <div className="pt-1.5 border-t border-[var(--color-rule)]">
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (customModelText.trim()) {
-                        handleModelChange(customModelText.trim());
-                      }
-                    }}
-                    className="flex items-center gap-1"
-                  >
-                    <input
-                      type="text"
-                      value={customModelText}
-                      onChange={(e) => setCustomModelText(e.target.value)}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      placeholder="自定义多模态模型..."
-                      className="flex-1 bg-black/50 border border-[var(--color-rule)] rounded px-2 py-1 text-[11px] font-mono text-[var(--color-ink)] placeholder-slate-500 focus:outline-none focus:border-white/50 select-text nodrag nopan"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!customModelText.trim()}
-                      className="px-2 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-ink)] font-semibold text-[10px] hover:bg-[var(--color-toolbar-hover)] disabled:opacity-30 shrink-0"
-                    >
-                      确定
-                    </button>
-                  </form>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <button
-            onClick={() => deleteNode(id)}
-            className="p-1 rounded text-[var(--color-muted)] hover:text-[var(--color-bad)] hover:bg-[var(--color-bad-soft)] transition-colors"
-            title="删除文本节点"
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Content Area */}
-      <div className="p-3.5 space-y-3">
-        {/* Source Image Area */}
-        {nodeData.inputImageUrl ? (
-          <div className="relative rounded-lg overflow-hidden border border-[var(--color-rule)] bg-black/40 p-2 flex items-center gap-3">
-            <CanvasImage
-              src={nodeData.inputImageUrl}
-              alt="Input"
-              className="w-16 h-16 rounded object-cover border border-[var(--color-rule)] shrink-0 bg-black/60"
-            />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className="font-medium text-[var(--color-ink)] truncate">参考图像已载入</span>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-[10px] text-[var(--color-muted)] hover:text-[var(--color-ink)] underline transition-colors"
-                >
-                  更换图片
-                </button>
-              </div>
-              <p className="text-[10px] text-[var(--color-muted)] truncate">
-                源自: {nodeData.parentId ? '上游节点连线' : '本地上传'}
-              </p>
-              <button
-                type="button"
-                disabled={isReversing}
-                onClick={handleReversePrompt}
-                className="text-node-primary-action mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-55"
-              >
-                <Sparkles className={`w-3 h-3 ${isReversing ? 'animate-spin' : ''}`} />
-                <span>{isReversing ? '正在深度反推...' : '反推提示词 (Reverse Prompt)'}</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            className="rounded-lg border-2 border-dashed border-[var(--color-rule)] hover:border-[var(--color-rule-2)]/60 p-4 flex flex-col items-center justify-center text-center cursor-pointer transition-colors bg-[var(--color-paper-2)]/20"
-          >
-            <Upload className="w-6 h-6 text-[var(--color-muted)] mb-1" />
-            <p className="text-xs text-[var(--color-ink-2)] font-medium">点击上传图片 或 从上游生图节点拉线连接</p>
-            <p className="text-[10px] text-[var(--color-muted)] mt-0.5">支持 PNG / JPG / WEBP / GIF</p>
-          </div>
-        )}
-
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileUpload}
-          accept="image/*"
-          className="hidden"
+      {/* 标题条：白底高对比，与图片节点保持一致 */}
+      <div className="node-header-pill mb-1.5 flex items-center gap-2 rounded-md px-2 py-1">
+        <span
+          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+            isGenerating
+              ? 'bg-[var(--color-cool)] animate-pulse'
+              : nodeData.status === 'success'
+              ? 'bg-[var(--color-ok)]'
+              : nodeData.status === 'error'
+              ? 'bg-[var(--color-bad)]'
+              : 'bg-[var(--color-muted)]'
+          }`}
+          aria-hidden="true"
         />
-
-        {/* Error Notification */}
-        {nodeData.status === 'error' && (
-          <div className="p-2.5 rounded-lg bg-[var(--color-bad-soft)] border border-[var(--color-bad)]/30 flex items-center gap-2 text-xs text-[var(--color-bad)]">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--color-bad)]" />
-            <span className="truncate">{nodeData.error || '反推遇到异常'}</span>
-          </div>
+        {isRenamingTitle ? (
+          <input
+            autoFocus
+            value={titleDraft}
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onBlur={commitTitle}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') commitTitle();
+              if (event.key === 'Escape') {
+                setTitleDraft(nodeData.title);
+                setIsRenamingTitle(false);
+              }
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+            className="node-header-pill__input min-w-0 flex-1 rounded border px-1.5 py-0.5 text-xs font-medium outline-none nodrag nopan"
+            aria-label="节点名称"
+          />
+        ) : (
+          <span
+            role="textbox"
+            tabIndex={0}
+            title="双击重命名"
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              setTitleDraft(nodeData.title);
+              setIsRenamingTitle(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'F2' || event.key === 'Enter') {
+                event.stopPropagation();
+                setTitleDraft(nodeData.title);
+                setIsRenamingTitle(true);
+              }
+            }}
+            className="min-w-0 flex-1 cursor-text truncate text-xs font-medium tracking-tight outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
+          >
+            {nodeData.title}
+          </span>
         )}
-
-        <div className="space-y-3">
-          <div className="min-w-0">
-            <h3 className="text-xs font-semibold text-[var(--color-ink)]">双语反推提示词</h3>
-            <p className="mt-0.5 text-[10px] text-[var(--color-muted)]">两种语言表达同一画面；派生生图使用英文</p>
-          </div>
-          <div className="block space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[var(--color-ink-2)]">
-              <label htmlFor={`${id}-prompt-en`}>English · 生成用</label>
-              <button type="button" aria-label="复制英文提示词" onClick={() => void handleCopy('en')} disabled={!nodeData.extractedPrompt} className="studio-control-muted flex items-center gap-1 rounded border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">{copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}复制英文</button>
-            </div>
-            <textarea id={`${id}-prompt-en`} aria-label="英文生图提示词" value={nodeData.extractedPrompt || ''} onChange={(e) => updateNodeData(id, { extractedPrompt: e.target.value })} onMouseDown={(e) => e.stopPropagation()} placeholder="执行反推后显示英文生图提示词" rows={5} className="text-node-prompt w-full rounded-lg border border-[var(--color-rule-2)] bg-[var(--color-paper-3)] p-2.5 text-xs leading-relaxed text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] select-text nodrag nopan nowheel" />
-          </div>
-          <div className="block space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[var(--color-ink-2)]">
-              <label htmlFor={`${id}-prompt-zh`}>中文 · 对照与编辑</label>
-              <button type="button" aria-label="复制中文提示词" onClick={() => void handleCopy('zh')} disabled={!nodeData.extractedPromptZh} className="studio-control-muted flex items-center gap-1 rounded border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">{copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}复制中文</button>
-            </div>
-            <textarea id={`${id}-prompt-zh`} aria-label="中文提示词译本" value={nodeData.extractedPromptZh || ''} onChange={(e) => updateNodeData(id, { extractedPromptZh: e.target.value })} onMouseDown={(e) => e.stopPropagation()} placeholder="模型会提供与英文版本内容一致的中文译本" rows={4} className="text-node-prompt w-full rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-2.5 text-xs leading-relaxed text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] select-text nodrag nopan nowheel" />
-          </div>
-        </div>
-        {/* Action Button: Spawn New Image Node */}
         <button
-          type="button"
-          onClick={handleSpawnImageNode}
-          disabled={!nodeData.extractedPrompt?.trim()}
-          className="text-node-primary-action w-full rounded-lg px-3 py-2 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={() => deleteNode(id)}
+          className="node-header-pill__delete shrink-0 rounded p-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
+          title="删除节点"
+          aria-label="删除节点"
         >
-          <ArrowRight className="w-3.5 h-3.5" />
-          <span>用该提示词生成图片</span>
+          <Trash2 className="h-3 w-3" />
         </button>
       </div>
 
-      {/* Source Handle: Hook to downstream image generation nodes */}
+      {/* 内容框：默认空白，运行过一次后显示提示词 */}
+      <div
+        data-testid="text-node-body"
+        className="node-text-body relative w-full overflow-hidden rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-3"
+      >
+        {isGenerating ? (
+          <div className="flex min-h-[108px] items-center justify-center gap-2 text-xs text-[var(--color-ink-2)]">
+            <span className="h-3 w-3 shrink-0 animate-spin rounded-full border border-[var(--color-rule)] border-t-[var(--color-ink)]" />
+            <span className="truncate">{nodeData.statusText || '生成中…'}</span>
+          </div>
+        ) : nodeData.status === 'error' && !displayText ? (
+          <div className="flex min-h-[108px] items-start gap-1.5 text-[11px] leading-relaxed text-[var(--color-bad)]">
+            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+            <span className="line-clamp-4">{nodeData.error || '运行遇到异常'}</span>
+          </div>
+        ) : displayText ? (
+          <div className="relative">
+            <div className="absolute -right-1 -top-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void navigator.clipboard?.writeText(displayText);
+                  setCopied(true);
+                  toast('提示词已复制', 'success');
+                  setTimeout(() => setCopied(false), 1500);
+                }}
+                title="复制提示词"
+                aria-label="复制提示词"
+                className="flex h-6 w-6 items-center justify-center rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)]"
+              >
+                {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  spawnImageNode();
+                }}
+                title="用该提示词生成图片"
+                aria-label="用该提示词生成图片"
+                className="flex h-6 w-6 items-center justify-center rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)]"
+              >
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            </div>
+            <p
+              onMouseDown={(event) => event.stopPropagation()}
+              className="max-h-[220px] overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--color-ink)] select-text nodrag nopan nowheel"
+            >
+              {displayText}
+            </p>
+          </div>
+        ) : (
+          <div className="flex min-h-[108px] items-center justify-center">
+            <p className="text-[10px] text-[var(--color-muted)] opacity-0 transition-opacity group-hover:opacity-100">
+              单击输入提示词
+            </p>
+          </div>
+        )}
+      </div>
+
       <Handle
         type="source"
         position={Position.Right}
         id="source"
-        title="拖拽拉线：将反推提示词注入下游生图节点"
-        className="!w-5 !h-5 !bg-[var(--color-paper-3)] !border-2 !border-[var(--color-rule-2)] -mr-2.5 transition-transform hover:scale-125 hover:border-[var(--color-ink-2)] cursor-crosshair flex items-center justify-center pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:pointer-events-auto"
+        title="拖拽拉线：把这里的提示词带到下游图片节点"
+        className="!w-5 !h-5 !bg-[var(--color-paper-3)] !border-2 !border-[var(--color-rule-2)] -mr-2.5 transition-transform hover:scale-125 cursor-crosshair flex items-center justify-center pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:pointer-events-auto"
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-ok)] pointer-events-none" />
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-ink-2)] pointer-events-none" />
       </Handle>
+
+      {selected &&
+        createPortal(
+          <div
+            data-testid="text-node-composer"
+            className="node-composer fixed bottom-5 left-1/2 z-40 w-[min(520px,calc(100vw-24px))] -translate-x-1/2 rounded-xl border border-[var(--color-rule-2)] bg-[var(--color-paper-2)] p-2.5 shadow-[0_20px_50px_var(--color-label-shadow)]"
+          >
+            {nodeData.inputImageUrl && (
+              <div className="mb-2 flex w-fit max-w-full items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1 pl-1.5 pr-2">
+                <CanvasImage
+                  src={nodeData.inputImageUrl}
+                  alt="上游参考图"
+                  className="h-5 w-5 shrink-0 rounded border border-[var(--color-rule)] object-cover"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span className="truncate text-[10px] text-[var(--color-ink-2)]">已接入上游图片</span>
+              </div>
+            )}
+            <textarea
+              value={promptValue}
+              onChange={(event) => updateNodeData(id, { prompt: event.target.value })}
+              onMouseDown={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void runNode();
+              }}
+              rows={3}
+              aria-label="文本提示词"
+              placeholder={hasInputImage ? '写下反推指令，例如：根据此图反推出提示词' : '输入提示词内容…（Ctrl + Enter 运行）'}
+              className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-xs leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
+            />
+
+            <div className="mt-2 flex items-center justify-between gap-2">
+              {/* 左下角：模型选择模块 */}
+              <NodeParamChip
+                label="模型"
+                value={currentModel}
+                width={280}
+                className="node-param-chip--compact"
+                contentLabel="文本模型"
+              >
+                <div className="mb-1.5 flex items-center justify-between px-1">
+                  <span className="text-[10px] text-[var(--color-muted)]">选择文本模型</span>
+                  <button
+                    type="button"
+                    onClick={handlePullOnlineModels}
+                    disabled={isFetchingModels}
+                    className="flex items-center gap-1 text-[10px] text-[var(--color-ink-2)] transition-colors hover:text-[var(--color-ink)] disabled:opacity-50"
+                  >
+                    <DownloadCloud className="h-3 w-3" />
+                    <span>{isFetchingModels ? '拉取中…' : '在线拉取'}</span>
+                  </button>
+                </div>
+                <div className="max-h-48 overflow-y-auto pr-0.5">
+                  {availableTextModels && availableTextModels.length > 0 ? (
+                    <div className="space-y-0.5">
+                      {availableTextModels.map((model) => (
+                        <NodeParamOption
+                          key={model}
+                          variant="row"
+                          selected={currentModel === model}
+                          onClick={() => handleModelChange(model)}
+                        >
+                          {model}
+                        </NodeParamOption>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rounded-md border border-dashed border-[var(--color-rule)] px-2 py-3 text-center text-[10px] leading-relaxed text-[var(--color-muted)]">
+                      还没有拉取到在线模型
+                      <br />
+                      点击上方「在线拉取」，或在下方直接输入模型名
+                    </p>
+                  )}
+                </div>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (customModelText.trim()) handleModelChange(customModelText.trim());
+                  }}
+                  className="mt-1.5 flex items-center gap-1 border-t border-[var(--color-rule)] pt-1.5"
+                >
+                  <input
+                    type="text"
+                    value={customModelText}
+                    onChange={(event) => setCustomModelText(event.target.value)}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    placeholder="自定义模型名…"
+                    aria-label="自定义模型名"
+                    className="min-w-0 flex-1 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 font-mono text-[11px] text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!customModelText.trim()}
+                    className="shrink-0 rounded border border-[var(--color-rule-2)] px-2 py-1 text-[10px] text-[var(--color-ink)] transition-colors hover:bg-[var(--color-toolbar-hover)] disabled:opacity-40"
+                  >
+                    确定
+                  </button>
+                </form>
+              </NodeParamChip>
+
+              {/* 右下角：生成模块 */}
+              <button
+                type="button"
+                data-testid="text-node-run"
+                onClick={() => void runNode()}
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 text-[11px] font-semibold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+              >
+                {isGenerating ? (
+                  <>
+                    <Square className="h-3 w-3 fill-current" />
+                    <span>停止</span>
+                  </>
+                ) : hasRun || resultText ? (
+                  <>
+                    <RefreshCw className="h-3 w-3" />
+                    <span>重新生成</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3 w-3" />
+                    <span>生成</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

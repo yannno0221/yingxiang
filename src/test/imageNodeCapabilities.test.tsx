@@ -25,19 +25,29 @@ describe('ImageNode model capability controls', () => {
     useCanvasStore.setState({ nodes: [node], edges: [], selectedNodeId: node.id, selectedNodeIds: [node.id] });
   });
 
-  it('keeps output controls grouped and exposes selected state for keyboard users', () => {
+  it('exposes the four parameter modules and keeps the primary action visible', () => {
     const { container } = render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
     expect(fs.readFileSync('src/components/canvas/ImageNode.tsx', 'utf8')).toContain('studio-node--selected');
     expect(container.firstElementChild).toHaveClass('studio-node--selected');
-    expect(container.firstElementChild).toHaveClass('studio-node--selected');
-    fireEvent.click(screen.getByRole('button', { name: '参数' }));
 
-    expect(document.querySelector('.image-output-controls__split')).toBeTruthy();
-    expect(screen.getByRole('group', { name: '输出分辨率' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: '输出格式' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '1K' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /立即生成图像/ })).toHaveClass('image-generation-primary-action');
+    expect(screen.getByRole('button', { name: /模型：/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /比例：/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /质量：/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /格式：/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /立即生成/ })).toHaveClass('image-generation-primary-action');
+    expect(screen.queryByRole('button', { name: '参数' })).toBeNull();
+    expect(screen.queryByText(/输出分辨率/)).toBeNull();
+    expect(screen.queryByText(/算力执行引擎/)).toBeNull();
+  });
+
+  it('opens the ratio list as a three-column, upward picker', () => {
+    render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /比例：/ }));
+    const list = screen.getByRole('listbox', { name: '图片比例' });
+    const grid = list.querySelector('.node-param-grid--three');
+    expect(grid).toBeTruthy();
+    expect(grid?.children.length).toBe(9);
+    expect(list.className).toContain('node-param-popover');
   });
 
   it('loads finished full-resolution images lazily and decodes them asynchronously', () => {
@@ -70,19 +80,26 @@ describe('ImageNode model capability controls', () => {
     expect(document.querySelector('input[type="range"]')).toBeNull();
   });
 
-  it('shows model-declared sizes/formats and persists node selections', () => {
+  it('shows model-declared formats and qualities and persists selections', () => {
     const view = render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
-    fireEvent.click(screen.getByRole('button', { name: '参数' }));
-    expect(screen.getByRole('button', { name: '4K' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'AVIF' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'MEDIUM' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '4K' }));
-    fireEvent.click(screen.getByRole('button', { name: 'AVIF' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /质量：/ }));
+    const mediumOption = screen.getByRole('option', { name: 'MEDIUM' });
+    expect(mediumOption).toBeTruthy();
+    fireEvent.click(mediumOption);
+    expect(useCanvasStore.getState().nodes.find((item) => item.id === node.id)?.data.params.quality).toBe('medium');
+
+    fireEvent.click(screen.getByRole('button', { name: /格式：/ }));
+    const avifOption = screen.getByRole('option', { name: 'AVIF' });
+    expect(avifOption).toBeTruthy();
+    const formatList = screen.getByRole('listbox', { name: '图片格式' });
+    const grid = formatList.querySelector('.node-param-grid') as HTMLElement;
+    expect(grid.style.gridTemplateColumns).toMatch(/^repeat\(3,\s*minmax\(0(?:px)?,\s*1fr\)\)$/);
+    fireEvent.click(avifOption);
+
     const updated = useCanvasStore.getState().nodes.find((item) => item.id === node.id);
     view.rerender(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={updated!.data} selected /></ReactFlowProvider></ToastProvider>);
-    expect(screen.getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: 'AVIF' })).toHaveAttribute('aria-pressed', 'true');
-    expect(updated?.data.params.resolution).toBe('4K');
+    expect(screen.getByRole('button', { name: /格式：AVIF/ })).toBeTruthy();
     expect(updated?.data.params.outputFormat).toBe('avif');
   });
 });

@@ -157,14 +157,16 @@ describe('Multi-Agent Personas & Brainstorming Engine (Direction F)', () => {
       expect(childNodes[2].position.x).toBe(childNodes[0].position.x);
       expect(childNodes[2].position.y).toBeGreaterThan(childNodes[0].position.y);
 
-      // Verify node prompts and tags
-      expect(childNodes[0].data.title).toContain('🎨 构图大师');
-      expect(childNodes[1].data.title).toContain('🎬 电影布光');
-      expect(childNodes[2].data.title).toContain('✨ 商业时尚');
-      expect(childNodes[3].data.title).toContain('🚀 科幻先锋');
+      // 新节点统一按类型编号，不把专家名写进图层名称
+      expect(childNodes.map((node) => node.data.title)).toEqual([
+        '图片节点 1',
+        '图片节点 2',
+        '图片节点 3',
+        '图片节点 4',
+      ]);
     });
 
-    it('should deploy 4 persona results evolved from an existing selected node with labeled & colored edges', async () => {
+    it('should deploy 4 persona results evolved from an existing selected node with clean lineage edges', async () => {
       // 1. Create a root image node on canvas and select it
       const parentId = useCanvasStore.getState().addNode({
         x: 200,
@@ -186,15 +188,12 @@ describe('Multi-Agent Personas & Brainstorming Engine (Direction F)', () => {
       const canvasEdges = useCanvasStore.getState().edges;
       expect(canvasEdges.length).toBe(4);
 
-      // Verify edges: each connects parent -> child with persona tag label and colored stroke
-      const expectedTags = ['🎨 构图大师', '🎬 电影布光', '✨ 商业时尚', '🚀 科幻先锋'];
-      const expectedColors = ['#10b981', '#f59e0b', '#d946ef', '#06b6d4'];
-
-      deployment.nodeIds.forEach((childId, idx) => {
+      // 连线只保留一根干净的主题色线，不再带专家标签或彩色描边
+      deployment.nodeIds.forEach((childId) => {
         const edge = canvasEdges.find((e) => e.source === parentId && e.target === childId);
         expect(edge).toBeDefined();
-        expect(edge?.label).toBe(expectedTags[idx]);
-        expect(edge?.style?.stroke).toBe(expectedColors[idx]);
+        expect(edge?.label).toBeUndefined();
+        expect(edge?.style?.stroke).toBe('var(--color-edge)');
       });
     });
 
@@ -209,7 +208,7 @@ describe('Multi-Agent Personas & Brainstorming Engine (Direction F)', () => {
       expect(nodeId).toBeTruthy();
       const node = useCanvasStore.getState().nodes.find((n) => n.id === nodeId)!;
       expect(node).toBeDefined();
-      expect(node.data.title).toContain('✨ 商业时尚');
+      expect(node.data.title).toBe('图片节点 1');
       expect(node.data.params.prompt).toBe(fashionResult.suggestedPrompt);
     });
   });

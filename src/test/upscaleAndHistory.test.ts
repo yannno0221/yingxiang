@@ -128,7 +128,7 @@ describe('AI Super-Resolution Upscaling & Canvas Undo/Redo History', () => {
 
       const childNode = nodes.find((n) => n.id === childId);
       expect(childNode).toBeDefined();
-      expect(childNode?.data.title).toContain('2x');
+      expect(childNode?.data.title).toMatch(/^图片节点 \d+$/);
       expect(childNode?.data.status).toBe('success');
       expect(childNode?.data.resultImageUrl).toBe('data:image/png;base64,upscaled_2x_result');
       // Original image should be preserved for compare slider
@@ -156,7 +156,7 @@ describe('AI Super-Resolution Upscaling & Canvas Undo/Redo History', () => {
       expect(childId).toBeDefined();
 
       const childNode = useCanvasStore.getState().nodes.find((n) => n.id === childId);
-      expect(childNode?.data.title).toContain('4x');
+      expect(childNode?.data.title).toMatch(/^图片节点 \d+$/);
       expect(childNode?.data.resultImageUrl).toBe('data:image/png;base64,upscaled_4x_result');
     });
   });

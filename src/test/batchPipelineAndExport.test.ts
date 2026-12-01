@@ -237,15 +237,16 @@ describe('Direction J: Batch Action Pipeline & Multi-Asset ZIP Exporter', () => 
       const child2 = updatedState.nodes.find((n) => n.id === childIds[1]);
 
       expect(child1?.data.status).toBe('success');
-      expect(child1?.data.title).toContain('2x 放大');
+      expect(child1?.data.title).toMatch(/^图片节点 \d+$/);
       expect(child1?.data.resultImageUrl).toContain('upscaled_2x');
       expect(child2?.data.status).toBe('success');
-      expect(child2?.data.title).toContain('2x 放大');
+      expect(child2?.data.title).toMatch(/^图片节点 \d+$/);
 
-      // Check edge connections
+      // Check edge connections: clean line without text badges
       const edge1 = updatedState.edges.find((e) => e.source === id1 && e.target === childIds[0]);
       expect(edge1).toBeDefined();
-      expect(edge1?.label).toBe('🔍 2x 放大');
+      expect(edge1?.label).toBeUndefined();
+      expect(edge1?.style?.stroke).toBe('var(--color-edge)');
     });
 
     it('should execute batch cutout (remove background) and derive transparent PNG nodes', async () => {
@@ -266,13 +267,13 @@ describe('Direction J: Batch Action Pipeline & Multi-Asset ZIP Exporter', () => 
       const cutoutNode = updatedState.nodes.find((n) => n.id === cutoutIds[0]);
 
       expect(cutoutNode?.data.status).toBe('success');
-      expect(cutoutNode?.data.title).toContain('透明抠图');
+      expect(cutoutNode?.data.title).toMatch(/^图片节点 \d+$/);
       expect(cutoutNode?.data.hasCutout).toBe(true);
       expect(cutoutNode?.data.resultImageUrl).toContain('cutout_transparent');
 
-      // Check edge
+      // Check clean edge
       const edge = updatedState.edges.find((e) => e.source === id1 && e.target === cutoutIds[0]);
-      expect(edge?.label).toBe('✂️ 智能抠图');
+      expect(edge?.label).toBeUndefined();
     });
 
     it('should execute batch style transfer and derive styled child nodes with injected prompt', async () => {
@@ -295,12 +296,12 @@ describe('Direction J: Batch Action Pipeline & Multi-Asset ZIP Exporter', () => 
       const updatedState = useCanvasStore.getState();
       const styledNode = updatedState.nodes.find((n) => n.id === childIds[0]);
 
-      expect(styledNode?.data.title).toContain('吉卜力水彩');
+      expect(styledNode?.data.title).toMatch(/^图片节点 \d+$/);
       expect(styledNode?.data.params.prompt).toContain('A lonely astronaut in space');
       expect(styledNode?.data.params.prompt).toContain('Studio Ghibli aesthetic');
 
       const edge = updatedState.edges.find((e) => e.source === id1 && e.target === childIds[0]);
-      expect(edge?.label).toBe('🎨 吉卜力水彩');
+      expect(edge?.label).toBeUndefined();
     });
 
     it('should export all valid ready nodes to ZIP via batchExportZip', async () => {

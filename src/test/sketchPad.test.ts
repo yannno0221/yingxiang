@@ -155,11 +155,12 @@ describe('Sketchboard Node & Sketch-to-Image Pipeline', () => {
       expect(childNode?.data.sourceImageUrl).toBe(sampleDataUrl);
       expect(childNode?.data.params?.sourceImageUrl).toBe(sampleDataUrl);
       expect(childNode?.data.params?.prompt).toContain('Cyberpunk neon street');
+      expect(childNode?.data.title).toMatch(/^图片节点 \d+$/);
 
-      // Verify connection edge
+      // Verify clean connection edge
       const edge = state.edges.find((e) => e.source === sketchId && e.target === childId);
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('草图参考 · 图一');
+      expect(edge?.label).toBeUndefined();
     });
 
     it('sets role to composition when connecting sketch node to existing image node', () => {
@@ -186,7 +187,7 @@ describe('Sketchboard Node & Sketch-to-Image Pipeline', () => {
       const state = useCanvasStore.getState();
       const edge = state.edges.find((e) => e.source === sketchId && e.target === targetId);
       expect(edge).toBeDefined();
-      expect(edge?.label).toBe('草图参考 · 图一');
+      expect(edge?.label).toBeUndefined();
 
       const targetNode = state.nodes.find((n) => n.id === targetId);
       const refs = targetNode?.data.params?.referenceImages as any[];

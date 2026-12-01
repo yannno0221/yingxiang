@@ -23,7 +23,7 @@ import { CanvasHeader } from './CanvasHeader';
 import { CanvasContextMenu, ContextMenuProps } from './CanvasContextMenu';
 import { SmartGuideOverlay } from './SmartGuideOverlay';
 import { SmartGuidesEngine } from '../../services/smartGuides';
-import { useCanvasStore } from '../../store/canvasStore';
+import { useCanvasStore, TEXT_REVERSE_DEFAULT_PROMPT } from '../../store/canvasStore';
 import { db } from '../../db';
 import { ImageCacheService } from '../../services/imageCache';
 import { NativeBackendBridge } from '../../services/nativeBackendBridge';
@@ -86,13 +86,17 @@ const CanvasInner: React.FC = () => {
     }
 
     return edges.map((e) => {
+      // 连线只保留一根干净的线：历史工程里写入的 label / 徽章样式一律不再渲染。
+      const { label: _label, labelStyle: _labelStyle, labelBgStyle: _labelBgStyle, labelBgPadding: _labelBgPadding, ...plainEdge } = e as typeof e & {
+        labelStyle?: unknown; labelBgStyle?: unknown; labelBgPadding?: unknown;
+      };
       const isConnectedToSelected =
         activeSelectedSet.size > 0 &&
         (activeSelectedSet.has(e.source) || activeSelectedSet.has(e.target));
 
       if (isConnectedToSelected) {
         return {
-          ...e,
+          ...plainEdge,
           animated: true,
           className: 'react-flow__edge edge-selected-active animated',
           style: {
@@ -109,7 +113,7 @@ const CanvasInner: React.FC = () => {
       // 这里直接用主题令牌（而不是写死的 rgba），深浅两套主题都成立：
       // 之前的 0.25 白色 + opacity 0.65 叠加后只剩约 0.16 不透明度，几乎看不见。
       return {
-        ...e,
+        ...plainEdge,
         animated: false,
         className: 'react-flow__edge edge-dormant-normal',
         style: {
@@ -278,7 +282,6 @@ const CanvasInner: React.FC = () => {
         x: position.x - 210,
         y: position.y - 100,
         prompt: '',
-        title: '双击生成生图框',
       });
       toast('✨ 双击空白处：已创建新生图框！', 'success');
     },
@@ -678,7 +681,7 @@ const CanvasInner: React.FC = () => {
 
       {spawnMenu && (
         <div
-          className="fixed z-50 w-44 overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)]/98 p-1 text-xs shadow-2xl backdrop-blur-xl"
+          className="fixed z-50 w-44 overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-1 text-xs shadow-2xl"
           style={{ left: spawnMenu.clientX, top: spawnMenu.clientY }}
           onMouseDown={(event) => event.stopPropagation()}
           data-testid="spawn-node-menu"
@@ -689,7 +692,7 @@ const CanvasInner: React.FC = () => {
             onClick={() => {
               const childId = evolveFromNode(spawnMenu.sourceId, undefined, { x: spawnMenu.flowX - 20, y: spawnMenu.flowY - 120 });
               setSpawnMenu(null);
-              if (childId) toast('已创建图片节点，并继承上游图片作为参考', 'success');
+              if (childId) toast('已创建图片节点', 'success');
             }}
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
           >
@@ -699,10 +702,14 @@ const CanvasInner: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              const childId = addTextNode({ x: spawnMenu.flowX - 20, y: spawnMenu.flowY - 120, parentId: spawnMenu.sourceId });
-              onConnect({ source: spawnMenu.sourceId, sourceHandle: 'source', target: childId, targetHandle: 'target' });
+              addTextNode({
+                x: spawnMenu.flowX - 20,
+                y: spawnMenu.flowY - 120,
+                parentId: spawnMenu.sourceId,
+                prompt: TEXT_REVERSE_DEFAULT_PROMPT,
+              });
               setSpawnMenu(null);
-              toast('已创建文本节点，可继续拉线接入图片反推提示词', 'success');
+              toast('已创建文本节点，已填入默认反推提示词', 'success');
             }}
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
           >

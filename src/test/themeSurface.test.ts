@@ -32,11 +32,20 @@ describe('dual theme semantic surface system', () => {
     expect(fs.readFileSync('src/components/canvas/SketchNode.tsx', 'utf8')).toContain('studio-node--selected');
   });
 
-  it('keeps image output controls on spacing tokens with readable values', () => {
+  it('uses a compact solid surface for node composers and upward parameter pickers', () => {
     const styles = fs.readFileSync('src/index.css', 'utf8');
-    const outputStyles = styles.split('/* Scoped image-output controls: equal rhythm for model-native option sets. */')[1]?.split('/* One continuous assistant composer surface;')[0] || '';
-    expect(outputStyles).toContain('font-size: 11px');
-    expect(outputStyles).not.toMatch(/\b(?:padding|margin|gap)(?:-[a-z]+)?:\s*(?:\d+(?:\.\d+)?px|\d+(?:\.\d+)?rem)/);
+    const imageNode = fs.readFileSync('src/components/canvas/ImageNode.tsx', 'utf8');
+    const textNode = fs.readFileSync('src/components/canvas/TextNode.tsx', 'utf8');
+    expect(styles).toContain('.node-header-pill');
+    expect(styles).toContain('.node-param-popover');
+    expect(styles).toContain('bottom: calc(100% + 6px)');
+    expect(styles).toContain('.node-param-option.is-selected');
+    expect(styles).toContain('.node-text-body { min-height: 132px; }');
+    expect(imageNode).toContain('data-testid="node-composer"');
+    expect(imageNode).toContain('node-composer__prompt');
+    expect(imageNode).not.toContain('backdrop-blur-xl');
+    expect(textNode).not.toContain('backdrop-blur');
+    expect(textNode).not.toContain('text-node-primary-action');
   });
 
   it('keeps the assistant composer and dock resize affordance on semantic surfaces', () => {

@@ -1508,6 +1508,8 @@ export class AIService {
       baseUrl?: string;
       model?: string;
       protocol?: 'openai-compatible' | 'anthropic-claude';
+      /** 用户在文本节点里写的指令；为空时使用默认反推指令 */
+      instruction?: string;
     } = {}
   ): Promise<{
     prompt: string;
@@ -1540,7 +1542,7 @@ export class AIService {
 Analyze the image once, then write two semantically identical generation prompts: a detailed English prompt and a faithful Chinese translation. Both versions must preserve the same subject, composition, lighting, style, materials, mood, and camera details. Do not add, omit, or embellish details in either language. Keep the English version directly usable by image generators.
 Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"...","analysis_zh":"..."}. Do not wrap it in markdown.`;
 
-    const userPrompt = '请深度反推解析这张参考图像，生成最精准的 AI 绘图提示词。';
+    const userPrompt = config.instruction?.trim() || '请深度反推解析这张参考图像，生成最精准的 AI 绘图提示词。';
 
     if (protocol === 'anthropic-claude') {
       const endpoint = baseUrl.endsWith('/messages') ? baseUrl : `${baseUrl}/messages`;

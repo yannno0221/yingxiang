@@ -43,25 +43,30 @@ describe('Collapsed node surface', () => {
     useCanvasStore.setState({ nodes: [JSON.parse(JSON.stringify(node))], edges: [], selectedNodeId: null, selectedNodeIds: [] });
   });
 
-  it('shows only the name and the image while the node is not selected', () => {
-    renderNode(false);
+  it('shows only the name, ratio and image while the node is not selected', () => {
+    const { container } = renderNode(false);
     expect(screen.getByText('画面 01 · 瓶体')).toBeTruthy();
+    expect(screen.getByText('1:1')).toBeTruthy();
+    expect(container.querySelector('.node-header-pill')).toBeTruthy();
     // 未选中时不应出现提示词与参数模块
     expect(document.querySelector('textarea')).toBeNull();
-    expect(screen.queryByRole('button', { name: '参数' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /立即生成图像/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /模型：/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /立即生成/ })).toBeNull();
   });
 
-  it('reveals the prompt composer and parameter chips once selected', () => {
+  it('reveals the prompt composer and the four parameter modules once selected', () => {
     renderNode(true);
-    // 提示词面板已 portal 到 body，需在 document 上查询
-    const textarea = document.querySelector('textarea');
-    expect(textarea).not.toBeNull();
-    expect(textarea?.className).toContain('min-h-[116px]');
-    expect(screen.getByRole('button', { name: /参数/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /比例/ })).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /模型/ }).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /立即生成图像/ })).toBeTruthy();
+    const textarea = screen.getByLabelText('提示词');
+    expect(textarea).toBeTruthy();
+    expect(textarea.className).toContain('node-composer__prompt');
+    expect(screen.getByRole('button', { name: /模型：/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /比例：/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /质量：/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /格式：/ })).toBeTruthy();
+    // 旧的「参数」抽屉与云端/本地算力切换不再出现在节点浮层
+    expect(screen.queryByRole('button', { name: '参数' })).toBeNull();
+    expect(screen.queryByText(/算力执行引擎/)).toBeNull();
+    expect(screen.getByRole('button', { name: /立即生成/ })).toBeTruthy();
   });
 
   it('renames the node by double-clicking its name', () => {

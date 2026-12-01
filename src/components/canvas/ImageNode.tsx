@@ -5,7 +5,6 @@ import { Handle, Position } from '@xyflow/react';
 import {
   Sparkles,
   RefreshCw,
-  Sliders,
   Layers,
   Trash2,
   AlertTriangle,
@@ -15,16 +14,10 @@ import {
   ChevronLeft,
   ChevronRight,
   GitBranch,
-  Film,
   Volume2,
   VolumeX,
-  Zap,
-  Cloud,
-  Cpu,
   LayoutGrid,
   Trophy,
-  ChevronDown,
-  Check,
   DownloadCloud,
   Maximize2,
   X,
@@ -33,7 +26,7 @@ import {
   Undo2,
   RotateCcw,
 } from 'lucide-react';
-import { CanvasNodeData, AspectRatio, Quality, ImageFormat, ImageResolution } from '../../types';
+import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { knownImageModelCapabilities } from '../../services/imageCapabilities';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -43,34 +36,35 @@ import { ImageCacheService } from '../../services/imageCache';
 import { MotionModal } from './MotionModal';
 import { PromptMatrixService } from '../../services/promptMatrix';
 import { MatrixModal } from './MatrixModal';
+import { NodeParamChip, NodeParamOption } from './NodeParamChip';
 import { useToast } from '../common/Toast';
 
-const RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
-  { label: '自定比例', value: 'auto' },
-  { label: '1:1 方形', value: '1:1' },
-  { label: '16:9 宽屏', value: '16:9' },
-  { label: '9:16 竖屏', value: '9:16' },
-  { label: '4:3 横屏', value: '4:3' },
-  { label: '3:4 经典竖屏', value: '3:4' },
-  { label: '3:2 相机横', value: '3:2' },
-  { label: '2:3 相机竖', value: '2:3' },
-  { label: '21:9 宽画幅', value: '21:9' },
+const RATIO_OPTIONS: { label: string; value: AspectRatio; title: string }[] = [
+  { label: 'AUTO', value: 'auto', title: '模型自定比例' },
+  { label: '1:1', value: '1:1', title: '1:1 方形' },
+  { label: '16:9', value: '16:9', title: '16:9 宽屏' },
+  { label: '9:16', value: '9:16', title: '9:16 竖屏' },
+  { label: '4:3', value: '4:3', title: '4:3 横屏' },
+  { label: '3:4', value: '3:4', title: '3:4 经典竖屏' },
+  { label: '3:2', value: '3:2', title: '3:2 相机横' },
+  { label: '2:3', value: '2:3', title: '2:3 相机竖' },
+  { label: '21:9', value: '21:9', title: '21:9 宽画幅' },
 ];
 
 const OUTPAINT_DIRECTIONS: { label: string; value: 'all' | 'left' | 'right' | 'up' | 'down' }[] = [
-  { label: '全向 ↔️↕️', value: 'all' },
-  { label: '向左 ⬅️', value: 'left' },
-  { label: '向右 ➡️', value: 'right' },
-  { label: '向上 ⬆️', value: 'up' },
-  { label: '向下 ⬇️', value: 'down' },
+  { label: '全向', value: 'all' },
+  { label: '向左', value: 'left' },
+  { label: '向右', value: 'right' },
+  { label: '向上', value: 'up' },
+  { label: '向下', value: 'down' },
 ];
 
 const OUTPAINT_SCALES: { label: string; value: '1.25x' | '1.5x' | '2x' | '16:9' | '9:16' }[] = [
-  { label: '1.25x (轻微)', value: '1.25x' },
-  { label: '1.5x (标准)', value: '1.5x' },
-  { label: '2.0x (双倍)', value: '2x' },
-  { label: '16:9 (横版)', value: '16:9' },
-  { label: '9:16 (竖版)', value: '9:16' },
+  { label: '1.25x', value: '1.25x' },
+  { label: '1.5x', value: '1.5x' },
+  { label: '2x', value: '2x' },
+  { label: '16:9', value: '16:9' },
+  { label: '9:16', value: '9:16' },
 ];
 
 interface AnnotationStroke {
@@ -505,7 +499,14 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   );
 };const ImageNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const nodeData = data as CanvasNodeData;
-  const orderedReferenceImages = useMemo(() => (nodeData.params.referenceImages || []).map((reference, index) => ({ reference, index })).sort((left, right) => (left.reference.order ?? left.index + 1) - (right.reference.order ?? right.index + 1)).map(({ reference }) => reference), [nodeData.params.referenceImages]);
+  const orderedReferenceImages = useMemo(
+    () =>
+      (nodeData.params.referenceImages || [])
+        .map((reference, index) => ({ reference, index }))
+        .sort((left, right) => (left.reference.order ?? left.index + 1) - (right.reference.order ?? right.index + 1))
+        .map(({ reference }) => reference),
+    [nodeData.params.referenceImages]
+  );
   const updateParams = useCanvasStore((s) => s.updateNodeParams);
   const triggerGen = useCanvasStore((s) => s.triggerGeneration);
   const cancelGeneration = useCanvasStore((s) => s.cancelGeneration);
@@ -518,7 +519,6 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
   const activeVarIndex = nodeData.activeVariationIndex ?? (nodeData.variations ? nodeData.variations.length - 1 : 0);
 
-  const globalEngineMode = useSettingsStore((s) => s.engineMode);
   const globalImageModel = useSettingsStore((s) => s.imageModel);
   const availableImageModels = useSettingsStore((s) => s.availableImageModels);
   const availableImageModelCapabilities = useSettingsStore((s) => s.availableImageModelCapabilities || {});
@@ -526,23 +526,19 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const { toast } = useToast();
 
   const currentModel = nodeData.params.model || globalImageModel || 'dall-e-3';
-  const modelCapabilities = nodeData.params.modelCapabilitiesOverride || availableImageModelCapabilities[currentModel] || knownImageModelCapabilities(currentModel);
-  const formatOptions = modelCapabilities?.formats || [];
-  const qualityOptions = modelCapabilities?.qualities?.length ? modelCapabilities.qualities : ['low', 'standard', 'high'] as Quality[];
-  const [providerOptionsDraft, setProviderOptionsDraft] = useState(() => JSON.stringify(nodeData.params.providerOptions || {}, null, 2));
-  const [capabilityDraft, setCapabilityDraft] = useState(() => JSON.stringify(nodeData.params.modelCapabilitiesOverride || {}, null, 2));
-  useEffect(() => setProviderOptionsDraft(JSON.stringify(nodeData.params.providerOptions || {}, null, 2)), [nodeData.params.providerOptions]);
-  useEffect(() => setCapabilityDraft(JSON.stringify(nodeData.params.modelCapabilitiesOverride || {}, null, 2)), [nodeData.params.modelCapabilitiesOverride]);
+  const modelCapabilities =
+    nodeData.params.modelCapabilitiesOverride ||
+    availableImageModelCapabilities[currentModel] ||
+    knownImageModelCapabilities(currentModel);
+  const detectedFormats = AIService.getSupportedFormatsForModel(currentModel, modelCapabilities).formats;
+  const formatOptions = detectedFormats.length > 0 ? detectedFormats : (['png', 'jpeg', 'webp'] as ImageFormat[]);
+  const qualityOptions = modelCapabilities?.qualities?.length
+    ? modelCapabilities.qualities
+    : (['low', 'standard', 'high'] as Quality[]);
 
-  const [showModelMenu, setShowModelMenu] = useState(false);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [customModelText, setCustomModelText] = useState('');
-  const modelMenuRef = useRef<HTMLDivElement>(null);
-
-  const effectiveEngine = nodeData.params.engineMode || globalEngineMode || 'cloud';
-
   const [promptInput, setPromptInput] = useState(nodeData.params.prompt);
-  const [showAdvanced, setShowAdvanced] = useState(false);
   // 节点在画布上只显示图片与名称；双击名称进入行内改名
   const [isRenamingTitle, setIsRenamingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(nodeData.title);
@@ -559,6 +555,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     }
     useCanvasStore.getState().updateNodeData(id, { title: next });
   };
+
   const [showMotionModal, setShowMotionModal] = useState(false);
   const [showMatrixModal, setShowMatrixModal] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
@@ -602,25 +599,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     setImageError(true);
   };
 
-  // Close model menu when clicked outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const insideMenu = modelMenuRef.current?.contains(target);
-      const isModelChip = Boolean(target.closest?.('[data-model-chip]'));
-      if (!insideMenu && !isModelChip) {
-        setShowModelMenu(false);
-      }
-    };
-    if (showModelMenu) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showModelMenu]);
-
-  const matrixResult = useMemo(() => {
-    return PromptMatrixService.parse(promptInput);
-  }, [promptInput]);
+  const matrixResult = useMemo(() => PromptMatrixService.parse(promptInput), [promptInput]);
 
   useEffect(() => {
     setPromptInput(nodeData.params.prompt);
@@ -635,7 +614,6 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     const trimmed = newModel.trim();
     if (!trimmed) return;
     updateParams(id, { model: trimmed });
-    setShowModelMenu(false);
     setCustomModelText('');
     toast(`生图模型已设为: ${trimmed}`, 'info');
   };
@@ -655,37 +633,9 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     }
   };
 
-  const handleEngineChange = (engine: 'cloud' | 'local') => {
-    updateParams(id, { engineMode: engine });
-  };
-
-  const handleRatioChange = (ratio: AspectRatio) => {
-    updateParams(id, { aspectRatio: ratio });
-  };
-
-  const handleResolutionChange = (resolution: ImageResolution) => updateParams(id, { resolution });
+  const handleRatioChange = (ratio: AspectRatio) => updateParams(id, { aspectRatio: ratio });
   const handleQualityChange = (quality: Quality) => updateParams(id, { quality });
   const handleFormatChange = (format: string) => updateParams(id, { outputFormat: format as ImageFormat | 'auto' });
-  const handleCapabilitiesBlur = () => {
-    try {
-      const capabilities = JSON.parse(capabilityDraft || '{}');
-      if (!capabilities || Array.isArray(capabilities) || typeof capabilities !== 'object') throw new Error('Expected a JSON object');
-      if (capabilities.formats && (!Array.isArray(capabilities.formats) || !capabilities.formats.every((item: unknown) => typeof item === 'string'))) throw new Error('Invalid formats');
-      if (capabilities.resolutions && (!Array.isArray(capabilities.resolutions) || !capabilities.resolutions.every((item: unknown) => ['1K', '2K', '4K'].includes(String(item))))) throw new Error('Invalid resolutions');
-      if (!Object.keys(capabilities).length) updateParams(id, { modelCapabilitiesOverride: undefined });
-      else updateParams(id, { modelCapabilitiesOverride: { ...capabilities, source: 'provider' } });
-      toast('当前节点的模型能力已应用', 'success');
-    } catch { toast('模型能力必须是有效的 JSON；格式/分辨率/参数项需为数组', 'error'); }
-  };
-
-  const handleProviderOptionsBlur = () => {
-    try {
-      const options = JSON.parse(providerOptionsDraft || '{}');
-      if (!options || Array.isArray(options) || typeof options !== 'object') throw new Error('Expected a JSON object');
-      updateParams(id, { providerOptions: options });
-      toast('模型专用参数已应用', 'success');
-    } catch { toast('模型参数必须是有效的 JSON 对象', 'error'); }
-  };
 
   const handleGenerate = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -696,7 +646,6 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     effectiveRatio,
     effectiveQuality,
     effectiveFormat,
-    effectiveResolution,
     promptOverrides,
   } = AIService.resolveEffectiveParameters({
     ...nodeData.params,
@@ -705,7 +654,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   });
 
   // 节点宽度跟随图片真实比例：以「高 460px」为基准换算，再夹到可读区间
-  const nodeWidth = React.useMemo(() => {
+  const nodeWidth = useMemo(() => {
     const ratio = imageSize && imageSize.height > 0 ? imageSize.width / imageSize.height : 1;
     const raw = 460 * ratio;
     if (!Number.isFinite(raw) || raw <= 0) return 420;
@@ -721,9 +670,15 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   if (effectiveRatio === '2:3') aspectStyle = 'aspect-[2/3]';
   if (effectiveRatio === '21:9') aspectStyle = 'aspect-[21/9]';
 
+  const ratioLabel = effectiveRatio === 'auto' ? 'AUTO' : effectiveRatio;
+  const qualityLabel = effectiveQuality.toUpperCase();
+  const formatLabel = nodeData.params.outputFormat === 'auto' ? 'AUTO' : effectiveFormat.toUpperCase();
+  // 图片格式固定单行排列：根据当前模型支持的格式数计算弹出面板宽度。
+  const formatChipWidth = Math.min(360, Math.max(204, (formatOptions.length + 1) * 52 + 16));
+
   return (
     <div
-      className={`group relative select-none overflow-visible font-sans ${selected ? 'studio-node--selected' : ''}`}
+      className={`group relative select-none overflow-visible font-sans studio-node--bare ${selected ? 'studio-node--selected' : ''}`}
       style={{ width: nodeWidth }}
     >
       {/* Upstream Connector (Target Handle) */}
@@ -734,10 +689,10 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         className="!w-4 !h-4 !bg-[var(--color-paper-3)] !border-2 !border-white/80 -ml-2 transition-transform hover:scale-125 pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2 before:rounded-full before:pointer-events-auto"
       />
 
-      {/* Node Title Row: 画布上只保留名称，双击可改名 */}
-      <div className="flex items-center gap-2 px-0.5 pb-1.5">
+      {/* 节点标题条：名称与比例放在白底里，任何壁纸下都清晰可辨 */}
+      <div className="node-header-pill mb-1.5 flex items-center gap-2 rounded-md px-2 py-1">
         <span
-          className={`w-2 h-2 rounded-full shrink-0 ${
+          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
             nodeData.status === 'generating'
               ? 'bg-[var(--color-cool)] animate-pulse'
               : nodeData.status === 'success'
@@ -763,7 +718,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             }}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
-            className="min-w-0 flex-1 rounded bg-[var(--color-paper)] px-1.5 py-0.5 text-xs font-medium text-[var(--color-ink)] outline-none ring-1 ring-[var(--color-focus)] nodrag nopan"
+            className="node-header-pill__input min-w-0 flex-1 rounded border px-1.5 py-0.5 text-xs font-medium outline-none nodrag nopan"
             aria-label="节点名称"
           />
         ) : (
@@ -783,24 +738,20 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 setIsRenamingTitle(true);
               }
             }}
-            className="min-w-0 flex-1 cursor-text truncate text-xs font-medium tracking-tight text-[var(--color-ink)] outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
+            className="min-w-0 flex-1 cursor-text truncate text-xs font-medium tracking-tight outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
           >
             {nodeData.title}
           </span>
         )}
-                {imageSize && (
-          <span className="shrink-0 font-mono text-[10px] text-[var(--color-muted)]" title="实际像素尺寸">
-            {imageSize.width} × {imageSize.height}
-          </span>
-        )}
-{nodeData.parentId && (
-          <span className="shrink-0 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-1.5 py-0.2 font-mono text-[10px] text-[var(--color-muted)]">
-            衍生
-          </span>
-        )}
+        <span
+          className="node-header-pill__meta shrink-0 font-mono text-[10px]"
+          title={imageSize ? `画幅比例 ${ratioLabel} · ${imageSize.width} × ${imageSize.height}` : '画幅比例'}
+        >
+          {ratioLabel}
+        </span>
         <button
           onClick={() => deleteNode(id)}
-          className="shrink-0 rounded p-1 text-[var(--color-muted)] opacity-0 transition-opacity hover:bg-[var(--color-bad-soft)] hover:text-[var(--color-bad)] focus-visible:opacity-100 group-hover:opacity-100"
+          className="node-header-pill__delete shrink-0 rounded p-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
           title="删除节点"
           aria-label="删除节点"
         >
@@ -812,689 +763,483 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
       <div className="flex flex-col gap-2">
         {/* Display Image, Video, or Status Placeholder */}
         <div className="order-1">
-        {(nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl)) || (nodeData.status === 'idle' && nodeData.annotationPreviewUrl) ? (
-          <div className="relative rounded-lg overflow-hidden border border-[var(--color-rule)] group/img bg-[var(--color-paper-3)]">
-            {nodeData.mediaType === 'video' && nodeData.resultVideoUrl ? (
-              <div className="relative w-full overflow-hidden flex items-center justify-center">
-                <video
-                  src={nodeData.resultVideoUrl}
-                  poster={nodeData.resultImageUrl}
-                  autoPlay
-                  loop
-                  muted={isVideoMuted}
-                  playsInline
-                  className="block w-full object-contain"
-                />
-                <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-[var(--color-paper)]/90 px-1.5 py-0.5 rounded border border-[var(--color-rule)] text-white text-[10px]">
-                  <button
-                    onClick={() => setIsVideoMuted(!isVideoMuted)}
-                    className="p-0.5 rounded hover:text-white transition-colors"
-                    title={isVideoMuted ? '开声音' : '静音'}
-                  >
-                    {isVideoMuted ? (
-                      <VolumeX className="w-3 h-3 text-[var(--color-muted)]" />
-                    ) : (
-                      <Volume2 className="w-3 h-3 text-[var(--color-accent)]" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            ) : imageError ? (
-              <div className={`w-full flex flex-col items-center justify-center p-6 text-center gap-2.5 bg-neutral-950/90 border border-neutral-700/50 rounded-lg ${aspectStyle}`}>
-                <AlertTriangle className="w-6 h-6 text-amber-400" />
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold text-neutral-200">图像未能正常显示</p>
-                  <p className="text-[10px] text-neutral-400 max-w-[280px]">
-                    可能由于外部网络限制或格式异常。可一键重试或替换为离线动图/矢量占位图。
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setImageError(false)}
-                    className="px-2.5 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-medium border border-neutral-700 transition-colors"
-                  >
-                    重试加载
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const fallback = PlaceholderGenerator.getFallbackForFormat(
-                        effectiveFormat,
-                        nodeData.params.prompt,
-                        effectiveRatio
-                      );
-                      useCanvasStore.getState().updateNodeData(id, { resultImageUrl: fallback });
-                      setImageError(false);
-                    }}
-                    className="px-2.5 py-1 rounded bg-white text-black hover:bg-neutral-200 text-[11px] font-semibold transition-colors"
-                  >
-                    载入离线高清图
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <CanvasImage
-                src={renderedImageUrl}
-                alt={nodeData.params.prompt}
-                loading="lazy"
-                decoding="async"
-                className={`w-full object-contain ${aspectStyle}`}
-                onLoad={(event) => {
-                  const img = event.currentTarget as HTMLImageElement;
-                  if (img.naturalWidth && img.naturalHeight) {
-                    setImageSize({ width: img.naturalWidth, height: img.naturalHeight });
-                    const ratio = img.naturalWidth / img.naturalHeight;
-                    const nextWidth = Math.round(Math.min(620, Math.max(240, 460 * ratio)));
-                    if (nextWidth !== nodeData.width) useCanvasStore.getState().updateNodeData(id, { width: nextWidth });
-                  }
-                }}
-                onError={handleImageLoadError}
-              />
-            )}
-
-            {/* Favorite Star Button */}
-            <button
-              onClick={() => toggleNodeFavorite(id)}
-              className={`absolute top-2 left-2 p-1.5 rounded-lg border transition-colors ${
-                nodeData.isFavorite
-                  ? 'bg-white border-white text-black shadow-sm'
-                  : 'bg-[var(--color-paper)]/80 border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white opacity-0 group-hover/img:opacity-100'
-              }`}
-              title={nodeData.isFavorite ? '已收藏' : '标星收藏'}
-            >
-              <Star className={`w-3 h-3 ${nodeData.isFavorite ? 'fill-current' : ''}`} />
-            </button>
-
-            {/* Winner Trophy Badge */}
-            {nodeData.isWinner && (
-              <div
-                className="absolute top-2 left-9 px-2 py-0.5 rounded-md bg-white text-black text-[10px] font-bold shadow-sm flex items-center gap-1 border border-neutral-300 z-10"
-                title="本次演化优胜方案"
-              >
-                <Trophy className="w-3 h-3 fill-current text-black" />
-                <span>优胜方案</span>
-              </div>
-            )}
-
-            {/* Variations / History Iterations Carousel */}
-            {nodeData.variations && nodeData.variations.length > 1 && (
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[var(--color-paper)]/95 border border-[var(--color-rule)] text-[10px] text-[var(--color-ink-2)] flex items-center gap-1.5 shadow-lg">
-                <button
-                  disabled={activeVarIndex <= 0}
-                  onClick={() => switchNodeVariation(id, activeVarIndex - 1)}
-                  className="p-0.5 rounded hover:text-white disabled:opacity-20 transition-colors"
-                  title="上一变体"
-                >
-                  <ChevronLeft className="w-3 h-3" />
-                </button>
-                <span className="font-mono text-white font-bold">
-                  V{activeVarIndex + 1}/{nodeData.variations.length}
-                </span>
-                <button
-                  disabled={activeVarIndex >= nodeData.variations.length - 1}
-                  onClick={() => switchNodeVariation(id, activeVarIndex + 1)}
-                  className="p-0.5 rounded hover:text-white disabled:opacity-20 transition-colors"
-                  title="下一变体"
-                >
-                  <ChevronRight className="w-3 h-3" />
-                </button>
-
-                <span className="w-px h-2.5 bg-[var(--color-rule)]" />
-
-                <button
-                  onClick={() => branchFromVariation(id, activeVarIndex)}
-                  className="flex items-center gap-0.5 text-[var(--color-muted)] hover:text-white transition-colors"
-                  title="另存为独立分支"
-                >
-                  <GitBranch className="w-3 h-3 text-[var(--color-cool)]" />
-                  <span>分叉</span>
-                </button>
-              </div>
-            )}
-
-            {nodeData.hasCutout && (
-              <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-[var(--color-ok)] text-black text-[9px] font-semibold flex items-center gap-1">
-                <CheckCircle className="w-2.5 h-2.5" />
-                透明通道
-              </div>
-            )}
-          </div>
-        ) : nodeData.status === 'generating' ? (
-          <div
-            className={`w-full rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] flex flex-col items-center justify-center p-6 gap-3 ${aspectStyle}`}
-          >
-            <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule)] border-t-white animate-spin" />
-            <div className="text-center space-y-1 px-4">
-              <p className="text-xs text-[var(--color-ink-2)] font-medium">
-                {nodeData.statusText || `深度扩散渲染中... ${nodeData.progress || 30}%`}
-              </p>
-              <div className="w-40 h-1 bg-[var(--color-paper-2)] rounded-full overflow-hidden mx-auto">
-                <div
-                  className="h-full w-full origin-left bg-[var(--color-accent)] transition-transform duration-300"
-                  style={{ transform: `scaleX(${Math.max(0, Math.min(100, nodeData.progress || 30)) / 100})` }}
-                />
-              </div>
-            </div>
-          </div>
-        ) : nodeData.status === 'error' ? (
-          <div className="p-3.5 rounded-lg bg-[var(--color-bad-soft)] border border-[var(--color-bad)]/30 flex flex-col items-center text-center gap-1.5">
-            <AlertTriangle className="w-5 h-5 text-[var(--color-bad)]" />
-            <p className="text-xs text-[var(--color-bad)] font-medium">生成遇到异常</p>
-            <p className="text-[11px] text-[var(--color-muted)] max-w-xs">{nodeData.error}</p>
-          </div>
-        ) : (
-          <div className="flex min-h-[300px] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--color-rule)] bg-[var(--color-paper-2)]/60 p-6 text-center">
-            <ImageIcon className="h-6 w-6 text-[var(--color-muted)]" />
-            <p className="text-xs font-medium text-[var(--color-ink-2)]">空白图片节点</p>
-            <p className="max-w-[240px] text-[10px] leading-relaxed text-[var(--color-muted)]">单击节点唤起提示词面板；也可以把图片直接拖进来</p>
-          </div>
-        )}
-
-        </div>
-
-        {selected && createPortal((
-          <div data-testid="node-composer" className="node-composer fixed bottom-6 left-1/2 z-40 w-[min(760px,calc(100vw-32px))] -translate-x-1/2 space-y-3 rounded-2xl border border-[var(--color-rule)] bg-[var(--color-paper-2)]/95 p-3 shadow-2xl backdrop-blur-xl">
-        {/* Ordered reference rail: image order is the input contract. */}
-        {orderedReferenceImages.length && orderedReferenceImages.length > 0 && !nodeData.params.isOutpaint ? (
-          <div className="image-reference-rail space-y-2 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[var(--color-ink-2)]">
-                <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
-                <span>参考图</span>
-                <span className="rounded border border-[var(--color-rule-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-muted)]">{orderedReferenceImages.length}</span>
-              </div>
-              <span className="text-[10px] text-[var(--color-muted)]">按顺序发送</span>
-            </div>
-            <div className="space-y-1.5">
-              {orderedReferenceImages.map((ref, idx) => (
-                <div key={ref.id || `ref_${idx}`} className="image-reference-card flex items-center gap-2 rounded-md border p-2">
-                  <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">{idx === 0 ? "图一" : idx === 1 ? "图二" : `图${idx + 1}`}</span>
-                  <CanvasImage src={ref.imageUrl} alt={ref.title || `参考图 ${idx + 1}`} className="h-9 w-9 shrink-0 rounded object-cover border border-[var(--color-rule)] bg-black/40" loading="lazy" decoding="async" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[11px] font-medium text-[var(--color-ink)]">{ref.title || `参考源 ${idx + 1}`}</div>
-                    <div className="mt-0.5 text-[10px] text-[var(--color-muted)]">提示词中的图{idx === 0 ? "一" : idx === 1 ? "二" : idx + 1}</div>
-                  </div>
-                  <button type="button" onClick={() => removeReferenceImage(id, ref.id)} className="studio-control-muted flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors hover:text-[var(--color-bad)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]" title="移除参考图" aria-label={`移除参考图 ${idx + 1}`}><Trash2 className="h-3 w-3" /></button>
-                </div>
-              ))}
-            </div>
-            <p className="text-[10px] leading-relaxed text-[var(--color-muted)]">从左到右固定为图一、图二……；连接节点的先后决定输入顺序。</p>
-          </div>
-        ) : nodeData.params.sourceImageUrl && !nodeData.params.isOutpaint ? (
-          <div className="image-reference-card flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs text-[var(--color-ink-2)]">
-            <span className="image-reference-order flex h-6 w-8 shrink-0 items-center justify-center rounded-md border text-[10px] font-semibold">图一</span>
-            <span className="truncate">继承上游参考图</span>
-            <CanvasImage src={nodeData.params.sourceImageUrl} alt="图一参考图" className="ml-auto h-7 w-7 shrink-0 rounded border border-[var(--color-rule)] object-cover" loading="lazy" decoding="async" />
-          </div>
-        ) : null}
-        {/* Dedicated Outpainting Configuration Panel */}
-        {nodeData.params.isOutpaint && (
-          <div className="p-3 rounded-lg bg-[var(--color-paper-3)] border border-white/20 space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-white">
-              <div className="flex items-center gap-1.5">
-                <Maximize2 className="w-3.5 h-3.5 text-white" />
-                <span>画幅外扩设置 (Outpainting)</span>
-              </div>
-              {nodeData.params.sourceImageUrl && (
-                <div className="flex items-center gap-1.5 text-[10px] text-neutral-400 font-mono">
-                  <span>母图</span>
-                  <CanvasImage
-                    src={nodeData.params.sourceImageUrl}
-                    alt="Outpaint Source"
-                    className="w-4 h-4 rounded object-cover border border-white/30"
+          {(nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl)) ||
+          (nodeData.status === 'idle' && nodeData.annotationPreviewUrl) ? (
+            <div className="node-image-body relative rounded-lg overflow-hidden border border-[var(--color-rule)] group/img bg-[var(--color-paper-3)]">
+              {nodeData.mediaType === 'video' && nodeData.resultVideoUrl ? (
+                <div className="relative w-full overflow-hidden flex items-center justify-center">
+                  <video
+                    src={nodeData.resultVideoUrl}
+                    poster={nodeData.resultImageUrl}
+                    autoPlay
+                    loop
+                    muted={isVideoMuted}
+                    playsInline
+                    className="block w-full object-contain"
                   />
+                  <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-[var(--color-paper)]/90 px-1.5 py-0.5 rounded border border-[var(--color-rule)] text-white text-[10px]">
+                    <button
+                      onClick={() => setIsVideoMuted(!isVideoMuted)}
+                      className="p-0.5 rounded hover:text-white transition-colors"
+                      title={isVideoMuted ? '开声音' : '静音'}
+                    >
+                      {isVideoMuted ? (
+                        <VolumeX className="w-3 h-3 text-[var(--color-muted)]" />
+                      ) : (
+                        <Volume2 className="w-3 h-3 text-[var(--color-accent)]" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              ) : imageError ? (
+                <div className={`w-full flex flex-col items-center justify-center p-6 text-center gap-2.5 bg-neutral-950/90 border border-neutral-700/50 rounded-lg ${aspectStyle}`}>
+                  <AlertTriangle className="w-6 h-6 text-amber-400" />
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-neutral-200">图像未能正常显示</p>
+                    <p className="text-[10px] text-neutral-400 max-w-[280px]">
+                      可能由于外部网络限制或格式异常。可一键重试或替换为离线动图/矢量占位图。
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setImageError(false)}
+                      className="px-2.5 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-medium border border-neutral-700 transition-colors"
+                    >
+                      重试加载
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fallback = PlaceholderGenerator.getFallbackForFormat(
+                          effectiveFormat,
+                          nodeData.params.prompt,
+                          effectiveRatio
+                        );
+                        useCanvasStore.getState().updateNodeData(id, { resultImageUrl: fallback });
+                        setImageError(false);
+                      }}
+                      className="px-2.5 py-1 rounded bg-white text-black hover:bg-neutral-200 text-[11px] font-semibold transition-colors"
+                    >
+                      载入离线高清图
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <CanvasImage
+                  src={renderedImageUrl}
+                  alt={nodeData.params.prompt}
+                  loading="lazy"
+                  decoding="async"
+                  className={`w-full object-contain ${aspectStyle}`}
+                  onLoad={(event) => {
+                    const img = event.currentTarget as HTMLImageElement;
+                    if (img.naturalWidth && img.naturalHeight) {
+                      setImageSize({ width: img.naturalWidth, height: img.naturalHeight });
+                      const ratio = img.naturalWidth / img.naturalHeight;
+                      const nextWidth = Math.round(Math.min(620, Math.max(240, 460 * ratio)));
+                      if (nextWidth !== nodeData.width) useCanvasStore.getState().updateNodeData(id, { width: nextWidth });
+                    }
+                  }}
+                  onError={handleImageLoadError}
+                />
+              )}
+
+              {/* Favorite Star Button */}
+              <button
+                onClick={() => toggleNodeFavorite(id)}
+                className={`absolute top-2 left-2 p-1.5 rounded-lg border transition-colors ${
+                  nodeData.isFavorite
+                    ? 'bg-white border-white text-black shadow-sm'
+                    : 'bg-[var(--color-paper)]/80 border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white opacity-0 group-hover/img:opacity-100'
+                }`}
+                title={nodeData.isFavorite ? '已收藏' : '标星收藏'}
+              >
+                <Star className={`w-3 h-3 ${nodeData.isFavorite ? 'fill-current' : ''}`} />
+              </button>
+
+              {/* Winner Trophy Badge */}
+              {nodeData.isWinner && (
+                <div
+                  className="absolute top-2 left-9 px-2 py-0.5 rounded-md bg-white text-black text-[10px] font-bold shadow-sm flex items-center gap-1 border border-neutral-300 z-10"
+                  title="本次演化优胜方案"
+                >
+                  <Trophy className="w-3 h-3 fill-current text-black" />
+                  <span>优胜方案</span>
+                </div>
+              )}
+
+              {/* Variations / History Iterations Carousel */}
+              {nodeData.variations && nodeData.variations.length > 1 && (
+                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[var(--color-paper)]/95 border border-[var(--color-rule)] text-[10px] text-[var(--color-ink-2)] flex items-center gap-1.5 shadow-lg">
+                  <button
+                    disabled={activeVarIndex <= 0}
+                    onClick={() => switchNodeVariation(id, activeVarIndex - 1)}
+                    className="p-0.5 rounded hover:text-white disabled:opacity-20 transition-colors"
+                    title="上一变体"
+                  >
+                    <ChevronLeft className="w-3 h-3" />
+                  </button>
+                  <span className="font-mono text-white font-bold">
+                    V{activeVarIndex + 1}/{nodeData.variations.length}
+                  </span>
+                  <button
+                    disabled={activeVarIndex >= nodeData.variations.length - 1}
+                    onClick={() => switchNodeVariation(id, activeVarIndex + 1)}
+                    className="p-0.5 rounded hover:text-white disabled:opacity-20 transition-colors"
+                    title="下一变体"
+                  >
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
+
+                  <span className="w-px h-2.5 bg-[var(--color-rule)]" />
+
+                  <button
+                    onClick={() => branchFromVariation(id, activeVarIndex)}
+                    className="flex items-center gap-0.5 text-[var(--color-muted)] hover:text-white transition-colors"
+                    title="另存为独立分支"
+                  >
+                    <GitBranch className="w-3 h-3 text-[var(--color-cool)]" />
+                    <span>分叉</span>
+                  </button>
+                </div>
+              )}
+
+              {nodeData.hasCutout && (
+                <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-[var(--color-ok)] text-black text-[9px] font-semibold flex items-center gap-1">
+                  <CheckCircle className="w-2.5 h-2.5" />
+                  透明通道
                 </div>
               )}
             </div>
-
-            {/* Outpaint Direction Selection */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-neutral-400">
-                <span>扩图方向</span>
-                <span className="text-[10px] font-mono text-white">
-                  {nodeData.params.outpaintDirection || 'all'}
-                </span>
-              </div>
-              <div className="grid grid-cols-5 gap-1">
-                {OUTPAINT_DIRECTIONS.map((dir) => {
-                  const isSel = (nodeData.params.outpaintDirection || 'all') === dir.value;
-                  return (
-                    <button
-                      key={dir.value}
-                      type="button"
-                      onClick={() => updateParams(id, { outpaintDirection: dir.value })}
-                      className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center font-medium ${
-                        isSel
-                          ? 'bg-white text-black font-bold border-white shadow-sm'
-                          : 'bg-black/40 text-neutral-400 hover:text-white border-white/10'
-                      }`}
-                    >
-                      {dir.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Outpaint Scale / Ratio Selection */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-neutral-400">
-                <span>扩图大小 / 画幅</span>
-                <span className="text-[10px] font-mono text-white">
-                  {nodeData.params.outpaintScale || '1.5x'}
-                </span>
-              </div>
-              <div className="grid grid-cols-5 gap-1">
-                {OUTPAINT_SCALES.map((sc) => {
-                  const isSel = (nodeData.params.outpaintScale || '1.5x') === sc.value;
-                  return (
-                    <button
-                      key={sc.value}
-                      type="button"
-                      onClick={() => updateParams(id, { outpaintScale: sc.value })}
-                      className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center font-mono font-medium ${
-                        isSel
-                          ? 'bg-white text-black font-bold border-white shadow-sm'
-                          : 'bg-black/40 text-neutral-400 hover:text-white border-white/10'
-                      }`}
-                    >
-                      {sc.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Prompt Input Area */}
-        <div className="flex flex-col gap-2">
-          {/* Model Selector Strip */}
-          <div className="relative order-3 h-0" ref={modelMenuRef}>
-            <div className="hidden">
-              <div className="flex items-center gap-2 min-w-0">
-                <Cpu className="w-3.5 h-3.5 text-white/80 shrink-0" />
-                <div className="flex flex-col min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] text-[var(--color-muted)] leading-none">生图模型:</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowModelMenu(!showModelMenu)}
-                      className="text-xs font-mono font-medium text-white hover:text-cyan-300 transition-colors flex items-center gap-1 truncate text-left"
-                      title={`当前节点生图模型: ${currentModel} (点击切换)`}
-                    >
-                      <span className="truncate max-w-[170px]">{currentModel}</span>
-                      <ChevronDown className={`w-3 h-3 text-[var(--color-muted)] transition-transform shrink-0 ${showModelMenu ? 'rotate-180' : ''}`} />
-                    </button>
-                  </div>
+          ) : nodeData.status === 'generating' ? (
+            <div
+              className={`node-image-body w-full rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] flex flex-col items-center justify-center p-6 gap-3 ${aspectStyle}`}
+            >
+              <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule)] border-t-white animate-spin" />
+              <div className="text-center space-y-1 px-4">
+                <p className="text-xs text-[var(--color-ink-2)] font-medium">
+                  {nodeData.statusText || `深度扩散渲染中... ${nodeData.progress || 30}%`}
+                </p>
+                <div className="w-40 h-1 bg-[var(--color-paper-2)] rounded-full overflow-hidden mx-auto">
+                  <div
+                    className="h-full w-full origin-left bg-[var(--color-accent)] transition-transform duration-300"
+                    style={{ transform: `scaleX(${Math.max(0, Math.min(100, nodeData.progress || 30)) / 100})` }}
+                  />
                 </div>
               </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={isFetchingModels}
-                  onClick={handlePullOnlineModels}
-                  className="p-1 rounded text-[var(--color-muted)] hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50"
-                  title="从已填写的 API Key 在线拉取/检测模型"
-                >
-                  <RefreshCw className={`w-3 h-3 ${isFetchingModels ? 'animate-spin text-white' : ''}`} />
-                </button>
-              </div>
             </div>
+          ) : nodeData.status === 'error' ? (
+            <div className="node-image-body p-3.5 rounded-lg bg-[var(--color-bad-soft)] border border-[var(--color-bad)]/30 flex flex-col items-center text-center gap-1.5">
+              <AlertTriangle className="w-5 h-5 text-[var(--color-bad)]" />
+              <p className="text-xs text-[var(--color-bad)] font-medium">生成遇到异常</p>
+              <p className="text-[11px] text-[var(--color-muted)] max-w-xs">{nodeData.error}</p>
+            </div>
+          ) : (
+            <div className="node-image-body flex min-h-[260px] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--color-rule-2)] bg-[var(--color-paper-2)] p-6 text-center">
+              <ImageIcon className="h-6 w-6 text-[var(--color-muted)]" />
+              <p className="text-xs font-medium text-[var(--color-ink-2)]">空白图片节点</p>
+            </div>
+          )}
+        </div>
 
-            {/* Model Dropdown Menu */}
-            {showModelMenu && (
-              <div
-                onWheel={(e) => e.stopPropagation()}
-                onWheelCapture={(e) => e.stopPropagation()}
-                className="nowheel nodrag nopan absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl bg-[var(--color-paper-2)]/98 backdrop-blur-xl border border-[var(--color-rule)] p-2.5 shadow-2xl text-xs space-y-2 animate-in fade-in-0 duration-150"
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between pb-1.5 border-b border-white/10 text-[11px] text-[var(--color-muted)]">
-                  <span>选择生图模型</span>
+        {selected &&
+          createPortal(
+            <div
+              data-testid="node-composer"
+              className="node-composer fixed bottom-5 left-1/2 z-40 w-[min(560px,calc(100vw-24px))] -translate-x-1/2 rounded-xl border border-[var(--color-rule-2)] bg-[var(--color-paper-2)] p-2.5 shadow-[0_20px_50px_var(--color-label-shadow)]"
+            >
+              {/* 参考图：顺序即输入契约，收成一行紧凑胶囊 */}
+              {orderedReferenceImages.length > 0 && !nodeData.params.isOutpaint ? (
+                <div className="mb-2 flex flex-wrap items-center gap-1.5" aria-label="参考图">
+                  {orderedReferenceImages.map((ref, idx) => (
+                    <div
+                      key={ref.id || `ref_${idx}`}
+                      className="flex h-8 max-w-full items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1 pl-1.5 pr-1"
+                    >
+                      <span className="shrink-0 font-mono text-[10px] text-[var(--color-muted)]">
+                        {idx === 0 ? '图一' : idx === 1 ? '图二' : `图${idx + 1}`}
+                      </span>
+                      <CanvasImage
+                        src={ref.imageUrl}
+                        alt={ref.title || `参考图 ${idx + 1}`}
+                        className="h-5 w-5 shrink-0 rounded border border-[var(--color-rule)] object-cover"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                      <span className="max-w-[92px] truncate text-[10px] text-[var(--color-ink-2)]">
+                        {ref.title || `参考源 ${idx + 1}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeReferenceImage(id, ref.id)}
+                        className="rounded p-0.5 text-[var(--color-muted)] transition-colors hover:text-[var(--color-bad)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                        title="移除参考图"
+                        aria-label={`移除参考图 ${idx + 1}`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : nodeData.params.sourceImageUrl && !nodeData.params.isOutpaint ? (
+                <div className="mb-2 flex w-fit max-w-full items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1 pl-1.5 pr-2">
+                  <span className="font-mono text-[10px] text-[var(--color-muted)]">图一</span>
+                  <CanvasImage
+                    src={nodeData.params.sourceImageUrl}
+                    alt="图一参考图"
+                    className="h-5 w-5 shrink-0 rounded border border-[var(--color-rule)] object-cover"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <span className="truncate text-[10px] text-[var(--color-ink-2)]">继承上游参考图</span>
+                </div>
+              ) : null}
+
+              {/* 扩图画幅配置：仅在扩图节点出现 */}
+              {nodeData.params.isOutpaint && (
+                <div className="mb-2 space-y-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--color-ink-2)]">
+                      <Maximize2 className="h-3 w-3" />
+                      <span>画幅外扩</span>
+                    </div>
+                    <span className="font-mono text-[10px] text-[var(--color-muted)]">
+                      {(nodeData.params.outpaintDirection || 'all')} · {(nodeData.params.outpaintScale || '1.5x')}
+                    </span>
+                  </div>
+                  <div className="node-param-grid node-param-grid--five">
+                    {OUTPAINT_DIRECTIONS.map((dir) => (
+                      <NodeParamOption
+                        key={dir.value}
+                        selected={(nodeData.params.outpaintDirection || 'all') === dir.value}
+                        onClick={() => updateParams(id, { outpaintDirection: dir.value })}
+                      >
+                        {dir.label}
+                      </NodeParamOption>
+                    ))}
+                  </div>
+                  <div className="node-param-grid node-param-grid--five">
+                    {OUTPAINT_SCALES.map((sc) => (
+                      <NodeParamOption
+                        key={sc.value}
+                        selected={(nodeData.params.outpaintScale || '1.5x') === sc.value}
+                        onClick={() => updateParams(id, { outpaintScale: sc.value })}
+                      >
+                        {sc.label}
+                      </NodeParamOption>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 提示词：浮层里占最大面积 */}
+              <textarea
+                value={promptInput}
+                onChange={handlePromptChange}
+                onMouseDown={(event) => event.stopPropagation()}
+                placeholder="描述你想生成的画面…（Ctrl + Enter 生成）"
+                rows={3}
+                aria-label="提示词"
+                className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-xs leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                    handleGenerate(event as any);
+                  }
+                }}
+              />
+
+              {/* 矩阵语法 */}
+              {matrixResult.hasMatrix && matrixResult.totalCombinations > 1 && (
+                <div className="mt-2 flex items-center justify-between rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1.5 text-[11px]">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <LayoutGrid className="h-3 w-3 shrink-0 text-[var(--color-muted)]" />
+                    <span className="truncate text-[var(--color-ink-2)]">
+                      矩阵 {matrixResult.slots.length} 槽位 · {matrixResult.totalCombinations} 组合
+                    </span>
+                  </div>
                   <button
                     type="button"
-                    onClick={handlePullOnlineModels}
-                    disabled={isFetchingModels}
-                    className="text-[10px] text-white/80 hover:text-white flex items-center gap-1 transition-colors"
+                    onClick={() => setShowMatrixModal(true)}
+                    className="shrink-0 rounded border border-[var(--color-rule-2)] px-2 py-0.5 text-[10px] text-[var(--color-ink)] transition-colors hover:bg-[var(--color-toolbar-hover)]"
                   >
-                    <DownloadCloud className="w-3 h-3" />
-                    <span>{isFetchingModels ? '拉取中...' : '在线拉取'}</span>
+                    展开
                   </button>
                 </div>
+              )}
 
-                {/* Online models from API Key (if any) */}
-                {availableImageModels && availableImageModels.length > 0 ? (
-                  <div>
-                    <div className="text-[10px] text-[var(--color-cool)] font-mono font-medium px-1 mb-1">
-                      在线检测模型库 ({availableImageModels.length})
-                    </div>
-                    <div
-                      onWheel={(e) => e.stopPropagation()}
-                      onWheelCapture={(e) => e.stopPropagation()}
-                      className="nowheel nodrag nopan max-h-48 overflow-y-auto space-y-0.5 pr-1 custom-scrollbar"
+              {promptOverrides.ratio && (
+                <div className="mt-2 flex items-center gap-1.5 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 font-mono text-[10px] text-[var(--color-ink-2)]">
+                  <Sparkles className="h-3 w-3 shrink-0 text-[var(--color-muted)]" />
+                  <span className="truncate">词控优先：画幅比例 ({promptOverrides.ratio})</span>
+                </div>
+              )}
+
+              {/* 四个参数模块依次排列：模型 / 比例 / 质量 / 格式 */}
+              <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-[1.45fr_0.85fr_0.9fr_0.9fr]">
+                <NodeParamChip label="模型" value={currentModel} width={280} contentLabel="生图模型">
+                  <div className="mb-1.5 flex items-center justify-between px-1">
+                    <span className="text-[10px] text-[var(--color-muted)]">选择生图模型</span>
+                    <button
+                      type="button"
+                      onClick={handlePullOnlineModels}
+                      disabled={isFetchingModels}
+                      className="flex items-center gap-1 text-[10px] text-[var(--color-ink-2)] transition-colors hover:text-[var(--color-ink)] disabled:opacity-50"
                     >
-                      {availableImageModels.map((m) => {
-                        const isCur = currentModel === m;
-                        return (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => handleModelChange(m)}
-                            className={`w-full px-2 py-1.5 rounded text-left font-mono text-[11px] flex items-center justify-between transition-colors ${
-                              isCur
-                                ? 'bg-white text-black font-semibold shadow-sm'
-                                : 'text-[var(--color-ink)] hover:bg-white/10'
-                            }`}
+                      <DownloadCloud className="h-3 w-3" />
+                      <span>{isFetchingModels ? '拉取中…' : '在线拉取'}</span>
+                    </button>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto pr-0.5">
+                    {availableImageModels && availableImageModels.length > 0 ? (
+                      <div className="space-y-0.5">
+                        {availableImageModels.map((model) => (
+                          <NodeParamOption
+                            key={model}
+                            variant="row"
+                            selected={currentModel === model}
+                            onClick={() => handleModelChange(model)}
                           >
-                            <span className="truncate">{m}</span>
-                            {isCur && <Check className="w-3 h-3 text-black shrink-0 ml-1" />}
-                          </button>
-                        );
-                      })}
-                    </div>
+                            {model}
+                          </NodeParamOption>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="rounded-md border border-dashed border-[var(--color-rule)] px-2 py-3 text-center text-[10px] leading-relaxed text-[var(--color-muted)]">
+                        还没有拉取到在线模型
+                        <br />
+                        点击上方「在线拉取」，或在下方直接输入模型名
+                      </p>
+                    )}
                   </div>
-                ) : (
-                  <div className="px-2 py-2.5 text-center text-[10px] text-neutral-400 bg-white/5 rounded-lg border border-dashed border-white/10">
-                    暂未拉取到在线模型，点击右上角「在线拉取」或在下方直接输入模型名称
-                  </div>
-                )}
-
-                {/* Custom Model Input */}
-                <div className="pt-1.5 border-t border-white/10">
                   <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (customModelText.trim()) {
-                        handleModelChange(customModelText.trim());
-                      }
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (customModelText.trim()) handleModelChange(customModelText.trim());
                     }}
-                    className="flex items-center gap-1"
+                    className="mt-1.5 flex items-center gap-1 border-t border-[var(--color-rule)] pt-1.5"
                   >
                     <input
                       type="text"
                       value={customModelText}
-                      onChange={(e) => setCustomModelText(e.target.value)}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      placeholder="手动输入任意自定义模型..."
-                      className="flex-1 bg-black/50 border border-white/15 rounded px-2 py-1 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-white/50 select-text nodrag nopan"
+                      onChange={(event) => setCustomModelText(event.target.value)}
+                      onMouseDown={(event) => event.stopPropagation()}
+                      placeholder="自定义模型名…"
+                      aria-label="自定义模型名"
+                      className="min-w-0 flex-1 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 font-mono text-[11px] text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan"
                     />
                     <button
                       type="submit"
                       disabled={!customModelText.trim()}
-                      className="px-2 py-1 rounded bg-white text-black font-semibold text-[10px] hover:bg-slate-200 disabled:opacity-30 shrink-0"
+                      className="shrink-0 rounded border border-[var(--color-rule-2)] px-2 py-1 text-[10px] text-[var(--color-ink)] transition-colors hover:bg-[var(--color-toolbar-hover)] disabled:opacity-40"
                     >
                       确定
                     </button>
                   </form>
-                </div>
-              </div>
-            )}
-          </div>
+                </NodeParamChip>
 
-                    <div className="order-2 flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowAdvanced(true)}
-              className="flex items-center gap-1 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 text-[10px] text-[var(--color-ink-2)] transition-colors hover:text-white"
-              title="选择画幅比例"
-            >
-            <button
-              type="button"
-              data-model-chip="true"
-              onClick={() => setShowModelMenu(!showModelMenu)}
-              className="flex items-center gap-1 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 text-[10px] text-[var(--color-ink-2)] transition-colors hover:text-white"
-              title={`生图模型: ${currentModel}（点击切换）`}
-            >
-              <span className="text-[var(--color-muted)]">模型</span>
-              <span className="max-w-[110px] truncate font-mono text-[var(--color-ink)]">{currentModel}</span>
-              <ChevronDown className={`h-3 w-3 shrink-0 text-[var(--color-muted)] transition-transform ${showModelMenu ? 'rotate-180' : ''}`} />
-            </button>
-              <span className="text-[var(--color-muted)]">比例</span>
-              <span className="font-mono text-[var(--color-ink)]">{effectiveRatio}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] transition-colors ${showAdvanced ? 'border-white bg-white text-black' : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-ink-2)] hover:text-white'}`}
-              title="画质、分辨率、输出格式与模型专用参数"
-            >
-              <Sliders className="h-3 w-3" />
-              <span>参数</span>
-            </button>
-            <span className="ml-auto font-mono text-[10px] text-[var(--color-muted)]">Ctrl + Enter 生成</span>
-          </div>
-
-          <textarea
-            value={promptInput}
-            onChange={handlePromptChange}
-            onMouseDown={(e) => e.stopPropagation()}
-            placeholder="描述你想生成的画面…（Ctrl + Enter 直接生成）"
-            rows={5}
-            className="order-1 min-h-[116px] w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5 text-xs text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-white/50 focus:outline-none font-sans select-text nodrag nopan nowheel"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                handleGenerate(e as any);
-              }
-            }}
-          />
-
-          {/* Matrix Syntax Pill */}
-          {matrixResult.hasMatrix && matrixResult.totalCombinations > 1 && (
-            <div className="order-4 flex items-center justify-between rounded-lg border border-[var(--color-cool)]/30 bg-[var(--color-paper-3)] p-2 text-[11px]">
-              <div className="flex items-center gap-1.5 truncate">
-                <Sparkles className="w-3 h-3 text-[var(--color-cool)] shrink-0" />
-                <span className="font-medium text-[var(--color-cool)]">
-                  矩阵语法: {matrixResult.slots.length} 槽位 · {matrixResult.totalCombinations} 组合
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowMatrixModal(true)}
-                className="flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--color-cool)] text-black font-semibold text-[11px] shrink-0"
-              >
-                <LayoutGrid className="w-3 h-3" />
-                <span>展开</span>
-              </button>
-            </div>
-          )}
-
-          {/* Prompt Priority Active Notice */}
-          {promptOverrides.ratio && (
-            <div className="order-5 flex items-center gap-1.5 rounded border border-white/20 bg-[var(--color-paper-3)] px-2 py-1 font-mono text-[10px] text-white">
-              <Sparkles className="w-3 h-3 shrink-0 text-white/80" />
-              <div className="truncate">
-                <span>词控优先: </span>
-                <span>画幅比例({promptOverrides.ratio})</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Advanced Parameter Drawer */}
-        {showAdvanced && (
-          <div className="space-y-3 pt-2.5 border-t border-[var(--color-rule)] text-xs">
-            {/* Aspect Ratio Selector */}
-            <div>
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted)] mb-1">
-                <span>画幅比例</span>
-                {promptOverrides.ratio && (
-                  <span className="text-[10px] text-white font-mono font-medium">优先: {effectiveRatio}</span>
-                )}
-              </div>
-              <div className="grid grid-cols-3 gap-1">
-                {RATIO_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    onClick={() => handleRatioChange(opt.value)}
-                    className={`py-1 px-1 text-[10px] rounded border transition-colors truncate text-center ${
-                      nodeData.params.aspectRatio === opt.value
-                        ? 'bg-[var(--color-paper-3)] border-white text-white font-semibold shadow-sm'
-                        : 'bg-[var(--color-paper-3)]/50 border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Resolution and model-native output format */}
-            <div className="image-output-controls border-t border-[var(--color-rule)] pt-3">
-              <section className="image-output-controls__group">
-                <div className="image-output-controls__heading">
-                  <span>模型质量档</span>
-                  <span className="image-output-controls__value">{effectiveQuality.toUpperCase()}</span>
-                </div>
-                <div role="group" aria-label="模型质量档" className="image-output-controls__choices image-output-controls__choices--quality">
-                  {qualityOptions.map((quality) => (
-                    <button
-                      key={quality}
-                      type="button"
-                      aria-pressed={nodeData.params.quality === quality}
-                      onClick={() => handleQualityChange(quality)}
-                      className={`image-output-control ${nodeData.params.quality === quality ? 'is-selected' : ''}`}
-                    >
-                      {quality.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              <div className="image-output-controls__split">
-                <section className="image-output-controls__group">
-                  <div className="image-output-controls__heading">
-                    <span>输出分辨率</span>
-                    <span className="image-output-controls__value">{effectiveResolution}</span>
-                  </div>
-                  <div role="group" aria-label="输出分辨率" className="image-output-controls__choices image-output-controls__choices--resolution">
-                    {(['1K', '2K', '4K'] as ImageResolution[]).map((resolution) => {
-                      const supported = effectiveEngine === 'local' || (modelCapabilities?.resolutions?.length ? modelCapabilities.resolutions.includes(resolution) : modelCapabilities ? resolution === '1K' : true);
-                      const selectedResolution = (nodeData.params.resolution || '1K') === resolution;
-                      return (
-                        <button
-                          key={resolution}
-                          type="button"
-                          aria-pressed={selectedResolution}
-                          disabled={!supported}
-                          onClick={() => handleResolutionChange(resolution)}
-                          className={`image-output-control ${selectedResolution ? 'is-selected' : ''}`}
-                          title={supported ? modelCapabilities?.resolutions?.includes(resolution) ? '模型元数据确认支持 ' + resolution : effectiveEngine === 'local' ? '向本地引擎提交对应画布尺寸' : '将向服务提交实际像素尺寸；若模型不支持会显示接口错误' : '当前模型能力未声明此分辨率'}
-                        >
-                          {resolution}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                <section className="image-output-controls__group">
-                  <div className="image-output-controls__heading">
-                    <span>输出格式</span>
-                    <span className="image-output-controls__value">{nodeData.params.outputFormat === 'auto' ? 'AUTO' : effectiveFormat.toUpperCase()}</span>
-                  </div>
-                  <div role="group" aria-label="输出格式" className="image-output-controls__choices image-output-controls__choices--formats">
-                    <button
-                      type="button"
-                      aria-pressed={nodeData.params.outputFormat === 'auto'}
-                      onClick={() => handleFormatChange('auto')}
-                      className={`image-output-control ${nodeData.params.outputFormat === 'auto' ? 'is-selected' : ''}`}
-                    >
-                      AUTO
-                    </button>
-                    {formatOptions.map((format) => (
-                      <button
-                        key={format}
-                        type="button"
-                        aria-pressed={nodeData.params.outputFormat !== 'auto' && nodeData.params.outputFormat === format}
-                        onClick={() => handleFormatChange(format)}
-                        className={`image-output-control ${nodeData.params.outputFormat !== 'auto' && nodeData.params.outputFormat === format ? 'is-selected' : ''}`}
+                <NodeParamChip
+                  label="比例"
+                  value={ratioLabel}
+                  width={240}
+                  popoverClassName="node-param-popover--grid"
+                  contentLabel="图片比例"
+                >
+                  <div className="node-param-grid node-param-grid--three">
+                    {RATIO_OPTIONS.map((option) => (
+                      <NodeParamOption
+                        key={option.value}
+                        title={option.title}
+                        selected={nodeData.params.aspectRatio === option.value}
+                        onClick={() => handleRatioChange(option.value)}
                       >
-                        {format.toUpperCase()}
-                      </button>
+                        {option.label}
+                      </NodeParamOption>
                     ))}
                   </div>
-                </section>
-              </div>
-            </div>
+                </NodeParamChip>
 
-            <details className="border-t border-[var(--color-rule)] pt-2.5">
-              <summary className="cursor-pointer text-[11px] font-medium text-[var(--color-ink-2)]">模型专用参数 {modelCapabilities?.parameters?.length ? `(${modelCapabilities.parameters.join(', ')})` : '(JSON)'}</summary>
-              <p className="mt-1 text-[10px] text-[var(--color-muted)]">仅在服务未返回模型能力时，为本节点声明 formats、resolutions、qualities 和参数映射。4K 将作为真实尺寸/模型参数发送，不靠提示词注入。</p>
-              <label className="mt-2 block text-[10px] text-[var(--color-ink-2)]">本节点模型能力 (JSON)</label>
-              <textarea aria-label="本节点模型能力 JSON" value={capabilityDraft} onChange={(event) => setCapabilityDraft(event.target.value)} onBlur={handleCapabilitiesBlur} onMouseDown={(event) => event.stopPropagation()} rows={4} placeholder={'{\"formats\":[\"png\",\"webp\"],\"resolutions\":[\"1K\",\"2K\",\"4K\"],\"parameters\":[\"size\",\"quality\",\"output_format\"]}'} className="mt-1 w-full rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2 font-mono text-[10px] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-focus)] nodrag nopan nowheel" spellCheck={false} />
-              <textarea aria-label="模型专用参数 JSON" value={providerOptionsDraft} onChange={(event) => setProviderOptionsDraft(event.target.value)} onBlur={handleProviderOptionsBlur} onMouseDown={(event) => event.stopPropagation()} rows={3} className="mt-2 w-full rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2 font-mono text-[10px] text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-focus)] nodrag nopan nowheel" spellCheck={false} />
-            </details>
-
-            {/* Compute Engine Selector */}
-            <div className="pt-2 border-t border-[var(--color-rule)]">
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-muted)] mb-1">
-                <span className="flex items-center gap-1">
-                  <Cpu className="w-3 h-3 text-[var(--color-muted)]" />
-                  算力执行引擎
-                </span>
-                <span className="text-[10px] text-[var(--color-ink-2)] font-mono">
-                  {effectiveEngine === 'local' ? '本地 ComfyUI' : '云端 API'}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleEngineChange('cloud')}
-                  className={`py-1.5 px-2 text-[10px] rounded border transition-colors flex items-center justify-center gap-1.5 ${
-                    effectiveEngine === 'cloud'
-                      ? 'bg-[var(--color-paper-3)] border-white text-white font-semibold shadow-sm'
-                      : 'bg-[var(--color-paper-3)]/40 border-[var(--color-rule)] text-[var(--color-muted)]'
-                  }`}
+                <NodeParamChip
+                  label="质量"
+                  value={qualityLabel}
+                  width={220}
+                  popoverClassName="node-param-popover--grid"
+                  contentLabel="图片质量"
                 >
-                  <Cloud className="w-3 h-3" />
-                  <span>云端 API</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleEngineChange('local')}
-                  className={`py-1.5 px-2 text-[10px] rounded border transition-colors flex items-center justify-center gap-1.5 ${
-                    effectiveEngine === 'local'
-                      ? 'bg-[var(--color-paper-3)] border-[var(--color-cool)] text-[var(--color-cool)] font-medium'
-                      : 'bg-[var(--color-paper-3)]/40 border-[var(--color-rule)] text-[var(--color-muted)]'
-                  }`}
+                  <div
+                    className="node-param-grid"
+                    style={{ gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, qualityOptions.length))}, minmax(0, 1fr))` }}
+                  >
+                    {qualityOptions.map((quality) => (
+                      <NodeParamOption
+                        key={quality}
+                        selected={nodeData.params.quality === quality}
+                        onClick={() => handleQualityChange(quality)}
+                      >
+                        {quality.toUpperCase()}
+                      </NodeParamOption>
+                    ))}
+                  </div>
+                </NodeParamChip>
+
+                <NodeParamChip
+                  label="格式"
+                  value={formatLabel}
+                  width={formatChipWidth}
+                  align="right"
+                  popoverClassName="node-param-popover--grid"
+                  contentLabel="图片格式"
                 >
-                  <Zap className="w-3 h-3" />
-                  <span>本地 ComfyUI</span>
+                  <div
+                    className="node-param-grid"
+                    style={{ gridTemplateColumns: `repeat(${formatOptions.length + 1}, minmax(0, 1fr))` }}
+                  >
+                    <NodeParamOption
+                      selected={nodeData.params.outputFormat === 'auto'}
+                      onClick={() => handleFormatChange('auto')}
+                    >
+                      AUTO
+                    </NodeParamOption>
+                    {formatOptions.map((format) => (
+                      <NodeParamOption
+                        key={format}
+                        selected={nodeData.params.outputFormat !== 'auto' && nodeData.params.outputFormat === format}
+                        onClick={() => handleFormatChange(format)}
+                      >
+                        {format.toUpperCase()}
+                      </NodeParamOption>
+                    ))}
+                  </div>
+                </NodeParamChip>
+              </div>
+
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <span className="font-mono text-[10px] text-[var(--color-muted)]">Ctrl + Enter</span>
+                <button
+                  onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
+                  className="image-generation-primary-action flex h-8 items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 text-[11px] font-semibold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                >
+                  {nodeData.status === 'generating' ? (
+                    <>
+                      <Square className="h-3 w-3 fill-current" />
+                      <span>中断生成</span>
+                    </>
+                  ) : nodeData.status === 'success' ? (
+                    <>
+                      <RefreshCw className="h-3 w-3" />
+                      <span>重新出图</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-3 w-3" />
+                      <span>立即生成</span>
+                    </>
+                  )}
                 </button>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* Primary Action Button */}
-        <button
-          onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
-          disabled={false}
-          className="image-generation-primary-action w-full py-2.5 px-4 rounded-lg bg-white text-black hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-50 disabled:hover:bg-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-white"
-        >
-          {nodeData.status === 'generating' ? (
-            <>
-              <Square className="w-3 h-3 fill-current" />
-              <span>中断生成</span>
-            </>
-          ) : nodeData.status === 'success' ? (
-            <>
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>重新出图</span>
-            </>
-          ) : (
-            <>
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>立即生成图像 (Ctrl+Enter)</span>
-            </>
+            </div>,
+            document.body
           )}
-        </button>
-          </div>
-        ), document.body)}
-
       </div>
 
       {/* Downstream Connector (Source Handle) */}
@@ -1525,11 +1270,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
       {/* Matrix Modal */}
       {showMatrixModal && (
-        <MatrixModal
-          isOpen={showMatrixModal}
-          onClose={() => setShowMatrixModal(false)}
-          nodeId={id}
-        />
+        <MatrixModal isOpen={showMatrixModal} onClose={() => setShowMatrixModal(false)} nodeId={id} />
       )}
     </div>
   );

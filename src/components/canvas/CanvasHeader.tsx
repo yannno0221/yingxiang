@@ -160,7 +160,6 @@ const CanvasHeaderComponent: React.FC = () => {
       x: 350 + Math.random() * 80,
       y: 180 + Math.random() * 80,
       prompt: '',
-      title: '空间生图框',
     });
   };
 

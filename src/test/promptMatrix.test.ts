@@ -168,16 +168,20 @@ describe('Prompt Matrix & Permutation Expander System', () => {
       expect(childNodes[2].data.params.prompt).toBe('A solarpunk garden with neon flowers');
       expect(childNodes[3].data.params.prompt).toBe('A solarpunk garden with giant sunflowers');
 
-      // Verify parentId reference
-      childNodes.forEach((c) => {
+      // Verify parentId reference and default numbering
+      childNodes.forEach((c, index) => {
         expect(c.data.parentId).toBe(parentId);
         expect(c.data.frameId).toBe(res.frameId);
+        expect(c.data.title).toBe(`图片节点 ${index + 1}`);
       });
 
-      // Verify edges
+      // Verify edges are plain themed lines without text badges
       const edges = state.edges.filter((e) => e.source === parentId);
       expect(edges).toHaveLength(4);
-      expect(edges[0].label).toContain('矩阵 #1');
+      edges.forEach((edge) => {
+        expect(edge.label).toBeUndefined();
+        expect(edge.style?.stroke).toBe('var(--color-edge)');
+      });
 
       // Verify Frame node
       const frameNode = state.nodes.find((n) => n.id === res.frameId);
@@ -185,6 +189,7 @@ describe('Prompt Matrix & Permutation Expander System', () => {
       expect(frameNode?.type).toBe('groupFrameNode');
       expect(frameNode?.data.color).toBe('cyan');
       expect(frameNode?.data.childNodeIds).toHaveLength(4);
+      expect(frameNode?.data.title).toBe('提示词矩阵 (4 变体)');
     });
 
     it('supports undoing the entire matrix expansion in a single step', () => {

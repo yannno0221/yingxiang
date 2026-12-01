@@ -112,6 +112,7 @@ export interface CanvasState {
     y?: number;
     title?: string;
     inputImageUrl?: string;
+    prompt?: string;
     extractedPrompt?: string;
     extractedPromptZh?: string;
     parentId?: string;
@@ -211,6 +212,8 @@ let historyFuture: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
  * 这里追加进程内单调序号 + 36 进制随机后缀，保证同一会话绝对唯一。
  */
 let entitySequence = 0;
+/** 文本节点从上游图片衍生时的默认指令（与手动创建的空文本节点区分） */
+export const TEXT_REVERSE_DEFAULT_PROMPT = '根据此图反推出提示词';
 /** 未指定名称时的默认标题：图片节点 1 / 文本节点 1 …… 自动取最小可用序号 */
 const nextNodeTitle = (nodes: Array<any>, prefix: string): string => {
   const used = new Set(nodes.map((node) => String(node?.data?.title || '').trim()));
@@ -274,8 +277,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       prompt: '',
       parentId: sourceNodeId,
       sourceImageUrl: sourceNode.data.resultImageUrl,
-      title: '区域标注 - ' + sourceNode.data.title.replace(/ \(Root\)| \(Child\)/g, '').slice(0, 10),
-      edgeLabel: '🖍️ 区域标注',
     });
     get().updateNodeData(childId, {
       annotationMaskDataUrl: draft.maskDataUrl,
@@ -540,18 +541,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
       const existingIndex = existingRefs.findIndex((reference) => reference.sourceNodeId === connection.source);
       let newRole: ReferenceConditionType = 'style';
-      let edgeLabel = '图一参考';
-      if (sourceNode?.type === 'textNode') {
-        edgeLabel = '提示词注入';
-      } else if (targetNode?.type === 'textNode') {
-        edgeLabel = '视觉反推源';
-      } else if (isSketch) {
-        newRole = 'composition';
-        edgeLabel = '草图参考 · 图一';
-      } else {
-        const order = existingIndex >= 0 ? existingIndex + 1 : existingRefs.length + 1;
-        edgeLabel = order === 1 ? '图一参考' : '图二参考';
-      }
+      if (isSketch) newRole = 'composition';
 
       if (existingIndex >= 0) {
         if (refImgUrl) existingRefs[existingIndex].imageUrl = refImgUrl;
@@ -573,11 +563,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           ...connection,
           type: settings.canvasEdgeType || 'smoothstep',
           animated: settings.canvasEdgeAnimated ?? true,
-          style: { stroke: sourceNode?.type === 'textNode' ? 'var(--color-edge-active)' : 'var(--color-edge)', strokeWidth: 2.5 },
-          label: edgeLabel,
-          labelStyle: { fill: 'var(--color-ink)', fontSize: 10, fontWeight: 500 },
-          labelBgStyle: { fill: 'var(--color-paper-3)', fillOpacity: 0.95, rx: 6, ry: 6 },
-          labelBgPadding: [6, 4] as [number, number],
+          style: { stroke: sourceNode?.type === 'textNode' ? 'var(--color-edge-active)' : 'var(--color-edge)', strokeWidth: 2 },
         },
         state.edges
       );
@@ -592,6 +578,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
                 ...node.data,
                 parentId: connection.source,
                 inputImageUrl: srcImg || (node.data as any).inputImageUrl,
+                prompt: (node.data as any).prompt || TEXT_REVERSE_DEFAULT_PROMPT,
               },
             };
           }
@@ -774,13 +761,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             id: `edge-${parentId}-${id}`,
             source: parentId,
             target: id,
+            sourceHandle: 'source',
+            targetHandle: 'target',
             type: settings.canvasEdgeType || 'smoothstep',
             animated: settings.canvasEdgeAnimated ?? true,
-            style: { stroke: 'rgba(255, 255, 255, 0.55)', strokeWidth: 2.5 },
-            label: options.edgeLabel || undefined,
-            labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 500 },
-            labelBgStyle: { fill: '#0c0f17', fillOpacity: 0.95, rx: 6, ry: 6 },
-            labelBgPadding: [6, 4] as [number, number],
+            style: { stroke: 'var(--color-edge)', strokeWidth: 2 },
           },
         ];
       }
@@ -867,19 +852,39 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       targetY = (-vp.y + 160 + Math.random() * 60) / (vp.zoom || 1);
     }
 
+    const existingNodes = get().nodes;
+    const parentNode = params.parentId ? existingNodes.find((n) => n.id === params.parentId) : undefined;
+    const resolvedInputImageUrl =
+      params.inputImageUrl ||
+      (parentNode?.data?.resultImageUrl as string | undefined) ||
+      (parentNode?.data?.params?.sourceImageUrl as string | undefined) ||
+      (parentNode?.data?.sketchDataUrl as string | undefined);
+    const derivedFromImage = Boolean(
+      params.parentId &&
+        (resolvedInputImageUrl || parentNode?.type === 'imageNode' || parentNode?.type === 'sketchNode')
+    );
+    const resolvedPrompt =
+      params.prompt !== undefined
+        ? params.prompt
+        : derivedFromImage
+        ? TEXT_REVERSE_DEFAULT_PROMPT
+        : '';
+
     const newTextNode: Node<any> = {
       id,
       type: 'textNode',
       position: { x: targetX, y: targetY },
       data: {
-        title: params.title || nextNodeTitle(get().nodes, '文本节点'),
-        inputImageUrl: params.inputImageUrl,
+        title: params.title || nextNodeTitle(existingNodes, '文本节点'),
+        inputImageUrl: resolvedInputImageUrl,
+        prompt: resolvedPrompt,
         extractedPrompt: params.extractedPrompt || '',
         extractedPromptZh: params.extractedPromptZh || '',
+        hasRun: false,
         status: 'idle',
         model: settings.textModel || 'gpt-4o',
-        width: 420,
-        height: 560,
+        width: 320,
+        height: 180,
         createdAt: Date.now(),
         parentId: params.parentId,
       },
@@ -894,13 +899,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             id: `edge-${params.parentId}-${id}`,
             source: params.parentId,
             target: id,
+            sourceHandle: 'source',
+            targetHandle: 'target',
             type: settings.canvasEdgeType || 'smoothstep',
             animated: settings.canvasEdgeAnimated ?? true,
-            style: { stroke: '#10b981', strokeWidth: 2.5 },
-            label: '👁️ 视觉反推输入',
-            labelStyle: { fill: '#a7f3d0', fontSize: 10, fontWeight: 500 },
-            labelBgStyle: { fill: '#064e3b', fillOpacity: 0.9, rx: 6, ry: 6 },
-            labelBgPadding: [6, 4] as [number, number],
+            style: { stroke: 'var(--color-edge)', strokeWidth: 2 },
           },
         ];
       }
@@ -1057,8 +1060,17 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const newX = targetPos ? targetPos.x : (sourceNode.position.x + (sourceNode.data.width || 420) + 120);
     const newY = targetPos ? targetPos.y : sourceNode.position.y;
 
-    const childPrompt = prompt || (sourceNode.data.params.prompt ? `基于原图演化: ${sourceNode.data.params.prompt}` : '');
-    const sourceImage = sourceNode.data.resultImageUrl || (sourceNode.data.params.sourceImageUrl as string) || undefined;
+    const isTextSource = sourceNode.type === 'textNode';
+    const childPrompt =
+      prompt ||
+      (isTextSource
+        ? (sourceNode.data.extractedPrompt || sourceNode.data.prompt || '')
+        : sourceNode.data.params?.prompt
+        ? `基于原图演化: ${sourceNode.data.params.prompt}`
+        : '');
+    const sourceImage = isTextSource
+      ? undefined
+      : sourceNode.data.resultImageUrl || (sourceNode.data.params?.sourceImageUrl as string) || undefined;
 
     const childId = get().addNode({
       x: newX,
@@ -1066,8 +1078,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       prompt: childPrompt,
       parentId: sourceNodeId,
       sourceImageUrl: sourceImage,
-      title: `衍生节点 (${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 16)})`,
-      edgeLabel: '🌿 图生图衍生',
     });
 
     return childId;
@@ -1090,8 +1100,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       prompt: sourceNode.data.params.prompt ? `${sourceNode.data.params.prompt} [画幅延展扩图]` : '全画幅画面无缝外扩延伸',
       parentId: sourceNodeId,
       sourceImageUrl: sourceImage,
-      title: `${sourceNode.data.title.replace(' (Root)', '').replace(' (Child)', '').slice(0, 14)} - 扩图延伸`,
-      edgeLabel: '↔️ 画幅外扩演化',
     });
 
     if (childId) {
@@ -1129,8 +1137,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       prompt: childPrompt,
       parentId: sketchNodeId,
       sourceImageUrl: sketchDataUrl,
-      title: `草图生图: ${sketchNode.data.title || '手绘衍生'}`,
-      edgeLabel: '草图参考 · 图一',
     });
 
     return childId;
@@ -1147,7 +1153,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const targetX = sourceNode.position.x;
     const targetY = sourceNode.position.y + (sourceNode.data.height || 480) + 60;
 
-    const noteTitle = title || `🎨 色彩基准: ${sourceNode.data.title.replace(' (Root)', '').slice(0, 14)}`;
+    const noteTitle = title || `色彩基准: ${sourceNode.data.title.replace(' (Root)', '').slice(0, 14)}`;
 
     const colorLines = palette.map((c) => `• ${c.name}: ${c.hex} (${c.percentage}%)`).join('\n');
     const palettePrompt = ColorPaletteService.formatPalettePrompt(palette, undefined, sourceNode.data.params?.prompt);
@@ -1176,11 +1182,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       target: id,
       type: settings.canvasEdgeType || 'smoothstep',
       animated: settings.canvasEdgeAnimated ?? true,
-      style: { stroke: palette[0]?.hex || '#0ea5e9', strokeWidth: 3 },
-      label: '🎨 色彩基准',
-      labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 600 },
-      labelBgStyle: { fill: '#0f172a', fillOpacity: 0.95, rx: 6, ry: 6 },
-      labelBgPadding: [6, 4] as [number, number],
+      style: { stroke: 'var(--color-edge)', strokeWidth: 2 },
     };
 
     set((s) => ({
@@ -1218,25 +1220,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       prompt: evolvedPrompt,
       parentId: sourceNodeId,
       sourceImageUrl: sourceImage,
-      title: `色彩演化: ${sourceNode.data.title.replace(' (Root)', '').slice(0, 14)}`,
-      edgeLabel: '🎨 色调一致演化',
     });
-
-    if (childId && palette[0]?.hex) {
-      const edgeId = `edge-${sourceNodeId}-${childId}`;
-      set((s) => ({
-        edges: s.edges.map((e) =>
-          e.id === edgeId
-            ? {
-                ...e,
-                style: { stroke: palette[0].hex, strokeWidth: 3 },
-                labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 600 },
-                labelBgStyle: { fill: '#0f172a', fillOpacity: 0.95, rx: 6, ry: 6 },
-              }
-            : e
-        ),
-      }));
-    }
 
     return childId;
   },
@@ -1282,8 +1266,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       parentId: sourceNodeId,
       sourceImageUrl: sourceImage,
       resultImageUrl: sourceImage,
-      title: `运镜视频: ${cameraTitle}`,
-      edgeLabel: '🎬 图生视频演化',
       mediaType: 'video',
       resultVideoUrl: sampleVideoUrl,
       motionParams: params,
@@ -1326,7 +1308,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       position: { x, y },
       data: {
         ...copied,
-        title: `${copied.title} (副本)`,
+        title: nextNodeTitle(get().nodes, '图片节点'),
         createdAt: Date.now(),
         parentId: undefined, // Disconnect lineage on detached paste
       },
@@ -1352,7 +1334,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       position: { x: node.position.x + 40, y: node.position.y + 40 },
       data: {
         ...node.data,
-        title: `${node.data.title} (副本)`,
+        title: nextNodeTitle(get().nodes, '图片节点'),
         createdAt: Date.now(),
       },
     };
@@ -1547,8 +1529,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         prompt: `[${scale}x 超清超分辨率] ${node.data.params?.prompt || ''}`,
         parentId: node.id,
         sourceImageUrl: node.data.resultImageUrl,
-        title: `${node.data.title.replace(' (Root)', '').slice(0, 10)} (${scale}x 放大)`,
-        edgeLabel: `🔍 ${scale}x 放大`,
       });
 
       createdIds.push(childId);
@@ -1602,8 +1582,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         prompt: `[智能去底透明通道] ${node.data.params?.prompt || ''}`,
         parentId: node.id,
         sourceImageUrl: node.data.resultImageUrl,
-        title: `透明抠图 (${node.data.title.replace(' (Root)', '').slice(0, 10)})`,
-        edgeLabel: '✂️ 智能抠图',
       });
 
       createdIds.push(childId);
@@ -1660,8 +1638,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         prompt: combinedPrompt,
         parentId: node.id,
         sourceImageUrl: sourceImage,
-        title: `${styleName || '风格'}: ${node.data.title.replace(' (Root)', '').slice(0, 8)}`,
-        edgeLabel: `🎨 ${styleName || '风格迁移'}`,
       });
 
       createdIds.push(childId);
@@ -2364,8 +2340,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       sourceImageUrl: targetVar.imageUrl,
       resultImageUrl: targetVar.imageUrl,
       resultPrompt: targetVar.prompt,
-      title: `${node.data.title.replace(' (Root)', '').slice(0, 10)} (分支 V${variationIndex + 1})`,
-      edgeLabel: `🌿 变体分支 V${variationIndex + 1}`,
     });
 
     return childId;
@@ -2424,14 +2398,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         y: sourceNode.position.y + Math.floor(idx / columns) * (nodeHeight + 50),
       };
 
-      const titleSummary = perm.label ? `(${perm.label})` : `(变体 #${perm.index + 1})`;
-
       newChildNodes.push({
         id: childId,
         type: 'imageNode',
         position: pos,
         data: {
-          title: `${sourceNode.data.title || '生图框'} ${titleSummary}`,
+          title: nextNodeTitle([...state.nodes, ...newChildNodes], '图片节点'),
           status: 'idle',
           progress: 0,
           aspectRatio: sourceNode.data.aspectRatio,
@@ -2454,11 +2426,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         target: childId,
         type: settings.canvasEdgeType || 'smoothstep',
         animated: settings.canvasEdgeAnimated ?? true,
-        style: { stroke: '#06b6d4', strokeWidth: 2.5 },
-        label: `🔲 矩阵 #${perm.index + 1}: ${perm.label}`,
-        labelStyle: { fill: '#67e8f9', fontSize: 10, fontWeight: 600 },
-        labelBgStyle: { fill: '#083344', fillOpacity: 0.9, rx: 6, ry: 6 },
-        labelBgPadding: [6, 4] as [number, number],
+        style: { stroke: 'var(--color-edge)', strokeWidth: 2 },
       });
     });
 
@@ -2484,7 +2452,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         style: { width: frameW, height: frameH, zIndex: -1 },
         selected: false,
         data: {
-          title: `🔲 提示词矩阵 (${newChildNodes.length} 变体)`,
+          title: `提示词矩阵 (${newChildNodes.length} 变体)`,
           color: options.frameTheme || 'cyan',
           width: frameW,
           height: frameH,
@@ -2565,8 +2533,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       prompt: `[${scale}x 超分辨率放大] ${sourceNode.data.params.prompt || '超清细节增强'}`,
       parentId: sourceNodeId,
       sourceImageUrl: sourceNode.data.resultImageUrl,
-      title: `✨ 超清放大 (${scale}x)`,
-      edgeLabel: `🔍 ${scale}x 放大`,
     });
 
     get().updateNodeData(childId, {
@@ -2606,15 +2572,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 120;
     const newY = sourceNode.position.y;
 
-    const dirLabel = direction === 'right' ? '右侧' : direction === 'left' ? '左侧' : direction === 'bottom' ? '下方' : direction === 'top' ? '上方' : '全向';
     const childId = get().addNode({
       x: newX,
       y: newY,
       prompt: prompt || `Outpainting expansion of: ${sourceNode.data.params.prompt}, extending canvas seamlessly`,
       parentId: sourceNodeId,
       sourceImageUrl: outpaintResult.dataUrl,
-      title: `画幅外扩 (${dirLabel})`,
-      edgeLabel: `↔️ 外扩 (${dirLabel})`,
     });
 
     get().triggerGeneration(childId);

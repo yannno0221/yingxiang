@@ -126,7 +126,8 @@ describe('Node Variations History, Favorites & Canvas Poster Export', () => {
       // Verify edge connection to parent
       const edge = useCanvasStore.getState().edges.find((e) => e.source === nodeId && e.target === branchId);
       expect(edge).toBeDefined();
-      expect(edge?.label).toContain('变体分支');
+      expect(edge?.label).toBeUndefined();
+      expect(branchNode?.data.title).toMatch(/^图片节点 \d+$/);
     });
   });
 

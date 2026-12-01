@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import fs from 'fs';
 import path from 'path';
@@ -354,40 +354,41 @@ describe('Format and Selection Defense System', () => {
         </ReactFlowProvider>
       );
 
-      const textarea = document.querySelector('textarea');
+      const textarea = screen.getByLabelText('提示词');
       expect(textarea).not.toBeNull();
       expect(textarea?.className).toContain('nodrag');
       expect(textarea?.className).toContain('nopan');
       expect(textarea?.className).toContain('select-text');
     });
 
-    it('TextNode extracted prompt textarea contains nodrag, nopan, and select-text', () => {
+    it('TextNode shows the prompt inside its frame after one run and keeps the composer selectable', () => {
       const mockData = {
-        title: '反推提示词节点',
-        status: 'idle',
+        title: '文本节点 1',
+        status: 'success',
+        hasRun: true,
+        prompt: '根据此图反推出提示词',
         inputImageUrl: 'data:image/png;base64,example',
         extractedPrompt: 'A beautiful futuristic landscape',
-        extractedPromptZh: '美丽的未来景观',
       };
 
-      const { container } = render(
+      render(
         <ReactFlowProvider>
           <ToastProvider>
-            <TextNode id="text-node-1" data={mockData} selected={false} />
+            <TextNode id="text-node-1" data={mockData} selected />
           </ToastProvider>
         </ReactFlowProvider>
       );
 
-      const textarea = screen.getByRole('textbox', { name: '英文生图提示词' });
-      expect(textarea).not.toBeNull();
+      expect(screen.getByTestId('text-node-body').textContent).toContain('A beautiful futuristic landscape');
+      const textarea = screen.getByLabelText('文本提示词');
       expect(textarea.className).toContain('nodrag');
       expect(textarea.className).toContain('nopan');
       expect(textarea.className).toContain('select-text');
-      expect(screen.getByRole('textbox', { name: '中文提示词译本' })).toHaveValue('美丽的未来景观');
-      expect(screen.getByRole('button', { name: '反推提示词 (Reverse Prompt)' })).toHaveClass('text-node-primary-action');
+      expect(screen.getByRole('button', { name: /模型：/ })).toBeTruthy();
+      expect(screen.getByTestId('text-node-run')).toBeTruthy();
       const styles = fs.readFileSync('src/index.css', 'utf8');
-      expect(styles).toContain('.text-node-primary-action { min-height: 42px; color: var(--color-accent-ink); background: var(--color-accent);');
-      expect(screen.getByRole('button', { name: '复制英文提示词' })).toBeEnabled();
+      expect(styles).toContain('.node-param-popover');
+      expect(styles).not.toContain('.text-node-primary-action');
     });
 
     it('StickyNoteNode title and content contains nodrag, nopan, and select-text', () => {
@@ -448,12 +449,12 @@ describe('Format and Selection Defense System', () => {
       expect(queryByText('多参考源融合')).toBeNull();
 
       // Outpainting control panel should be present
-      expect(queryByText('画幅外扩设置 (Outpainting)')).not.toBeNull();
-      expect(queryByText('全向 ↔️↕️')).not.toBeNull();
-      expect(queryByText('1.5x (标准)')).not.toBeNull();
+      expect(queryByText('画幅外扩')).not.toBeNull();
+      expect(queryByText('全向')).not.toBeNull();
+      expect(queryByText('1.5x')).not.toBeNull();
     });
 
-    it('ImageNode model selector dropdown has nowheel nodrag nopan to prevent canvas zooming', () => {
+    it('ImageNode parameter picker has nowheel nodrag nopan to prevent canvas zooming', () => {
       const mockData = {
         title: '生图节点',
         status: 'idle',
@@ -472,15 +473,12 @@ describe('Format and Selection Defense System', () => {
         </ReactFlowProvider>
       );
 
-      // Click model button to open dropdown
-      // 提示词面板已 portal 到 body
-      const modelButton = document.querySelector('button[title*="当前节点生图模型"]');
-      expect(modelButton).not.toBeNull();
-      modelButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-      // Dropdown menu should have nowheel class to prevent scroll bubbling
-      const dropdown = document.querySelector('.nowheel');
-      expect(dropdown).not.toBeNull();
+      // Click model module to open the upward picker
+      fireEvent.click(screen.getByRole('button', { name: /模型：/ }));
+      const dropdown = screen.getByRole('listbox', { name: '生图模型' });
+      expect(dropdown.className).toContain('nowheel');
+      expect(dropdown.className).toContain('nodrag');
+      expect(dropdown.className).toContain('nopan');
     });
   });
 });

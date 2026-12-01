@@ -312,7 +312,6 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         x: centerX,
         y: centerY,
         prompt,
-        title: '灵感生图框 (Agent Generated)',
       });
       return { nodeId, evolved: false };
     }
@@ -397,28 +396,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         x: posX,
         y: posY,
         prompt: item.suggestedPrompt,
-        title: `[${item.tag}] ${concept.slice(0, 12)}`,
         parentId: parentNode?.id,
         sourceImageUrl: parentImage,
-        edgeLabel: item.tag,
       });
-
-      // Update edge stroke color to match persona accentColor
-      if (parentNode?.id) {
-        const edgeId = `edge-${parentNode.id}-${nodeId}`;
-        useCanvasStore.setState((s) => ({
-          edges: s.edges.map((e) =>
-            e.id === edgeId
-              ? {
-                  ...e,
-                  style: { stroke: item.accentColor || '#6366f1', strokeWidth: 3 },
-                  labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 600 },
-                  labelBgStyle: { fill: '#0f172a', fillOpacity: 0.95, rx: 6, ry: 6 },
-                }
-              : e
-          ),
-        }));
-      }
 
       createdNodeIds.push(nodeId);
     });
@@ -429,7 +409,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       selectedNodeId: createdNodeIds[0] || null,
     });
 
-    const frameTitle = `⚡ 专家风暴: ${concept.slice(0, 16)}`;
+    const frameTitle = `专家风暴: ${concept.slice(0, 16)}`;
     const frameId = useCanvasStore.getState().createFrameFromSelection(frameTitle, 'indigo');
 
     return { nodeIds: createdNodeIds, frameId: frameId || '' };
@@ -455,25 +435,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         x: newX,
         y: newY,
         prompt: result.suggestedPrompt,
-        title: `[${result.tag}] ${concept.slice(0, 12)}`,
         parentId: parentNode.id,
         sourceImageUrl: parentImage,
-        edgeLabel: result.tag,
       });
-
-      const edgeId = `edge-${parentNode.id}-${nodeId}`;
-      useCanvasStore.setState((s) => ({
-        edges: s.edges.map((e) =>
-          e.id === edgeId
-            ? {
-                ...e,
-                style: { stroke: result.accentColor || '#6366f1', strokeWidth: 3 },
-                labelStyle: { fill: '#ffffff', fontSize: 10, fontWeight: 600 },
-                labelBgStyle: { fill: '#0f172a', fillOpacity: 0.95, rx: 6, ry: 6 },
-              }
-            : e
-        ),
-      }));
 
       return nodeId;
     } else {
@@ -485,7 +449,6 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         x: posX,
         y: posY,
         prompt: result.suggestedPrompt,
-        title: `[${result.tag}] ${concept.slice(0, 12)}`,
       });
 
       return nodeId;

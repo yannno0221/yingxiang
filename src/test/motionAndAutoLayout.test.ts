@@ -42,11 +42,12 @@ describe('Image-to-Video Motion Animator & Frame Auto-Layout Engine', () => {
     expect(videoNode?.data.motionParams?.cameraType).toBe('zoom_in');
     expect(videoNode?.data.motionParams?.strength).toBe(7);
     expect(videoNode?.data.parentId).toBe(sourceId);
+    expect(videoNode?.data.title).toMatch(/^图片节点 \d+$/);
 
-    // Verify lineage edge label
+    // 连线只保留干净的主题色线，不带文字徽章
     const edge = edges.find((e) => e.source === sourceId && e.target === videoNodeId);
     expect(edge).toBeDefined();
-    expect(edge?.label).toBe('🎬 图生视频演化');
+    expect(edge?.label).toBeUndefined();
   });
 
   it('should auto-layout frame nodes in horizontal row mode with automatic bounding box expansion', () => {

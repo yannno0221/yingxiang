@@ -38,7 +38,7 @@ describe('Region Annotation & Outpainting Workflow', () => {
     const { nodes, edges, activeAnnotationNodeId } = useCanvasStore.getState();
     expect(nodes).toHaveLength(2);
     const child = nodes.find((node) => node.id === childId)!;
-    expect(child.data.title).toContain('区域标注');
+    expect(child.data.title).toMatch(/^图片节点 \d+$/);
     expect(child.data.params.prompt).toBe('');
     expect(child.data.params.sourceImageUrl).toBe('data:image/png;base64,original');
     expect(child.data.annotationSourceImageUrl).toBe('data:image/png;base64,original');
@@ -46,7 +46,8 @@ describe('Region Annotation & Outpainting Workflow', () => {
     expect(child.data.annotationPreviewUrl).toBe('data:image/png;base64,marked-preview');
     expect(child.data.status).toBe('idle');
     expect(activeAnnotationNodeId).toBeNull();
-    expect(edges[0]).toMatchObject({ source: parentId, target: childId, label: '🖍️ 区域标注' });
+    expect(edges[0]).toMatchObject({ source: parentId, target: childId });
+    expect(edges[0].label).toBeUndefined();
     expect(generate).not.toHaveBeenCalled();
   });
 
@@ -70,7 +71,7 @@ describe('Region Annotation & Outpainting Workflow', () => {
     const { nodes, edges } = useCanvasStore.getState();
     expect(nodes).toHaveLength(2);
     const childNode = nodes.find((node) => node.id === childId);
-    expect(childNode?.data.title).toContain('画幅外扩');
+    expect(childNode?.data.title).toMatch(/^图片节点 \d+$/);
     expect(childNode?.data.params.prompt).toBe('Wide cyberpunk city horizon');
     expect(childNode?.data.params.sourceImageUrl).toBe('data:image/png;base64,outpainted');
     expect(edges[0]).toMatchObject({ source: parentId, target: childId });

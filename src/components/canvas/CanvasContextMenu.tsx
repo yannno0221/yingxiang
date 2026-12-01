@@ -28,6 +28,7 @@ import {
   SlidersHorizontal,
   Archive,
   Zap,
+  FileText,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -55,6 +56,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const nodes = useCanvasStore((s) => s.nodes);
   const addNode = useCanvasStore((s) => s.addNode);
+  const addTextNode = useCanvasStore((s) => s.addTextNode);
   const addStickyNote = useCanvasStore((s) => s.addStickyNote);
   const addSketchNode = useCanvasStore((s) => s.addSketchNode);
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
@@ -400,13 +402,24 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
         <div className="space-y-0.5">
           <button
             onClick={() => {
-              addNode({ x: canvasX - 210, y: canvasY - 100, prompt: '', title: '空间生图框' });
+              addNode({ x: canvasX - 210, y: canvasY - 100, prompt: '' });
               onClose();
             }}
             className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
           >
             <Plus className="w-4 h-4 text-white" />
-            <span>在此处新建生图框</span>
+            <span>在此处新建图片节点</span>
+          </button>
+
+          <button
+            onClick={() => {
+              addTextNode({ x: canvasX - 160, y: canvasY - 80 });
+              onClose();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+          >
+            <FileText className="w-4 h-4 text-neutral-300" />
+            <span>在此处新建文本节点</span>
           </button>
 
           <button

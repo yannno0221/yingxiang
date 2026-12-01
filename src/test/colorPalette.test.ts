@@ -191,8 +191,8 @@ describe('Color Palette Extractor & Harmony Generator (Direction G)', () => {
       const edges = useCanvasStore.getState().edges;
       const paletteEdge = edges.find((e) => e.source === sourceId && e.target === noteId);
       expect(paletteEdge).toBeDefined();
-      expect(paletteEdge?.label).toBe('🎨 色彩基准');
-      expect(paletteEdge?.style?.stroke).toBe('#06b6d4');
+      expect(paletteEdge?.label).toBeUndefined();
+      expect(paletteEdge?.style?.stroke).toBe('var(--color-edge)');
     });
 
     it('should evolve new node with color palette prompt and inheritance from source node', () => {
@@ -221,7 +221,7 @@ describe('Color Palette Extractor & Harmony Generator (Direction G)', () => {
       const nodes = useCanvasStore.getState().nodes;
       const childNode = nodes.find((n) => n.id === childId)!;
       expect(childNode).toBeDefined();
-      expect(childNode.data.title).toContain('色彩演化');
+      expect(childNode.data.title).toMatch(/^图片节点 \d+$/);
       expect(childNode.data.params.prompt).toContain('[Color Grading:');
       expect(childNode.data.params.prompt).toContain('#10b981');
       expect(childNode.data.params.sourceImageUrl).toBe('https://example.com/spacecraft.png');
@@ -229,8 +229,8 @@ describe('Color Palette Extractor & Harmony Generator (Direction G)', () => {
       const edges = useCanvasStore.getState().edges;
       const evolveEdge = edges.find((e) => e.source === sourceId && e.target === childId);
       expect(evolveEdge).toBeDefined();
-      expect(evolveEdge?.label).toBe('🎨 色调一致演化');
-      expect(evolveEdge?.style?.stroke).toBe('#10b981');
+      expect(evolveEdge?.label).toBeUndefined();
+      expect(evolveEdge?.style?.stroke).toBe('var(--color-edge)');
     });
   });
 });
