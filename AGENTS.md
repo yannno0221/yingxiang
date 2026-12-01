@@ -12,7 +12,7 @@
 
 > **重要**：在 Windows PowerShell 环境下运行 `npm` 可能会受 ExecutionPolicy 限制拦截 `npm.ps1`，命令行中**请一律使用 `npm.cmd`**：
 
-- **运行全量单测**：`npm.cmd test`（基于 Vitest，当前基准为 75 个测试文件，494 项测试用例全部通过）
+- **运行全量单测**：`npm.cmd test`（基于 Vitest，当前基准为 76 个测试文件，498 项测试用例全部通过）
 - **TypeScript 编译与生产打包**：`npm.cmd run build`（`tsc && vite build`，确保 0 警告 0 报错）
 - **启动独立桌面客户端**：`npm.cmd run desktop` 或双击 `start-desktop.bat`（1440x920 居中独立 App 模式）
 - **启动 Web 开发服务**：`npm.cmd run dev` 或双击 `start-web.bat`（运行于 `http://localhost:5173/`）

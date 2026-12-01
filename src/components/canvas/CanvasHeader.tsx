@@ -385,13 +385,13 @@ const CanvasHeaderComponent: React.FC = () => {
             <button
               onClick={() => {
                 addTextNode();
-                toast('📝 已创建文本节点，可上传图片进行视觉反推！', 'success');
+                toast('📝 已创建文本节点：可直接输入提示词生图，或拉线接入图片做视觉反推', 'success');
               }}
               className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2)] hover:text-white hover:bg-[var(--color-paper-3)] transition-colors"
-              title="添加反推提示词文本节点"
+              title="添加文本节点：可直接写提示词生图，也可接入图片反推提示词"
             >
               <FileText className="w-3.5 h-3.5 text-emerald-400" />
-              <span>反推词</span>
+              <span>文本节点</span>
             </button>
 
             <button

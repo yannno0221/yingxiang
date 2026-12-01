@@ -9,6 +9,7 @@ import {
   Layers,
   Trash2,
   AlertTriangle,
+  ImageIcon,
   CheckCircle,
   Star,
   ChevronLeft,
@@ -562,6 +563,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const [showMatrixModal, setShowMatrixModal] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
   const [imageError, setImageError] = useState(false);
+  // 画布上展示真实像素尺寸（加载后回填）
+  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
 
   const renderedImageUrl = useMemo(() => {
     const raw = (nodeData.resultImageUrl || nodeData.annotationPreviewUrl) as string | undefined;
@@ -712,11 +715,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
   return (
     <div
-      className={`group relative rounded-xl bg-[var(--color-paper-2)] border w-[420px] select-none font-sans overflow-visible transition-colors duration-150 shadow-2xl ${
-        selected
-          ? 'studio-node--selected'
-          : 'border-[var(--color-rule)] hover:border-[var(--color-rule-2)]'
-      }`}
+      className={`group relative w-[420px] select-none overflow-visible font-sans ${selected ? 'studio-node--selected' : ''}`}
     >
       {/* Upstream Connector (Target Handle) */}
       <Handle
@@ -727,7 +726,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
       />
 
       {/* Node Title Row: 画布上只保留名称，双击可改名 */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--color-rule)] studio-node-header bg-[var(--color-paper-3)]/40 rounded-t-xl">
+      <div className="flex items-center gap-2 px-0.5 pb-1.5">
         <span
           className={`w-2 h-2 rounded-full shrink-0 ${
             nodeData.status === 'generating'
@@ -780,7 +779,12 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             {nodeData.title}
           </span>
         )}
-        {nodeData.parentId && (
+                {imageSize && (
+          <span className="shrink-0 font-mono text-[10px] text-[var(--color-muted)]" title="实际像素尺寸">
+            {imageSize.width} × {imageSize.height}
+          </span>
+        )}
+{nodeData.parentId && (
           <span className="shrink-0 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-1.5 py-0.2 font-mono text-[10px] text-[var(--color-muted)]">
             衍生
           </span>
@@ -796,7 +800,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
       </div>
 
       {/* Main Content Area */}
-      <div className="p-3.5 flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
         {/* Display Image, Video, or Status Placeholder */}
         <div className="order-1">
         {(nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl)) || (nodeData.status === 'idle' && nodeData.annotationPreviewUrl) ? (
@@ -867,6 +871,10 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 loading="lazy"
                 decoding="async"
                 className={`w-full object-contain ${aspectStyle}`}
+                onLoad={(event) => {
+                  const img = event.currentTarget as HTMLImageElement;
+                  if (img.naturalWidth && img.naturalHeight) setImageSize({ width: img.naturalWidth, height: img.naturalHeight });
+                }}
                 onError={handleImageLoadError}
               />
             )}
@@ -961,12 +969,18 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             <p className="text-xs text-[var(--color-bad)] font-medium">生成遇到异常</p>
             <p className="text-[11px] text-[var(--color-muted)] max-w-xs">{nodeData.error}</p>
           </div>
-        ) : null}
+        ) : (
+          <div className="flex min-h-[300px] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--color-rule)] bg-[var(--color-paper-2)]/60 p-6 text-center">
+            <ImageIcon className="h-6 w-6 text-[var(--color-muted)]" />
+            <p className="text-xs font-medium text-[var(--color-ink-2)]">空白图片节点</p>
+            <p className="max-w-[240px] text-[10px] leading-relaxed text-[var(--color-muted)]">单击节点唤起提示词面板；也可以把图片直接拖进来</p>
+          </div>
+        )}
 
         </div>
 
-        {selected && (
-          <div className="order-2 space-y-3">
+        {selected && createPortal((
+          <div data-testid="node-composer" className="node-composer fixed bottom-6 left-1/2 z-40 w-[min(760px,calc(100vw-32px))] -translate-x-1/2 space-y-3 rounded-2xl border border-[var(--color-rule)] bg-[var(--color-paper-2)]/95 p-3 shadow-2xl backdrop-blur-xl">
         {/* Ordered reference rail: image order is the input contract. */}
         {orderedReferenceImages.length && orderedReferenceImages.length > 0 && !nodeData.params.isOutpaint ? (
           <div className="image-reference-rail space-y-2 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5">
@@ -1465,7 +1479,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           )}
         </button>
           </div>
-        )}
+        ), document.body)}
 
       </div>
 

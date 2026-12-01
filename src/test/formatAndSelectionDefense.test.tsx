@@ -354,7 +354,7 @@ describe('Format and Selection Defense System', () => {
         </ReactFlowProvider>
       );
 
-      const textarea = container.querySelector('textarea');
+      const textarea = document.querySelector('textarea');
       expect(textarea).not.toBeNull();
       expect(textarea?.className).toContain('nodrag');
       expect(textarea?.className).toContain('nopan');
@@ -464,7 +464,7 @@ describe('Format and Selection Defense System', () => {
         },
       };
 
-      const { container } = render(
+      render(
         <ReactFlowProvider>
           <ToastProvider>
             <ImageNode id="img-node-model" data={mockData} selected={true} />
@@ -473,12 +473,13 @@ describe('Format and Selection Defense System', () => {
       );
 
       // Click model button to open dropdown
-      const modelButton = container.querySelector('button[title*="当前节点生图模型"]');
+      // 提示词面板已 portal 到 body
+      const modelButton = document.querySelector('button[title*="当前节点生图模型"]');
       expect(modelButton).not.toBeNull();
       modelButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
       // Dropdown menu should have nowheel class to prevent scroll bubbling
-      const dropdown = container.querySelector('.nowheel');
+      const dropdown = document.querySelector('.nowheel');
       expect(dropdown).not.toBeNull();
     });
   });

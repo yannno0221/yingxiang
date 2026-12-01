@@ -211,6 +211,13 @@ let historyFuture: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
  * 这里追加进程内单调序号 + 36 进制随机后缀，保证同一会话绝对唯一。
  */
 let entitySequence = 0;
+/** 未指定名称时的默认标题：图片节点 1 / 文本节点 1 …… 自动取最小可用序号 */
+const nextNodeTitle = (nodes: Array<any>, prefix: string): string => {
+  const used = new Set(nodes.map((node) => String(node?.data?.title || '').trim()));
+  let index = 1;
+  while (used.has(prefix + ' ' + index)) index += 1;
+  return prefix + ' ' + index;
+};
 const createEntityId = (prefix: string): string => {
   entitySequence = (entitySequence + 1) % 0xffffff;
   const random = Math.random().toString(36).slice(2, 8);
@@ -697,7 +704,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       prompt = '',
       parentId,
       sourceImageUrl,
-      title = '生图框 (Frame)',
+      title,
       resultImageUrl,
       mediaType = 'image',
       resultVideoUrl,
@@ -729,7 +736,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       type: 'imageNode',
       position: { x, y },
       data: {
-        title,
+        title: title || nextNodeTitle(get().nodes, '图片节点'),
         status: (resultImageUrl || resultVideoUrl) ? 'success' : 'idle',
         resultImageUrl,
         resultPrompt: options.resultPrompt || (resultImageUrl && prompt && !prompt.startsWith('Imported: ') ? prompt : undefined),
@@ -865,7 +872,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       type: 'textNode',
       position: { x: targetX, y: targetY },
       data: {
-        title: params.title || '视觉反推提示词',
+        title: params.title || nextNodeTitle(get().nodes, '文本节点'),
         inputImageUrl: params.inputImageUrl,
         extractedPrompt: params.extractedPrompt || '',
         extractedPromptZh: params.extractedPromptZh || '',

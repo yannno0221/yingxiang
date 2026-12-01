@@ -193,7 +193,8 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
       edgeLabel: '提示词注入',
     });
 
-    toast('🎨 已在右侧生成派生生图框，提示词已自动填充！', 'success');
+    void useCanvasStore.getState().triggerGeneration(childId);
+    toast('🎨 已用该提示词创建生图节点并开始生成', 'success');
   };
 
   return (
@@ -430,7 +431,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
           className="text-node-primary-action w-full rounded-lg px-3 py-2 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
         >
           <ArrowRight className="w-3.5 h-3.5" />
-          <span>以该提示词派生生图框 (拉线衍生)</span>
+          <span>用该提示词生成图片</span>
         </button>
       </div>
 

@@ -44,17 +44,18 @@ describe('Collapsed node surface', () => {
   });
 
   it('shows only the name and the image while the node is not selected', () => {
-    const { container } = renderNode(false);
+    renderNode(false);
     expect(screen.getByText('画面 01 · 瓶体')).toBeTruthy();
     // 未选中时不应出现提示词与参数模块
-    expect(container.querySelector('textarea')).toBeNull();
+    expect(document.querySelector('textarea')).toBeNull();
     expect(screen.queryByRole('button', { name: '参数' })).toBeNull();
     expect(screen.queryByRole('button', { name: /立即生成图像/ })).toBeNull();
   });
 
   it('reveals the prompt composer and parameter chips once selected', () => {
-    const { container } = renderNode(true);
-    const textarea = container.querySelector('textarea');
+    renderNode(true);
+    // 提示词面板已 portal 到 body，需在 document 上查询
+    const textarea = document.querySelector('textarea');
     expect(textarea).not.toBeNull();
     expect(textarea?.className).toContain('min-h-[116px]');
     expect(screen.getByRole('button', { name: /参数/ })).toBeTruthy();

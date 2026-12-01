@@ -10,6 +10,7 @@ import {
   SelectionMode,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { ImageIcon, FileText } from 'lucide-react';
 
 import { ImageNode } from './ImageNode';
 import { TextNode } from './TextNode';
@@ -55,6 +56,7 @@ const CanvasInner: React.FC = () => {
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const setViewport = useCanvasStore((s) => s.setViewport);
   const addNode = useCanvasStore((s) => s.addNode);
+  const addTextNode = useCanvasStore((s) => s.addTextNode);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const deleteSelectedNodes = useCanvasStore((s) => s.deleteSelectedNodes);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
@@ -70,6 +72,8 @@ const CanvasInner: React.FC = () => {
   const { toast } = useToast();
 
   const [contextMenu, setContextMenu] = useState<Omit<ContextMenuProps, 'onClose'> | null>(null);
+  // 从节点拉线到空白处时的「新建哪种节点」选择
+  const [spawnMenu, setSpawnMenu] = useState<{ clientX: number; clientY: number; flowX: number; flowY: number; sourceId: string } | null>(null);
 
   const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
 
@@ -385,15 +389,8 @@ const CanvasInner: React.FC = () => {
         return;
       }
 
-      // Automatically spawn an evolved image generation node with original node's image as reference
-      const newChildId = evolveFromNode(sourceNode.id, undefined, {
-        x: dropFlowPos.x - 20,
-        y: dropFlowPos.y - 120,
-      });
-
-      if (newChildId) {
-        toast('🌱 节点往后拉出空处：已自动创建衍生生图框，并继承参考图！', 'success');
-      }
+      // 不直接建节点：先让用户选择新建文本节点还是图片节点
+      setSpawnMenu({ clientX, clientY, flowX: dropFlowPos.x, flowY: dropFlowPos.y, sourceId: sourceNode.id });
     },
     [flow, evolveFromNode, toast]
   );
@@ -679,6 +676,48 @@ const CanvasInner: React.FC = () => {
       <ContextToolbar />
       {selectedNodeIds.length > 1 && <BatchActionBar />}
 
+      {spawnMenu && (
+        <div
+          className="fixed z-50 w-44 overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)]/98 p-1 text-xs shadow-2xl backdrop-blur-xl"
+          style={{ left: spawnMenu.clientX, top: spawnMenu.clientY }}
+          onMouseDown={(event) => event.stopPropagation()}
+          data-testid="spawn-node-menu"
+        >
+          <p className="px-2 py-1 text-[10px] text-[var(--color-muted)]">新建节点</p>
+          <button
+            type="button"
+            onClick={() => {
+              const childId = evolveFromNode(spawnMenu.sourceId, undefined, { x: spawnMenu.flowX - 20, y: spawnMenu.flowY - 120 });
+              setSpawnMenu(null);
+              if (childId) toast('已创建图片节点，并继承上游图片作为参考', 'success');
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
+          >
+            <ImageIcon className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+            <span>图片节点</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const childId = addTextNode({ x: spawnMenu.flowX - 20, y: spawnMenu.flowY - 120, parentId: spawnMenu.sourceId });
+              onConnect({ source: spawnMenu.sourceId, sourceHandle: 'source', target: childId, targetHandle: 'target' });
+              setSpawnMenu(null);
+              toast('已创建文本节点，可继续拉线接入图片反推提示词', 'success');
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
+          >
+            <FileText className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+            <span>文本节点</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSpawnMenu(null)}
+            className="mt-0.5 flex w-full items-center justify-center rounded-lg px-2 py-1 text-[10px] text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+          >
+            取消
+          </button>
+        </div>
+      )}
       {contextMenu && (
         <CanvasContextMenu
           {...contextMenu}
