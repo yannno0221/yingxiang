@@ -889,5 +889,7 @@ d:\image agent\
 - **连通性探测按钮**：五个测试按钮不再旋转图标，改为 `.sweep-button` 高光沿按钮从左往右循环流动，`prefers-reduced-motion` 下停用。
 - **顺带修复的真实缺陷**：`canvasStore` 的实体 ID 生成是 `Date.now() + 0..999 随机数`，批量建节点（矩阵展开、批量复制）同一毫秒内会撞号，进而导致 React Flow 节点身份冲突与画框 Auto-Layout 把两个节点摆到同一坐标。本次全量跑就复现了 `motionAndAutoLayout` 的偶发失败。改为 `createEntityId()`（进程内单调序号 + 36 进制随机后缀）统一生成 node/note/text/sketch/palette-note/frame/variant ID，并新增 `entityIdUniqueness` 回归测试（300 个节点 + 60 便签 + 60 文本节点 ID 全唯一）。
 - 视觉自检方式：用 Electron 以真实渲染逐帧抓图（深/浅两套主题 + 高光按钮冻结相位）核对构图、描线过程与拉开节奏；不是人工真机交互回归。
-- 最终验证（2026-12-01）：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **72 个测试文件、479 项全部通过**；`npm.cmd run build` 成功（1750 modules）；`git diff --check` 通过。
-- 版本升至 `1.2.0`。安装包：`release/应象-1.2.0-x64-Setup.exe`；SHA-256 与字节数见下方打包记录。安装后首次启动即可看到新开屏与任务栏图标。
+- 另修一个开屏自身的隐患：`onComplete` 若在父组件每次渲染时换新引用，会让 effect 重启并重置 5.65 秒计时器（大厅加载设置时就会触发）。SplashScreen 改用 ref 固定回调，并补「父组件重渲染不重启计时器」的测试。
+- 最终验证（2026-12-01）：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **72 个测试文件、480 项全部通过**；`npm.cmd run build` 成功（1750 modules）；`npm.cmd run smoke:desktop` 对打包产物通过；`git diff --check` 通过。
+- 版本升至 `1.2.0`。安装包：`release/应象-1.2.0-x64-Setup.exe`，125,125,880 字节（约 119.33 MiB）；SHA-256：`F1A72010F39976A6A68BF59CED1EE6C7E768F7AB5C378C64EBF927B44560C406`；Authenticode 未签名。安装后首次启动即可看到新开屏与新的任务栏图标。
+- 打包备注：electron-builder 清空既有 `release-build*/win-unpacked` 仍会被环境批量删除保护拦截，因此每次打包改用一个全新的输出目录（本次 `release-build-120b`），产物再复制到 `release/`；`.gitignore` 已改为忽略 `release-build*/`。

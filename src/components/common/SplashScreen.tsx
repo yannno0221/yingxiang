@@ -30,12 +30,15 @@ interface SplashScreenProps {
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete, disabled = false }) => {
   const [isLeaving, setIsLeaving] = useState(false);
   const doneRef = useRef(false);
+  // 宿主每次渲染都会传入新的回调，用 ref 固定引用，避免 effect 重启把开屏时长拉长
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   const finish = useCallback(() => {
     if (doneRef.current) return;
     doneRef.current = true;
-    onComplete();
-  }, [onComplete]);
+    onCompleteRef.current();
+  }, []);
 
   const skip = useCallback(() => {
     if (doneRef.current) return;

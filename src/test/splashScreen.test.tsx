@@ -64,6 +64,30 @@ describe('Splash screen', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the timeline stable when the parent re-renders with a new callback', () => {
+    vi.useFakeTimers();
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(<SplashScreen onComplete={first} />);
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    rerender(<SplashScreen onComplete={second} />);
+    act(() => {
+      vi.advanceTimersByTime(SPLASH_TOTAL_MS - 2100);
+    });
+
+    // 重渲染不应重启计时器，也使用最新的回调
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
   it('completes immediately when the user prefers reduced motion', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query.includes('prefers-reduced-motion'),
