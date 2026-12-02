@@ -9,6 +9,7 @@ const { randomUUID } = require('node:crypto');
 const { PRODUCT_NAME, LEGACY_PRODUCT_NAME, resolveUserDataDirectory } = require('./identity.cjs');
 const PACKAGE_CONFIG = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
 const APP_EXECUTABLE = `${PACKAGE_CONFIG.build.executableName || PRODUCT_NAME}.exe`;
+const APP_UNINSTALLER = `Uninstall ${PACKAGE_CONFIG.build.executableName || PRODUCT_NAME}.exe`;
 const LEGACY_APP_EXECUTABLES = [...new Set([PRODUCT_NAME, LEGACY_PRODUCT_NAME].map((name) => `${name}.exe`))];
 const PRODUCT_PACKAGE = 'ai-infinite-canvas';
 const UNINSTALL_REGISTRIES = [
@@ -231,7 +232,7 @@ async function verifyOrSeedProject(baseUrl, project) {
 }
 
 function runUninstaller(installDirectory) {
-  const uninstaller = path.join(installDirectory, `Uninstall ${PRODUCT_NAME}.exe`);
+  const uninstaller = path.join(installDirectory, APP_UNINSTALLER);
   if (!fs.existsSync(uninstaller)) throw new Error(`Uninstaller is missing: ${uninstaller}`);
   console.log(`Uninstalling test build from ${installDirectory}`);
   runChecked(uninstaller, ['/S'], 'NSIS uninstaller', { cwd: installDirectory });
@@ -360,7 +361,7 @@ async function main() {
     try { fs.rmdirSync(lifecycleRoot); } catch { console.warn(`Temporary install folder could not be removed automatically: ${lifecycleRoot}`); }
   } finally {
     if (runningApp) await stopProcessTree(runningApp.child).catch((error) => console.error(error.message));
-    if (!uninstalled && fs.existsSync(path.join(installDirectory, `Uninstall ${PRODUCT_NAME}.exe`))) {
+    if (!uninstalled && fs.existsSync(path.join(installDirectory, APP_UNINSTALLER))) {
       try { runUninstaller(installDirectory); }
       catch (error) { console.error(`Emergency cleanup failed; inspect ${installDirectory}: ${error.message}`); }
     }
@@ -374,4 +375,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { isPathInside, compareVersions, buildInstallerArguments, assertTemporaryInstallRoot };
+module.exports = { isPathInside, compareVersions, buildInstallerArguments, assertTemporaryInstallRoot, APP_EXECUTABLE, APP_UNINSTALLER };

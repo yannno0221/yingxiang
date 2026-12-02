@@ -6,19 +6,33 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { isPathInside, compareVersions, buildInstallerArguments, assertTemporaryInstallRoot } = require('../../desktop/installer-lifecycle-test.cjs') as {
+const { isPathInside, compareVersions, buildInstallerArguments, assertTemporaryInstallRoot, APP_EXECUTABLE, APP_UNINSTALLER } = require('../../desktop/installer-lifecycle-test.cjs') as {
   isPathInside: (parentPath: string, candidatePath: string) => boolean;
   compareVersions: (left: string, right: string) => number;
   buildInstallerArguments: (installDirectory: string) => string[];
   assertTemporaryInstallRoot: (tempDirectory: string, lifecycleRoot: string, installDirectory: string) => void;
+  APP_EXECUTABLE: string;
+  APP_UNINSTALLER: string;
 };
 
 const packageConfig = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
 
 describe('desktop installer lifecycle safeguards', () => {
-  it('keeps NSIS per-user and preserves app data on uninstall', () => {
-    expect(packageConfig.build.nsis.perMachine).toBe(false);
+  it('uses a machine-wide installer while preserving per-user app data on uninstall', () => {
+    expect(packageConfig.build.nsis.perMachine).toBe(true);
     expect(packageConfig.build.nsis.deleteAppDataOnUninstall).toBe(false);
+  });
+
+  it('elevates only the machine-wide installer while keeping the app unelevated', () => {
+    expect(packageConfig.build.appId).toBe('com.ai.infinitecanvas.desktop');
+    expect(packageConfig.build.nsis.perMachine).toBe(true);
+    expect(packageConfig.build.win.requestedExecutionLevel).toBe('asInvoker');
+    expect(packageConfig.build.nsis.deleteAppDataOnUninstall).toBe(false);
+  });
+
+  it('uses the executable filename consistently for the app and NSIS uninstaller', () => {
+    expect(APP_EXECUTABLE).toBe('Yingxiang.exe');
+    expect(APP_UNINSTALLER).toBe('Uninstall Yingxiang.exe');
   });
 
   it('does not forcibly disable certificate signing', () => {

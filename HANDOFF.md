@@ -980,3 +980,11 @@ d:\image agent\
 - **发布包**：`release/应象-1.6.1-x64-Setup.exe`，125,125,097 字节；SHA-256：`A2447C10FF9160C775F99A843A5669210B0C07760C8ECF19338B0CCC312DAABD`；安装器未签名。
 - **验证结果**：全量测试 **77 个文件、504 项全部通过**；TypeScript/Vite 生产构建、electron-builder 安装包构建成功；新包的 Windows 可执行文件为 `Yingxiang.exe`，打包后的桌面 smoke 通过，确认 renderer、本地 API、SQLite 与隔离输出目录可用。
 - **安装状态**：1.6.1 安装器尚未在用户电脑完成交互式安装；点击确认后应安装到 `D:\无限画布\应象`，原用户数据目录不变。不得选择“忽略”来绕过安装器文件写入错误。
+
+### 2026-12-02 补充：NSIS 安装权限诊断与 1.6.2 修复包
+
+- **分析结论（区分已证实与推测）**：本机 1.6.1 安装失败截图中的第一条错误“应象 无法关闭”来自 NSIS 的 `CHECK_APP_RUNNING` 通用流程；本地 electron-builder 模板在检测到安装目录内进程、且普通与强制关闭均未成功时显示该提示。因此它不是 `appId` 冲突的直接证据。随后出现“不能打开要写入的文件 `Uninstall Yingxiang.exe`”是独立的卸载器文件写入失败。`appId=com.ai.infinitecanvas.desktop` 仍是历史稳定身份；此前只读查询未发现匹配的已登记安装，不能据此认定旧注册表残留是根因，也不应轻率更换 appId 使旧安装身份断开。
+- **修正权限边界**：Windows `requestedExecutionLevel` 配置的是应用 EXE 自身；保持 `asInvoker`，避免画布日常运行被强制提升。NSIS 改为 `perMachine: true`，由安装器按每机安装模式请求管理员权限，允许用户在安装器内选择可写的 D 盘目录；卸载仍不删除 `%APPDATA%\\AI Infinite Canvas` 数据目录。
+- **打包测试辅助修复**：`desktop/installer-lifecycle-test.cjs` 现在按 `executableName=Yingxiang` 找到 `Yingxiang.exe` 和 `Uninstall Yingxiang.exe`，不再错误地按产品中文显示名拼接卸载器文件名；增加相应配置回归断言。
+- **版本与交付**：版本升至 1.6.2。安装包 `release/应象-1.6.2-x64-Setup.exe`，125,107,192 字节；SHA-256：`B0AC14A217BA4A57890EB092D824422B639764DDA63E3868EDE5270469AF31EE`；Authenticode 未签名。
+- **验证**：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **77 个测试文件、506 项通过**；`npm.cmd run desktop:package` 成功，builder 配置确认 `perMachine=true`、`appId` 保持原值、应用 `requestedExecutionLevel=asInvoker`。本轮遵从用户要求未操作桌面窗口、未运行安装器，也未启动桌面 smoke；因此 1.6.2 在该用户机器上的交互安装结果尚未验证。SmartScreen 是否仍提示取决于签名/信誉，不属于此权限修复能保证消除的范围。
