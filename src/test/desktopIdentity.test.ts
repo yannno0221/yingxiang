@@ -17,6 +17,7 @@ describe('應象 desktop identity', () => {
     expect(PRODUCT_NAME).toBe('应象');
     expect(LEGACY_PRODUCT_NAME).toBe('AI Infinite Canvas');
     expect(packageConfig.build.productName).toBe(PRODUCT_NAME);
+    expect(packageConfig.build.executableName).toBe('Yingxiang');
     expect(packageConfig.build.appId).toBe('com.ai.infinitecanvas.desktop');
     expect(packageConfig.build.nsis.shortcutName).toBe(PRODUCT_NAME);
   });

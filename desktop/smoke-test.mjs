@@ -8,7 +8,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Allow CI/builds that package into an alternate output directory to point the
 // smoke test at their unpacked app; defaults to the standard release folder.
 const appDirectory = path.resolve(process.env.AI_CANVAS_DESKTOP_APP_DIR || 'release/win-unpacked');
-const appExecutable = path.join(appDirectory, '应象.exe');
+const packageConfig = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+const executableName = packageConfig.build.executableName || packageConfig.build.productName;
+const appExecutable = path.join(appDirectory, `${executableName}.exe`);
 if (!fs.existsSync(appExecutable)) throw new Error(`Packaged desktop executable is missing: ${appExecutable}`);
 
 const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-canvas-desktop-smoke-'));

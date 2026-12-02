@@ -1,7 +1,7 @@
 {
   "name": "ai-infinite-canvas",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.6.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -92,7 +92,8 @@
     },
     "electronDownload": {
       "mirror": "https://npmmirror.com/mirrors/electron/"
-    }
+    },
+    "executableName": "Yingxiang"
   },
   "description": "应象 - 本地优先的 AI 视觉创作桌面工作台",
   "author": "应象"

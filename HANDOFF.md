@@ -972,3 +972,11 @@ d:\image agent\
 - **交付安装包**：`release/应象-1.6.0-x64-Setup.exe`，125,124,932 字节；SHA-256：`26F308F93EF61EB91D77276C8865CEB2E2D9B628E2F75A6DACBDF40D03CBBF2F`；同步生成 `release/应象-1.6.0-x64-Setup.exe.blockmap`（132,005 字节）。安装器未做 Authenticode 签名。
 - **验证结果**：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` 通过 **77 个测试文件、504 项测试**；`npm.cmd run build` 成功；`npm.cmd run desktop:package` 成功；使用打包后的 `release/win-unpacked/应象.exe` 运行 `smoke:desktop` 成功，验证 React renderer、本地 API、SQLite 和隔离输出目录。
 - **安装/升级说明**：新安装器不会删除 `%APPDATA%\AI Infinite Canvas` 中的 SQLite、IndexedDB、设置和图片数据；覆盖升级前请确保应象未运行。当前机器原已安装 1.5.0，新的 1.6.0 安装器可直接覆盖升级。
+
+### 2026-12-02 补充：安装写入失败后的 Windows 可执行文件名兼容修正（1.6.1）
+
+- **现场故障**：1.6.0 安装器在目标目录写入 `Uninstall 应象.exe` 时失败；失败发生在安装阶段，现场未发现应象进程、既有卸载登记或目标文件锁。旧安装流程已将 1.5.0 移除；项目数据库仍保存在 `%APPDATA%\AI Infinite Canvas\data\workspace.sqlite`。
+- **兼容修正**：electron-builder 的 Windows `executableName` 改为 ASCII `Yingxiang`，产品显示名、安装包名、快捷方式名称及稳定 appId 仍保持原设置；桌面冒烟与安装生命周期辅助脚本现在从打包配置解析实际 exe 文件名。
+- **发布包**：`release/应象-1.6.1-x64-Setup.exe`，125,125,097 字节；SHA-256：`A2447C10FF9160C775F99A843A5669210B0C07760C8ECF19338B0CCC312DAABD`；安装器未签名。
+- **验证结果**：全量测试 **77 个文件、504 项全部通过**；TypeScript/Vite 生产构建、electron-builder 安装包构建成功；新包的 Windows 可执行文件为 `Yingxiang.exe`，打包后的桌面 smoke 通过，确认 renderer、本地 API、SQLite 与隔离输出目录可用。
+- **安装状态**：1.6.1 安装器尚未在用户电脑完成交互式安装；点击确认后应安装到 `D:\无限画布\应象`，原用户数据目录不变。不得选择“忽略”来绕过安装器文件写入错误。

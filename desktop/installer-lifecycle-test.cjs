@@ -7,8 +7,9 @@ const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 
 const { PRODUCT_NAME, LEGACY_PRODUCT_NAME, resolveUserDataDirectory } = require('./identity.cjs');
-const APP_EXECUTABLE = `${PRODUCT_NAME}.exe`;
-const LEGACY_APP_EXECUTABLE = `${LEGACY_PRODUCT_NAME}.exe`;
+const PACKAGE_CONFIG = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
+const APP_EXECUTABLE = `${PACKAGE_CONFIG.build.executableName || PRODUCT_NAME}.exe`;
+const LEGACY_APP_EXECUTABLES = [...new Set([PRODUCT_NAME, LEGACY_PRODUCT_NAME].map((name) => `${name}.exe`))];
 const PRODUCT_PACKAGE = 'ai-infinite-canvas';
 const UNINSTALL_REGISTRIES = [
   'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
@@ -96,7 +97,7 @@ function assertNoExistingInstallationOrProcess() {
     throw new Error(`A registered ${PRODUCT_NAME} installation exists for this Windows account. Use a fresh disposable account; no installer was run.`);
   }
 
-  for (const executable of [APP_EXECUTABLE, LEGACY_APP_EXECUTABLE]) {
+  for (const executable of [APP_EXECUTABLE, ...LEGACY_APP_EXECUTABLES]) {
     const taskList = spawnSync('tasklist.exe', ['/FO', 'CSV', '/NH', '/FI', `IMAGENAME eq ${executable}`], {
       encoding: 'utf8',
       windowsHide: true,
