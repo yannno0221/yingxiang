@@ -105,7 +105,7 @@ npm.cmd run build
 - 只构建未安装目录：`npm.cmd run desktop:dir`
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
-- 安装包输出到 `release/应象-1.6.2-x64-Setup.exe`（未签名，实际大小与 SHA-256 以 HANDOFF.md 最新验收记录为准）。
+- 安装包输出到 `release/应象-1.6.3-x64-Setup.exe`（未签名，实际大小与 SHA-256 以 HANDOFF.md 最新验收记录为准）。
 - 当前工作区后续重打包的 Windows x64 安装包 SHA-256 记录在 HANDOFF.md 最新补充中；安装器未签名。
 - 交付前已运行全量测试、生产构建、Electron 安装器构建及打包版 smoke；测试数据和输出路径均使用隔离临时目录。
 
@@ -133,7 +133,7 @@ Remove-Item Env:WIN_CSC_LINK
 Remove-Item Env:WIN_CSC_KEY_PASSWORD
 ```
 
-CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\应象-1.6.2-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
+CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流水线注入。构建后用 `Get-AuthenticodeSignature .\release\应象-1.6.3-x64-Setup.exe` 确认状态和签名者；当前工作环境没有可用的代码签名证书。
 
 ### 全新账户安装、升级与卸载验收
 
@@ -144,7 +144,7 @@ CI 中请将证书与密码放入受保护的 secrets，并仅在可信发布流
 ```powershell
 npm.cmd run smoke:desktop:lifecycle -- `
   --previous .\release\应象-1.1.7-x64-Setup.exe `
-  --current .\release\应象-1.6.2-x64-Setup.exe
+  --current .\release\应象-1.6.3-x64-Setup.exe
 ```
 
 脚本会在 `%TEMP%` 下创建唯一隔离安装目录，安装 `--previous` 指定的旧版、写入 SQLite 测试工程和输出 marker，再升级到 `--current` 指定的新版并验证用户数据保留；随后卸载、重装并再次复验，同时检查开始菜单与桌面快捷方式已移除。此验收应在干净、可丢弃的 Windows 用户/VM 中执行，不替代人工 UI 检查。
@@ -154,13 +154,13 @@ npm.cmd run smoke:desktop:lifecycle -- `
 - 若构建环境的安全策略不允许清空 `release/win-unpacked`，可改用独立输出目录：`npx electron-builder --win nsis --config.directories.output=release-build`，再把 `release-build/应象-<版本>-x64-Setup.exe` 复制回 `release/`。
 - 打包后的无头冒烟在受限环境需要清除 `ELECTRON_RUN_AS_NODE` 并追加 Electron 开关：
   `$env:AI_CANVAS_SMOKE_EXTRA_ARGS="--no-sandbox --disable-gpu"; Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue; npm.cmd run smoke:desktop`。用 `AI_CANVAS_DESKTOP_APP_DIR` 可指向非默认打包目录。
-- 当前版本的发行包为 `release/应象-1.6.2-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
+- 当前版本的发行包为 `release/应象-1.6.3-x64-Setup.exe`。给他人更新时，把新版安装器放到自己的 HTTPS 下载站或受控文件分享位置，再把下载地址提供给接收者。
 - 设置 →「版本与更新」可配置 HTTPS JSON 更新清单；按钮会对比版本并打开安装包下载地址，**不会静默下载或安装**。清单结构示例：
 
 ```json
 {
-  "version": "1.6.2",
-  "downloadUrl": "https://downloads.example.com/应象-1.6.2-x64-Setup.exe",
+  "version": "1.6.3",
+  "downloadUrl": "https://downloads.example.com/应象-1.6.3-x64-Setup.exe",
   "releaseNotes": "更新说明"
 }
 ```

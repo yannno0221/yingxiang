@@ -989,32 +989,35 @@ d:\image agent\
 - **版本与交付**：版本升至 1.6.2。安装包 `release/应象-1.6.2-x64-Setup.exe`，125,107,192 字节；SHA-256：`B0AC14A217BA4A57890EB092D824422B639764DDA63E3868EDE5270469AF31EE`；Authenticode 未签名。
 - **验证**：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **77 个测试文件、506 项通过**；`npm.cmd run desktop:package` 成功，builder 配置确认 `perMachine=true`、`appId` 保持原值、应用 `requestedExecutionLevel=asInvoker`。本轮遵从用户要求未操作桌面窗口、未运行安装器，也未启动桌面 smoke；因此 1.6.2 在该用户机器上的交互安装结果尚未验证。SmartScreen 是否仍提示取决于签名/信誉，不属于此权限修复能保证消除的范围。
 
-### 2026-12-02 补充：安装失败的真因定位与 1.6.3 安装器修复
+### 2026-12-02 补充：安装失败风险修复与诊断状态（1.6.3）
 
 **现场证据（只读核对）**
 
 - 当前管理员账户下 `HKLM/HKCU\...\Uninstall` 三个位置均**没有**任何 `应象 / Yingxiang / AI Infinite Canvas` 记录；`HKLM\Software\com.ai.infinitecanvas.desktop` 也不存在。因此 1.6.0/1.6.1 的失败**不是** appId 旧注册表冲突（外部文档给的“核心原因”在本机没有证据），换 appId 反而会切断升级身份。
 - 1.5.0 已在此前的失败安装流程中被卸载，`%APPDATA%\AI Infinite Canvas` 用户数据仍完整保留；当前机器处于“没有已安装客户端”的状态。
-- 1.6.2 的 `perMachine: true` 已让安装器以管理员清单启动，但**进程检测仍沿用 electron-builder 默认实现**，这是“应象 无法关闭”的真实来源，见下。
+- 1.6.2 的 `perMachine: true` 已切换为每机安装。NSIS 源码确认其默认进程检测在部分目录配置下会按 `$INSTDIR` 路径前缀枚举进程，但此前失败截图显示的目标是嵌套目录 `D:\无限画布\应象\Yingxiang`，现有证据不足以证明该行为就是该次“无法关闭”提示的现场原因。1.6.3 对此误判风险加入进程名检查作为防护，仍需后续实际安装验证。
 
-**真因一：NSIS 默认进程检测按 `$INSTDIR` 前缀匹配（误杀）**
+**进程误判风险（源码层面已确认，是否触发本次嵌套路径故障仍未证实）**
 
 - `node_modules/app-builder-lib/templates/nsis/include/allowOnlyOneInstallerInstance.nsh` 的 `FIND_PROCESS` 在 PowerShell 可用时执行：
   `Get-CimInstance Win32_Process | ? { $_.Path.StartsWith('$INSTDIR') }`。
-- 只要用户把安装目录选成盘符根目录（如 `D:\`）或某个上层目录，`StartsWith` 就会把该盘/该目录下**所有进程**都当成应象，于是出现“无法关闭 → 结束进程 → 仍然检测到 → 请手动关闭”的死循环；期间还可能结束掉资源管理器等无关程序，并占用安装目录，连带导致随后的 `Uninstall Yingxiang.exe` 写入失败。
+- 当安装目录被设置为盘符根目录或其它应用路径的上层目录时，`StartsWith` 可能把该路径下其它进程误认成应象。此前截图显示的是嵌套目录，未证明该特定误判就是现场根因；因此这里只记录为源码确认的风险。
 
-**真因二：安装器未提权时无法写入受保护目录**
+**权限配置说明（旧版本的可能问题，不能单独解释 1.6.2 之后的失败）**
 
-- 1.6.0/1.6.1 为 `perMachine: false`，NSIS 以 `RequestExecutionLevel user` 启动；用户选择 `D:\` 根目录或 `Program Files` 时，`SetOutPath $INSTDIR` 建目录即被拒绝，NSIS 报出的第一条写入失败文件恰好是卸载器 `Uninstall <exe>.exe`，与现场截图一致。1.6.2 已改为每机安装（安装器请求管理员），此路径已修正。
+- 1.6.0/1.6.1 为每用户安装，写入受保护目录可能因权限不足而失败；1.6.2 起改为每机安装，让安装器请求管理员权限。但 1.6.2 仍失败这一反馈说明仅调整提权并没有完成现场验证，也不能据此断言写入失败的具体原因已修复。
 
 **1.6.3 修复**
 
-- `desktop/installer-rebrand.nsh` 定义 `customCheckAppRunning`，接管 electron-builder 的默认检测：只按镜像名精确 `taskkill /F /T` 结束 `Yingxiang.exe`、`应象.exe`（1.5.x 及更早）和 `AI Infinite Canvas.exe`，不再使用 `$INSTDIR` 前缀与进程枚举，绝不触碰其它程序。
+- `desktop/installer-rebrand.nsh` 定义 `customCheckAppRunning`，接管 electron-builder 的默认检测：只对 `Yingxiang.exe`、`应象.exe`（1.5.x 及更早）和 `AI Infinite Canvas.exe` 执行镜像名匹配；不再按 `$INSTDIR` 路径前缀枚举其它进程。
 - 保持 `appId=com.ai.infinitecanvas.desktop`（身份连续、升级可覆盖）、`perMachine: true`（安装器提权）、应用自身 `requestedExecutionLevel: asInvoker`（画布不被强制管理员运行）。**不采纳**外部文档“把应用 exe 改成 requireAdministrator”的建议：那会让画布每次启动都弹 UAC，并破坏从资源管理器拖图等跨权限交互。
 - 新增 `src/test/installerProcessGuard.test.ts`：断言 nsh 使用精确进程名、禁止 `StartsWith`/进程枚举、`perMachine=true`、应用 `asInvoker`、appId 不变、卸载保留用户数据。
 - 版本升至 `1.6.3`。
 
-**尚未完成的验证（环境阻塞）**
+**本轮验证与边界**
 
-- 本轮会话后段，工作区所在安全策略开始拦截所有未在白名单内的本机可执行文件（`esbuild.exe`、`electron.exe` 直接返回退出码 5，且 `reg.exe` 被明确告知在 Program Blacklist 中），因此 `npm.cmd test` / `npm.cmd run desktop:package` **无法在本会话执行**，1.6.3 安装包未生成，也未做交互安装验收。
-- 恢复方式：在“安全中心 → 命令安全 → 程序黑名单”中移除对 `esbuild.exe`、`electron.exe`、`app-builder.exe` 的拦截，或用用户自己的终端直接执行 `npm.cmd run desktop:package`。
+- 修复前曾有一项回归测试版本号仍固定为 1.6.2；已改为从 package.json 读取当前版本，避免每次升版都产生无关失败。
+- 验证：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` 通过 **78 个测试文件、509 项测试**。
+- 打包：`npm.cmd run desktop:package` 成功。最终安装包 `release/应象-1.6.3-x64-Setup.exe`，125,101,289 字节；SHA-256：`D27BC7C21A33DC66F0B961190FB2DADA66362A1F42A8D4A62739542B2348F212`；blockmap 132,106 字节；Authenticode 未签名。
+- 打包配置核对：安装器 `perMachine=true`、允许自选目录、稳定 `appId=com.ai.infinitecanvas.desktop`；应用本身 `requestedExecutionLevel=asInvoker`；NSIS 自定义进程检查宏已随安装器配置参与打包。
+- 本轮遵从用户要求，没有启动安装器、打开或操作任何窗口，也没有执行桌面 smoke，因此无法声称 1.6.3 已在本机完成安装。图形界面中的真实安装结果仍待用户方便时验证；若仍失败，需要最新错误对话框截图或 NSIS 安装日志继续定因。

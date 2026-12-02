@@ -9,6 +9,7 @@ import net from 'node:net';
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-canvas-public-web-'));
 const distDir = path.join(tempDir, 'dist');
 const rootHtml = '<!doctype html><html><body><div id="root">web-smoke-ready</div></body></html>';
+const packageVersion = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')).version;
 let serverProcess: ChildProcess | null = null;
 let baseUrl = '';
 
@@ -90,7 +91,7 @@ describe('public production Web server', () => {
     const health = await fetch(baseUrl + '/api/health');
     expect(health.status).toBe(200);
     expect(health.headers.get('cache-control')).toBe('no-store');
-    expect(await health.json()).toMatchObject({ status: 'healthy', version: '1.6.2' });
+    expect(await health.json()).toMatchObject({ status: 'healthy', version: packageVersion });
 
     const nativeHealth = await fetch(baseUrl + '/api/native/health');
     expect(nativeHealth.status).toBe(404);
