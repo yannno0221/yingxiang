@@ -1,8 +1,23 @@
 {
   "name": "ai-infinite-canvas",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "start": "node server/prodServer.js",
+    "desktop": "npm run build:desktop && electron .",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "build:desktop": "npm run build && node desktop/build.mjs",
+    "desktop:dir": "npm run build:desktop && electron-builder --win --dir",
+    "desktop:package": "npm run build:desktop && electron-builder --win nsis",
+    "smoke:desktop": "node desktop/smoke-test.mjs",
+    "smoke:desktop:lifecycle": "node desktop/installer-lifecycle-test.cjs",
+    "desktop:package:signed": "npm run build:desktop && electron-builder --win nsis --config.forceCodeSigning=true",
+    "smoke:web": "vitest run src/test/publicWebServer.test.ts"
+  },
   "dependencies": {
     "@types/jszip": "^3.4.0",
     "@xyflow/react": "^12.3.6",
@@ -17,7 +32,68 @@
     "yaml": "^2.9.1",
     "zustand": "^5.0.1"
   },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.9.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.8",
+    "jsdom": "^31.0.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.15",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  },
   "main": "desktop-build/main.cjs",
+  "build": {
+    "appId": "com.ai.infinitecanvas.desktop",
+    "productName": "应象",
+    "artifactName": "应象-${version}-${arch}-Setup.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop-build/**/*",
+      "dist/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "requestedExecutionLevel": "asInvoker",
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "应象",
+      "deleteAppDataOnUninstall": false,
+      "include": "desktop/installer-rebrand.nsh"
+    },
+    "electronDownload": {
+      "mirror": "https://npmmirror.com/mirrors/electron/"
+    }
+  },
   "description": "应象 - 本地优先的 AI 视觉创作桌面工作台",
   "author": "应象"
 }
