@@ -964,3 +964,11 @@ d:\image agent\
   - 取消连线之间的文字标签与徽章（包括图生图衍生、视觉反推源、提示词注入等），画布渲染层同步剥离历史工程连线标签，只保留干净连线；
   - 修复从图片拉线新建文本节点时重复创建边的问题，并支持从文本节点安全调用 `evolveFromNode` 向右派生图片节点。
 - **测试与验证**：更新受影响的 UI/Store 断言并新增 `src/test/textNodeComposer.test.tsx`，`npm.cmd test -- --maxWorkers=1 --minWorkers=1` **77 个测试文件、504 项测试全部通过**，`npm.cmd run build` 0 报错通过。
+
+### 2026-12-02 补充：将最新源码改动打包交付为桌面客户端 1.6.0
+
+- **现场核对结论**：此前源码已经包含 2026-12-02 的节点浮层、参数选择器、标题条、纯线连线与文本节点改动，Git 提交为 `d0ed44d`；但已安装客户端和 `release/应象-1.5.0-x64-Setup.exe` 仍是 2026-12-01 构建，尚未包含这轮源码，因此需要重新构建安装包。
+- **发布元数据**：版本升至 `1.6.0`，同步更新 `package.json`、`package-lock.json`、公网 Web 健康检查断言和 README 中的交付路径；恢复并保留桌面打包所需的 npm scripts、开发依赖和 electron-builder 配置。
+- **交付安装包**：`release/应象-1.6.0-x64-Setup.exe`，125,124,932 字节；SHA-256：`26F308F93EF61EB91D77276C8865CEB2E2D9B628E2F75A6DACBDF40D03CBBF2F`；同步生成 `release/应象-1.6.0-x64-Setup.exe.blockmap`（132,005 字节）。安装器未做 Authenticode 签名。
+- **验证结果**：`npm.cmd test -- --maxWorkers=1 --minWorkers=1` 通过 **77 个测试文件、504 项测试**；`npm.cmd run build` 成功；`npm.cmd run desktop:package` 成功；使用打包后的 `release/win-unpacked/应象.exe` 运行 `smoke:desktop` 成功，验证 React renderer、本地 API、SQLite 和隔离输出目录。
+- **安装/升级说明**：新安装器不会删除 `%APPDATA%\AI Infinite Canvas` 中的 SQLite、IndexedDB、设置和图片数据；覆盖升级前请确保应象未运行。当前机器原已安装 1.5.0，新的 1.6.0 安装器可直接覆盖升级。
