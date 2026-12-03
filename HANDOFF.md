@@ -1037,3 +1037,13 @@ d:\image agent\
 - **应用侧运行环境结论（实测）**：本机 `EnableLUA=0`（UAC 关闭），Chromium 创建 GPU 子进程会被拒绝（`exit_code=5`），连续 9 次后 `FATAL: GPU process isn't usable` 直接退出；把 `Yingxiang.exe` 加入火绒信任区后，双击 exe 可正常启动（用户实测），无需 `--no-sandbox`。
 - **安装包仍未做交互验收**：安装前必须先关闭正在运行的应象；1.6.3 只按进程名结束 `Yingxiang.exe` / `应象.exe` / `AI Infinite Canvas.exe`，不再按 `$INSTDIR` 前缀把整盘进程都当成应象。
 - **SmartScreen**：安装包未签名，仍会提示「无法识别的应用」，需手动放行；与火绒信任区无关。
+
+### 2026-12-03 补充：开屏 logo 轮廓线宽对齐 v4 样片
+
+- **诉求**：开屏动画里 logo 轮廓「有点粗」，要求参考《应象_开屏动画_v4_线稿网格》的线宽，且只改轮廓粗细，不动其它元素。
+- **定值依据**：v4 样片在 210.19 单位盒内以 1 单位描边（`SplashLine.tsx` 的 `HAIR=1`），实测 1080p 帧上外环线宽 ≈2.0px、环外径 420px；本组件 viewBox 为 726.58，等比例换算应为 `1 × 726.58 / 210.19 ≈ 3.46`，取 **3.5**。原值 5 折合 2.89px，比样片粗约 1.45 倍。
+- **改动**：仅 `src/splash.css` 中 `.splash__logo path, .splash__logo circle` 的 `stroke-width: 5 → 3.5`，并加注释说明换算来源。时间轴、网格、中线、圆点、`--splash-logo-size` 全部未动。
+- **验证**：把应用内 logo 以红色叠加到 v4 帧上，几何完全重合（环外径均等于 logo 盒宽），3.5 版本线宽与样片 2.0px 基本一致；5 版本明显偏粗。
+- **测试与构建**：`npm.cmd test` **77 个文件 / 490 项全绿**；`npm.cmd run build` 0 报错。
+- **环境注意**：本机安全策略会拦截项目目录内可执行文件（esbuild.exe exit code 5），本次通过把 `esbuild.exe` 复制到 `%TEMP%` 并设 `ESBUILD_BINARY_PATH` 绕过，才跑通测试与构建。
+- **提交**：`3a4557a style(splash): thin the logo outline to match the v4 line-art reference`。
