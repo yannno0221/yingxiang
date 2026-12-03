@@ -1047,3 +1047,12 @@ d:\image agent\
 - **测试与构建**：`npm.cmd test` **77 个文件 / 490 项全绿**；`npm.cmd run build` 0 报错。
 - **环境注意**：本机安全策略会拦截项目目录内可执行文件（esbuild.exe exit code 5），本次通过把 `esbuild.exe` 复制到 `%TEMP%` 并设 `ESBUILD_BINARY_PATH` 绕过，才跑通测试与构建。
 - **提交**：`3a4557a style(splash): thin the logo outline to match the v4 line-art reference`。
+
+### 2026-12-03 补充：1.6.4 安装包（开屏线宽修正版）
+
+- **版本**：`package.json` / `package-lock.json` 升至 **1.6.4**，仅包含上一节的开屏 logo 线宽修正（`stroke-width: 5 → 3.5`），无其它功能改动。
+- **构建**：`npm.cmd run build`（0 报错）→ `node desktop/build.mjs` → `node desktop/build-installer.mjs`，产物输出到 `%TEMP%\yingxiang-release` 后复制到 `D:/Apps/应象-安装包/`。
+- **产物**：`D:/Apps/应象-安装包/应象-1.6.4-x64-Setup.exe`，125,101,244 字节；SHA-256 `CE4F35D877BE6EBA5DD605198A44A40217F9EC7E802C41414C5D3573649AC2B0`；未签名（SmartScreen 需手动放行）；`perMachine=true`，安装时请求管理员权限。
+- **验证**：`node node_modules/vitest/vitest.mjs run --maxWorkers=1 --minWorkers=1` 通过 **78 个测试文件 / 509 项测试**，退出码 0。
+- **并行跑测试的已知抖动（环境问题，非代码问题）**：默认多 worker 模式偶尔会有 1–3 个测试文件不参与收集（`Test Files` 掉到 75/77），同时报 `EPERM ... \Temp\<随机>\web\<hash>`；串行模式全量稳定通过。判断改动是否引入回归请以串行结果为准。
+- **已安装侧现状**：`D:/Apps/YingXiang` 为 1.6.3（2026-12-03 15:52 安装），当前无运行中的应象进程；1.6.4 需用户手动双击安装包覆盖升级。
