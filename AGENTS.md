@@ -12,10 +12,18 @@
 
 > **重要**：在 Windows PowerShell 环境下运行 `npm` 可能会受 ExecutionPolicy 限制拦截 `npm.ps1`，命令行中**请一律使用 `npm.cmd`**：
 
-- **运行全量单测**：`npm.cmd test`（基于 Vitest，当前基准为 76 个测试文件，498 项测试用例全部通过）
+- **运行全量单测**：`npm.cmd test`（基于 Vitest；以实际输出的文件数与用例数为准，必须全绿）
 - **TypeScript 编译与生产打包**：`npm.cmd run build`（`tsc && vite build`，确保 0 警告 0 报错）
+- **生成安装包**：`npm.cmd run desktop:package`，产物自动发布到 `D:\Apps\应象-安装包\`
 - **启动独立桌面客户端**：`npm.cmd run desktop` 或双击 `start-desktop.bat`（1440x920 居中独立 App 模式）
 - **启动 Web 开发服务**：`npm.cmd run dev` 或双击 `start-web.bat`（运行于 `http://localhost:5173/`）
+
+### 安装包输出位置（重要）
+
+- electron-builder 打包 NSIS 时会**执行**一个中间卸载器。本机安全策略会拦截项目目录下可执行文件的执行（exit code 5），所以打包产物一律先输出到系统临时目录，再由 `desktop/build-installer.mjs` 复制到 `D:\Apps\应象-安装包\`。
+- **不要**把安装包放在 `D:\image agent\release\` 后直接双击运行——那里只做归档，双击会被安全策略拦掉。
+- 若 `npm.cmd run build` 报错或 `esbuild.exe` 无输出，需把 `node_modules\@esbuild\win32-x64\esbuild.exe` 加入火绒信任区。
+
 
 ---
 
