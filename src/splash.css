@@ -138,11 +138,13 @@
   will-change: clip-path, transform;
 }
 
+/* 线宽对齐开屏样片《应象_开屏动画_v4_线稿网格》：样片 logo 盒 210.19 单位内用 1 单位描边，
+   折合本组件 viewBox(726.58) 即 3.46，取 3.5；原来的 5 在视觉上偏粗约 1.45 倍。 */
 .splash__logo path,
 .splash__logo circle {
   fill: none;
   stroke: currentColor;
-  stroke-width: 5;
+  stroke-width: 3.5;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   animation: splashDraw var(--splash-draw-dur) ease-in-out both;
