@@ -23,6 +23,7 @@
 - electron-builder 打包 NSIS 时会**执行**一个中间卸载器。本机安全策略会拦截项目目录下可执行文件的执行（exit code 5），所以打包产物一律先输出到系统临时目录，再由 `desktop/build-installer.mjs` 复制到 `D:\Apps\应象-安装包\`。
 - **不要**把安装包放在 `D:\image agent\release\` 后直接双击运行——那里只做归档，双击会被安全策略拦掉。
 - 若 `npm.cmd run build` 报错或 `esbuild.exe` 无输出，需把 `node_modules\@esbuild\win32-x64\esbuild.exe` 加入火绒信任区。
+- 代码签名的方案对比与接入方式见 [desktop/SIGNING.md](./desktop/SIGNING.md)；当前产物未签名，SmartScreen 需手动放行。
 
 
 ---
