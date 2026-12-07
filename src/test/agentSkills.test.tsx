@@ -18,7 +18,10 @@ describe('Agent skills', () => {
   beforeEach(() => {
     useSettingsStore.getState().resetSettings();
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (window as any).openAgentSkillSelection;
+  });
 
   it('injects enabled skill context into direct API and desktop-agent conversations', async () => {
     const skill = { ...sampleSkill, instructions: 'Use a clear foreground and balanced negative space.' };
@@ -53,6 +56,7 @@ describe('Agent skills', () => {
       { path: 'image-review/references/style.md', file: new File(['Use restrained grayscale tones.'], 'style.md', { type: 'text/markdown' }) },
       { path: 'image-review/scripts/check.py', file: new File(['print(1)'], 'check.py', { type: 'text/x-python' }) },
       { path: 'image-review/assets/pixel.bin', file: new File([new Uint8Array([0, 1, 2, 255])], 'pixel.bin', { type: 'application/octet-stream' }) },
+      { path: 'image-review/scripts/config.json', file: new File(['{\"mode\":\"safe\"}'], 'config.json', { type: 'application/json' }) },
     ], 456);
 
     expect(imported).toMatchObject({ name: 'image-review', frontmatter: { license: 'MIT' }, createdAt: 456 });
@@ -60,6 +64,7 @@ describe('Agent skills', () => {
       expect.objectContaining({ path: 'references/style.md', encoding: 'utf8', content: 'Use restrained grayscale tones.' }),
       expect.objectContaining({ path: 'scripts/check.py', encoding: 'utf8', content: 'print(1)' }),
       expect.objectContaining({ path: 'assets/pixel.bin', encoding: 'base64' }),
+      expect.objectContaining({ path: 'scripts/config.json', encoding: 'utf8', content: '{\"mode\":\"safe\"}' }),
     ]));
     const context = buildAgentSystemPrompt('base', [imported]);
     expect(context).toContain('Use restrained grayscale tones.');
@@ -68,7 +73,31 @@ describe('Agent skills', () => {
     const zip = await exportAgentSkillZip(imported);
     const roundTrip = await importAgentSkillZip(zip, 789);
     expect(roundTrip).toMatchObject({ name: 'image-review', description: 'Inspect visual hierarchy', instructions: 'Describe the subject first.' });
-    expect(roundTrip.resources).toHaveLength(3);
+    expect(roundTrip.resources).toHaveLength(4);
+  });
+
+  it('imports a desktop-selected skill folder including nested JSON scripts and references', async () => {
+    Object.defineProperty(window, 'openAgentSkillSelection', { configurable: true, value: vi.fn() });
+    const encode = (text: string) => btoa(text);
+    vi.spyOn(NativeBackendBridge, 'selectSkillFiles').mockResolvedValue([
+      { path: 'composition-check/SKILL.md', base64: encode('---\nname: composition-check\ndescription: Check composition\n---\nInspect the image.') },
+      { path: 'composition-check/references/style.md', base64: encode('Keep the palette restrained.') },
+      { path: 'composition-check/scripts/check.json', base64: encode('{\"schema\": 1}') },
+    ]);
+
+    render(<ToastProvider><AgentSkillsModal onClose={vi.fn()} /></ToastProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '导入文件夹' }));
+
+    await screen.findByText('composition-check');
+    expect(NativeBackendBridge.selectSkillFiles).toHaveBeenCalledWith('folder');
+    const imported = useSettingsStore.getState().agentSkills![0];
+    expect(imported.resources).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: 'references/style.md', encoding: 'utf8', content: 'Keep the palette restrained.' }),
+      expect.objectContaining({ path: 'scripts/check.json', encoding: 'utf8', content: '{\"schema\": 1}' }),
+    ]));
+    const prompt = buildAgentSystemPrompt('base', [imported]);
+    expect(prompt).toContain('Keep the palette restrained.');
+    expect(prompt).not.toContain('\"schema\"');
   });
 
   it('resolves explicit slash skill commands only for enabled skills', () => {

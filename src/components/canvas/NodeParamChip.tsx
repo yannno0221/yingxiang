@@ -8,6 +8,7 @@ interface NodeParamChipProps {
   value: string;
   /** 向上弹出的选择面板宽度（px） */
   width?: number;
+  disabled?: boolean;
   /** 弹出面板贴左还是贴右，最后一列贴右可避免超出浮层 */
   align?: 'left' | 'right';
   /** 触发按钮的额外类名 */
@@ -27,6 +28,7 @@ export const NodeParamChip: React.FC<NodeParamChipProps> = ({
   label,
   value,
   width = 240,
+  disabled = false,
   align = 'left',
   className = '',
   popoverClassName = '',
@@ -57,7 +59,8 @@ export const NodeParamChip: React.FC<NodeParamChipProps> = ({
       <button
         type="button"
         aria-haspopup="listbox"
-        aria-expanded={open}
+        aria-expanded={open && !disabled}
+        disabled={disabled}
         aria-label={`${label}：${value}`}
         onClick={() => setOpen((previous) => !previous)}
         className={`node-param-chip__trigger ${open ? 'is-open' : ''}`}
@@ -66,7 +69,7 @@ export const NodeParamChip: React.FC<NodeParamChipProps> = ({
         <span className="node-param-chip__value">{value}</span>
         <ChevronDown className={`node-param-chip__caret ${open ? 'is-open' : ''}`} aria-hidden="true" />
       </button>
-      {open && (
+      {open && !disabled && (
         <div
           role="listbox"
           aria-label={contentLabel || label}
@@ -75,7 +78,7 @@ export const NodeParamChip: React.FC<NodeParamChipProps> = ({
           onWheel={(event) => event.stopPropagation()}
           onClick={(event) => {
             // 选中某一项后自动收起，避免挡住画布
-            if ((event.target as HTMLElement).closest('.node-param-option')) setOpen(false);
+            if ((event.target as HTMLElement).closest('.node-param-option, [data-close-popover]')) setOpen(false);
           }}
         >
           {children}

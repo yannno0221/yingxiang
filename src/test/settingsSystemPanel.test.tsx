@@ -27,7 +27,7 @@ describe('System settings status panel', () => {
     expect(screen.queryByText('发布者如何提供更新清单')).toBeNull();
   });
   it('explains and disables the local CodeBuddy CLI connector in public Web mode', async () => {
-    useSettingsStore.setState({ settingsTab: 'api', agentExecutionMode: 'desktop-agent', desktopAgentType: 'codebuddy-cli' });
+    useSettingsStore.setState({ settingsTab: 'api', modelSettingsCategory: 'agent', agentExecutionMode: 'desktop-agent', desktopAgentType: 'codebuddy-cli' });
     render(<ToastProvider><SettingsModal /></ToastProvider>);
     expect(await screen.findByRole('note')).toHaveTextContent('无法访问本机 CLI、进程或 127.0.0.1 服务');
     expect(screen.getByRole('button', { name: /模式 B：本机 CLI/ })).toBeDisabled();

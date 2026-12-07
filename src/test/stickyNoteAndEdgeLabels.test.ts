@@ -110,7 +110,9 @@ describe('Sticky Note Node & Edge Evolution Labels', () => {
       expect(childNode?.data.title).toBe('图片节点 2');
       expect(childNode?.data.params.isOutpaint).toBe(true);
       expect(childNode?.data.params.outpaintDirection).toBe('all');
-      expect(childNode?.data.params.outpaintScale).toBe('1.5x');
+      expect(childNode?.data.params.outpaintPixels).toBe(256);
+      expect(childNode?.data.params.outpaintMultiplier).toBe(1);
+      expect(childNode?.data.params.outpaintScale).toBeUndefined();
       expect(childNode?.data.params.sourceImageUrl).toBe('https://example.com/city.png');
       expect(childNode?.data.isOutpaintNode).toBe(true);
 

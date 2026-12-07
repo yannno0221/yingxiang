@@ -429,7 +429,8 @@ describe('Format and Selection Defense System', () => {
           quality: 'high',
           isOutpaint: true,
           outpaintDirection: 'all',
-          outpaintScale: '1.5x',
+          outpaintPixels: 256,
+          outpaintMultiplier: 1.5,
           sourceImageUrl: 'https://example.com/source.png',
           referenceImages: [
             { id: 'ref-1', imageUrl: 'https://example.com/ref.png', weight: 0.8, role: 'style' },
@@ -451,7 +452,7 @@ describe('Format and Selection Defense System', () => {
       // Outpainting control panel should be present
       expect(queryByText('画幅外扩')).not.toBeNull();
       expect(queryByText('全向')).not.toBeNull();
-      expect(queryByText('1.5x')).not.toBeNull();
+      expect(screen.getByRole('spinbutton', { name: '放大倍率' })).toHaveValue(1.5);
     });
 
     it('ImageNode parameter picker has nowheel nodrag nopan to prevent canvas zooming', () => {

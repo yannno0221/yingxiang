@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useState, useRef } from 'react';
+import React, { useEffect, useCallback, useState, useRef, useLayoutEffect } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -11,6 +11,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { ImageIcon, FileText } from 'lucide-react';
+import { isGlobalShortcutBlocked, matchesShortcut, shortcutFromEvent, shortcutReleased, type ShortcutAction } from '../../services/shortcuts';
 
 import { ImageNode } from './ImageNode';
 import { TextNode } from './TextNode';
@@ -23,7 +24,7 @@ import { CanvasHeader } from './CanvasHeader';
 import { CanvasContextMenu, ContextMenuProps } from './CanvasContextMenu';
 import { SmartGuideOverlay } from './SmartGuideOverlay';
 import { SmartGuidesEngine } from '../../services/smartGuides';
-import { useCanvasStore, TEXT_REVERSE_DEFAULT_PROMPT } from '../../store/canvasStore';
+import { useCanvasStore } from '../../store/canvasStore';
 import { db } from '../../db';
 import { ImageCacheService } from '../../services/imageCache';
 import { NativeBackendBridge } from '../../services/nativeBackendBridge';
@@ -47,7 +48,6 @@ const CanvasInner: React.FC = () => {
   const edges = useCanvasStore((s) => s.edges);
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
-  const selectionMode = useCanvasStore((s) => s.selectionMode);
   const isSpacePanning = useCanvasStore((s) => s.isSpacePanning);
   const setIsSpacePanning = useCanvasStore((s) => s.setIsSpacePanning);
   const onNodesChange = useCanvasStore((s) => s.onNodesChange);
@@ -72,8 +72,44 @@ const CanvasInner: React.FC = () => {
   const { toast } = useToast();
 
   const [contextMenu, setContextMenu] = useState<Omit<ContextMenuProps, 'onClose'> | null>(null);
-  // 从节点拉线到空白处时的「新建哪种节点」选择
-  const [spawnMenu, setSpawnMenu] = useState<{ clientX: number; clientY: number; flowX: number; flowY: number; sourceId: string } | null>(null);
+  const [spawnMenu, setSpawnMenu] = useState<{ clientX: number; clientY: number; flowX: number; flowY: number; sourceId?: string } | null>(null);
+  const spawnMenuRef = useRef<HTMLDivElement>(null);
+  const isSettingsOpen = useSettingsStore((state) => state.isSettingsOpen);
+
+  useEffect(() => {
+    if (isSettingsOpen) {
+      setSpawnMenu(null);
+      setContextMenu(null);
+      setIsSpacePanning(false);
+    }
+  }, [isSettingsOpen, setIsSpacePanning]);
+
+  useLayoutEffect(() => {
+    const menu = spawnMenuRef.current;
+    if (!spawnMenu || !menu) return;
+    const edge = 8;
+    menu.style.left = Math.max(edge, Math.min(spawnMenu.clientX, window.innerWidth - menu.offsetWidth - edge)) + 'px';
+    menu.style.top = Math.max(edge, Math.min(spawnMenu.clientY, window.innerHeight - menu.offsetHeight - edge)) + 'px';
+    menu.querySelector('button')?.focus({ preventScroll: true });
+
+    const close = () => setSpawnMenu(null);
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.contains(event.target)) close();
+    };
+    const closeWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      close();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeWithEscape);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeWithEscape);
+      window.removeEventListener('resize', close);
+    };
+  }, [spawnMenu]);
 
   const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
 
@@ -163,15 +199,13 @@ const CanvasInner: React.FC = () => {
     useCanvasStore.getState().triggerAutoSave();
   }, []);
 
-  // References for drag-connection-to-empty-space logic and reliable double-click
+  // Track the connection gesture until it lands on a handle or the pane.
   const connectingNodeRef = useRef<{
     nodeId: string | null;
     handleId: string | null;
     handleType: string | null;
   } | null>(null);
   const didConnectToHandleRef = useRef(false);
-  const lastPaneClickTimeRef = useRef(0);
-  const lastNodeCreatedTimeRef = useRef(0);
 
   // Initialize canvas from active project data
   useEffect(() => {
@@ -264,63 +298,27 @@ const CanvasInner: React.FC = () => {
     };
   }, [activeProject?.id]);
 
-  // Handle double-click on empty canvas to create a new frame
-  const spawnNodeAtScreenCoords = useCallback(
-    (clientX: number, clientY: number) => {
-      const now = Date.now();
-      if (now - lastNodeCreatedTimeRef.current < 450) {
-        return; // Debounce rapid double-fire
-      }
-      lastNodeCreatedTimeRef.current = now;
+  const openSpawnMenu = useCallback((clientX: number, clientY: number, sourceId?: string) => {
+    if (useSettingsStore.getState().isSettingsOpen || useCanvasStore.getState().activeAnnotationNodeId) return;
+    const position = flow.screenToFlowPosition({ x: clientX, y: clientY });
+    setContextMenu(null);
+    setSpawnMenu((current) => current?.clientX === clientX && current.clientY === clientY && current.sourceId === sourceId
+      ? current
+      : { clientX, clientY, flowX: position.x, flowY: position.y, sourceId });
+  }, [flow]);
 
-      const position = flow.screenToFlowPosition({
-        x: clientX,
-        y: clientY,
-      });
-
-      addNode({
-        x: position.x - 210,
-        y: position.y - 100,
-        prompt: '',
-      });
-      toast('✨ 双击空白处：已创建新生图框！', 'success');
-    },
-    [flow, addNode, toast]
-  );
-
-  const handlePaneClick = useCallback((event: any) => {
+  const handlePaneClick = useCallback((event: React.MouseEvent) => {
     clearSelection();
     setContextMenu(null);
+    if (event.detail === 2) openSpawnMenu(event.clientX, event.clientY);
+    else setSpawnMenu(null);
+  }, [clearSelection, openSpawnMenu]);
 
-    const now = Date.now();
-    const isDbl = (event && event.detail === 2) || (now - lastPaneClickTimeRef.current < 350);
-    lastPaneClickTimeRef.current = now;
-
-    if (isDbl && event && typeof event.clientX === 'number') {
-      lastPaneClickTimeRef.current = 0;
-      spawnNodeAtScreenCoords(event.clientX, event.clientY);
-    }
-  }, [clearSelection, spawnNodeAtScreenCoords]);
-
-  const handleContainerDoubleClick = useCallback(
-    (event: React.MouseEvent) => {
-      const target = event.target as HTMLElement;
-      if (
-        target.closest('.react-flow__node') ||
-        target.closest('.react-flow__controls') ||
-        target.closest('header') ||
-        target.closest('button') ||
-        target.closest('input') ||
-        target.closest('textarea') ||
-        target.closest('.react-flow__edge')
-      ) {
-        return;
-      }
-
-      spawnNodeAtScreenCoords(event.clientX, event.clientY);
-    },
-    [spawnNodeAtScreenCoords]
-  );
+  const handleContainerDoubleClick = useCallback((event: React.MouseEvent) => {
+    if (!(event.target instanceof Element) || !event.target.matches('.react-flow__pane')) return;
+    clearSelection();
+    openSpawnMenu(event.clientX, event.clientY);
+  }, [clearSelection, openSpawnMenu]);
 
   // Connection Start: record which node & handle initiated the drag
   const handleConnectStart = useCallback((_: any, params: any) => {
@@ -393,9 +391,9 @@ const CanvasInner: React.FC = () => {
       }
 
       // 不直接建节点：先让用户选择新建文本节点还是图片节点
-      setSpawnMenu({ clientX, clientY, flowX: dropFlowPos.x, flowY: dropFlowPos.y, sourceId: sourceNode.id });
+      openSpawnMenu(clientX, clientY, sourceNode.id);
     },
-    [flow, evolveFromNode, toast]
+    [flow, openSpawnMenu]
   );
 
   // Handle Context Menu on Pane
@@ -441,167 +439,89 @@ const CanvasInner: React.FC = () => {
     [flow]
   );
 
-  // Space key listener for unified pan / select: Hold Space to pan, release to box-select
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (useCanvasStore.getState().activeAnnotationNodeId) return;
-      // Don't trigger space pan if user is typing in input, textarea or contentEditable
-      const target = e.target as HTMLElement | null;
-      const isInput =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        Boolean(target?.isContentEditable) ||
-        (typeof target?.closest === 'function' &&
-          Boolean(target.closest('input, textarea, [contenteditable="true"]')));
+    let heldPanKey = '';
+    const stopPanning = () => {
+      if (!heldPanKey) return;
+      heldPanKey = '';
+      setIsSpacePanning(false);
+    };
 
-      if (isInput) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const settings = useSettingsStore.getState();
+      const canvas = useCanvasStore.getState();
+      if (settings.isSettingsOpen || canvas.activeAnnotationNodeId || isGlobalShortcutBlocked(event) ||
+          (event.target instanceof Element && event.target.closest('[data-shortcut-scope="assistant"]'))) return;
 
-      if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
-        // Prevent default browser scrolling down when pressing space on canvas
-        if (typeof e.preventDefault === 'function') {
-          e.preventDefault();
-        }
-        if (!useCanvasStore.getState().isSpacePanning) {
-          setIsSpacePanning(true);
-        }
+      const matches = (action: ShortcutAction) => matchesShortcut(event, settings, action);
+      if (matches('pan')) {
+        if (event.key === ' ' && event.target instanceof Element && event.target.closest('button, a, [role="button"]')) return;
+        event.preventDefault();
+        heldPanKey = shortcutFromEvent(event);
+        setIsSpacePanning(true);
+        return;
       }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (useCanvasStore.getState().activeAnnotationNodeId) return;
-      if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
-        if (useCanvasStore.getState().isSpacePanning) {
-          setIsSpacePanning(false);
-        }
-      }
-    };
-
-    const handleWindowBlur = () => {
-      if (useCanvasStore.getState().isSpacePanning) {
-        setIsSpacePanning(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    window.addEventListener('blur', handleWindowBlur);
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-      window.removeEventListener('blur', handleWindowBlur);
-    };
-  }, [setIsSpacePanning]);
-
-  // Global Keyboard Shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (useCanvasStore.getState().activeAnnotationNodeId) return;
-      // Don't trigger shortcuts if user is typing in input or textarea
-      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || (e.target as HTMLElement)?.isContentEditable) {
+      if (event.repeat) return;
+      if (event.key === 'Escape') {
+        clearSelection();
+        setContextMenu(null);
         return;
       }
 
-      const selIds = useCanvasStore.getState().selectedNodeIds;
-      const selId = useCanvasStore.getState().selectedNodeId;
-
-      // Escape: clear selection
-      if (e.key === 'Escape') {
-        clearSelection();
-        setContextMenu(null);
-      }
-
-      // Delete / Backspace
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selIds.length > 1) {
-          e.preventDefault();
-          deleteSelectedNodes();
-          toast(`🗑️ 已批量删除 ${selIds.length} 个选中节点`, 'info');
-        } else if (selId) {
-          e.preventDefault();
-          deleteNode(selId);
-          toast('🗑️ 已删除选中节点', 'info');
+      const { selectedNodeIds, selectedNodeId } = canvas;
+      if (matches('delete') && selectedNodeIds.length > 0) {
+        event.preventDefault();
+        if (selectedNodeIds.length > 1) deleteSelectedNodes();
+        else if (selectedNodeId) deleteNode(selectedNodeId);
+        toast('已删除选中节点', 'info');
+      } else if (matches('copy') && selectedNodeId) {
+        event.preventDefault();
+        if (copyNode(selectedNodeId)) toast('节点数据已复制', 'info');
+      } else if (matches('paste')) {
+        if (pasteNode()) {
+          event.preventDefault();
+          toast('已粘贴节点', 'success');
         }
-      }
-
-      // Ctrl + C / Cmd + C
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selId) {
-        e.preventDefault();
-        copyNode(selId);
-        toast('📋 节点数据已复制', 'info');
-      }
-
-      // Ctrl + V / Cmd + V
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-        e.preventDefault();
-        const newId = pasteNode();
-        if (newId) {
-          toast('📋 已粘贴节点', 'success');
-        }
-      }
-
-      // Ctrl + D / Cmd + D (Duplicate)
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && selId) {
-        e.preventDefault();
-        const newId = duplicateNode(selId);
-        if (newId) {
-          toast('📑 已生成节点副本', 'success');
-        }
-      }
-
-      // Ctrl + 0 (Reset Zoom)
-      if ((e.ctrlKey || e.metaKey) && e.key === '0') {
-        e.preventDefault();
-        flow.zoomTo(1.0, { duration: 300 });
-      }
-
-      // Undo: Ctrl + Z
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
+      } else if (matches('duplicate') && selectedNodeId) {
+        event.preventDefault();
+        if (duplicateNode(selectedNodeId)) toast('已生成节点副本', 'success');
+      } else if (matches('resetZoom')) {
+        event.preventDefault();
+        void flow.zoomTo(1, { duration: 300 });
+      } else if (matches('undo')) {
+        event.preventDefault();
         undo();
-        toast('⏪ 已撤销上一步操作', 'info');
-      }
-
-      // Redo: Ctrl + Y or Ctrl + Shift + Z
-      if (
-        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') ||
-        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')
-      ) {
-        e.preventDefault();
+      } else if (matches('redo')) {
+        event.preventDefault();
         redo();
-        toast('⏩ 已重做操作', 'info');
-      }
-
-      // Group to Frame: Ctrl + G
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'g') {
-        e.preventDefault();
-        const fId = useCanvasStore.getState().createFrameFromSelection();
-        if (fId) {
-          toast('📦 已将选中节点编组成智能画框容器！', 'success');
-        }
-      }
-
-      // Ungroup Frame: Ctrl + Shift + G
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
-        e.preventDefault();
-        const curNodes = useCanvasStore.getState().nodes;
-        const currentSelId = useCanvasStore.getState().selectedNodeId;
-        const targetFrame = curNodes.find(
-          (n) => n.id === currentSelId && n.type === 'groupFrameNode'
-        );
-        if (targetFrame) {
-          useCanvasStore.getState().ungroupFrame(targetFrame.id);
-          toast('📦 已解散当前画框编组', 'info');
+      } else if (matches('group')) {
+        event.preventDefault();
+        if (canvas.createFrameFromSelection()) toast('已将选中节点编组为画框', 'success');
+      } else if (matches('ungroup')) {
+        event.preventDefault();
+        const frame = canvas.nodes.find((node) => node.id === selectedNodeId && node.type === 'groupFrameNode');
+        if (frame) {
+          canvas.ungroupFrame(frame.id);
+          toast('已解散当前画框编组', 'success');
         } else {
-          toast('请先选中需要解散的画框容器', 'info');
+          toast('请先选中需要解散的画框', 'info');
         }
       }
     };
 
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (heldPanKey && shortcutReleased(event, heldPanKey)) stopPanning();
+    };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [deleteNode, deleteSelectedNodes, clearSelection, copyNode, pasteNode, duplicateNode, undo, redo, flow, toast]);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', stopPanning);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', stopPanning);
+      stopPanning();
+    };
+  }, [setIsSpacePanning, deleteNode, deleteSelectedNodes, clearSelection, copyNode, pasteNode, duplicateNode, undo, redo, flow, toast]);
 
   // Drag & drop external images directly onto canvas
   const handleDragOver = (e: React.DragEvent) => {
@@ -682,7 +602,10 @@ const CanvasInner: React.FC = () => {
       {spawnMenu && (
         <div
           className="fixed z-50 w-44 overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-1 text-xs shadow-2xl"
-          style={{ left: spawnMenu.clientX, top: spawnMenu.clientY }}
+          ref={spawnMenuRef}
+          role="group"
+          aria-label="新建节点"
+          data-block-shortcuts
           onMouseDown={(event) => event.stopPropagation()}
           data-testid="spawn-node-menu"
         >
@@ -690,7 +613,9 @@ const CanvasInner: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              const childId = evolveFromNode(spawnMenu.sourceId, undefined, { x: spawnMenu.flowX - 20, y: spawnMenu.flowY - 120 });
+              const childId = spawnMenu.sourceId
+                ? evolveFromNode(spawnMenu.sourceId, undefined, { x: spawnMenu.flowX - 20, y: spawnMenu.flowY - 120 })
+                : addNode({ x: spawnMenu.flowX, y: spawnMenu.flowY, prompt: '' });
               setSpawnMenu(null);
               if (childId) toast('已创建图片节点', 'success');
             }}
@@ -703,13 +628,12 @@ const CanvasInner: React.FC = () => {
             type="button"
             onClick={() => {
               addTextNode({
-                x: spawnMenu.flowX - 20,
-                y: spawnMenu.flowY - 120,
+                x: spawnMenu.flowX - (spawnMenu.sourceId ? 20 : 0),
+                y: spawnMenu.flowY - (spawnMenu.sourceId ? 120 : 0),
                 parentId: spawnMenu.sourceId,
-                prompt: TEXT_REVERSE_DEFAULT_PROMPT,
               });
               setSpawnMenu(null);
-              toast('已创建文本节点，已填入默认反推提示词', 'success');
+              toast('已创建文本节点', 'success');
             }}
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
           >
@@ -756,7 +680,8 @@ const CanvasInner: React.FC = () => {
         panOnScroll={false}
         panOnDrag={isSpacePanning ? true : [1]}
         selectionOnDrag={!isSpacePanning}
-        panActivationKeyCode="Space"
+        panActivationKeyCode={null}
+        deleteKeyCode={null}
         selectionMode={SelectionMode.Partial}
         selectionKeyCode={null}
         multiSelectionKeyCode={['Meta', 'Control', 'Shift']}

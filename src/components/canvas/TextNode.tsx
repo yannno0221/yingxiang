@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Handle, Position } from '@xyflow/react';
 import {
@@ -7,7 +7,6 @@ import {
   Trash2,
   AlertTriangle,
   ArrowRight,
-  DownloadCloud,
   Square,
   Copy,
   Check,
@@ -15,10 +14,13 @@ import {
 import { CanvasTextNodeData } from '../../types';
 import { useCanvasStore, TEXT_REVERSE_DEFAULT_PROMPT } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { matchesShortcut, shortcutLabel } from '../../services/shortcuts';
 import { AIService } from '../../services/api';
 import { CanvasImage } from '../common/CanvasImage';
 import { useToast } from '../common/Toast';
-import { NodeParamChip, NodeParamOption } from './NodeParamChip';
+import { NodeParamChip } from './NodeParamChip';
+import { ModelOptions } from './ModelOptions';
+import { enabledModelChoices, findModelChoice, resolveModelRoute } from '../../services/modelProviders';
 
 /**
  * 文本节点：画布上就是一个空白的框。
@@ -30,19 +32,12 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
 
+  const shortcuts = useSettingsStore((state) => state.shortcuts);
   const globalTextModel = useSettingsStore((s) => s.textModel);
-  const availableTextModels = useSettingsStore((s) => s.availableTextModels);
-  const fetchTextModels = useSettingsStore((s) => s.fetchTextModels);
-  const textModelApiKey = useSettingsStore((s) => s.textModelApiKey);
-  const textModelBaseUrl = useSettingsStore((s) => s.textModelBaseUrl);
-  const textModelProtocol = useSettingsStore((s) => s.textModelProtocol);
-  const agentApiKey = useSettingsStore((s) => s.agentApiKey);
-  const agentBaseUrl = useSettingsStore((s) => s.agentBaseUrl);
+  const providers = useSettingsStore((s) => s.modelProviders);
+  const choices = useMemo(() => enabledModelChoices(providers, 'text'), [providers]);
+  const choice = findModelChoice(choices, nodeData.model || globalTextModel, nodeData.modelProviderId);
   const { toast } = useToast();
-
-  const currentModel = nodeData.model || globalTextModel || 'gpt-4o';
-  const [isFetchingModels, setIsFetchingModels] = useState(false);
-  const [customModelText, setCustomModelText] = useState('');
   const [copied, setCopied] = useState(false);
   const [isRenamingTitle, setIsRenamingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(nodeData.title);
@@ -58,25 +53,6 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const displayText = resultText || (hasRun ? promptValue.trim() : '');
   const isGenerating = nodeData.status === 'generating';
   const hasInputImage = Boolean(nodeData.inputImageUrl);
-
-  const handleModelChange = (newModel: string) => {
-    const trimmed = newModel.trim();
-    if (!trimmed) return;
-    updateNodeData(id, { model: trimmed });
-    setCustomModelText('');
-    toast(`文本模型已设为: ${trimmed}`, 'info');
-  };
-
-  const handlePullOnlineModels = async (event: React.MouseEvent) => {
-    event.stopPropagation();
-    setIsFetchingModels(true);
-    try {
-      const res = await fetchTextModels();
-      toast(res.message, res.ok ? 'success' : 'error');
-    } finally {
-      setIsFetchingModels(false);
-    }
-  };
 
   const commitTitle = () => {
     const next = titleDraft.trim();
@@ -121,11 +97,13 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
     });
 
     try {
+      const settings = useSettingsStore.getState();
+      const route = resolveModelRoute(settings, 'text', liveData.model || settings.textModel, liveData.modelProviderId);
       const result = await AIService.reversePromptFromImage(liveData.inputImageUrl, {
-        apiKey: textModelApiKey || agentApiKey,
-        baseUrl: textModelBaseUrl || agentBaseUrl,
-        model: currentModel,
-        protocol: textModelProtocol || 'openai-compatible',
+        apiKey: route.apiKey,
+        baseUrl: route.baseUrl,
+        model: route.model,
+        protocol: route.protocol,
         instruction: instruction || TEXT_REVERSE_DEFAULT_PROMPT,
       });
 
@@ -336,11 +314,15 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
               onChange={(event) => updateNodeData(id, { prompt: event.target.value })}
               onMouseDown={(event) => event.stopPropagation()}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void runNode();
+                if (event.repeat || event.nativeEvent.isComposing || event.keyCode === 229 ||
+                    useSettingsStore.getState().isSettingsOpen || !matchesShortcut(event, { shortcuts }, 'runNode')) return;
+                event.preventDefault();
+                event.stopPropagation();
+                void runNode();
               }}
               rows={3}
               aria-label="文本提示词"
-              placeholder={hasInputImage ? '写下反推指令，例如：根据此图反推出提示词' : '输入提示词内容…（Ctrl + Enter 运行）'}
+              placeholder={hasInputImage ? '写下反推指令，例如：根据此图反推出提示词' : `输入提示词内容…（${shortcutLabel({ shortcuts }, 'runNode')} 运行）`}
               className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-xs leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
             />
 
@@ -348,69 +330,15 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
               {/* 左下角：模型选择模块 */}
               <NodeParamChip
                 label="模型"
-                value={currentModel}
+                value={choice?.label || (nodeData.modelProviderId ? '模型已停用' : '选择模型')}
                 width={280}
                 className="node-param-chip--compact"
                 contentLabel="文本模型"
               >
-                <div className="mb-1.5 flex items-center justify-between px-1">
-                  <span className="text-[10px] text-[var(--color-muted)]">选择文本模型</span>
-                  <button
-                    type="button"
-                    onClick={handlePullOnlineModels}
-                    disabled={isFetchingModels}
-                    className="flex items-center gap-1 text-[10px] text-[var(--color-ink-2)] transition-colors hover:text-[var(--color-ink)] disabled:opacity-50"
-                  >
-                    <DownloadCloud className="h-3 w-3" />
-                    <span>{isFetchingModels ? '拉取中…' : '在线拉取'}</span>
-                  </button>
-                </div>
-                <div className="max-h-48 overflow-y-auto pr-0.5">
-                  {availableTextModels && availableTextModels.length > 0 ? (
-                    <div className="space-y-0.5">
-                      {availableTextModels.map((model) => (
-                        <NodeParamOption
-                          key={model}
-                          variant="row"
-                          selected={currentModel === model}
-                          onClick={() => handleModelChange(model)}
-                        >
-                          {model}
-                        </NodeParamOption>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="rounded-md border border-dashed border-[var(--color-rule)] px-2 py-3 text-center text-[10px] leading-relaxed text-[var(--color-muted)]">
-                      还没有拉取到在线模型
-                      <br />
-                      点击上方「在线拉取」，或在下方直接输入模型名
-                    </p>
-                  )}
-                </div>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (customModelText.trim()) handleModelChange(customModelText.trim());
-                  }}
-                  className="mt-1.5 flex items-center gap-1 border-t border-[var(--color-rule)] pt-1.5"
-                >
-                  <input
-                    type="text"
-                    value={customModelText}
-                    onChange={(event) => setCustomModelText(event.target.value)}
-                    onMouseDown={(event) => event.stopPropagation()}
-                    placeholder="自定义模型名…"
-                    aria-label="自定义模型名"
-                    className="min-w-0 flex-1 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 font-mono text-[11px] text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!customModelText.trim()}
-                    className="shrink-0 rounded border border-[var(--color-rule-2)] px-2 py-1 text-[10px] text-[var(--color-ink)] transition-colors hover:bg-[var(--color-toolbar-hover)] disabled:opacity-40"
-                  >
-                    确定
-                  </button>
-                </form>
+                <ModelOptions category="text" choices={choices} current={choice} onPick={(model) => updateNodeData(id, {
+                  model: model.model.id,
+                  modelProviderId: model.providerId,
+                })} />
               </NodeParamChip>
 
               {/* 右下角：生成模块 */}

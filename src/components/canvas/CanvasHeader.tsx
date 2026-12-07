@@ -1,4 +1,4 @@
-import React, { useState, useRef, useLayoutEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
   ArrowLeft,
@@ -29,14 +29,13 @@ import {
   Activity,
   Layers,
   Images,
-  FileText,
   Folder,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { ShortcutsModal } from './ShortcutsModal';
+import { isGlobalShortcutBlocked, matchesShortcut, shortcutLabel } from '../../services/shortcuts';
 import { WorkflowModal } from './WorkflowModal';
 import { CanvasSearchModal } from './CanvasSearchModal';
 import { ExportPosterModal } from './ExportPosterModal';
@@ -68,7 +67,6 @@ const CanvasHeaderComponent: React.FC = () => {
   const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
   const addStickyNote = useCanvasStore((s) => s.addStickyNote);
   const addSketchNode = useCanvasStore((s) => s.addSketchNode);
-  const addTextNode = useCanvasStore((s) => s.addTextNode);
 
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
   const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
@@ -80,7 +78,9 @@ const CanvasHeaderComponent: React.FC = () => {
   const smartGuidesEnabled = useSettingsStore((s) => s.smartGuidesEnabled ?? true);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
-  const [showShortcuts, setShowShortcuts] = useState(false);
+  const shortcuts = useSettingsStore((state) => state.shortcuts);
+  const sidecarShortcut = useSettingsStore((state) => state.sidecarShortcut);
+  const bindings = { shortcuts, sidecarShortcut };
   const [showWorkflowModal, setShowWorkflowModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showExportPoster, setShowExportPoster] = useState(false);
@@ -124,17 +124,13 @@ const CanvasHeaderComponent: React.FC = () => {
     return () => { observer?.disconnect(); window.removeEventListener('resize', updateToolbarLayout); };
   }, []);
 
-  // Global Ctrl+F / Cmd+F handler for quick node search
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        const target = e.target as HTMLElement;
-        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
-          return;
-        }
-        e.preventDefault();
-        setShowSearchModal((prev) => !prev);
-      }
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const settings = useSettingsStore.getState();
+      if (settings.isSettingsOpen || useCanvasStore.getState().activeAnnotationNodeId || event.repeat ||
+          isGlobalShortcutBlocked(event) || !matchesShortcut(event, settings, 'search')) return;
+      event.preventDefault();
+      setShowSearchModal(true);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -301,12 +297,12 @@ const CanvasHeaderComponent: React.FC = () => {
           <button
             onClick={() => setShowSearchModal(true)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2)] hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-            title="全局搜索节点与提示词 (Ctrl + F)"
+            title={`搜索节点与提示词 (${shortcutLabel(bindings, 'search')})`}
           >
             <Search className="w-3.5 h-3.5 text-[var(--color-muted)]" />
             <span className="hidden md:inline">搜索</span>
             <kbd className="hidden sm:inline-flex text-[10px] font-mono px-1 py-0.2 rounded bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)]">
-              Ctrl+F
+              {shortcutLabel(bindings, 'search')}
             </kbd>
           </button>
 
@@ -319,7 +315,7 @@ const CanvasHeaderComponent: React.FC = () => {
               }}
               disabled={!canUndo}
               className="p-1 rounded text-[var(--color-muted)] hover:text-white hover:bg-[var(--color-paper-3)] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-              title="撤销 (Ctrl+Z)"
+              title={`撤销 (${shortcutLabel(bindings, 'undo')})`}
             >
               <Undo2 className="w-3.5 h-3.5" />
             </button>
@@ -330,7 +326,7 @@ const CanvasHeaderComponent: React.FC = () => {
               }}
               disabled={!canRedo}
               className="p-1 rounded text-[var(--color-muted)] hover:text-white hover:bg-[var(--color-paper-3)] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-              title="重做 (Ctrl+Y)"
+              title={`重做 (${shortcutLabel(bindings, 'redo')})`}
             >
               <Redo2 className="w-3.5 h-3.5" />
             </button>
@@ -354,10 +350,10 @@ const CanvasHeaderComponent: React.FC = () => {
             <button
               onClick={() => {
                 const fId = createFrameFromSelection();
-                if (fId) toast('已编组成智能画框容器 (Ctrl+G)', 'success');
+                if (fId) toast('已将选中节点编组为画框', 'success');
               }}
               className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2)] hover:text-white hover:bg-[var(--color-paper-3)] transition-colors"
-              title="编组智能画框容器 (Ctrl+G)"
+              title={`编组为画框 (${shortcutLabel(bindings, 'group')})`}
             >
               <FolderPlus className="w-3.5 h-3.5 text-[var(--color-muted)]" />
               <span>画框</span>
@@ -382,18 +378,6 @@ const CanvasHeaderComponent: React.FC = () => {
             </button>
 
             <button
-              onClick={() => {
-                addTextNode();
-                toast('📝 已创建文本节点：可直接输入提示词生图，或拉线接入图片做视觉反推', 'success');
-              }}
-              className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2)] hover:text-white hover:bg-[var(--color-paper-3)] transition-colors"
-              title="添加文本节点：可直接写提示词生图，也可接入图片反推提示词"
-            >
-              <FileText className="w-3.5 h-3.5 text-emerald-400" />
-              <span>文本节点</span>
-            </button>
-
-            <button
               onClick={() => setShowWorkflowModal(true)}
               className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2)] hover:text-white hover:bg-[var(--color-paper-3)] transition-colors"
               title="工业级工作流宏模板"
@@ -410,7 +394,7 @@ const CanvasHeaderComponent: React.FC = () => {
                 ? 'bg-white text-black border-white shadow-sm ring-1 ring-white/30'
                 : 'bg-[var(--color-paper-2)] border-[var(--color-rule)] text-[var(--color-ink-2)]'
             }`}
-            title="一体化操作模式：默认直接拖拽框选节点；按住 Space (空格键) 拖拽即可漫游画布"
+            title={`拖拽框选节点，按住 ${shortcutLabel(bindings, 'pan')} 拖拽平移画布`}
           >
             {isSpacePanning ? (
               <Hand className="w-3.5 h-3.5 text-black motion-safe:animate-pulse motion-reduce:animate-none" />
@@ -428,7 +412,7 @@ const CanvasHeaderComponent: React.FC = () => {
                   : 'bg-black/40 text-[var(--color-muted)] border-white/10'
               }`}
             >
-              Space
+              {shortcutLabel(bindings, 'pan')}
             </kbd>
           </div>
 
@@ -526,7 +510,7 @@ const CanvasHeaderComponent: React.FC = () => {
                 ? 'bg-white text-black border-white shadow-sm'
                 : 'bg-[var(--color-paper-2)] border-[var(--color-rule)] text-[var(--color-muted)] hover:text-white'
             }`}
-            title={isSidecarOpen ? '折叠灵感助手' : '展开灵感助手'}
+            title={`${isSidecarOpen ? '折叠灵感助手' : '展开灵感助手'} (${shortcutLabel(bindings, 'assistant')})`}
           >
             <Sparkles className={`w-3.5 h-3.5 ${isSidecarOpen ? 'text-[var(--color-accent-ink)]' : 'text-[var(--color-muted)]'}`} />
             <span className="hidden md:inline font-medium">助手</span>
@@ -540,7 +524,6 @@ const CanvasHeaderComponent: React.FC = () => {
       </header>
 
       {/* Modals */}
-      {showShortcuts && <ShortcutsModal isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />}
       {showWorkflowModal && <WorkflowModal isOpen={showWorkflowModal} onClose={() => setShowWorkflowModal(false)} />}
       {showSearchModal && <CanvasSearchModal isOpen={showSearchModal} onClose={() => setShowSearchModal(false)} />}
       {showExportPoster && <ExportPosterModal isOpen={showExportPoster} onClose={() => setShowExportPoster(false)} />}

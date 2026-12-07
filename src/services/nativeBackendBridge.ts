@@ -6,6 +6,15 @@
 
 import { MessageUsage } from '../types';
 
+export type SkillPickerMode = 'folder' | 'files';
+export interface NativeSkillFile { path: string; base64: string }
+
+declare global {
+  interface Window {
+    openAgentSkillSelection?: (mode: SkillPickerMode) => Promise<NativeSkillFile[] | null>;
+  }
+}
+
 export interface NativeHealthInfo {
   status: string;
   platform: string;
@@ -36,6 +45,14 @@ export interface SaveImageResponse {
 export class NativeBackendBridge {
   private static cachedHealth: NativeHealthInfo | null = null;
   private static isBackendAvailable: boolean | null = null;
+
+  static get hasSkillPicker(): boolean {
+    return typeof window !== 'undefined' && typeof window.openAgentSkillSelection === 'function';
+  }
+
+  static selectSkillFiles(mode: SkillPickerMode) {
+    return window.openAgentSkillSelection?.(mode) ?? Promise.resolve(null);
+  }
 
   static getBaseUrl(): string {
     if (typeof window !== 'undefined' && window.location?.origin && !window.location.origin.includes('null')) {

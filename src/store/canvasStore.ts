@@ -33,6 +33,7 @@ import { db } from '../db';
 import { useProjectStore } from './projectStore';
 import { useSettingsStore } from './settingsStore';
 import { AIService } from '../services/api';
+import { resolveModelRoute } from '../services/modelProviders';
 import { ImageProcessor } from '../services/imageProcessor';
 import { DesktopAdapter } from '../services/desktopAdapter';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
@@ -1106,7 +1107,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       get().updateNodeParams(childId, {
         isOutpaint: true,
         outpaintDirection: 'all',
-        outpaintScale: '1.5x',
+        outpaintPixels: 256,
+        outpaintMultiplier: 1,
         referenceImages: [],
       });
       get().updateNodeData(childId, {
@@ -2202,18 +2204,21 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }, false);
 
     try {
+      const engineMode = node.data.params.engineMode || settings.engineMode;
+      const isLocalComfy = engineMode === 'local' && (settings.localEngineType || 'comfyui') === 'comfyui';
+      const route = isLocalComfy ? undefined : resolveModelRoute(settings, 'image', node.data.params.model, node.data.params.modelProviderId);
       const effectiveParams = {
         ...node.data.params,
-        model: node.data.params.model || settings.imageModel || settings.defaultModel || 'dall-e-3',
+        model: route?.model || node.data.params.model || settings.imageModel || settings.defaultModel || 'dall-e-3',
         sourceImageUrl: node.data.annotationSourceImageUrl || node.data.params.sourceImageUrl,
         maskDataUrl: node.data.annotationMaskDataUrl || node.data.params.maskDataUrl,
       };
       const result = await AIService.generateImage(
         effectiveParams,
         {
-          apiKey: settings.imageApiKey || settings.openaiApiKey || settings.customApiKey,
-          baseUrl: settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
-          engineMode: node.data.params.engineMode || settings.engineMode,
+          apiKey: route?.apiKey,
+          baseUrl: route?.baseUrl,
+          engineMode,
           localEngineType: settings.localEngineType,
           localEndpoint: settings.localEndpoint,
           comfyuiCheckpoint: node.data.params.comfyuiCheckpoint || settings.comfyuiCheckpoint,
@@ -2221,7 +2226,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           comfyuiCfg: node.data.params.comfyuiCfg || settings.comfyuiCfg,
           comfyuiSampler: node.data.params.comfyuiSampler || settings.comfyuiSampler,
           comfyuiScheduler: node.data.params.comfyuiScheduler || settings.comfyuiScheduler,
-          modelCapabilities: effectiveParams.modelCapabilitiesOverride || settings.availableImageModelCapabilities?.[effectiveParams.model],
+          modelCapabilities: effectiveParams.modelCapabilitiesOverride || route?.modelInfo?.imageCapabilities,
         },
         (progress, statusText) => {
           if (!controller.signal.aborted && generationTasks.get(nodeId)?.controller === controller) {
@@ -2563,24 +2568,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }
   },
 
-  triggerOutpaint: async (sourceNodeId: string, direction = 'right', prompt = '') => {
-    const state = get();
-    const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
-    if (!sourceNode || !sourceNode.data.resultImageUrl) return null;
-
-    const outpaintResult = await ImageProcessor.createOutpaintCanvas(sourceNode.data.resultImageUrl, direction);
-    const newX = sourceNode.position.x + (sourceNode.data.width || 420) + 120;
-    const newY = sourceNode.position.y;
-
-    const childId = get().addNode({
-      x: newX,
-      y: newY,
-      prompt: prompt || `Outpainting expansion of: ${sourceNode.data.params.prompt}, extending canvas seamlessly`,
-      parentId: sourceNodeId,
-      sourceImageUrl: outpaintResult.dataUrl,
+  triggerOutpaint: async (sourceNodeId, direction = 'right', prompt = '') => {
+    const childId = get().outpaintFromNode(sourceNodeId);
+    if (!childId) return null;
+    get().updateNodeParams(childId, {
+      outpaintDirection: direction === 'top' ? 'up' : direction === 'bottom' ? 'down' : direction,
+      ...(prompt.trim() ? { prompt } : {}),
     });
-
-    get().triggerGeneration(childId);
+    void get().triggerGeneration(childId);
     return childId;
   },
 

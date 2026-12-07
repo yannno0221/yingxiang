@@ -22,4 +22,5 @@ await build({
 await fs.copyFile(path.join(scriptDirectory, 'main.cjs'), path.join(outputDirectory, 'main.cjs'));
 await fs.copyFile(path.join(scriptDirectory, 'preload.cjs'), path.join(outputDirectory, 'preload.cjs'));
 await fs.copyFile(path.join(scriptDirectory, 'identity.cjs'), path.join(outputDirectory, 'identity.cjs'));
+await fs.copyFile(path.join(scriptDirectory, 'skill-picker.cjs'), path.join(outputDirectory, 'skill-picker.cjs'));
 console.log(`Desktop main and local backend prepared in ${outputDirectory}`);

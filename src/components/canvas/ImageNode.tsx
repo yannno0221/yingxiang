@@ -18,7 +18,6 @@ import {
   VolumeX,
   LayoutGrid,
   Trophy,
-  DownloadCloud,
   Maximize2,
   X,
   Square,
@@ -27,9 +26,14 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
+import { enabledModelChoices, findModelChoice } from '../../services/modelProviders';
+import { ModelOptions } from './ModelOptions';
 import { knownImageModelCapabilities } from '../../services/imageCapabilities';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { matchesShortcut, shortcutLabel } from '../../services/shortcuts';
+import { MAX_OUTPAINT_MULTIPLIER, MAX_OUTPAINT_PIXELS, OUTPAINT_PIXEL_PRESETS, outpaintOptions } from '../../services/outpaint';
+import { translateImagePrompt, type TranslationLanguage } from '../../services/promptTranslation';
 import { AIService } from '../../services/api';
 import { PlaceholderGenerator } from '../../services/placeholderGenerator';
 import { ImageCacheService } from '../../services/imageCache';
@@ -57,14 +61,6 @@ const OUTPAINT_DIRECTIONS: { label: string; value: 'all' | 'left' | 'right' | 'u
   { label: '向右', value: 'right' },
   { label: '向上', value: 'up' },
   { label: '向下', value: 'down' },
-];
-
-const OUTPAINT_SCALES: { label: string; value: '1.25x' | '1.5x' | '2x' | '16:9' | '9:16' }[] = [
-  { label: '1.25x', value: '1.25x' },
-  { label: '1.5x', value: '1.5x' },
-  { label: '2x', value: '2x' },
-  { label: '16:9', value: '16:9' },
-  { label: '9:16', value: '9:16' },
 ];
 
 interface AnnotationStroke {
@@ -519,26 +515,51 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
   const activeVarIndex = nodeData.activeVariationIndex ?? (nodeData.variations ? nodeData.variations.length - 1 : 0);
 
+  const shortcuts = useSettingsStore((state) => state.shortcuts);
   const globalImageModel = useSettingsStore((s) => s.imageModel);
-  const availableImageModels = useSettingsStore((s) => s.availableImageModels);
-  const availableImageModelCapabilities = useSettingsStore((s) => s.availableImageModelCapabilities || {});
-  const fetchImageModels = useSettingsStore((s) => s.fetchImageModels);
+  const providers = useSettingsStore((s) => s.modelProviders);
+  const defaultEngine = useSettingsStore((s) => s.engineMode);
+  const localEngineType = useSettingsStore((s) => s.localEngineType);
+  const checkpoint = useSettingsStore((s) => s.comfyuiCheckpoint);
+  const legacyCapabilities = useSettingsStore((s) => s.availableImageModelCapabilities);
   const { toast } = useToast();
 
-  const currentModel = nodeData.params.model || globalImageModel || 'dall-e-3';
-  const modelCapabilities =
-    nodeData.params.modelCapabilitiesOverride ||
-    availableImageModelCapabilities[currentModel] ||
-    knownImageModelCapabilities(currentModel);
+  const localComfy = (nodeData.params.engineMode || defaultEngine) === 'local' && (localEngineType || 'comfyui') === 'comfyui';
+  const choices = useMemo(() => enabledModelChoices(providers, 'image'), [providers]);
+  const choice = localComfy ? undefined : findModelChoice(choices, nodeData.params.model || globalImageModel, nodeData.params.modelProviderId);
+  const currentModel = choice?.model.id || nodeData.params.model || globalImageModel || 'dall-e-3';
+  const modelCapabilities = nodeData.params.modelCapabilitiesOverride || choice?.model.imageCapabilities ||
+    (!providers ? legacyCapabilities?.[currentModel] : undefined) || knownImageModelCapabilities(currentModel);
   const detectedFormats = AIService.getSupportedFormatsForModel(currentModel, modelCapabilities).formats;
   const formatOptions = detectedFormats.length > 0 ? detectedFormats : (['png', 'jpeg', 'webp'] as ImageFormat[]);
   const qualityOptions = modelCapabilities?.qualities?.length
     ? modelCapabilities.qualities
     : (['low', 'standard', 'high'] as Quality[]);
 
-  const [isFetchingModels, setIsFetchingModels] = useState(false);
-  const [customModelText, setCustomModelText] = useState('');
   const [promptInput, setPromptInput] = useState(nodeData.params.prompt);
+  const [isTranslating, setIsTranslating] = useState(false);
+  const outpaint = nodeData.params.isOutpaint ? outpaintOptions(nodeData.params) : undefined;
+  const translate = async (language: TranslationLanguage) => {
+    const canvas = useCanvasStore.getState();
+    const sourcePrompt = canvas.nodes.find((node) => node.id === id)?.data.params?.prompt;
+    if (!sourcePrompt?.trim() || isTranslating) return;
+    setIsTranslating(true);
+    try {
+      const translated = await translateImagePrompt(sourcePrompt, language, useSettingsStore.getState());
+      const live = useCanvasStore.getState().nodes.find((node) => node.id === id && node.type === 'imageNode');
+      if (!live) return;
+      if (live.data.params.prompt !== sourcePrompt) {
+        toast('翻译期间提示词已修改，请重新翻译。', 'info');
+        return;
+      }
+      setPromptInput(translated);
+      updateParams(id, { prompt: translated });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : '提示词翻译失败。', 'error');
+    } finally {
+      setIsTranslating(false);
+    }
+  };
   // 节点在画布上只显示图片与名称；双击名称进入行内改名
   const [isRenamingTitle, setIsRenamingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(nodeData.title);
@@ -608,29 +629,6 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const handlePromptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setPromptInput(e.target.value);
     updateParams(id, { prompt: e.target.value });
-  };
-
-  const handleModelChange = (newModel: string) => {
-    const trimmed = newModel.trim();
-    if (!trimmed) return;
-    updateParams(id, { model: trimmed });
-    setCustomModelText('');
-    toast(`生图模型已设为: ${trimmed}`, 'info');
-  };
-
-  const handlePullOnlineModels = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setIsFetchingModels(true);
-    try {
-      const res = await fetchImageModels();
-      if (res.ok) {
-        toast(res.message, 'success');
-      } else {
-        toast(res.message, 'error');
-      }
-    } finally {
-      setIsFetchingModels(false);
-    }
   };
 
   const handleRatioChange = (ratio: AspectRatio) => updateParams(id, { aspectRatio: ratio });
@@ -996,40 +994,63 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 </div>
               ) : null}
 
-              {/* 扩图画幅配置：仅在扩图节点出现 */}
-              {nodeData.params.isOutpaint && (
-                <div className="mb-2 space-y-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--color-ink-2)]">
-                      <Maximize2 className="h-3 w-3" />
-                      <span>画幅外扩</span>
+              {outpaint && (
+                <div className="mb-2 space-y-2 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold">
+                    <Maximize2 className="h-3 w-3" />
+                    画幅外扩
+                  </div>
+                  <div role="group" aria-label="扩图方向" className="node-param-grid node-param-grid--five">
+                    {OUTPAINT_DIRECTIONS.map((direction) => (
+                      <button
+                        key={direction.value}
+                        type="button"
+                        aria-pressed={outpaint.direction === direction.value}
+                        className={`node-param-option node-param-option--tile ${outpaint.direction === direction.value ? 'is-selected' : ''}`}
+                        onClick={() => updateParams(id, { outpaintDirection: direction.value })}
+                      >
+                        {direction.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="flex items-center gap-1.5 text-xs text-[var(--color-ink-2)]">
+                      {outpaint.direction === 'all' ? '每边扩展像素' : '扩展像素'}
+                      <input
+                        type="number" aria-label="扩展像素" min={1} max={MAX_OUTPAINT_PIXELS} step={1}
+                        className="w-20 rounded border border-[var(--color-rule)] bg-[var(--color-paper-2)] px-2 py-1 font-mono"
+                        value={outpaint.pixels || ''}
+                        onChange={(event) => updateParams(id, { outpaintPixels: event.target.valueAsNumber || 0 })}
+                      />
+                      px
+                    </label>
+                    <div role="group" aria-label="预设扩展像素" className="flex flex-wrap gap-1">
+                      {OUTPAINT_PIXEL_PRESETS.map((pixels) => (
+                        <button
+                          key={pixels}
+                          type="button"
+                          aria-pressed={outpaint.pixels === pixels}
+                          className={`node-param-option node-param-option--tile ${outpaint.pixels === pixels ? 'is-selected' : ''}`}
+                          onClick={() => updateParams(id, { outpaintPixels: pixels })}
+                        >
+                          {pixels}
+                        </button>
+                      ))}
                     </div>
-                    <span className="font-mono text-[10px] text-[var(--color-muted)]">
-                      {(nodeData.params.outpaintDirection || 'all')} · {(nodeData.params.outpaintScale || '1.5x')}
-                    </span>
                   </div>
-                  <div className="node-param-grid node-param-grid--five">
-                    {OUTPAINT_DIRECTIONS.map((dir) => (
-                      <NodeParamOption
-                        key={dir.value}
-                        selected={(nodeData.params.outpaintDirection || 'all') === dir.value}
-                        onClick={() => updateParams(id, { outpaintDirection: dir.value })}
-                      >
-                        {dir.label}
-                      </NodeParamOption>
-                    ))}
-                  </div>
-                  <div className="node-param-grid node-param-grid--five">
-                    {OUTPAINT_SCALES.map((sc) => (
-                      <NodeParamOption
-                        key={sc.value}
-                        selected={(nodeData.params.outpaintScale || '1.5x') === sc.value}
-                        onClick={() => updateParams(id, { outpaintScale: sc.value })}
-                      >
-                        {sc.label}
-                      </NodeParamOption>
-                    ))}
-                  </div>
+                  {outpaint.direction === 'all' && (
+                    <label className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--color-ink-2)]">
+                      放大倍率
+                      <input
+                        type="number" aria-label="放大倍率" min={1} max={MAX_OUTPAINT_MULTIPLIER} step="any"
+                        className="w-20 rounded border border-[var(--color-rule)] bg-[var(--color-paper-2)] px-2 py-1 font-mono"
+                        value={outpaint.multiplier || ''}
+                        onChange={(event) => updateParams(id, { outpaintMultiplier: event.target.valueAsNumber || 0 })}
+                      />
+                      ×
+                      <span className="text-[var(--color-muted)]">按倍率放大画布，再向四边扩展像素。</span>
+                    </label>
+                  )}
                 </div>
               )}
 
@@ -1038,14 +1059,16 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 value={promptInput}
                 onChange={handlePromptChange}
                 onMouseDown={(event) => event.stopPropagation()}
-                placeholder="描述你想生成的画面…（Ctrl + Enter 生成）"
+                placeholder="描述你想生成的画面…"
                 rows={3}
                 aria-label="提示词"
                 className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-xs leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                    handleGenerate(event as any);
-                  }
+                  if (event.repeat || event.nativeEvent.isComposing || event.keyCode === 229 ||
+                      useSettingsStore.getState().isSettingsOpen || !matchesShortcut(event, { shortcuts }, 'runNode')) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (nodeData.status !== 'generating' && !isTranslating) triggerGen(id);
                 }}
               />
 
@@ -1076,68 +1099,20 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               )}
 
               {/* 四个参数模块依次排列：模型 / 比例 / 质量 / 格式 */}
-              <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-[1.45fr_0.85fr_0.9fr_0.9fr]">
-                <NodeParamChip label="模型" value={currentModel} width={280} contentLabel="生图模型">
-                  <div className="mb-1.5 flex items-center justify-between px-1">
-                    <span className="text-[10px] text-[var(--color-muted)]">选择生图模型</span>
-                    <button
-                      type="button"
-                      onClick={handlePullOnlineModels}
-                      disabled={isFetchingModels}
-                      className="flex items-center gap-1 text-[10px] text-[var(--color-ink-2)] transition-colors hover:text-[var(--color-ink)] disabled:opacity-50"
-                    >
-                      <DownloadCloud className="h-3 w-3" />
-                      <span>{isFetchingModels ? '拉取中…' : '在线拉取'}</span>
-                    </button>
-                  </div>
-                  <div className="max-h-48 overflow-y-auto pr-0.5">
-                    {availableImageModels && availableImageModels.length > 0 ? (
-                      <div className="space-y-0.5">
-                        {availableImageModels.map((model) => (
-                          <NodeParamOption
-                            key={model}
-                            variant="row"
-                            selected={currentModel === model}
-                            onClick={() => handleModelChange(model)}
-                          >
-                            {model}
-                          </NodeParamOption>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="rounded-md border border-dashed border-[var(--color-rule)] px-2 py-3 text-center text-[10px] leading-relaxed text-[var(--color-muted)]">
-                        还没有拉取到在线模型
-                        <br />
-                        点击上方「在线拉取」，或在下方直接输入模型名
-                      </p>
-                    )}
-                  </div>
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (customModelText.trim()) handleModelChange(customModelText.trim());
-                    }}
-                    className="mt-1.5 flex items-center gap-1 border-t border-[var(--color-rule)] pt-1.5"
-                  >
-                    <input
-                      type="text"
-                      value={customModelText}
-                      onChange={(event) => setCustomModelText(event.target.value)}
-                      onMouseDown={(event) => event.stopPropagation()}
-                      placeholder="自定义模型名…"
-                      aria-label="自定义模型名"
-                      className="min-w-0 flex-1 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 font-mono text-[11px] text-[var(--color-ink)] placeholder-[var(--color-muted)] focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!customModelText.trim()}
-                      className="shrink-0 rounded border border-[var(--color-rule-2)] px-2 py-1 text-[10px] text-[var(--color-ink)] transition-colors hover:bg-[var(--color-toolbar-hover)] disabled:opacity-40"
-                    >
-                      确定
-                    </button>
-                  </form>
-                </NodeParamChip>
+              <div className={`mt-2 grid grid-cols-2 gap-1.5 ${outpaint ? '' : 'sm:grid-cols-[1.45fr_0.85fr_0.9fr_0.9fr]'}`}>
+                {localComfy ? (
+                  <span className="flex min-h-8 min-w-0 items-center truncate text-xs text-[var(--color-ink-2)]" title={checkpoint}>本地 ComfyUI</span>
+                ) : (
+                  <NodeParamChip label="模型" value={choice?.label || (nodeData.params.modelProviderId ? '模型已停用' : '选择模型')} width={300} contentLabel="生图模型">
+                    <ModelOptions category="image" choices={choices} current={choice} onPick={(model) => updateParams(id, {
+                      model: model.model.id,
+                      modelProviderId: model.providerId,
+                      modelCapabilitiesOverride: undefined,
+                    })} />
+                  </NodeParamChip>
+                )}
 
+                {!outpaint && (
                 <NodeParamChip
                   label="比例"
                   value={ratioLabel}
@@ -1158,6 +1133,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                     ))}
                   </div>
                 </NodeParamChip>
+
+                )}
 
                 <NodeParamChip
                   label="质量"
@@ -1182,6 +1159,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   </div>
                 </NodeParamChip>
 
+                {!outpaint && (
                 <NodeParamChip
                   label="格式"
                   value={formatLabel}
@@ -1211,11 +1189,25 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                     ))}
                   </div>
                 </NodeParamChip>
+                )}
               </div>
 
               <div className="mt-2 flex items-center justify-between gap-3">
-                <span className="font-mono text-[10px] text-[var(--color-muted)]">Ctrl + Enter</span>
+                <span className="font-mono text-[10px] text-[var(--color-muted)]">{shortcutLabel({ shortcuts }, 'runNode')}</span>
+                <div className="flex items-center gap-1.5">
+                <NodeParamChip
+                  label="翻译"
+                  value={isTranslating ? '进行中…' : '中英'}
+                  width={148}
+                  align="right"
+                  contentLabel="翻译方向"
+                  disabled={!promptInput.trim() || isTranslating || nodeData.status === 'generating'}
+                >
+                  <NodeParamOption variant="row" onClick={() => void translate('zh')}>英文 → 中文</NodeParamOption>
+                  <NodeParamOption variant="row" onClick={() => void translate('en')}>中文 → 英文</NodeParamOption>
+                </NodeParamChip>
                 <button
+                  disabled={isTranslating}
                   onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
                   className="image-generation-primary-action flex h-8 items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 text-[11px] font-semibold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                 >
@@ -1236,6 +1228,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                     </>
                   )}
                 </button>
+                </div>
               </div>
             </div>,
             document.body

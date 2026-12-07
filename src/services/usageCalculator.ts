@@ -76,6 +76,7 @@ export class UsageCalculator {
     rawUsage?: any;
     promptText?: string;
     responseText?: string;
+    contextWindow?: number;
   }): MessageUsage {
     if (params.agentType === 'codebuddy-cli') {
       const raw = params.rawUsage || {};
@@ -83,7 +84,8 @@ export class UsageCalculator {
       const completionTokens = raw.completion_tokens ?? raw.output_tokens;
       const totalTokens = raw.total_tokens ?? (Number.isFinite(promptTokens) && Number.isFinite(completionTokens) ? promptTokens + completionTokens : undefined);
       const providerCredits = raw.credits ?? params.providerCredits;
-      return { promptTokens, completionTokens, totalTokens, providerCredits: Number.isFinite(providerCredits) ? providerCredits : undefined, billingType: 'provider-managed', model: params.model || 'CodeBuddy CLI', agentType: 'codebuddy-cli' };
+      const contextTokens = raw.prompt_tokens ?? raw.input_tokens;
+      return { promptTokens, completionTokens, totalTokens, contextTokens: Number.isSafeInteger(contextTokens) && contextTokens >= 0 ? contextTokens : undefined, contextWindow: params.contextWindow, providerCredits: Number.isFinite(providerCredits) ? providerCredits : undefined, billingType: 'provider-managed', model: params.model || 'CodeBuddy CLI', agentType: 'codebuddy-cli' };
     }
     const isWorkBuddy = params.agentType === 'workbuddy';
     const raw = params.rawUsage || {};
@@ -101,6 +103,8 @@ export class UsageCalculator {
       (params.responseText ? Math.max(1, Math.ceil(params.responseText.length / 3.5)) : 50);
 
     const totalTokens = raw.total_tokens ?? params.totalTokens ?? promptTokens + completionTokens;
+    const reportedContextTokens = raw.prompt_tokens ?? raw.input_tokens;
+    const contextTokens = Number.isSafeInteger(reportedContextTokens) && reportedContextTokens >= 0 ? reportedContextTokens : undefined;
 
     if (isWorkBuddy) {
       const pointsCost = raw.points ?? this.calculatePoints(totalTokens);
@@ -108,6 +112,8 @@ export class UsageCalculator {
         promptTokens,
         completionTokens,
         totalTokens,
+        contextTokens,
+        contextWindow: params.contextWindow,
         pointsCost,
         billingType: 'points',
         model: params.model || 'WorkBuddy',
@@ -120,6 +126,8 @@ export class UsageCalculator {
       promptTokens,
       completionTokens,
       totalTokens,
+      contextTokens,
+      contextWindow: params.contextWindow,
       costUsd,
       billingType: 'tokens-usd',
       model: params.model || params.agentType || 'standard',

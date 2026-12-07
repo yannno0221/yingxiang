@@ -3,7 +3,8 @@ import { BookOpen, Download, FileUp, Pencil, Plus, Power, Save, Trash2, X } from
 import { AgentSkill } from '../../types';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useToast } from '../common/Toast';
-import { exportAgentSkillZip, importAgentSkillFiles, importAgentSkillZip, validateAgentSkillName } from '../../services/agentSkills';
+import { exportAgentSkillZip, importAgentSkillFiles, importAgentSkillZip, validateAgentSkillName, type SkillImportFile } from '../../services/agentSkills';
+import { NativeBackendBridge, type NativeSkillFile, type SkillPickerMode } from '../../services/nativeBackendBridge';
 
 interface AgentSkillsModalProps {
   onClose: () => void;
@@ -93,30 +94,58 @@ export const AgentSkillsModal: React.FC<AgentSkillsModalProps> = ({ onClose }) =
     toast(`已导入技能「${imported.name}」及 ${imported.resources?.length || 0} 个资源文件`, 'success');
   };
 
-  const importSkillFiles = async (files: FileList | File[]) => {
-    const selected = Array.from(files);
-    if (!selected.length) return;
+  const importSkillFiles = async (files: SkillImportFile[]) => {
+    if (!files.length) return;
     try {
-      const imported = await importAgentSkillFiles(selected.map((file) => ({
-        path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
-        file,
-      })));
+      const imported = await importAgentSkillFiles(files);
       persistImportedSkill(imported);
     } catch (error) {
       toast(error instanceof Error ? error.message : '无法读取该技能包', 'error');
     }
   };
 
+  const importNativeSelection = async (mode: SkillPickerMode) => {
+    try {
+      const selection = await NativeBackendBridge.selectSkillFiles(mode);
+      if (!selection?.length) return;
+      const files: SkillImportFile[] = selection.map((entry: NativeSkillFile) => {
+        if (entry.base64.length > 22 * 1024 * 1024) throw new Error('单个技能资源超过 16 MiB 限制。');
+        const binary = atob(entry.base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+        const lower = entry.path.toLowerCase();
+        const type = lower.endsWith('.json') ? 'application/json'
+          : /\.(md|txt|ya?ml|csv|xml|toml|ini|py|js|jsx|mjs|cjs|ts|tsx|sh|bat|cmd|ps1)$/i.test(lower) ? 'text/plain'
+          : 'application/octet-stream';
+        const name = entry.path.split('/').pop() || 'resource';
+        return { path: entry.path, file: new File([bytes], name, { type }) };
+      });
+      await importSkillFiles(files);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : '无法读取该技能包', 'error');
+    }
+  };
+
+  const handlePickFiles = () => {
+    if (NativeBackendBridge.hasSkillPicker) void importNativeSelection('files');
+    else markdownInput.current?.click();
+  };
+
+  const handlePickFolder = () => {
+    if (NativeBackendBridge.hasSkillPicker) void importNativeSelection('folder');
+    else folderInput.current?.click();
+  };
+
   const importMarkdown = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (file) await importSkillFiles([file]);
+    if (file) await importSkillFiles([{ path: file.name, file }]);
   };
 
   const importFolder = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     event.target.value = '';
-    if (files) await importSkillFiles(files);
+    if (files) await importSkillFiles(Array.from(files).map((file) => ({ path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name, file })));
   };
 
   const importZip = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -165,8 +194,8 @@ export const AgentSkillsModal: React.FC<AgentSkillsModalProps> = ({ onClose }) =
             <input ref={markdownInput} type="file" accept=".md,text/markdown" className="hidden" onChange={(event) => void importMarkdown(event)} />
             <input ref={folderInput} type="file" multiple className="hidden" {...({ webkitdirectory: '', directory: '' } as any)} onChange={(event) => void importFolder(event)} />
             <input ref={zipInput} type="file" accept=".zip,application/zip" className="hidden" onChange={(event) => void importZip(event)} />
-            <button type="button" onClick={() => markdownInput.current?.click()} className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1.5 text-[10px] text-neutral-300 hover:bg-white/10"><FileUp className="h-3 w-3" />导入文件</button>
-            <button type="button" onClick={() => folderInput.current?.click()} className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1.5 text-[10px] text-neutral-300 hover:bg-white/10">导入文件夹</button>
+            <button type="button" onClick={handlePickFiles} className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1.5 text-[10px] text-neutral-300 hover:bg-white/10"><FileUp className="h-3 w-3" />导入文件</button>
+            <button type="button" onClick={handlePickFolder} className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1.5 text-[10px] text-neutral-300 hover:bg-white/10">导入文件夹</button>
             <button type="button" onClick={() => zipInput.current?.click()} className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1.5 text-[10px] text-neutral-300 hover:bg-white/10">导入 ZIP</button>
             <button type="button" onClick={startNewSkill} className="inline-flex items-center gap-1.5 rounded-md bg-white px-2.5 py-1.5 text-[10px] font-semibold text-black hover:bg-neutral-200"><Plus className="h-3 w-3" />新建技能</button>
           </div>

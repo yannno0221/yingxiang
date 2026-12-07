@@ -105,6 +105,9 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
   return (
     <div
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="搜索画布节点"
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-start justify-center pt-24 px-4 select-none animate-fade-in"
     >
       <div

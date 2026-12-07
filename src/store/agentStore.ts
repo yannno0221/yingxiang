@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { ChatSession, ChatMessage } from '../types';
 import { db } from '../db';
 import { AIService } from '../services/api';
+import { resolveAgentConfig, resolveModelRoute } from '../services/modelProviders';
 import { useSettingsStore } from './settingsStore';
 import { useCanvasStore } from './canvasStore';
 import {
@@ -222,15 +223,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           imageUrl: m.imageUrl,
         })),
         {
-          apiKey: settings.agentApiKey || settings.imageApiKey || settings.openaiApiKey || settings.customApiKey,
-          baseUrl: settings.agentBaseUrl || settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
-          model: settings.agentModel || 'gpt-4o',
-          protocol: settings.agentProtocol || 'openai-compatible',
-          executionMode: settings.agentExecutionMode || 'direct-api',
-          desktopAgentType: settings.desktopAgentType || 'codebuddy-cli',
-          desktopAgentBridgeType: settings.desktopAgentBridgeType || 'cli-pipe',
-          desktopAgentEndpoint: settings.desktopAgentEndpoint || 'http://127.0.0.1:18488',
-          desktopAgentCliCommand: settings.desktopAgentCliCommand || 'codebuddy',
+          ...resolveAgentConfig(settings),
           skills: skillId
             ? (settings.agentSkills || []).filter((skill) => skill.id === skillId && skill.enabled)
             : settings.agentSkills || [],
@@ -328,10 +321,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
 
     try {
       const results = await AgentPersonaService.runBrainstorm(cleanConcept, cleanImage, {
-        apiKey: settings.agentApiKey || settings.imageApiKey || settings.openaiApiKey || settings.customApiKey,
-        baseUrl: settings.agentBaseUrl || settings.imageBaseUrl || settings.openaiBaseUrl || settings.customBaseUrl,
-        model: settings.agentModel || 'gpt-4o',
-        protocol: settings.agentProtocol || 'openai-compatible',
+        ...resolveModelRoute(settings, 'agent', settings.agentModel, settings.agentModelProviderId),
       });
 
       set({

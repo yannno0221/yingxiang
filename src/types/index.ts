@@ -1,3 +1,5 @@
+import type { ShortcutOverrides } from '../services/shortcuts';
+
 export type AspectRatio = 'auto' | '1:1' | '16:9' | '9:16' | '4:3' | '3:4' | '3:2' | '2:3' | '21:9';
 export type Quality = 'low' | 'standard' | 'medium' | 'high' | 'xhigh' | 'max' | 'auto';
 export type ImageFormat = 'png' | 'webp' | 'jpeg' | 'svg' | 'gif' | (string & {});
@@ -36,6 +38,7 @@ export interface ImageGenerationParams {
   providerOptions?: Record<string, unknown>;
   modelCapabilitiesOverride?: ImageModelCapabilities;
   model: string;
+  modelProviderId?: string;
   sourceImageUrl?: string; // For img2img evolution
   maskDataUrl?: string; // White annotated region for targeted image edits
   referenceImages?: ReferenceImageItem[]; // Multi-reference condition array
@@ -49,6 +52,9 @@ export interface ImageGenerationParams {
   comfyuiCheckpoint?: string;
   isOutpaint?: boolean;
   outpaintDirection?: 'all' | 'left' | 'right' | 'up' | 'down';
+  outpaintPixels?: number;
+  outpaintMultiplier?: number;
+  /** Saved projects may still contain the earlier scale field. */
   outpaintScale?: '1.25x' | '1.5x' | '2x' | '16:9' | '9:16';
 }
 
@@ -202,6 +208,10 @@ export interface MessageUsage {
   costUsd?: number;
   pointsCost?: number;
   providerCredits?: number;
+  /** Provider-reported input tokens for the latest request, when available. */
+  contextTokens?: number;
+  /** Declared context window for the selected model. */
+  contextWindow?: number;
   billingType: 'points' | 'tokens-usd' | 'provider-managed';
   model?: string;
   agentType?: string;
@@ -271,7 +281,29 @@ export interface AgentSkill {
   updatedAt: number;
 }
 
+export type ModelCategory = 'image' | 'agent' | 'text';
+
+export interface ProviderModel {
+  id: string;
+  imageCapabilities?: ImageModelCapabilities;
+  contextWindow?: number;
+}
+
+export interface ModelProvider {
+  id: string;
+  category: ModelCategory;
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  protocol: AgentProtocol;
+  enabled: boolean;
+  models: ProviderModel[];
+  enabledModelIds: string[];
+}
+
 export interface AppSettings {
+  modelProviders?: ModelProvider[];
+  agentModelProviderId?: string;
   // Theme & Appearance
   themeMode?: ThemeMode;
   wallpaperUrl: string;
@@ -336,7 +368,8 @@ export interface AppSettings {
   customBaseUrl?: string;
   
   // Shortcuts
-  sidecarShortcut: string; // default Ctrl+J
+  shortcuts?: ShortcutOverrides;
+  sidecarShortcut: string; // legacy assistant shortcut
   
   // Native integration
   saveDirectory: string;
@@ -389,6 +422,7 @@ export interface WorkflowMacro {
 }
 
 export interface CanvasTextNodeData extends Record<string, unknown> {
+  modelProviderId?: string;
   title: string;
   inputImageUrl?: string;
   /** 用户写进浮层的指令/文本 */

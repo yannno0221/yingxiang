@@ -407,6 +407,7 @@ export class ComfyUIService {
     negativePrompt?: string;
     sourceImageName: string;
     maskImageName: string;
+    maskGrowPixels?: number;
     ratio: AspectRatio;
     checkpoint?: string;
     steps?: number;
@@ -429,7 +430,7 @@ export class ComfyUIService {
     };
     workflow['11'] = {
       class_type: 'VAEEncodeForInpaint',
-      inputs: { pixels: ['10', 0], vae: ['4', 2], mask: ['13', 0], grow_mask_by: 6 },
+      inputs: { pixels: ['10', 0], vae: ['4', 2], mask: ['13', 0], grow_mask_by: params.maskGrowPixels ?? 6 },
       _meta: { title: 'Encode Annotated Region' },
     };
     workflow['3'].inputs.denoise = params.denoisingStrength ?? 0.75;
@@ -500,6 +501,8 @@ export class ComfyUIService {
       return await this.executeLiveComfyUI(endpoint, params, options, onProgress);
     }
 
+    if (params.isOutpaint) throw new Error('本地 ComfyUI 暂不可用，无法扩图。');
+
     // 2. High-Fidelity Simulation Mode (when local service is offline or in test suite)
     return await this.simulateExecution(params, ratio, onProgress, options.signal);
   }
@@ -526,6 +529,7 @@ export class ComfyUIService {
         negativePrompt: params.negativePrompt,
         sourceImageName,
         maskImageName,
+        maskGrowPixels: params.isOutpaint ? 0 : undefined,
         ratio,
         checkpoint: options.checkpoint,
         steps: params.comfyuiSteps || options.steps,

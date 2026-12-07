@@ -32,6 +32,8 @@ import {
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
+import { useSettingsStore } from '../../store/settingsStore';
+import { shortcutLabel } from '../../services/shortcuts';
 import { useToast } from '../common/Toast';
 import { ColorPaletteModal } from './ColorPaletteModal';
 import { CompareModal } from './CompareModal';
@@ -53,6 +55,8 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   targetNodeId,
   onClose,
 }) => {
+  const shortcuts = useSettingsStore((state) => state.shortcuts);
+  const bindings = { shortcuts };
   const menuRef = useRef<HTMLDivElement>(null);
   const nodes = useCanvasStore((s) => s.nodes);
   const addNode = useCanvasStore((s) => s.addNode);
@@ -213,7 +217,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
                 <Ungroup className="w-4 h-4 text-slate-300" />
                 <span>解散画框编组</span>
               </div>
-              <span className="text-[10px] text-slate-500 font-mono">Ctrl+Shift+G</span>
+              <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'ungroup')}</span>
             </button>
 
             <div className="my-1 border-t border-white/5" />
@@ -307,7 +311,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <Copy className="w-4 h-4 text-slate-300" />
               <span>复制节点</span>
             </div>
-            <span className="text-[10px] text-slate-500 font-mono">Ctrl+C</span>
+            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'copy')}</span>
           </button>
 
           <button
@@ -322,7 +326,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <CopyPlus className="w-4 h-4 text-slate-300" />
               <span>快速创建副本</span>
             </div>
-            <span className="text-[10px] text-slate-500 font-mono">Ctrl+D</span>
+            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'duplicate')}</span>
           </button>
 
           <button
@@ -336,7 +340,6 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <RefreshCw className="w-4 h-4 text-slate-300" />
               <span>重新生成此图</span>
             </div>
-            <span className="text-[10px] text-slate-500 font-mono">Ctrl+Enter</span>
           </button>
 
           {targetNode.data.resultImageUrl && (
@@ -451,7 +454,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               onClick={() => {
                 const fId = createFrameFromSelection();
                 if (fId) {
-                  toast('已将选中节点编组成智能画框容器 (Ctrl+G)', 'success');
+                  toast('已将选中节点编组为画框', 'success');
                 }
                 onClose();
               }}
@@ -461,7 +464,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
                 <FolderPlus className="w-4 h-4 text-neutral-300" />
                 <span>编组选中节点为画框</span>
               </div>
-              <span className="text-[10px] text-slate-500 font-mono">Ctrl+G</span>
+              <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'group')}</span>
             </button>
           ) : (
             <button
@@ -496,7 +499,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <ClipboardPaste className="w-4 h-4 text-slate-300" />
               <span>粘贴节点</span>
             </div>
-            <span className="text-[10px] text-slate-500 font-mono">Ctrl+V</span>
+            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'paste')}</span>
           </button>
 
           <button
@@ -512,7 +515,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <Undo2 className="w-4 h-4 text-slate-300" />
               <span>撤销</span>
             </div>
-            <span className="text-[10px] text-slate-500 font-mono">Ctrl+Z</span>
+            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'undo')}</span>
           </button>
 
           <button
@@ -528,7 +531,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <Redo2 className="w-4 h-4 text-slate-300" />
               <span>重做</span>
             </div>
-            <span className="text-[10px] text-slate-500 font-mono">Ctrl+Y</span>
+            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'redo')}</span>
           </button>
 
           <div className="my-1 border-t border-white/5" />
@@ -567,7 +570,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <RefreshCw className="w-4 h-4 text-slate-400" />
               <span>重置缩放为 100%</span>
             </div>
-            <span className="text-[10px] text-slate-500 font-mono">Ctrl+0</span>
+            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'resetZoom')}</span>
           </button>
         </div>
       )}

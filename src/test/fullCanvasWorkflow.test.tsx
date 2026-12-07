@@ -182,4 +182,15 @@ describe('InfiniteCanvas Full Render & Multi-Select', () => {
     expect(useCanvasStore.getState().isSpacePanning).toBe(false);
     document.body.removeChild(fakeInput);
   });
+  it('asks whether to create an image or text node after a blank-canvas double-click', () => {
+    const { container } = render(<ToastProvider><InfiniteCanvas /></ToastProvider>);
+    const pane = container.querySelector('.react-flow__pane');
+    expect(pane).toBeTruthy();
+    fireEvent.doubleClick(pane!, { clientX: 540, clientY: 360 });
+    expect(screen.getByRole('group', { name: '新建节点' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '文本节点' }));
+    expect(useCanvasStore.getState().nodes.some((node) => node.type === 'textNode')).toBe(true);
+    expect(screen.queryByRole('group', { name: '新建节点' })).toBeNull();
+  });
+
 });

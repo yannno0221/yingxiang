@@ -16,10 +16,12 @@ import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
 import { PlaceholderGenerator } from './placeholderGenerator';
 import { ImageCacheService } from './imageCache';
+import { ImageProcessor } from './imageProcessor';
 import { WebImageAssetService, isWebImageAssetRef } from './webImageAssets';
 import { NativeBackendBridge } from './nativeBackendBridge';
 import { UsageCalculator } from './usageCalculator';
 import { buildAgentSystemPrompt } from './agentSkills';
+import { providerContextWindow } from './modelProviders';
 import { dimensionsForResolution, knownImageModelCapabilities, parseAvailableImageModels } from './imageCapabilities';
 
 export interface GenerateImageResponse {
@@ -215,7 +217,7 @@ export class AIService {
     };
   }
 
-  private static normalizeBaseUrl(value?: string): string {
+  static normalizeBaseUrl(value?: string): string {
     const raw = (value || 'https://api.openai.com/v1').trim();
     const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : 'https://' + raw;
     let parsed: URL;
@@ -487,19 +489,14 @@ export class AIService {
     model?: string;
     modelCapabilities?: ImageModelCapabilities;
     isOutpaint?: boolean;
-    outpaintDirection?: string;
-    outpaintScale?: string;
   }): EffectiveParameters {
     const prompt = params.prompt || '';
-    const promptRatio = this.detectPromptRatio(prompt);
+    const promptRatio = params.isOutpaint ? null : this.detectPromptRatio(prompt);
     const promptQuality = this.detectPromptQuality(prompt);
-    const promptFormat = this.detectPromptFormat(prompt);
-    const promptResolution = this.detectPromptResolution(prompt);
+    const promptFormat = params.isOutpaint ? null : this.detectPromptFormat(prompt);
+    const promptResolution = params.isOutpaint ? null : this.detectPromptResolution(prompt);
 
-    const fallbackRatio =
-      params.isOutpaint && (params.outpaintScale === '16:9' || params.outpaintScale === '9:16')
-        ? (params.outpaintScale as AspectRatio)
-        : (params.aspectRatio || 'auto');
+    const fallbackRatio = params.aspectRatio || 'auto';
     const effectiveRatio = promptRatio || (fallbackRatio === 'auto' ? '1:1' : fallbackRatio);
     const resolutionCapabilities = params.modelCapabilities || knownImageModelCapabilities(params.model || '');
     const requestedQuality = promptQuality || params.quality || 'high';
@@ -530,7 +527,7 @@ export class AIService {
     return {
       effectiveRatio,
       effectiveQuality,
-      effectiveFormat,
+      effectiveFormat: params.isOutpaint ? 'png' : effectiveFormat,
       effectiveResolution,
       promptOverrides,
     };
@@ -559,9 +556,30 @@ export class AIService {
     onProgress?: (progress: number, statusText: string) => void,
     signal?: AbortSignal
   ): Promise<GenerateImageResponse> {
-    const { prompt, model, sourceImageUrl } = params;
+    signal = signal || config.signal;
+    const { prompt, model } = params;
     const apiKey = config.apiKey?.trim();
     const baseUrl = this.normalizeBaseUrl(config.baseUrl);
+    const effectiveEngineMode = params.engineMode || config.engineMode || 'cloud';
+    const localComfy = effectiveEngineMode === 'local' && (config.localEngineType || 'comfyui') === 'comfyui';
+    let outpaint: Awaited<ReturnType<typeof ImageProcessor.prepareOutpaint>> | undefined;
+    if (params.isOutpaint) {
+      if (!params.sourceImageUrl) throw new Error('扩图需要接入原图。');
+      if (!localComfy && !apiKey) throw new Error('请先在模型管理中启用支持图片编辑的生图模型。');
+      onProgress?.(20, '正在按方向和像素准备扩图蒙版…');
+      outpaint = await ImageProcessor.prepareOutpaint(params.sourceImageUrl, params, localComfy ? 8 : 1, signal);
+      params = {
+        ...params,
+        sourceImageUrl: outpaint.sourceImageUrl,
+        maskDataUrl: outpaint.maskDataUrl,
+        referenceImages: [],
+        denoisingStrength: 1,
+      };
+    }
+    const { sourceImageUrl } = params;
+    const outpaintPrompt = outpaint
+      ? prompt + '\nExtend the image seamlessly into the masked border. Preserve the unmasked composition and do not change the framing.'
+      : prompt;
 
     // Resolve all parameters with prompt taking absolute priority over UI settings
     const {
@@ -573,12 +591,12 @@ export class AIService {
     } = this.resolveEffectiveParameters({ ...params, modelCapabilities: config.modelCapabilities });
 
     // Route to local ComfyUI engine if configured or requested on node
-    const effectiveEngineMode = params.engineMode || config.engineMode || 'cloud';
-    if (effectiveEngineMode === 'local' && (config.localEngineType || 'comfyui') === 'comfyui') {
+    if (localComfy) {
       try {
         const comfyRes = await ComfyUIService.execute(
           {
             ...params,
+            prompt: outpaintPrompt,
             aspectRatio: effectiveRatio,
             resolution: effectiveResolution,
             outputFormat: effectiveFormat,
@@ -597,7 +615,7 @@ export class AIService {
         );
 
         return {
-          imageUrl: comfyRes.imageUrl,
+          imageUrl: outpaint ? await ImageProcessor.finishOutpaint(comfyRes.imageUrl, outpaint, signal) : comfyRes.imageUrl,
           revisedPrompt: `[ComfyUI 本地算力] 步数: ${params.comfyuiSteps || config.comfyuiSteps || 20}, 采样器: ${params.comfyuiSampler || config.comfyuiSampler || 'euler'}, 构图: ${effectiveRatio}. ${prompt}`,
           effectiveRatio,
           effectiveQuality,
@@ -621,7 +639,7 @@ export class AIService {
         const requestedResolution = effectiveResolution || params.resolution || '1K';
         const isDallEModel = /dall-e|dalle/i.test(model || '');
         const dimensions = dimensionsForResolution(effectiveRatio, requestedResolution);
-        const size = isDallEModel
+        const size = outpaint ? `${outpaint.geometry.width}x${outpaint.geometry.height}` : isDallEModel
           ? effectiveRatio === '16:9' || effectiveRatio === '21:9' || effectiveRatio === '3:2' ? '1792x1024' : effectiveRatio === '9:16' || effectiveRatio === '3:4' || effectiveRatio === '2:3' ? '1024x1792' : '1024x1024'
           : `${dimensions.width}x${dimensions.height}`;
 
@@ -635,24 +653,11 @@ export class AIService {
           ? effectiveQuality
           : effectiveQuality === 'high' ? 'hd' : effectiveQuality === 'standard' ? 'standard' : effectiveQuality;
 
-        let promptForApi = prompt;
-        if (params.isOutpaint) {
-          const dirDesc =
-            params.outpaintDirection === 'left'
-              ? 'expand leftwards'
-              : params.outpaintDirection === 'right'
-              ? 'expand rightwards'
-              : params.outpaintDirection === 'up'
-              ? 'expand upwards'
-              : params.outpaintDirection === 'down'
-              ? 'expand downwards'
-              : 'expand all directions seamlessly';
-          const scaleDesc = params.outpaintScale || '1.5x';
-          promptForApi = `${prompt} [Outpaint Constraint: ${dirDesc}, canvas scale ${scaleDesc}, extend outer borders seamlessly while preserving original composition, details, and lighting consistency]`;
-        } else if (params.referenceImages?.length) {
+        let promptForApi = outpaintPrompt;
+        if (!outpaint && params.referenceImages?.length) {
           const orderedReferences = params.referenceImages.map((_, index) => index === 0 ? 'image 1 (图一)' : index === 1 ? 'image 2 (图二)' : `image ${index + 1}`).join(', ');
           promptForApi = `${prompt} [Use the supplied reference images in order: ${orderedReferences}. Preserve each image's identity by its image number.]`;
-        } else if (sourceImageUrl) {
+        } else if (!outpaint && sourceImageUrl) {
           promptForApi = `${prompt} [Use the supplied reference image as image 1 (图一).]`;
         }
 
@@ -668,7 +673,7 @@ export class AIService {
 
         // Pass format to API model if format is specified
         const formatCapabilities = config.modelCapabilities || knownImageModelCapabilities(model || '');
-        const explicitFormat = params.outputFormat !== 'auto' || Boolean(this.detectPromptFormat(prompt));
+        const explicitFormat = !outpaint && (params.outputFormat !== 'auto' || Boolean(this.detectPromptFormat(prompt)));
         if (explicitFormat && formatCapabilities?.formats?.includes(effectiveFormat)) {
           if (!formatCapabilities.parameters?.length || formatCapabilities.parameters.includes('output_format')) requestBody.output_format = effectiveFormat;
           if (formatCapabilities.parameters?.includes('format')) requestBody.format = effectiveFormat;
@@ -685,6 +690,7 @@ export class AIService {
         }
 
         const reserved = new Set(['model', 'prompt']);
+        if (outpaint) ['size', 'image_size', 'resolution', 'image', 'mask'].forEach((key) => reserved.add(key));
         for (const [key, value] of Object.entries(params.providerOptions || {})) {
           if (!reserved.has(key) && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)) requestBody[key] = value;
         }
@@ -732,7 +738,7 @@ export class AIService {
             if (!formatCapabilities.parameters?.length || formatCapabilities.parameters.includes('output_format')) formData.append('output_format', effectiveFormat);
             if (formatCapabilities.parameters?.includes('format')) formData.append('format', effectiveFormat);
           }
-          if (resolutionCapability?.resolutionParameter && resolutionCapability.resolutions?.includes(requestedResolution)) formData.append(resolutionCapability.resolutionParameter, resolutionCapability.resolutionValues?.[requestedResolution] || requestedResolution);
+          if (!outpaint && resolutionCapability?.resolutionParameter && resolutionCapability.resolutions?.includes(requestedResolution)) formData.append(resolutionCapability.resolutionParameter, resolutionCapability.resolutionValues?.[requestedResolution] || requestedResolution);
           for (const [key, value] of Object.entries(params.providerOptions || {})) {
             if (!reserved.has(key) && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)) { formData.delete(key); formData.append(key, typeof value === 'string' ? value : JSON.stringify(value)); }
           }
@@ -746,7 +752,15 @@ export class AIService {
             signal,
           };
         }
-        const response = await this.robustFetch(requestUrl, requestInit);
+        let response = await this.robustFetch(requestUrl, requestInit);
+        if (outpaint && (response.status === 400 || response.status === 422)) {
+          const detail = await this.readUpstreamError(response.clone());
+          if (/\b(size|dimensions?|resolution)\b|尺寸|分辨率/i.test(detail)) {
+            const form = requestInit.body as FormData;
+            form.set('size', 'auto');
+            response = await this.robustFetch(requestUrl, requestInit);
+          }
+        }
 
         if (!response.ok) {
           const errData = await response.json().catch(() => ({}));
@@ -803,13 +817,13 @@ export class AIService {
 
         onProgress?.(100, '生成完成');
         return {
-          imageUrl: finalImageUrl,
+          imageUrl: outpaint ? await ImageProcessor.finishOutpaint(finalImageUrl, outpaint, signal) : finalImageUrl,
           revisedPrompt,
           effectiveRatio,
           effectiveQuality,
-          effectiveFormat: detectedFormat,
+          effectiveFormat: outpaint ? 'png' : detectedFormat,
           effectiveResolution,
-          format: detectedFormat,
+          format: outpaint ? 'png' : detectedFormat,
           promptOverrides,
         };
       } catch (err: any) {
@@ -887,6 +901,7 @@ export class AIService {
       apiKey?: string;
       baseUrl?: string;
       model?: string;
+      contextWindow?: number;
       protocol?: 'openai-compatible' | 'anthropic-claude';
       systemPrompt?: string;
       executionMode?: AgentExecutionMode;
@@ -930,7 +945,7 @@ export class AIService {
         content: desktopRes.content,
         reply: desktopRes.content,
         suggestedPrompts: desktopRes.suggestedPrompts || [],
-        usage: desktopRes.usage,
+        usage: desktopRes.usage ? { ...desktopRes.usage, contextWindow: desktopRes.usage.contextWindow || config.contextWindow } : undefined,
       };
     }
 
@@ -1042,6 +1057,7 @@ export class AIService {
             rawUsage: data.usage,
             promptText: claudeMessages.map((m) => JSON.stringify(m.content)).join('\n'),
             responseText: content,
+            contextWindow: config.contextWindow,
           });
 
           return { content, reply: content, suggestedPrompts, usage };
@@ -1131,6 +1147,7 @@ export class AIService {
           rawUsage: data.usage,
           promptText: formattedMessages.map((m) => JSON.stringify(m.content)).join('\n'),
           responseText: content,
+          contextWindow: config.contextWindow,
         });
 
         return { content, reply: content, suggestedPrompts, usage };
@@ -1687,107 +1704,54 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
     apiKey?: string;
     baseUrl?: string;
     protocol?: 'openai-compatible' | 'anthropic-claude';
-  }): Promise<{ ok: boolean; models: string[]; message: string; capabilities?: Record<string, ImageModelCapabilities> }> {
+  }): Promise<{
+    ok: boolean;
+    models: string[];
+    message: string;
+    capabilities?: Record<string, ImageModelCapabilities>;
+    contextWindows?: Record<string, number>;
+  }> {
     const apiKey = config.apiKey?.trim();
-    if (!apiKey) {
-      return { ok: false, models: [], message: '请先填写 API Key' };
-    }
+    if (!apiKey) return { ok: false, models: [], message: '请先填写 API Key' };
 
-    const baseUrl = this.normalizeBaseUrl(config.baseUrl);
-    const protocol =
-      config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
-
+    let baseUrl = '';
     try {
-      if (protocol === 'anthropic-claude') {
-        const endpoint = baseUrl.endsWith('/models') ? baseUrl : `${baseUrl}/models`;
-        const res = await this.robustFetch(endpoint, {
-          method: 'GET',
-          headers: {
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-            'dangerously-allow-browser': 'true',
-          },
-        });
-
-        if (res.ok) {
-          const rawText = await res.text();
-          try {
-            const data = JSON.parse(rawText);
-            let list: string[] = [];
-            if (Array.isArray(data.data)) {
-              list = data.data.map((m: any) => m.id).filter(Boolean);
-            }
-            if (list.length > 0) {
-              return { ok: true, models: list, message: `成功拉取 ${list.length} 个 Claude 模型` };
-            }
-          } catch {
-            // ignore parse error and fallback
-          }
-        }
-
-        const defaultClaude = [
-          'claude-3-5-sonnet-20241022',
-          'claude-3-5-haiku-20241022',
-          'claude-3-opus-20240229',
-          'claude-3-sonnet-20240229',
-          'claude-3-haiku-20240307',
-        ];
-        return {
-          ok: true,
-          models: defaultClaude,
-          message: `已加载 ${defaultClaude.length} 个官方预置 Claude 模型`,
-        };
+      baseUrl = this.normalizeBaseUrl(config.baseUrl);
+      const protocol = config.protocol || (baseUrl.includes('anthropic.com') ? 'anthropic-claude' : 'openai-compatible');
+      const endpoint = baseUrl.endsWith('/models') ? baseUrl : baseUrl + '/models';
+      const headers: Record<string, string> = protocol === 'anthropic-claude'
+        ? { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }
+        : { Authorization: 'Bearer ' + apiKey };
+      const response = await this.robustFetch(endpoint, { method: 'GET', headers });
+      if (!response.ok) {
+        const detail = await this.readUpstreamError(response) || 'HTTP ' + response.status;
+        return { ok: false, models: [], message: '拉取失败：' + this.formatProxyAllowlistError(baseUrl, detail) };
       }
 
-      // OpenAI-compatible protocol: GET /models
-      const endpoint = baseUrl.endsWith('/models') ? baseUrl : `${baseUrl}/models`;
-      const res = await this.robustFetch(endpoint, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-        },
-      });
+      const raw = await response.text();
+      let data;
+      try { data = JSON.parse(raw); } catch { data = null; }
+      if (!data) return { ok: false, models: [], message: '接口没有返回有效的 JSON 模型列表' };
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        let errMsg = `HTTP ${res.status}`;
-        try {
-          const parsed = JSON.parse(errText);
-          errMsg = parsed?.error?.message || errMsg;
-        } catch {
-          errMsg = errText.slice(0, 100) || errMsg;
-        }
-        return { ok: false, models: [], message: `拉取失败: ${this.formatProxyAllowlistError(baseUrl, errMsg)}` };
-      }
+      const { models, capabilities } = parseAvailableImageModels(data);
+      if (!models.length) return { ok: false, models: [], message: '接口返回的模型列表为空' };
 
-      const rawText = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        return {
-          ok: false,
-          models: [],
-          message: `接口返回非标准 JSON 数据: ${rawText.slice(0, 80)}`,
-        };
-      }
-
-      const catalog = parseAvailableImageModels(data);
-      for (const model of catalog.models) {
-        if (!catalog.capabilities[model]) {
+      for (const model of models) {
+        if (!Object.prototype.hasOwnProperty.call(capabilities, model)) {
           const known = knownImageModelCapabilities(model);
-          if (known) catalog.capabilities[model] = known;
+          if (known) capabilities[model] = known;
         }
       }
-      const unique = catalog.models;
-      if (unique.length === 0) {
-        return { ok: false, models: [], message: '接口返回的模型列表为空' };
-      }
-
-      return { ok: true, models: unique, capabilities: catalog.capabilities, message: `成功拉取 ${unique.length} 个可用模型` };
-    } catch (err: any) {
-      const errorMessage = err?.message || String(err);
-      return { ok: false, models: [], message: `拉取失败: ${this.formatProxyAllowlistError(baseUrl, errorMessage)}` };
+      const entries = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
+      const contextWindows = Object.fromEntries(entries.flatMap((entry: { id?: unknown; name?: unknown } | null) => {
+        const model = entry?.id ?? entry?.name;
+        const limit = providerContextWindow(entry);
+        return typeof model === 'string' && limit ? [[model, limit]] : [];
+      }));
+      return { ok: true, models, capabilities, contextWindows, message: '成功拉取 ' + models.length + ' 个可用模型' };
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      return { ok: false, models: [], message: '拉取失败：' + this.formatProxyAllowlistError(baseUrl, detail) };
     }
   }
 }

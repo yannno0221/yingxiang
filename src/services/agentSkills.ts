@@ -104,7 +104,7 @@ function base64ToBytes(value: string): Uint8Array {
 }
 
 function isTextResource(path: string, mediaType: string): boolean {
-  return mediaType.startsWith('text/') || /\.(md|txt|json|ya?ml|csv|xml|toml|ini|py|js|jsx|ts|tsx|sh|bat|cmd|ps1|css|html|sql|go|rs|java|c|h)$/i.test(path);
+  return mediaType.startsWith('text/') || /\.(md|txt|json|ya?ml|csv|xml|toml|ini|py|js|jsx|mjs|cjs|ts|tsx|mts|cts|sh|bash|zsh|bat|cmd|ps1|psm1|css|html|sql|go|rs|java|kt|kts|c|h|hpp|rb|php|pl|lua|r|swift|scala)$/i.test(path);
 }
 
 async function collectSkillResources(files: SkillImportFile[], skillMarkdownPath: string, skill: AgentSkill): Promise<AgentSkill> {
@@ -159,7 +159,9 @@ export async function importAgentSkillZip(blob: Blob, now = Date.now()): Promise
     const fileBuffer = new ArrayBuffer(binary.byteLength);
     new Uint8Array(fileBuffer).set(binary);
     const path = originalPath.replace(/\\/g, '/');
-    const mediaType = /\.(md|txt|json|ya?ml|csv|xml|toml|ini)$/i.test(path) ? 'text/plain' : 'application/octet-stream';
+    const mediaType = /\.json$/i.test(path) ? 'application/json'
+      : /\.(md|txt|ya?ml|csv|xml|toml|ini|py|js|jsx|mjs|cjs|ts|tsx|sh|bat|cmd|ps1)$/i.test(path) ? 'text/plain'
+      : 'application/octet-stream';
     const file = new File([fileBuffer], path.split('/').at(-1) || 'resource', { type: mediaType });
     files.push({ path, file });
   }
@@ -186,7 +188,7 @@ export function buildAgentSystemPrompt(basePrompt: string, skills: AgentSkill[] 
   let remaining = MAX_AGENT_SKILL_CONTEXT_CHARS - heading.length;
   for (const skill of activeSkills) {
     if (remaining <= 0) break;
-    const referenceResources = (skill.resources || []).filter((resource) => resource.encoding === 'utf8' && resource.path.startsWith('references/'));
+    const referenceResources = (skill.resources || []).filter((resource) => resource.encoding === 'utf8' && resource.path.toLowerCase().startsWith('references/'));
     const prefix = `\n### ${skill.name.trim()}\n${skill.description.trim()}\n\n`;
     const references = referenceResources.map((resource) => `\n#### Reference: ${resource.path}\n${resource.content.trim()}`).join('\n');
     const content = `${skill.instructions.trim()}${references}`;

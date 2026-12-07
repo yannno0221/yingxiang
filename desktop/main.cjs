@@ -1,6 +1,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
+const { registerSkillPicker } = require('./skill-picker.cjs');
 const { createBackendServer } = require('./backend.cjs');
 const { PRODUCT_NAME, resolveUserDataDirectory } = require('./identity.cjs');
 const DESKTOP_PORT = Number(process.env.AI_CANVAS_DESKTOP_PORT || 17351);
@@ -30,6 +31,8 @@ if (!app.requestSingleInstanceLock()) {
       mainWindow.focus();
     }
   });
+
+  registerSkillPicker(ipcMain, dialog, () => mainWindow, () => backendUrl);
 
   app.whenReady().then(async () => {
     try {

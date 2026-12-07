@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useCanvasStore } from '../store/canvasStore';
-import { ImageProcessor } from '../services/imageProcessor';
 import { AIService } from '../services/api';
 
 vi.mock('../db', () => ({
@@ -52,11 +51,8 @@ describe('Region Annotation & Outpainting Workflow', () => {
   });
 
   it('should trigger outpaint and generate extended canvas child branch', async () => {
-    vi.spyOn(ImageProcessor, 'createOutpaintCanvas').mockResolvedValue({
-      dataUrl: 'data:image/png;base64,outpainted',
-      width: 1280,
-      height: 800,
-    });
+    const generate = vi.fn().mockResolvedValue(undefined);
+    useCanvasStore.setState({ triggerGeneration: generate } as any);
 
     const parentId = useCanvasStore.getState().addNode({
       x: 200,
@@ -73,7 +69,10 @@ describe('Region Annotation & Outpainting Workflow', () => {
     const childNode = nodes.find((node) => node.id === childId);
     expect(childNode?.data.title).toMatch(/^图片节点 \d+$/);
     expect(childNode?.data.params.prompt).toBe('Wide cyberpunk city horizon');
-    expect(childNode?.data.params.sourceImageUrl).toBe('data:image/png;base64,outpainted');
+    expect(childNode?.data.params.sourceImageUrl).toBe('data:image/png;base64,landscape');
+    expect(childNode?.data.params.outpaintDirection).toBe('right');
+    expect(childNode?.data.params.outpaintPixels).toBe(256);
+    expect(generate).toHaveBeenCalledWith(childId);
     expect(edges[0]).toMatchObject({ source: parentId, target: childId });
   });
 });

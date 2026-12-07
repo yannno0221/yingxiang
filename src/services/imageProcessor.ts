@@ -10,6 +10,16 @@ export interface CutoutOptions {
 }
 
 import { isWebImageAssetRef, WebImageAssetService } from './webImageAssets';
+import { outpaintGeometry } from './outpaint';
+
+interface PreparedOutpaint {
+  source: HTMLImageElement;
+  geometry: ReturnType<typeof outpaintGeometry>;
+  renderWidth: number;
+  renderHeight: number;
+  sourceImageUrl: string;
+  maskDataUrl: string;
+}
 
 export class ImageProcessor {
   /**
@@ -160,62 +170,52 @@ export class ImageProcessor {
     });
   }
 
-  /**
-   * Generates outpainted canvas with directional padding
-   */
-  static async createOutpaintCanvas(
-    imageUrl: string,
-    direction: 'left' | 'right' | 'top' | 'bottom' | 'all' = 'right'
-  ): Promise<{ dataUrl: string; width: number; height: number }> {
-    const img = await this.loadImage(imageUrl);
-    const origW = img.naturalWidth || img.width || 800;
-    const origH = img.naturalHeight || img.height || 800;
+  static async prepareOutpaint(
+    sourceUrl: string,
+    options: Parameters<typeof outpaintGeometry>[2],
+    alignment = 1,
+    signal?: AbortSignal,
+  ): Promise<PreparedOutpaint> {
+    const source = await this.loadImage(sourceUrl);
+    signal?.throwIfAborted();
+    const geometry = outpaintGeometry(source.naturalWidth, source.naturalHeight, options);
+    const { width, height, left, top } = geometry;
 
-    let targetW = origW;
-    let targetH = origH;
-    let drawX = 0;
-    let drawY = 0;
-
-    if (direction === 'right') {
-      targetW = Math.round(origW * 1.6);
-      drawX = 0;
-      drawY = 0;
-    } else if (direction === 'left') {
-      targetW = Math.round(origW * 1.6);
-      drawX = targetW - origW;
-      drawY = 0;
-    } else if (direction === 'bottom') {
-      targetH = Math.round(origH * 1.6);
-      drawX = 0;
-      drawY = 0;
-    } else if (direction === 'top') {
-      targetH = Math.round(origH * 1.6);
-      drawX = 0;
-      drawY = targetH - origH;
-    } else {
-      // all directions
-      targetW = Math.round(origW * 1.5);
-      targetH = Math.round(origH * 1.5);
-      drawX = Math.round((targetW - origW) / 2);
-      drawY = Math.round((targetH - origH) / 2);
-    }
-
+    // The local VAE works on blocks of 8 pixels. Trim that extra padding on export.
     const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      // Draw background pattern/fill in expanded space
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.4)';
-      ctx.fillRect(0, 0, targetW, targetH);
-      ctx.drawImage(img, drawX, drawY, origW, origH);
-    }
+    canvas.width = Math.ceil(width / alignment) * alignment;
+    canvas.height = Math.ceil(height / alignment) * alignment;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('无法创建扩图画布。');
+
+    context.drawImage(source, left, top);
+    const sourceImageUrl = canvas.toDataURL('image/png');
+
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#000';
+    context.fillRect(left, top, source.naturalWidth, source.naturalHeight);
 
     return {
-      dataUrl: canvas.toDataURL('image/png'),
-      width: targetW,
-      height: targetH,
+      source, geometry, renderWidth: canvas.width, renderHeight: canvas.height,
+      sourceImageUrl,
+      maskDataUrl: canvas.toDataURL('image/png'),
     };
+  }
+
+  static async finishOutpaint(resultUrl: string, prepared: PreparedOutpaint, signal?: AbortSignal): Promise<string> {
+    const generated = await this.loadImage(resultUrl);
+    signal?.throwIfAborted();
+    const { width, height, left, top, sourceWidth, sourceHeight } = prepared.geometry;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('无法合成扩图结果。');
+    context.drawImage(generated, 0, 0, prepared.renderWidth, prepared.renderHeight);
+    context.clearRect(left, top, sourceWidth, sourceHeight);
+    context.drawImage(prepared.source, left, top);
+    return canvas.toDataURL('image/png');
   }
 
   /**

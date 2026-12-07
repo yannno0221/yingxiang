@@ -13,6 +13,7 @@ describe('TextNode blank box and floating composer', () => {
     useSettingsStore.setState({
       textModel: 'gpt-4o',
       availableTextModels: ['gpt-4o', 'qwen-vl-max'],
+      modelProviders: [{ id: 'text-provider', category: 'text', name: 'test', baseUrl: 'https://api.example.test/v1', apiKey: 'test', protocol: 'openai-compatible', enabled: true, models: [{ id: 'gpt-4o' }, { id: 'qwen-vl-max' }], enabledModelIds: ['gpt-4o', 'qwen-vl-max'] }],
       textModelApiKey: '',
       agentApiKey: '',
     });

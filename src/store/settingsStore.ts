@@ -1,16 +1,19 @@
 import { create } from 'zustand';
-import { AppSettings, AspectRatio, Quality } from '../types';
+import { AppSettings, ModelCategory } from '../types';
 import { db } from '../db';
 import { AIService, ConnectionTestResult } from '../services/api';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
+import { migrateLegacyModelProviders } from '../services/modelProviders';
 import { applyThemeMode, getStoredThemeMode, normalizeThemeMode } from '../services/themeMode';
 
 interface SettingsState extends AppSettings {
   isSettingsOpen: boolean;
   settingsTab: 'appearance' | 'api' | 'system' | 'updates';
-  setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'system' | 'updates') => void;
+  modelSettingsCategory: ModelCategory;
+  setModelSettingsCategory: (category: ModelCategory) => void;
+  setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'system' | 'updates', category?: ModelCategory) => void;
   setSettingsTab: (tab: 'appearance' | 'api' | 'system' | 'updates') => void;
-  updateSettings: (partial: Partial<AppSettings>) => void;
+  updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
   toggleThemeMode: () => void;
   loadSettings: () => Promise<void>;
   resetSettings: () => void;
@@ -25,6 +28,8 @@ interface SettingsState extends AppSettings {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
+  modelProviders: undefined,
+  agentModelProviderId: undefined,
   themeMode: getStoredThemeMode(),
   wallpaperUrl: '',
   wallpaperPreset: 'dot-grid',
@@ -86,6 +91,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   customBaseUrl: '',
   customApiKey: '',
 
+  shortcuts: {},
   sidecarShortcut: 'Control+j',
   saveDirectory: 'D:\\AI Infinite Canvas\\outputs',
   updateManifestUrl: '',
@@ -101,10 +107,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   isSettingsOpen: false,
   settingsTab: 'api', // 默认聚焦最关键的模型与凭据配置
 
-  setSettingsOpen: (open, tab) =>
+  modelSettingsCategory: 'image',
+  setModelSettingsCategory: (category) => set({ modelSettingsCategory: category }),
+
+  setSettingsOpen: (open, tab, category) =>
     set((state) => ({
       isSettingsOpen: open,
       settingsTab: tab || state.settingsTab || 'api',
+      modelSettingsCategory: category || state.modelSettingsCategory,
     })),
 
   setSettingsTab: (tab) => set({ settingsTab: tab }),
@@ -118,9 +128,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set((state) => ({ ...state, ...partial }));
     if (partial.themeMode) applyThemeMode(partial.themeMode);
     try {
-      for (const [key, value] of Object.entries(partial)) {
-        await db.settings.put({ key, value });
-      }
+      await db.settings.bulkPut(Object.entries(partial).map(([key, value]) => ({ key, value })));
     } catch (e) {
       console.error('Failed to persist settings:', e);
     }
@@ -203,6 +211,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         }
       }
       if (!loaded.saveDirectory) loaded.saveDirectory = DEFAULT_SETTINGS.saveDirectory;
+      if (!Array.isArray(loaded.modelProviders)) {
+        loaded.modelProviders = migrateLegacyModelProviders({ ...DEFAULT_SETTINGS, ...loaded }, loaded);
+        await db.settings.put({ key: 'modelProviders', value: loaded.modelProviders });
+      }
       set((state) => ({ ...state, ...loaded }));
       applyThemeMode(loaded.themeMode);
       if (!items.some((item) => item.key === 'saveDirectory')) {
