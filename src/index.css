@@ -594,6 +594,13 @@ body {
 }
 .history-gallery-panel .studio-sidecar__header,
 .studio-sidecar .studio-sidecar__header { background: transparent; }
+/* 无彩规范：状态文案只保留明度差，不引入色相（便签/草图的取色仍是内容，不动） */
+[class*="text-emerald-"], [class*="text-teal-"], [class*="text-green-"] { color: var(--color-ink) !important; }
+[class*="text-sky-"], [class*="text-cyan-"], [class*="text-blue-"] { color: var(--color-ink-2) !important; }
+[class*="text-amber-"], [class*="text-yellow-"], [class*="text-orange-"] { color: var(--color-ink-2) !important; }
+[class*="text-violet-"], [class*="text-purple-"], [class*="text-fuchsia-"], [class*="text-pink-"] { color: var(--color-ink-2) !important; }
+[class*="text-rose-"], [class*="text-red-"] { color: var(--color-bad) !important; }
+
 /* 抓取手柄：提示"按住标题栏即可拖成小窗" */
 .studio-drag-grip {
   width: 10px; height: 16px; flex: 0 0 auto; align-self: center;

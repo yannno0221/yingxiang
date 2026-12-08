@@ -43,7 +43,7 @@ function renderStrokeToContext(
   if (!points || points.length === 0) return;
 
   const isEraser = type === 'eraser';
-  const effectiveColor = isEraser ? (bgColor === 'dark' ? '#090d16' : '#ffffff') : color;
+  const effectiveColor = isEraser ? (bgColor === 'dark' ? '#111114' : '#ffffff') : color;
   const effectiveWidth = isEraser ? width * 2.5 : width;
 
   ctx.strokeStyle = effectiveColor;
@@ -149,7 +149,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
     if (!ctx) return;
 
     // Fill background
-    ctx.fillStyle = bgColor === 'dark' ? '#090d16' : '#ffffff';
+    ctx.fillStyle = bgColor === 'dark' ? '#111114' : '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Draw grid guide pattern
@@ -282,7 +282,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
         type: tool === 'brush' && e.shiftKey ? 'line' : tool,
         fillMode,
         points: [startPoint, pt],
-        color: tool === 'eraser' ? (bgColor === 'dark' ? '#090d16' : '#ffffff') : strokeColor,
+        color: tool === 'eraser' ? (bgColor === 'dark' ? '#111114' : '#ffffff') : strokeColor,
         width: strokeWidth,
       };
       renderStrokeToContext(ctx, previewStroke, bgColor);
@@ -314,7 +314,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
         type: tool === 'brush' && e.shiftKey ? 'line' : tool,
         fillMode: tool === 'line' || tool === 'eraser' ? 'stroke' : fillMode,
         points: [startPoint, endPt],
-        color: tool === 'eraser' ? (bgColor === 'dark' ? '#090d16' : '#ffffff') : strokeColor,
+        color: tool === 'eraser' ? (bgColor === 'dark' ? '#111114' : '#ffffff') : strokeColor,
         width: strokeWidth,
       };
     }
@@ -349,7 +349,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.fillStyle = bgColor === 'dark' ? '#090d16' : '#ffffff';
+      ctx.fillStyle = bgColor === 'dark' ? '#111114' : '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/png');
       updateNodeData(id, { sketchDataUrl: dataUrl, strokes: [] });
@@ -383,7 +383,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
         width: nodeWidth,
         height: nodeHeight,
       }}
-      className={`relative rounded-3xl bg-slate-900/95 backdrop-blur-2xl border-2 transition-all shadow-2xl flex flex-col overflow-hidden select-none ${
+      className={`relative rounded-[var(--r3)] bg-[var(--color-paper-2)] backdrop-blur-2xl border transition-all flex flex-col overflow-hidden select-none ${
         selected
           ? 'studio-node--selected'
           : 'border-white/10 hover:border-white/20'
@@ -408,7 +408,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
       />
 
       {/* Header Bar */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-950/80 border-b border-white/10 shrink-0">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--color-rule)] shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="p-1.5 rounded-lg bg-white/10 text-white border border-white/20">
             <Paintbrush className="w-4 h-4" />
@@ -444,9 +444,9 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
       </div>
 
       {/* Toolbar: Shapes & Tools */}
-      <div className="nodrag nopan flex items-center justify-between px-3 py-1.5 bg-slate-950/60 border-b border-white/5 text-xs shrink-0 gap-2">
+      <div className="nodrag nopan flex items-center justify-between px-3 py-1.5 border-b border-[var(--color-rule)] text-xs shrink-0 gap-2">
         {/* Shape / Drawing Tools Group */}
-        <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-white/10 gap-0.5">
+        <div className="flex items-center p-0.5 rounded-[var(--r1)] bg-[var(--color-paper-3)] border border-[var(--color-rule)] gap-0.5">
           <button
             type="button"
             onClick={() => setTool('brush')}

@@ -115,7 +115,7 @@ const GroupFrameNodeComponent: React.FC<NodeProps> = ({ id, data, selected }) =>
 
   return (
     <div
-      className={`group-frame-node relative w-full h-full rounded-3xl border-2 border-dashed transition-colors select-none ${
+      className={`group-frame-node relative w-full h-full rounded-[var(--r3)] border border-[var(--color-rule)] transition-colors select-none ${
         theme.bg
       } ${selected ? `${theme.borderSelected} studio-node-frame--selected` : theme.border}`}
       style={{
@@ -141,9 +141,9 @@ const GroupFrameNodeComponent: React.FC<NodeProps> = ({ id, data, selected }) =>
 
       {/* Frame Header Bar */}
       <div
-        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-t-2xl border-b transition-colors ${
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-t-[var(--r3)] border-b transition-colors ${
           theme.headerBg
-        } ${isCollapsed ? 'rounded-b-2xl border-b-0' : ''}`}
+        } ${isCollapsed ? 'rounded-b-[var(--r3)] border-b-0' : ''}`}
       >
         {/* Left Section: Collapse button, Title, and Node Count Tag */}
         <div className="flex items-center gap-2 max-w-[65%]">
