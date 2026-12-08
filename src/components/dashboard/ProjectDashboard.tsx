@@ -52,6 +52,57 @@ export const ProjectDashboard: React.FC = () => {
   const [coverEditor, setCoverEditor] = useState<{ id: string; name: string; choices: ProjectCoverChoice[]; currentUrl?: string } | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const cardFlowRaf = useRef<number | null>(null);
+
+  const startCardFlow = (event: React.PointerEvent<HTMLDivElement>) => {
+    const card = event.currentTarget;
+    const rect = card.getBoundingClientRect();
+    const dx = event.clientX - (rect.left + rect.width / 2);
+    const dy = event.clientY - (rect.top + rect.height / 2);
+    const pointerAngle = (Math.atan2(dx, -dy) * 180) / Math.PI;
+    const startAngle = pointerAngle - 318;
+    card.style.setProperty('--card-angle', startAngle + 'deg');
+    let previous = performance.now();
+    const tick = (now: number) => {
+      const elapsed = now - previous;
+      previous = now;
+      const current = Number(card.dataset.cardAngle || startAngle);
+      const next = current + (360 * elapsed) / 2600;
+      card.dataset.cardAngle = String(next);
+      card.style.setProperty('--card-angle', next + 'deg');
+      cardFlowRaf.current = requestAnimationFrame(tick);
+    };
+    card.dataset.cardAngle = String(startAngle);
+    if (cardFlowRaf.current !== null) cancelAnimationFrame(cardFlowRaf.current);
+    cardFlowRaf.current = requestAnimationFrame(tick);
+  };
+
+  const stopCardFlow = () => {
+    if (cardFlowRaf.current !== null) cancelAnimationFrame(cardFlowRaf.current);
+    cardFlowRaf.current = null;
+  };
+
+  const applyCardTilt = (event: React.PointerEvent<HTMLDivElement>) => {
+    const card = event.currentTarget;
+    const rect = card.getBoundingClientRect();
+    const nx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    const rotateX = -((ny - 0.5) * 13);
+    const rotateY = (nx - 0.5) * 13;
+    card.style.transform = 'perspective(760px) rotateX(' + rotateX.toFixed(2) + 'deg) rotateY(' + rotateY.toFixed(2) + 'deg) translateZ(-6px) scale(1.012)';
+    card.style.setProperty('--card-mx', (nx * 100).toFixed(1) + '%');
+    card.style.setProperty('--card-my', (ny * 100).toFixed(1) + '%');
+  };
+
+  const resetCardTilt = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.currentTarget.style.transform = '';
+  };
+
+  const updateCreateCardPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty('--card-mx', (event.clientX - rect.left) + 'px');
+    event.currentTarget.style.setProperty('--card-my', (event.clientY - rect.top) + 'px');
+  };
 
   useEffect(() => {
     loadProjects();
@@ -183,11 +234,11 @@ export const ProjectDashboard: React.FC = () => {
   );
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col p-6 md:p-10 max-w-7xl mx-auto z-10 select-none font-sans text-[var(--color-ink)]">
+    <div className="dashboard-shell relative min-h-screen w-full flex flex-col z-10 select-none font-sans text-[var(--color-ink)]">
       {/* Top Console Shell Header */}
-      <header className="dashboard-surface flex items-center justify-between gap-4 rounded-2xl px-4 pt-4 pb-4">
+      <header className="dashboard-surface dashboard-topbar flex items-center justify-between gap-4 px-6">
         <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-[var(--color-paper-2)] border border-[var(--color-rule)] flex items-center justify-center text-[var(--color-ink)] shadow-sm">
+          <div className="dashboard-brand-mark flex items-center justify-center text-[var(--color-ink)]">
             <BrandMark className="h-6 w-6" title="应象" />
           </div>
           <div>
@@ -221,9 +272,9 @@ export const ProjectDashboard: React.FC = () => {
       </header>
 
       {/* Main Content Area */}
-      <div className="mt-8 space-y-7">
+      <div className="dashboard-content space-y-7">
         {/* Filter bar & Metrics */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="dashboard-section-head flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="relative w-full sm:w-80">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)]" />
             <input
@@ -245,7 +296,7 @@ export const ProjectDashboard: React.FC = () => {
         </div>
 
         {/* Project Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div className="dashboard-project-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {/* New Project Quick Trigger Card */}
           <div
             role="button"
@@ -253,8 +304,10 @@ export const ProjectDashboard: React.FC = () => {
             onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setShowCreateModal(true); } }}
             onClick={() => setShowCreateModal(true)}
             data-create-card=""
+            onPointerMove={updateCreateCardPointer}
             className="dashboard-surface dashboard-create-card group min-h-[230px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] flex flex-col items-center justify-center p-6 text-center cursor-pointer"
           >
+            <span className="dashboard-create-pulse" aria-hidden="true" />
             <h3 className="mb-2 flex items-center gap-2 font-semibold text-[var(--color-ink)] text-xs group-hover:text-[var(--color-ink)] transition-colors">
               <Plus className="h-4 w-4 text-[var(--color-muted)]" />新建无限画布工程
             </h3>
@@ -272,10 +325,10 @@ export const ProjectDashboard: React.FC = () => {
                 tabIndex={0}
                 onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openProject(project.id); } }}
                 onClick={() => openProject(project.id)}
-                className="group relative min-w-0 overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] flex flex-col cursor-pointer transition-colors duration-150 hover:border-[var(--color-rule-2)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                className="dashboard-project-card group relative min-w-0 overflow-hidden flex flex-col cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]" onPointerEnter={startCardFlow} onPointerMove={applyCardTilt} onPointerLeave={(event) => { stopCardFlow(); resetCardTilt(event); }}
               >
                 {/* Thumbnail Container */}
-                <div className="relative w-full h-36 bg-[var(--color-paper-3)] overflow-hidden flex items-center justify-center border-b border-[var(--color-rule)]">
+                <div className="dashboard-project-card__thumb relative w-full h-36 overflow-hidden flex items-center justify-center">
                   {project.thumbnailUrl ? (
                     <CanvasImage
                       src={project.thumbnailUrl}
@@ -334,7 +387,7 @@ export const ProjectDashboard: React.FC = () => {
                 </div>
 
                 {/* Card Footer Info */}
-                <div className="p-4 flex-1 flex flex-col justify-between">
+                <div className="dashboard-project-card__body p-4 flex-1 flex flex-col justify-between">
                   <div>
                     <h3 className="font-medium text-[var(--color-ink)] text-xs group-hover:text-[var(--color-ink)] transition-colors truncate">
                       {project.name}
