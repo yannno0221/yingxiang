@@ -193,7 +193,7 @@ export const SettingsModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 studio-modal-scrim flex items-center justify-center p-4 select-none motion-safe:animate-fade-in motion-reduce:animate-none font-sans">
       {/* Modal Dialog Window */}
-      <div role="dialog" aria-label="系统设置" aria-modal="true" className="w-full max-w-3xl h-[620px] max-h-[88vh] rounded-2xl bg-[var(--color-paper-2)] border border-white/10 shadow-md flex flex-col overflow-hidden text-xs text-slate-200">
+      <div role="dialog" aria-label="系统设置" aria-modal="true" className="w-full max-w-3xl h-[620px] max-h-[88vh] rounded-[var(--r3)] bg-[var(--color-paper-2)] border border-[var(--color-rule)] flex flex-col overflow-hidden text-xs text-[var(--color-ink-2)]">
 
         {/* Window Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-white/[0.02] shrink-0">

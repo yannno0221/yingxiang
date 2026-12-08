@@ -252,7 +252,8 @@ export const ProjectDashboard: React.FC = () => {
             tabIndex={0}
             onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setShowCreateModal(true); } }}
             onClick={() => setShowCreateModal(true)}
-            className="dashboard-surface group min-h-[240px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] rounded-xl border border-dashed border-[var(--color-rule)] hover:border-[var(--color-rule-2)] flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-colors duration-150"
+            data-create-card=""
+            className="dashboard-surface dashboard-create-card group min-h-[230px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] flex flex-col items-center justify-center p-6 text-center cursor-pointer"
           >
             <h3 className="mb-2 flex items-center gap-2 font-semibold text-[var(--color-ink)] text-xs group-hover:text-[var(--color-ink)] transition-colors">
               <Plus className="h-4 w-4 text-[var(--color-muted)]" />新建无限画布工程

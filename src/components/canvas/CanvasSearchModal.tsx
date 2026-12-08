@@ -108,11 +108,11 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
       role="dialog"
       aria-modal="true"
       aria-label="搜索画布节点"
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-start justify-center pt-24 px-4 select-none animate-fade-in"
+      className="studio-modal-scrim fixed inset-0 z-50 backdrop-blur-md flex items-start justify-center pt-6 px-4 select-none animate-fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-3xl bg-slate-900/95 border border-white/20 shadow-2xl shadow-black/90 overflow-hidden flex flex-col text-xs"
+        className="w-full max-w-xl rounded-[var(--r3)] bg-[var(--color-paper-2)] border border-[var(--color-rule)] overflow-hidden flex flex-col text-xs"
       >
         {/* Search Input Bar */}
         <div className="relative flex items-center px-4 py-3.5 border-b border-white/10 bg-slate-950/60">

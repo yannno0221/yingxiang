@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { CanvasImage } from '../common/CanvasImage';
 import { createPortal } from 'react-dom';
-import { Handle, Position } from '@xyflow/react';
+import { Handle, Position, useViewport } from '@xyflow/react';
 import {
   Sparkles,
   RefreshCw,
@@ -674,8 +674,36 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   // 图片格式固定单行排列：根据当前模型支持的格式数计算弹出面板宽度。
   const formatChipWidth = Math.min(360, Math.max(204, (formatOptions.length + 1) * 52 + 16));
 
+  // 参数面板贴在节点下沿 +22px（UI-REDESIGN 3），平移/缩放时跟随重算。
+  const viewport = useViewport();
+  const nodeRootRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!selected) return;
+    const place = () => {
+      const node = nodeRootRef.current;
+      const panel = composerRef.current;
+      if (!node || !panel) return;
+      const rect = node.getBoundingClientRect();
+      const width = panel.offsetWidth || 356;
+      const height = panel.offsetHeight || 280;
+      let top = rect.bottom + 22;
+      if (top + height > window.innerHeight - 12) top = Math.max(48, rect.top - height - 22);
+      const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12));
+      panel.style.left = `${Math.round(left)}px`;
+      panel.style.top = `${Math.round(top)}px`;
+      panel.style.visibility = 'visible';
+    };
+    place();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
+    if (observer && composerRef.current) observer.observe(composerRef.current);
+    window.addEventListener('resize', place);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', place); };
+  }, [selected, viewport.x, viewport.y, viewport.zoom, nodeData.status, nodeData.resultImageUrl, nodeData.params?.outputFormat, nodeData.params?.aspectRatio]);
+
   return (
     <div
+      ref={nodeRootRef}
       className={`group relative select-none overflow-visible font-sans studio-node--bare ${selected ? 'studio-node--selected' : ''}`}
       style={{ width: nodeWidth }}
     >
@@ -944,8 +972,10 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         {selected &&
           createPortal(
             <div
+              ref={composerRef}
               data-testid="node-composer"
-              className="node-composer fixed bottom-5 left-1/2 z-40 w-[min(560px,calc(100vw-24px))] -translate-x-1/2 rounded-xl border border-[var(--color-rule-2)] bg-[var(--color-paper-2)] p-2.5 shadow-[0_20px_50px_var(--color-label-shadow)]"
+              style={{ visibility: 'hidden' }}
+              className="node-composer fixed z-40"
             >
               {/* 参考图：顺序即输入契约，收成一行紧凑胶囊 */}
               {orderedReferenceImages.length > 0 && !nodeData.params.isOutpaint ? (

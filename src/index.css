@@ -7,7 +7,7 @@
 
 
 /* Hallmark · responsive app chrome · consumes Studio Monochrome tokens */
-:root { --studio-toolbar-bottom: 88px; }
+:root { --studio-toolbar-bottom: 40px; --studio-topbar-h: 40px; }
 
 .canvas-header { padding: var(--space-xs); border: 1px solid var(--color-rule); border-radius: 12px; color: var(--color-ink); background: color-mix(in oklab, var(--color-paper-2) 94%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transform-origin: top left; }
 .canvas-header__group { max-width: none; min-width: max-content; }
@@ -282,7 +282,23 @@ body {
 
 
 .history-gallery-panel { z-index: var(--z-sticky); background: color-mix(in oklab, var(--color-paper-2) 96%, var(--color-paper-3) 4%); }
-.dashboard-surface { border: 1px solid var(--color-rule); background: color-mix(in oklab, var(--color-paper-2) 90%, transparent); box-shadow: 0 10px 28px var(--color-label-shadow); backdrop-filter: blur(14px); }
+.dashboard-surface { border: 1px solid var(--rule1); border-radius: var(--r2); background: color-mix(in oklab, var(--surf1) 96%, transparent); box-shadow: none; backdrop-filter: blur(16px); }
+/* 大厅创建卡：28 圆角 + 34px 网格纹 + 径向羽化蒙版（规范 4.2） */
+.dashboard-create-card {
+  position: relative; overflow: hidden; border-radius: var(--r-create);
+  border-style: solid;
+}
+.dashboard-create-card::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background-image: linear-gradient(var(--rule0) 1px, transparent 1px), linear-gradient(90deg, var(--rule0) 1px, transparent 1px);
+  background-size: 34px 34px;
+  -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 48%, #000 0, rgba(0,0,0,.35) 46%, transparent 76%);
+  mask-image: radial-gradient(ellipse 62% 58% at 50% 48%, #000 0, rgba(0,0,0,.35) 46%, transparent 76%);
+}
+.dashboard-create-card > * { position: relative; }
+.dashboard-create-card:hover { border-color: var(--ink2); }
+.dashboard-create-card:hover h3 { transform: scale(1.08); }
+.dashboard-create-card h3 { transition: transform 300ms var(--ease-out); }
 .dashboard-surface.border-dashed { border-style: dashed; }
 .dashboard-microcopy { color: var(--color-ink-2); font-weight: 500; text-shadow: 0 1px 2px var(--color-label-shadow); }
 [data-theme="light"] .dashboard-microcopy { color: var(--color-ink); }
@@ -490,3 +506,140 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .sweep-button::after { animation: none; opacity: 0; }
 }
+
+/* =========================================================================
+   落地层 · UI-REDESIGN.md 第 3 节：五处骨架与控件归一
+   1 顶栏 40 通栏 / 2 节点卡 / 3 参数面板 / 4 停靠面板 / 5 弹窗外壳
+   ========================================================================= */
+
+/* ---- 1. 顶栏：高 40 通栏，底部 1px 结构线，唯一反白按钮在右端 ---- */
+.canvas-header {
+  position: fixed; left: 0; right: 0; top: 0;
+  width: auto; height: var(--studio-topbar-h);
+  padding: 0 10px; gap: 10px;
+  border: 0; border-bottom: 1px solid var(--rule0); border-radius: 0;
+  background: color-mix(in oklab, var(--bg1) 96%, transparent);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+.canvas-header__content { display: flex; width: 100%; height: 100%; align-items: center; justify-content: space-between; gap: 10px; transform-origin: left center; }
+.canvas-header__group { gap: 6px; }
+.canvas-header__group > button,
+.canvas-header__group > div,
+.canvas-header__group > div > button {
+  height: 26px; min-height: 26px; padding-block: 0; border-radius: var(--r1);
+}
+.canvas-header__group > button,
+.canvas-header__group > div { background: transparent; border-color: transparent; }
+.canvas-header__group > button:hover:not(:disabled),
+.canvas-header__group > div > button:hover:not(:disabled) { background: var(--surf2); color: var(--ink0); }
+.canvas-header__group > button:disabled { opacity: .38; }
+.canvas-header__group kbd { border-radius: 6px; background: var(--surf2); border-color: var(--rule0); }
+
+/* ---- 2. 节点卡：r3 圆角 + 10 padding + 内图 r2，名称行在图片下方 ---- */
+.studio-node--bare {
+  display: flex; flex-direction: column;
+  padding: 10px;
+  border: 1px solid var(--rule0);
+  border-radius: var(--r3);
+  background: color-mix(in oklab, var(--surf1) 96%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.studio-node--bare > .node-header-pill { order: 2; margin: 8px 0 0; }
+.studio-node--bare > :not(.node-header-pill) { order: 1; }
+.node-header-pill {
+  padding: 0 2px; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none;
+  color: var(--ink1); font-size: 12.5px; font-weight: 600; letter-spacing: -.005em;
+}
+.node-header-pill .node-header-pill__meta { color: var(--ink2); font-family: var(--font-outlier); font-size: 11.5px; font-weight: 600; }
+.node-header-pill .node-header-pill__delete { color: var(--ink2); }
+.node-header-pill .node-header-pill__delete:hover { color: var(--ink0); }
+.node-header-pill .node-header-pill__input { background: var(--surf2) !important; color: var(--ink0) !important; border-color: var(--rule1) !important; }
+.node-image-body, .node-text-body { border-radius: var(--r2) !important; border-color: var(--rule0) !important; }
+
+/* 选中态：边框换 ink0 1px（不发光）+ 四角 6×6 方块 */
+.studio-node--bare.studio-node--selected {
+  border-width: 1px !important; border-color: var(--ink0) !important; box-shadow: none !important;
+}
+.studio-node--bare.studio-node--selected .node-image-body,
+.studio-node--bare.studio-node--selected .node-text-body { border-color: var(--rule0) !important; box-shadow: none !important; }
+.studio-node--bare.studio-node--selected::before {
+  content: ""; position: absolute; inset: -3px; z-index: 30; pointer-events: none;
+  background:
+    linear-gradient(var(--ink0), var(--ink0)) left top / 6px 6px no-repeat,
+    linear-gradient(var(--ink0), var(--ink0)) right top / 6px 6px no-repeat,
+    linear-gradient(var(--ink0), var(--ink0)) left bottom / 6px 6px no-repeat,
+    linear-gradient(var(--ink0), var(--ink0)) right bottom / 6px 6px no-repeat;
+}
+.studio-node--selected .studio-node-header { background: transparent !important; }
+
+/* ---- 3. 参数面板：宽 356、贴节点下沿 +22，无投影 ---- */
+.node-composer {
+  width: min(356px, calc(100vw - 24px));
+  padding: 10px;
+  border: 1px solid var(--rule1);
+  border-radius: var(--r2);
+  background: color-mix(in oklab, var(--surf1) 96%, transparent);
+  box-shadow: none;
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.node-composer__prompt { min-height: 64px; max-height: 132px; border-radius: var(--r1) !important; }
+
+/* ---- 4. 停靠面板（历史图库左停靠 / 助手右停靠） ---- */
+.history-gallery-panel,
+.studio-sidecar {
+  border-radius: var(--r2); border-color: var(--rule1);
+  background: color-mix(in oklab, var(--surf1) 96%, transparent);
+  box-shadow: none;
+}
+.history-gallery-panel .studio-sidecar__header,
+.studio-sidecar .studio-sidecar__header { background: transparent; }
+/* 抓取手柄：提示"按住标题栏即可拖成小窗" */
+.studio-drag-grip {
+  width: 10px; height: 16px; flex: 0 0 auto; align-self: center;
+  color: var(--ink2); opacity: .5; cursor: inherit;
+  background-image: radial-gradient(currentColor 1px, transparent 1.2px);
+  background-size: 5px 5px; background-position: 0 1px;
+  transition: opacity var(--dur-micro) ease;
+}
+.studio-sidecar__titlebar:hover .studio-drag-grip,
+.history-gallery-panel [data-testid="history-gallery-titlebar"]:hover .studio-drag-grip,
+.studio-sidecar .studio-sidecar__header:hover .studio-drag-grip { opacity: 1; }
+
+/* ---- 5. 弹窗外壳与控件归一（按钮/输入一律 12px；小图标 6px） ---- */
+.studio-modal-scrim { background: var(--scrim); }
+body button:not([class*="rounded-full"]):not([class*="rounded-none"]),
+body select,
+body textarea,
+body input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([class*="rounded-full"]) { border-radius: var(--r1); }
+
+/* 画布缩放控件跟随主题，不再出现白底方块（React Flow 样式晚于本文件加载，需 !important） */
+.react-flow__controls {
+  border: 1px solid var(--rule1) !important; border-radius: var(--r2) !important;
+  overflow: hidden; background: var(--surf1) !important; box-shadow: none !important;
+}
+.react-flow__controls-button {
+  width: 26px !important; height: 26px !important;
+  background: transparent !important; border: 0 !important;
+  border-bottom: 1px solid var(--rule0) !important;
+  color: var(--ink1) !important; fill: currentColor !important;
+}
+.react-flow__controls-button:last-child { border-bottom: 0 !important; }
+.react-flow__controls-button:hover { background: var(--surf2) !important; color: var(--ink0) !important; }
+.react-flow__controls-button svg { fill: currentColor !important; max-width: 12px; max-height: 12px; }
+.react-flow__attribution { background: transparent !important; color: var(--ink2) !important; opacity: .5; }
+
+/* 小地图与连接点跟随无彩令牌，去掉白底与粗白描边 */
+.react-flow__minimap {
+  background: var(--surf1) !important;
+  border: 1px solid var(--rule1); border-radius: var(--r2);
+  overflow: hidden;
+}
+.react-flow__minimap-mask { fill: color-mix(in oklab, var(--bg0) 74%, transparent) !important; }
+.react-flow__minimap-node { fill: var(--ink2) !important; opacity: .45; }
+.react-flow__handle {
+  background: var(--surf2) !important;
+  border-color: var(--rule1) !important;
+  box-shadow: none !important;
+}
+.react-flow__handle:hover { background: var(--ink0) !important; border-color: var(--ink0) !important; }

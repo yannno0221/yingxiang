@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Handle, Position } from '@xyflow/react';
+import { Handle, Position, useViewport } from '@xyflow/react';
 import {
   Sparkles,
   RefreshCw,
@@ -143,8 +143,36 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
     toast('已用该提示词创建图片节点并开始生成', 'success');
   };
 
+  // 参数面板贴节点下沿 +22px，跟随平移/缩放重算（与图片节点同规则）
+  const viewport = useViewport();
+  const nodeRootRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!selected) return;
+    const place = () => {
+      const node = nodeRootRef.current;
+      const panel = composerRef.current;
+      if (!node || !panel) return;
+      const rect = node.getBoundingClientRect();
+      const width = panel.offsetWidth || 356;
+      const height = panel.offsetHeight || 240;
+      let top = rect.bottom + 22;
+      if (top + height > window.innerHeight - 12) top = Math.max(48, rect.top - height - 22);
+      const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12));
+      panel.style.left = `${Math.round(left)}px`;
+      panel.style.top = `${Math.round(top)}px`;
+      panel.style.visibility = 'visible';
+    };
+    place();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
+    if (observer && composerRef.current) observer.observe(composerRef.current);
+    window.addEventListener('resize', place);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', place); };
+  }, [selected, viewport.x, viewport.y, viewport.zoom]);
+
   return (
     <div
+      ref={nodeRootRef}
       className={`group relative w-[320px] select-none overflow-visible font-sans studio-node--bare ${selected ? 'studio-node--selected' : ''}`}
     >
       <Handle
@@ -294,8 +322,10 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
       {selected &&
         createPortal(
           <div
+            ref={composerRef}
             data-testid="text-node-composer"
-            className="node-composer fixed bottom-5 left-1/2 z-40 w-[min(520px,calc(100vw-24px))] -translate-x-1/2 rounded-xl border border-[var(--color-rule-2)] bg-[var(--color-paper-2)] p-2.5 shadow-[0_20px_50px_var(--color-label-shadow)]"
+            style={{ visibility: 'hidden' }}
+            className="node-composer fixed z-40"
           >
             {nodeData.inputImageUrl && (
               <div className="mb-2 flex w-fit max-w-full items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1 pl-1.5 pr-2">

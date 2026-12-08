@@ -65,6 +65,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const [isResizingDocked, setIsResizingDocked] = useState(false);
   const [isResizingFloating, setIsResizingFloating] = useState(false);
   const dragRef = useRef({ startX: 0, startY: 0, initialX: 12, initialY: 64, hasDetached: false });
+  const panelRef = useRef<HTMLElement>(null);
   const resizeRef = useRef({ startX: 0, startY: 0, initialX: 12, initialY: 64, initialWidth: 480, initialHeight: 680, direction: 'se' as GalleryResizeDirection });
 
   const refreshOutputImages = useCallback(async () => {
@@ -135,17 +136,27 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
     const handleMouseMove = (event: MouseEvent) => {
       const deltaX = event.clientX - dragRef.current.startX;
       const deltaY = event.clientY - dragRef.current.startY;
-      if (panelMode === 'docked' && !dragRef.current.hasDetached && Math.hypot(deltaX, deltaY) > 5) {
+      let height = panelHeight;
+      if (panelMode === 'docked' && !dragRef.current.hasDetached && Math.hypot(deltaX, deltaY) > 4) {
+        // 拖动即脱离：收成小窗，位置从当前停靠位置接续，避免跳变。
         dragRef.current.hasDetached = true;
+        height = Math.max(360, Math.min(560, window.innerHeight - getToolbarBottom() - 120));
+        setPanelHeight(height);
         setPanelMode('floating');
       }
-      setPanelPosition({ x: Math.max(8, Math.min(window.innerWidth - 72, dragRef.current.initialX + deltaX)), y: Math.max(getToolbarBottom() + 8, Math.min(window.innerHeight - 64, dragRef.current.initialY + deltaY)) });
+      const width = Math.min(panelWidth, window.innerWidth - 16);
+      const maxX = Math.max(8, window.innerWidth - width - 8);
+      const maxY = Math.max(getToolbarBottom() + 8, window.innerHeight - (panelMode === 'docked' ? height : panelHeight) - 10);
+      setPanelPosition({
+        x: Math.max(8, Math.min(maxX, dragRef.current.initialX + deltaX)),
+        y: Math.max(getToolbarBottom() + 8, Math.min(maxY, dragRef.current.initialY + deltaY)),
+      });
     };
     const handleMouseUp = () => setIsDraggingPanel(false);
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
     return () => { window.removeEventListener('mousemove', handleMouseMove); window.removeEventListener('mouseup', handleMouseUp); };
-  }, [isDraggingPanel, panelMode]);
+  }, [isDraggingPanel, panelMode, panelWidth, panelHeight]);
 
   useEffect(() => {
     if (!isResizingFloating) return;
@@ -444,7 +455,14 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
     const target = event.target as HTMLElement;
     if (target.closest('button, input, textarea, select, label')) return;
     event.preventDefault();
-    dragRef.current = { startX: event.clientX, startY: event.clientY, initialX: isFloating ? panelPosition.x : 12, initialY: isFloating ? Math.max(getToolbarBottom() + 8, panelPosition.y) : getToolbarBottom() + 8, hasDetached: false };
+    const rect = panelRef.current?.getBoundingClientRect();
+    dragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      initialX: isFloating ? panelPosition.x : Math.round(rect?.left ?? 12),
+      initialY: isFloating ? Math.max(getToolbarBottom() + 8, panelPosition.y) : Math.round(rect?.top ?? getToolbarBottom() + 8),
+      hasDetached: false,
+    };
     setIsDraggingPanel(true);
   };
 
@@ -465,6 +483,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   return (
     <>
       <aside
+        ref={panelRef}
         role="dialog"
         aria-modal="false"
         aria-label="历史图库"
@@ -474,8 +493,9 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
         className={`history-gallery-panel fixed z-50 flex flex-col overflow-hidden rounded-xl border text-xs shadow-2xl studio-sidecar ${isDraggingPanel ? 'ring-2 ring-white/30' : ''}`}
       >
         {panelMode === 'docked' && <div role="separator" aria-label="调整历史图库宽度" data-testid="history-gallery-docked-resize" onMouseDown={(event) => { event.preventDefault(); setIsResizingDocked(true); }} className="history-gallery__dock-resize-hitbox" title="拖动调整图库宽度"><div className="history-gallery__dock-resize-indicator" /></div>}
-        <div data-testid="history-gallery-titlebar" onMouseDown={handleHeaderMouseDown} title={isFloating ? '按住标题栏拖拽移动图库' : '按住标题栏拖出为浮动图库'} className={`studio-sidecar__header flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}>
+        <div data-testid="history-gallery-titlebar" onMouseDown={handleHeaderMouseDown} onDoubleClick={() => { if (isFloating) setPanelMode('docked'); }} title={isFloating ? '按住拖拽移动 · 双击重新停靠' : '按住标题栏拖出为小窗'} className={`studio-sidecar__header flex h-[46px] shrink-0 items-center justify-between gap-2 border-b px-3 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="studio-drag-grip" aria-hidden="true" />
             <Images className="h-4 w-4 shrink-0 text-[var(--color-ink-2)]" />
             <h2 className="shrink-0 truncate text-[13px] font-semibold text-[var(--color-ink)]">历史图库</h2>
             <label className="flex min-w-0 items-center gap-1.5 text-[10px] text-[var(--color-muted)]">

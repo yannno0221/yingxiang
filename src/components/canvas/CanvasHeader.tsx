@@ -92,25 +92,24 @@ const CanvasHeaderComponent: React.FC = () => {
 
   const { fitView } = useReactFlow();
   const headerRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const primaryGroupRef = useRef<HTMLDivElement>(null);
   const toolsGroupRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const updateToolbarLayout = () => {
       const header = headerRef.current;
+      const content = contentRef.current;
       const primaryGroup = primaryGroupRef.current;
       const toolsGroup = toolsGroupRef.current;
-      if (!header || !primaryGroup || !toolsGroup) return;
+      if (!header || !content || !primaryGroup || !toolsGroup) return;
 
-      const naturalContentWidth = primaryGroup.offsetWidth + toolsGroup.offsetWidth + 30;
-      const availableWidth = Math.max(1, (header.parentElement?.clientWidth || window.innerWidth) - 28);
-      const scale = getStudioUiScale(availableWidth, naturalContentWidth);
-      header.style.left = '50%';
-      header.style.transform = `translateX(-50%) scale(${scale})`;
-      header.style.transformOrigin = 'top center';
-
-      const bottom = header.getBoundingClientRect().bottom;
-      document.documentElement.style.setProperty('--studio-toolbar-bottom', `${Math.ceil(bottom + 10)}px`);
+      // 顶栏是 40px 通栏：内容按自然宽度排在两端，只有实在放不下时才整体等比缩小。
+      const naturalContentWidth = primaryGroup.offsetWidth + toolsGroup.offsetWidth + 10;
+      const availableWidth = Math.max(1, header.clientWidth - 20);
+      const scale = Math.min(1, getStudioUiScale(availableWidth, naturalContentWidth) || 1);
+      content.style.transform = scale < 0.999 ? `scale(${scale})` : '';
+      document.documentElement.style.setProperty('--studio-toolbar-bottom', '40px');
     };
 
     updateToolbarLayout();
@@ -230,7 +229,8 @@ const CanvasHeaderComponent: React.FC = () => {
 
   return (
     <>
-      <header ref={headerRef} className="canvas-header absolute top-3.5 left-3.5 z-40 flex w-max items-center gap-3 pointer-events-none font-sans text-xs">
+      <header ref={headerRef} className="canvas-header z-40 flex items-center pointer-events-none font-sans text-xs">
+        <div ref={contentRef} className="canvas-header__content">
         {/* Left Console Group */}
         <div ref={primaryGroupRef} className="canvas-header__group flex w-max shrink-0 items-center gap-2 pointer-events-auto">
           {/* Back Button */}
@@ -364,7 +364,7 @@ const CanvasHeaderComponent: React.FC = () => {
               className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2)] hover:text-white hover:bg-[var(--color-paper-3)] transition-colors"
               title="添加灵感便签"
             >
-              <StickyNote className="w-3.5 h-3.5 text-neutral-300" />
+              <StickyNote className="w-3.5 h-3.5 text-[var(--color-muted)]" />
               <span>便签</span>
             </button>
 
@@ -373,7 +373,7 @@ const CanvasHeaderComponent: React.FC = () => {
               className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2)] hover:text-white hover:bg-[var(--color-paper-3)] transition-colors"
               title="放置手绘草图板"
             >
-              <Paintbrush className="w-3.5 h-3.5 text-[var(--color-cool)]" />
+              <Paintbrush className="w-3.5 h-3.5 text-[var(--color-muted)]" />
               <span>草图</span>
             </button>
 
@@ -382,7 +382,7 @@ const CanvasHeaderComponent: React.FC = () => {
               className="flex items-center gap-1 px-2 py-1 rounded text-[var(--color-ink-2)] hover:text-white hover:bg-[var(--color-paper-3)] transition-colors"
               title="工业级工作流宏模板"
             >
-              <Workflow className="w-3.5 h-3.5 text-[var(--color-ok)]" />
+              <Workflow className="w-3.5 h-3.5 text-[var(--color-muted)]" />
               <span>宏模板</span>
             </button>
           </div>
@@ -399,9 +399,9 @@ const CanvasHeaderComponent: React.FC = () => {
             {isSpacePanning ? (
               <Hand className="w-3.5 h-3.5 text-black motion-safe:animate-pulse motion-reduce:animate-none" />
             ) : (
-              <MousePointer2 className="w-3.5 h-3.5 text-neutral-300" />
+              <MousePointer2 className="w-3.5 h-3.5 text-[var(--color-muted)]" />
             )}
-            <span className={`text-[11px] font-medium ${isSpacePanning ? 'text-black font-semibold' : 'text-slate-200'}`}>
+            <span className={`text-[11px] font-medium ${isSpacePanning ? 'text-black font-semibold' : 'text-[var(--color-ink-2)]'}`}>
               {isSpacePanning ? '漫游中' : '框选'}
             </span>
             <span className={`w-px h-3 ${isSpacePanning ? 'bg-black/20' : 'bg-white/10'}`} />
@@ -435,7 +435,7 @@ const CanvasHeaderComponent: React.FC = () => {
               className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-mono text-[var(--color-muted)] hover:text-white transition-colors"
               title={`连线形态：${canvasEdgeType === 'smoothstep' ? '折线' : canvasEdgeType === 'bezier' ? '曲线' : '直线'} (点击切换)`}
             >
-              <Route className="w-3.5 h-3.5 text-[var(--color-cool)]" />
+              <Route className="w-3.5 h-3.5 text-[var(--color-muted)]" />
               <span className="hidden xl:inline text-[10px]">
                 {canvasEdgeType === 'smoothstep' ? '折线' : canvasEdgeType === 'bezier' ? '曲线' : '直线'}
               </span>
@@ -520,6 +520,7 @@ const CanvasHeaderComponent: React.FC = () => {
               <PanelRightOpen className="w-3.5 h-3.5" />
             )}
           </button>
+        </div>
         </div>
       </header>
 

@@ -234,10 +234,12 @@ export const AgentSidecar: React.FC = () => {
       const targetX = dragRef.current.initialPosX + deltaX;
       const targetY = dragRef.current.initialPosY + deltaY;
 
-      // Boundary clamping
-      const maxX = Math.max(10, window.innerWidth - 180);
-      const toolbarBottom = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--studio-toolbar-bottom')) || 88;
-      const maxY = Math.max(toolbarBottom + 8, window.innerHeight - 100);
+      // Boundary clamping：按浮窗自身尺寸做完整包含，避免拖出屏幕
+      const width = floatingSize.width || 420;
+      const height = floatingSize.height || 620;
+      const maxX = Math.max(10, window.innerWidth - width - 10);
+      const toolbarBottom = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--studio-toolbar-bottom')) || 40;
+      const maxY = Math.max(toolbarBottom + 8, window.innerHeight - height - 10);
       const clampedX = Math.max(10, Math.min(maxX, targetX));
       const clampedY = Math.max(toolbarBottom + 8, Math.min(maxY, targetY));
 
@@ -258,7 +260,7 @@ export const AgentSidecar: React.FC = () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isDraggingWindow, sidecarMode, setSidecarMode, setFloatingPosition, toast]);
+  }, [isDraggingWindow, sidecarMode, setSidecarMode, setFloatingPosition, setFloatingSize, floatingSize.width, floatingSize.height, toast]);
 
   // Handle Floating Window Size Resizing (Full 8-Directional Resizing with Position Compensation & Safety Bounds)
   useEffect(() => {
@@ -488,11 +490,13 @@ export const AgentSidecar: React.FC = () => {
       {/* Assistant title and window actions */}
       <header
         onMouseDown={handleHeaderMouseDown}
-        title={isFloating ? '按住此处拖拽移动自由窗口' : '按住此处可拖拽为自由浮窗'}
-        className={`flex shrink-0 items-center justify-between gap-2 border-b border-[var(--color-rule)] bg-white/[0.02] px-3 py-2.5 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}
+        onDoubleClick={() => { if (isFloating) handleToggleMode(); }}
+        title={isFloating ? '按住拖拽移动 · 双击重新停靠' : '按住标题栏拖出为自由浮窗'}
+        className={`studio-sidecar__titlebar flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-[var(--color-rule)] px-3 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--color-rule)] bg-white/[0.06] text-[var(--color-ink)]">
+          <span className="studio-drag-grip" aria-hidden="true" />
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r1)] border border-[var(--color-rule)] text-[var(--color-ink)]">
             <Bot className="h-4 w-4" />
           </div>
           <div className="min-w-0 leading-tight">
@@ -502,10 +506,10 @@ export const AgentSidecar: React.FC = () => {
         </div>
         <div className="flex shrink-0 items-center gap-1" onMouseDown={(event) => event.stopPropagation()}>
           <ThemeToggleButton compact />
-          <button type="button" aria-label={isFloating ? '停靠助手' : '浮动助手'} title={isFloating ? '重新停靠' : '脱离为浮窗'} onClick={handleToggleMode} className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+          <button type="button" aria-label={isFloating ? '停靠助手' : '浮动助手'} title={isFloating ? '重新停靠' : '脱离为浮窗'} onClick={handleToggleMode} className="flex h-7 w-7 items-center justify-center rounded-[var(--r1)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
             {isFloating ? <PanelRight className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
-          <button type="button" aria-label="关闭助手" title={`关闭助手窗口 (${shortcutLabel(bindings, 'assistant')})`} onClick={() => setSidecarOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+          <button type="button" aria-label="关闭助手" title={`关闭助手窗口 (${shortcutLabel(bindings, 'assistant')})`} onClick={() => setSidecarOpen(false)} className="flex h-7 w-7 items-center justify-center rounded-[var(--r1)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>

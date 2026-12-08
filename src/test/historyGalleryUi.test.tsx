@@ -119,10 +119,12 @@ describe('History gallery drawer', () => {
     expect(screen.getByRole('button', { name: '停靠历史图库' })).toBeTruthy();
     expect(screen.getByTestId('history-gallery-panel').style.top).toContain('var(--studio-toolbar-bottom, 88px)');
 
+    // 脱离后会收成小窗，尺寸从当前值起算，这里按脱开后的高度做偏移断言
+    const detachedHeight = Number.parseFloat(screen.getByTestId('history-gallery-panel').style.height) || 680;
     const southeastHandle = screen.getByTestId('history-gallery-resize-se');
     act(() => fireEvent.mouseDown(southeastHandle, { clientX: 500, clientY: 700 }));
     act(() => fireEvent.mouseMove(window, { clientX: 540, clientY: 740 }));
-    expect(screen.getByTestId('history-gallery-panel')).toHaveStyle({ width: '520px', height: '720px' });
+    expect(screen.getByTestId('history-gallery-panel')).toHaveStyle({ width: '520px', height: `${detachedHeight + 40}px` });
     act(() => fireEvent.mouseUp(window));
 
     view.rerender(<ToastProvider><HistoryGalleryModal isOpen={false} onClose={onClose} /></ToastProvider>);
@@ -130,7 +132,7 @@ describe('History gallery drawer', () => {
     view.rerender(<ToastProvider><HistoryGalleryModal isOpen onClose={onClose} /></ToastProvider>);
     await act(async () => { await Promise.resolve(); });
     expect(screen.getByTestId('history-gallery-panel')).toHaveAttribute('data-mode', 'floating');
-    expect(screen.getByTestId('history-gallery-panel')).toHaveStyle({ width: '520px', height: '720px' });
+    expect(screen.getByTestId('history-gallery-panel')).toHaveStyle({ width: '520px', height: `${detachedHeight + 40}px` });
   });
 
   it('loads images from the physical outputs folder and keeps them draggable into the canvas', async () => {

@@ -33,9 +33,13 @@ describe('InfiniteCanvas Full Render & Multi-Select', () => {
     );
     expect(container).toBeDefined();
     const header = container.querySelector('.canvas-header') as HTMLElement;
-    expect(header.style.left).toBe('50%');
-    expect(header.style.transform).toContain('translateX(-50%)');
-    expect(header.style.transformOrigin.replace(/\s+/g, ' ').trim()).toBe('center top');
+    // 40px 通栏：位置交给 CSS（left/right:0），内容组只在放不下时整体等比缩小
+    expect(header.style.left).toBe('');
+    expect(header.style.transform).toBe('');
+    const content = header.querySelector('.canvas-header__content') as HTMLElement;
+    expect(content).toBeTruthy();
+    expect(content.style.transform === '' || content.style.transform.startsWith('scale(')).toBe(true);
+    expect(document.documentElement.style.getPropertyValue('--studio-toolbar-bottom')).toBe('40px');
   });
 
   it('drops a history gallery image onto the canvas as a new node', async () => {
