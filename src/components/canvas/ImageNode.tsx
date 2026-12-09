@@ -3,9 +3,7 @@ import { CanvasImage } from '../common/CanvasImage';
 import { createPortal } from 'react-dom';
 import { Handle, Position, useViewport } from '@xyflow/react';
 import {
-  Sparkles,
   RefreshCw,
-  Layers,
   Trash2,
   AlertTriangle,
   ImageIcon,
@@ -25,6 +23,7 @@ import {
   Undo2,
   RotateCcw,
 } from 'lucide-react';
+import { BrandMark } from '../common/BrandMark';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
 import { enabledModelChoices, findModelChoice } from '../../services/modelProviders';
 import { ModelOptions } from './ModelOptions';
@@ -668,7 +667,9 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   if (effectiveRatio === '2:3') aspectStyle = 'aspect-[2/3]';
   if (effectiveRatio === '21:9') aspectStyle = 'aspect-[21/9]';
 
-  const ratioLabel = effectiveRatio === 'auto' ? 'AUTO' : effectiveRatio;
+  const ratioLabel = effectiveRatio === 'auto'
+    ? (imageSize ? `${imageSize.width}×${imageSize.height}` : 'AUTO')
+    : effectiveRatio;
   const qualityLabel = effectiveQuality.toUpperCase();
   const formatLabel = nodeData.params.outputFormat === 'auto' ? 'AUTO' : effectiveFormat.toUpperCase();
   // 图片格式固定单行排列：根据当前模型支持的格式数计算弹出面板宽度。
@@ -744,7 +745,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             }}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
-            className="node-header-pill__input min-w-0 flex-1 rounded border px-1.5 py-0.5 text-xs font-medium outline-none nodrag nopan"
+            className="node-header-pill__input min-w-0 flex-1 rounded border px-1.5 py-0.5 text-[13.5px] font-bold outline-none nodrag nopan"
             aria-label="节点名称"
           />
         ) : (
@@ -764,13 +765,13 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 setIsRenamingTitle(true);
               }
             }}
-            className="min-w-0 flex-1 cursor-text truncate text-xs font-medium tracking-tight outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
+            className="min-w-0 flex-1 cursor-text truncate text-[13.5px] font-bold tracking-tight outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
           >
             {nodeData.title}
           </span>
         )}
         <span
-          className="node-header-pill__meta shrink-0 font-mono text-[10px]"
+          className="node-header-pill__meta shrink-0 font-mono text-[12.5px] font-bold"
           title={imageSize ? `画幅比例 ${ratioLabel} · ${imageSize.width} × ${imageSize.height}` : '画幅比例'}
         >
           {ratioLabel}
@@ -857,14 +858,17 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   alt={nodeData.params.prompt}
                   loading="lazy"
                   decoding="async"
-                  className={`w-full object-contain ${aspectStyle}`}
+                  className="block h-auto w-full"
                   onLoad={(event) => {
                     const img = event.currentTarget as HTMLImageElement;
                     if (img.naturalWidth && img.naturalHeight) {
                       setImageSize({ width: img.naturalWidth, height: img.naturalHeight });
                       const ratio = img.naturalWidth / img.naturalHeight;
                       const nextWidth = Math.round(Math.min(620, Math.max(240, 460 * ratio)));
-                      if (nextWidth !== nodeData.width) useCanvasStore.getState().updateNodeData(id, { width: nextWidth });
+                      const nextHeight = Math.round(nextWidth / ratio) + 48;
+                      if (nextWidth !== nodeData.width || nextHeight !== nodeData.height) {
+                        useCanvasStore.getState().updateNodeData(id, { width: nextWidth, height: nextHeight });
+                      }
                     }
                   }}
                   onError={handleImageLoadError}
@@ -887,17 +891,17 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               {/* Winner Trophy Badge */}
               {nodeData.isWinner && (
                 <div
-                  className="absolute top-2 left-9 px-2 py-0.5 rounded-md bg-white text-black text-[10px] font-bold shadow-sm flex items-center gap-1 border border-neutral-300 z-10"
+                  className="absolute top-2 left-9 px-2 py-0.5 rounded-md bg-white text-black text-[12px] font-bold shadow-sm flex items-center gap-1 border border-neutral-300 z-10"
                   title="本次演化优胜方案"
                 >
-                  <Trophy className="w-3 h-3 fill-current text-black" />
+                  <Trophy className="w-3.5 h-3.5 fill-current text-black" />
                   <span>优胜方案</span>
                 </div>
               )}
 
               {/* Variations / History Iterations Carousel */}
               {nodeData.variations && nodeData.variations.length > 1 && (
-                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[var(--color-paper)]/95 border border-[var(--color-rule)] text-[10px] text-[var(--color-ink-2)] flex items-center gap-1.5 shadow-lg">
+                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-[var(--color-paper)]/95 border border-[var(--color-rule)] text-[12px] font-semibold text-[var(--color-ink-2)] flex items-center gap-1.5 shadow-lg">
                   <button
                     disabled={activeVarIndex <= 0}
                     onClick={() => switchNodeVariation(id, activeVarIndex - 1)}
@@ -938,13 +942,13 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 </div>
               )}
             </div>
-          ) : nodeData.status === 'generating' ? (
+              ) : nodeData.status === 'generating' ? (
             <div
               className={`node-image-body w-full rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] flex flex-col items-center justify-center p-6 gap-3 ${aspectStyle}`}
             >
               <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule)] border-t-white animate-spin" />
               <div className="text-center space-y-1 px-4">
-                <p className="text-xs text-[var(--color-ink-2)] font-medium">
+                <p className="text-[13px] text-[var(--color-ink-2)] font-semibold">
                   {nodeData.statusText || `深度扩散渲染中... ${nodeData.progress || 30}%`}
                 </p>
                 <div className="w-40 h-1 bg-[var(--color-paper-2)] rounded-full overflow-hidden mx-auto">
@@ -958,13 +962,13 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           ) : nodeData.status === 'error' ? (
             <div className="node-image-body p-3.5 rounded-lg bg-[var(--color-bad-soft)] border border-[var(--color-bad)]/30 flex flex-col items-center text-center gap-1.5">
               <AlertTriangle className="w-5 h-5 text-[var(--color-bad)]" />
-              <p className="text-xs text-[var(--color-bad)] font-medium">生成遇到异常</p>
-              <p className="text-[11px] text-[var(--color-muted)] max-w-xs">{nodeData.error}</p>
+              <p className="text-[13px] text-[var(--color-bad)] font-bold">生成遇到异常</p>
+              <p className="text-[12px] font-semibold text-[var(--color-muted)] max-w-xs">{nodeData.error}</p>
             </div>
           ) : (
             <div className="node-image-body flex min-h-[260px] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--color-rule-2)] bg-[var(--color-paper-2)] p-6 text-center">
               <ImageIcon className="h-6 w-6 text-[var(--color-muted)]" />
-              <p className="text-xs font-medium text-[var(--color-ink-2)]">空白图片节点</p>
+              <p className="text-[13.5px] font-bold text-[var(--color-ink-2)]">空白图片节点</p>
             </div>
           )}
         </div>
@@ -985,7 +989,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                       key={ref.id || `ref_${idx}`}
                       className="flex h-8 max-w-full items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1 pl-1.5 pr-1"
                     >
-                      <span className="shrink-0 font-mono text-[10px] text-[var(--color-muted)]">
+                      <span className="shrink-0 font-mono text-[12px] font-semibold text-[var(--color-muted)]">
                         {idx === 0 ? '图一' : idx === 1 ? '图二' : `图${idx + 1}`}
                       </span>
                       <CanvasImage
@@ -995,7 +999,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                         loading="lazy"
                         decoding="async"
                       />
-                      <span className="max-w-[92px] truncate text-[10px] text-[var(--color-ink-2)]">
+                      <span className="max-w-[92px] truncate text-[12px] font-semibold text-[var(--color-ink-2)]">
                         {ref.title || `参考源 ${idx + 1}`}
                       </span>
                       <button
@@ -1012,7 +1016,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 </div>
               ) : nodeData.params.sourceImageUrl && !nodeData.params.isOutpaint ? (
                 <div className="mb-2 flex w-fit max-w-full items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1 pl-1.5 pr-2">
-                  <span className="font-mono text-[10px] text-[var(--color-muted)]">图一</span>
+                  <span className="font-mono text-[12px] font-semibold text-[var(--color-muted)]">图一</span>
                   <CanvasImage
                     src={nodeData.params.sourceImageUrl}
                     alt="图一参考图"
@@ -1020,7 +1024,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                     loading="lazy"
                     decoding="async"
                   />
-                  <span className="truncate text-[10px] text-[var(--color-ink-2)]">继承上游参考图</span>
+                  <span className="truncate text-[12px] font-semibold text-[var(--color-ink-2)]">继承上游参考图</span>
                 </div>
               ) : null}
 
@@ -1092,7 +1096,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 placeholder="描述你想生成的画面…"
                 rows={3}
                 aria-label="提示词"
-                className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-xs leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
+                className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-[13.5px] font-semibold leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
                 onKeyDown={(event) => {
                   if (event.repeat || event.nativeEvent.isComposing || event.keyCode === 229 ||
                       useSettingsStore.getState().isSettingsOpen || !matchesShortcut(event, { shortcuts }, 'runNode')) return;
@@ -1104,9 +1108,9 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
               {/* 矩阵语法 */}
               {matrixResult.hasMatrix && matrixResult.totalCombinations > 1 && (
-                <div className="mt-2 flex items-center justify-between rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1.5 text-[11px]">
+                <div className="mt-2 flex items-center justify-between rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-1.5 text-[12.5px] font-semibold">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <LayoutGrid className="h-3 w-3 shrink-0 text-[var(--color-muted)]" />
+                    <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-[var(--color-muted)]" />
                     <span className="truncate text-[var(--color-ink-2)]">
                       矩阵 {matrixResult.slots.length} 槽位 · {matrixResult.totalCombinations} 组合
                     </span>
@@ -1114,7 +1118,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   <button
                     type="button"
                     onClick={() => setShowMatrixModal(true)}
-                    className="shrink-0 rounded border border-[var(--color-rule-2)] px-2 py-0.5 text-[10px] text-[var(--color-ink)] transition-colors hover:bg-[var(--color-toolbar-hover)]"
+                    className="shrink-0 rounded border border-[var(--color-rule-2)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--color-ink)] transition-colors hover:bg-[var(--color-toolbar-hover)]"
                   >
                     展开
                   </button>
@@ -1122,8 +1126,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               )}
 
               {promptOverrides.ratio && (
-                <div className="mt-2 flex items-center gap-1.5 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 font-mono text-[10px] text-[var(--color-ink-2)]">
-                  <Sparkles className="h-3 w-3 shrink-0 text-[var(--color-muted)]" />
+                <div className="mt-2 flex items-center gap-1.5 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-1 font-mono text-[12px] font-semibold text-[var(--color-ink-2)]">
+                  <BrandMark className="h-3.5 w-3.5 shrink-0 text-[var(--color-muted)]" />
                   <span className="truncate">词控优先：画幅比例 ({promptOverrides.ratio})</span>
                 </div>
               )}
@@ -1223,7 +1227,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               </div>
 
               <div className="mt-2 flex items-center justify-between gap-3">
-                <span className="font-mono text-[10px] text-[var(--color-muted)]">{shortcutLabel({ shortcuts }, 'runNode')}</span>
+                <span className="font-mono text-[12px] font-semibold text-[var(--color-muted)]">{shortcutLabel({ shortcuts }, 'runNode')}</span>
                 <div className="flex items-center gap-1.5">
                 <NodeParamChip
                   label="翻译"
@@ -1239,7 +1243,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 <button
                   disabled={isTranslating}
                   onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
-                  className="image-generation-primary-action flex h-8 items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 text-[11px] font-semibold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                  className="image-generation-primary-action flex h-8 items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 text-[13px] font-bold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                 >
                   {nodeData.status === 'generating' ? (
                     <>
@@ -1253,7 +1257,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                     </>
                   ) : (
                     <>
-                      <Sparkles className="h-3 w-3" />
+                      <BrandMark className="h-3.5 w-3.5 shrink-0" />
                       <span>立即生成</span>
                     </>
                   )}

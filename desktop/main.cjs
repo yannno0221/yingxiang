@@ -34,6 +34,23 @@ if (!app.requestSingleInstanceLock()) {
 
   registerSkillPicker(ipcMain, dialog, () => mainWindow, () => backendUrl);
 
+  ipcMain.handle('window:set-theme', (_event, themeMode) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const isLight = themeMode === 'light';
+    if (typeof mainWindow.setTitleBarOverlay === 'function') {
+      try {
+        mainWindow.setTitleBarOverlay({
+          color: isLight ? '#fcfcfd' : '#181a1f',
+          symbolColor: isLight ? '#1f2329' : '#f3f4f6',
+          height: 40,
+        });
+      } catch {
+        // Ignore on platforms where setTitleBarOverlay is unsupported.
+      }
+    }
+    return true;
+  });
+
   app.whenReady().then(async () => {
     try {
       const userDataDirectory = app.getPath('userData');
@@ -102,6 +119,12 @@ async function createMainWindow() {
     minHeight: 700,
     show: false,
     autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#181a1f',
+      symbolColor: '#f3f4f6',
+      height: 40,
+    },
     backgroundColor: '#101216',
     webPreferences: {
       preload: path.join(app.getAppPath(), 'desktop-build', 'preload.cjs'),

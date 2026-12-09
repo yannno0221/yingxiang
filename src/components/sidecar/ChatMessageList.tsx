@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { CanvasImage } from '../common/CanvasImage';
-import { Bot, User, Loader2, Zap, Coins, Laptop } from 'lucide-react';
+import { User, Loader2, Zap, Coins, Laptop } from 'lucide-react';
+import { BrandMark } from '../common/BrandMark';
 import { ChatMessage } from '../../types';
 import { PromptCard } from './PromptCard';
 import { UsageCalculator } from '../../services/usageCalculator';
@@ -18,7 +19,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
   }, [messages, isStreaming]);
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs select-text">
+    <div className="flex-1 overflow-y-auto p-4 space-y-4 text-[13.5px] font-semibold select-text">
       {messages.map((msg) => {
         const isUser = msg.role === 'user';
 
@@ -35,7 +36,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
                   : 'bg-[var(--color-paper-3)] text-[var(--color-ink)] border border-[var(--color-rule)]'
               }`}
             >
-              {isUser ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+              {isUser ? <User className="w-4 h-4" /> : <BrandMark className="w-4 h-4" />}
             </div>
 
             {/* Bubble */}
@@ -48,7 +49,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
                     alt="Referenced"
                     className="w-full h-auto object-cover"
                   />
-                  <div className="px-2 py-1 bg-[var(--color-paper-3)] text-[10px] text-[var(--color-muted)] backdrop-blur-sm">
+                  <div className="px-2.5 py-1 bg-[var(--color-paper-3)] text-[12px] font-semibold text-[var(--color-muted)] backdrop-blur-sm">
                     参考视觉图
                   </div>
                 </div>
@@ -129,7 +130,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ messages, isSt
       {isStreaming && (
         <div className="flex gap-3">
           <div className="w-7 h-7 rounded-xl bg-white/10 text-white border border-white/15 flex items-center justify-center shrink-0">
-            <Bot className="w-4 h-4" />
+            <BrandMark className="w-4 h-4" />
           </div>
           <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-white/10 text-slate-400 flex items-center gap-2">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />

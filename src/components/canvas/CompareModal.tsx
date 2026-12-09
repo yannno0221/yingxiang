@@ -3,7 +3,6 @@ import { CanvasImage } from '../common/CanvasImage';
 import {
   X,
   SlidersHorizontal,
-  Sparkles,
   Columns,
   Eye,
   Activity,
@@ -20,6 +19,7 @@ import {
   Pause,
 } from 'lucide-react';
 import { CanvasNodeData, ComparisonMode } from '../../types';
+import { BrandMark } from '../common/BrandMark';
 import { PromptDiffService, PromptDiffResult } from '../../services/promptDiff';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
@@ -575,7 +575,7 @@ export const CompareModal: React.FC<CompareModalProps> = ({
         <div className="flex-1 overflow-y-auto px-6 py-4 border-t border-white/10 bg-slate-900/60 space-y-3 min-h-0">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-200 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-neutral-300" />
+              <BrandMark className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
               <span>提示词差异语义比对 (Prompt Diffing)</span>
             </span>
             <div className="flex items-center gap-3 text-[10px] font-mono">

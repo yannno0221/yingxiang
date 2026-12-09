@@ -20,14 +20,19 @@ export function ContextUsageRing({ messages }: { messages?: ChatMessage[] }) {
     : `服务商实报输入 ${usage.usedTokens.toLocaleString()} Token，模型上下文上限未知`;
 
   return (
-    <div role="img" aria-label={percent === undefined ? '上下文用量未知' : `上下文使用率 ${percent}%`} title={description}
-      data-testid="context-usage-ring" className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--color-rule)] px-1.5 text-[9px] text-[var(--color-ink-2)]">
-      <svg aria-hidden="true" viewBox="0 0 28 28" className="h-7 w-7 -rotate-90">
+    <div
+      role="img"
+      aria-label={percent === undefined ? '上下文用量未知' : `上下文使用率 ${percent}%`}
+      title={description}
+      data-testid="context-usage-ring"
+      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
+    >
+      <svg aria-hidden="true" viewBox="0 0 28 28" className="h-6 w-6 -rotate-90">
         <circle cx="14" cy="14" r={radius} fill="none" stroke="var(--color-rule-2)" strokeWidth="2.5" />
         <circle cx="14" cy="14" r={radius} fill="none" stroke="var(--color-ink)" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={circumference}
           strokeDashoffset={offset} className="transition-[stroke-dashoffset] duration-300" />
       </svg>
-      <span className="min-w-6 text-center font-mono">{label}</span>
+      <span className="sr-only">{label}</span>
     </div>
   );
 }

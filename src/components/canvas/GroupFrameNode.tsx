@@ -179,16 +179,16 @@ const GroupFrameNodeComponent: React.FC<NodeProps> = ({ id, data, selected }) =>
           ) : (
             <span
               onDoubleClick={() => setIsEditingTitle(true)}
-              className="font-semibold text-[var(--color-ink)] text-xs truncate cursor-pointer hover:text-[var(--color-ink-2)] transition-colors flex items-center gap-1.5"
+              className="font-bold text-[var(--color-ink)] text-[13.5px] truncate cursor-pointer hover:text-[var(--color-ink-2)] transition-colors flex items-center gap-1.5"
               title="双击重命名画框"
             >
               {frameData.title || '画框容器'}
-              <Edit2 className="w-2.5 h-2.5 opacity-40 hover:opacity-100" />
+              <Edit2 className="w-3 h-3 opacity-40 hover:opacity-100" />
             </span>
           )}
 
           <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0 flex items-center gap-1 ${theme.badgeBg} ${theme.badgeText}`}
+            className={`px-2 py-0.5 rounded-full text-[12px] font-bold shrink-0 flex items-center gap-1 ${theme.badgeBg} ${theme.badgeText}`}
           >
             <Layers className="w-2.5 h-2.5" />
             {childCount} 个节点 {readyCount > 0 && `(${readyCount} 张就绪)`}

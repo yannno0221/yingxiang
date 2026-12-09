@@ -90,8 +90,12 @@ describe('Model provider routing and Agent context usage', () => {
       expect.objectContaining({ category: 'image', name: 'coco', enabled: true, enabledModelIds: ['image-model'] }),
     ]));
     const providerSwitch = screen.getByRole('switch', { name: '启用供应商 coco' });
+    const switchThumb = providerSwitch.querySelector('span > span');
+    expect(switchThumb?.className).toContain('translate-x-4');
+    expect(switchThumb?.className).not.toContain('absolute');
     fireEvent.click(providerSwitch);
     expect(useSettingsStore.getState().modelProviders?.[0].enabled).toBe(false);
+    expect(providerSwitch.querySelector('span > span')?.className).toContain('translate-x-0');
     fireEvent.click(screen.getByRole('switch', { name: '启用供应商 coco' }));
     expect(useSettingsStore.getState().modelProviders?.[0].enabled).toBe(true);
   });

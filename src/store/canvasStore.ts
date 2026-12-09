@@ -515,6 +515,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     set((state) => {
       const sourceNode = state.nodes.find((n) => n.id === connection.source);
       const targetNode = state.nodes.find((n) => n.id === connection.target);
+      if (sourceNode?.type === 'stickyNoteNode' || targetNode?.type === 'stickyNoteNode') {
+        return state;
+      }
 
       const isSketch = sourceNode?.type === 'sketchNode';
       const refImgUrl =
@@ -1056,21 +1059,26 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   evolveFromNode: (sourceNodeId, prompt = '', targetPos) => {
     const state = get();
     const sourceNode = state.nodes.find((n) => n.id === sourceNodeId);
-    if (!sourceNode) return null;
+    if (!sourceNode || sourceNode.type === 'stickyNoteNode') return null;
 
     const newX = targetPos ? targetPos.x : (sourceNode.position.x + (sourceNode.data.width || 420) + 120);
     const newY = targetPos ? targetPos.y : sourceNode.position.y;
 
     const isTextSource = sourceNode.type === 'textNode';
+    const isSketchSource = sourceNode.type === 'sketchNode';
     const childPrompt =
       prompt ||
       (isTextSource
         ? (sourceNode.data.extractedPrompt || sourceNode.data.prompt || '')
+        : isSketchSource
+        ? ''
         : sourceNode.data.params?.prompt
         ? `基于原图演化: ${sourceNode.data.params.prompt}`
         : '');
     const sourceImage = isTextSource
       ? undefined
+      : isSketchSource
+      ? ((sourceNode.data.sketchDataUrl as string) || undefined)
       : sourceNode.data.resultImageUrl || (sourceNode.data.params?.sourceImageUrl as string) || undefined;
 
     const childId = get().addNode({
@@ -1079,6 +1087,17 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       prompt: childPrompt,
       parentId: sourceNodeId,
       sourceImageUrl: sourceImage,
+      referenceImages: isSketchSource && sourceImage
+        ? [{
+            id: `ref_${sourceNodeId}`,
+            sourceNodeId,
+            imageUrl: sourceImage,
+            role: 'composition',
+            weight: 1,
+            order: 1,
+            title: sourceNode.data?.title || '手绘草图',
+          }]
+        : undefined,
     });
 
     return childId;

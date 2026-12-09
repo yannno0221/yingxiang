@@ -256,10 +256,29 @@ export function ModelManagement({ imageRuntime, agentRuntime }: {
                     </span>
                     <ChevronRight size={15} className="shrink-0 text-[var(--color-muted)]" />
                   </button>
-                  <button type="button" role="switch" aria-label={'启用供应商 ' + provider.name} aria-checked={provider.enabled} className={secondary + ' !min-h-8 !px-2'}
-                    onClick={() => provider.enabledModelIds.length ? saveProvider({ ...provider, enabled: !provider.enabled }) : setEditor({ ...provider, enabled: true })}>
-                    <span aria-hidden="true" className={`relative h-5 w-9 rounded-full transition-colors ${provider.enabled ? 'bg-white' : 'border border-[var(--color-rule-2)] bg-[var(--color-paper-3)]'}`}>
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full transition-transform ${provider.enabled ? 'translate-x-4 bg-black' : 'translate-x-0.5 bg-[var(--color-muted)]'}`} />
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label={'启用供应商 ' + provider.name}
+                    aria-checked={provider.enabled}
+                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-md px-1.5 hover:bg-[var(--color-paper-3)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    onClick={() => provider.enabledModelIds.length ? saveProvider({ ...provider, enabled: !provider.enabled }) : setEditor({ ...provider, enabled: true })}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                        provider.enabled
+                          ? 'bg-[var(--color-accent)]'
+                          : 'bg-[var(--color-paper-3)] ring-1 ring-inset ring-[var(--color-rule-2)]'
+                      }`}
+                    >
+                      <span
+                        className={`block h-4 w-4 rounded-full transition-transform duration-150 ${
+                          provider.enabled
+                            ? 'translate-x-4 bg-[var(--color-accent-ink)]'
+                            : 'translate-x-0 bg-[var(--color-muted)]'
+                        }`}
+                      />
                     </span>
                   </button>
                 </li>

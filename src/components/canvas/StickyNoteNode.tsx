@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NodeProps, NodeResizer } from '@xyflow/react';
-import { StickyNote, Trash2, Pin, Copy, Check, ArrowUpRight, Palette } from 'lucide-react';
+import { StickyNote, Trash2, Check, Palette } from 'lucide-react';
 import { CanvasStickyNoteData, StickyNoteColor } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
@@ -62,7 +62,6 @@ const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected 
   const noteData = data as CanvasStickyNoteData;
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
-  const evolveWithPalette = useCanvasStore((s) => s.evolveWithPalette);
   const { toast } = useToast();
 
   const currentColor: StickyNoteColor = (noteData.color as StickyNoteColor) || 'amber';
@@ -96,15 +95,6 @@ const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected 
       toast(`📋 已复制色彩代码: ${hex}`, 'success');
     } catch {
       toast('复制失败', 'error');
-    }
-  };
-
-  const handleEvolve = () => {
-    if (noteData.sourceNodeId && noteData.palette) {
-      const childId = evolveWithPalette(noteData.sourceNodeId as string, noteData.palette);
-      if (childId) {
-        toast('🚀 已从源图拉出色调一致演化子节点！', 'success');
-      }
     }
   };
 
@@ -142,7 +132,7 @@ const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected 
             onChange={handleTitleChange}
             onMouseDown={(e) => e.stopPropagation()}
             placeholder="便签标题..."
-            className={`w-full bg-transparent font-semibold text-xs tracking-wide focus:outline-none truncate select-text nodrag nopan ${theme.text} ${theme.placeholder}`}
+            className={`w-full bg-transparent font-bold text-[13.5px] tracking-wide focus:outline-none truncate select-text nodrag nopan ${theme.text} ${theme.placeholder}`}
           />
         </div>
 
@@ -172,12 +162,12 @@ const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected 
       {/* Interactive Palette Swatch Ribbon if palette data is attached */}
       {noteData.palette && noteData.palette.length > 0 && (
         <div className="mb-2 p-1.5 rounded-xl bg-black/30 border border-white/10 space-y-1.5">
-          <div className="flex items-center justify-between text-[10px] text-white/70">
-            <span className="font-semibold flex items-center gap-1">
-              <Palette className="w-3 h-3 text-neutral-300" />
+          <div className="flex items-center justify-between text-[12px] font-semibold text-white/70">
+            <span className="font-bold flex items-center gap-1">
+              <Palette className="w-3.5 h-3.5 text-neutral-300" />
               <span>色彩标尺萃取 ({noteData.palette.length}阶)</span>
             </span>
-            <span className="text-[9px] text-white/40">点击色块复制 HEX</span>
+            <span className="text-[11.5px] font-semibold text-white/50">点击色块复制 HEX</span>
           </div>
           <div className="flex gap-1 overflow-x-auto pb-0.5">
             {noteData.palette.map((c, idx) => (
@@ -203,23 +193,12 @@ const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected 
         onChange={handleContentChange}
         onMouseDown={(e) => e.stopPropagation()}
         placeholder="在此快速记录设计思路、色彩指引、待调整的提示词词组或评审批注..."
-        className={`w-full flex-1 bg-transparent resize-none focus:outline-none text-xs leading-relaxed select-text nodrag nopan nowheel ${theme.text} ${theme.placeholder}`}
+        className={`w-full flex-1 bg-transparent resize-none focus:outline-none text-[13.5px] font-semibold leading-relaxed select-text nodrag nopan nowheel ${theme.text} ${theme.placeholder}`}
       />
 
-      {/* Footer subtle tag & Evolve action */}
-      <div className="flex items-center justify-between pt-1.5 mt-auto border-t border-white/5 text-[9px] text-white/30 font-mono">
-        {noteData.sourceNodeId && noteData.palette ? (
-          <button
-            type="button"
-            onClick={handleEvolve}
-            className="flex items-center gap-1 text-[10px] text-black hover:bg-neutral-200 font-semibold py-0.5 px-2 rounded-md bg-white transition-colors"
-          >
-            <ArrowUpRight className="w-3 h-3 text-black" />
-            <span>衍生色彩子节点</span>
-          </button>
-        ) : (
-          <span>STICKY NOTE</span>
-        )}
+      {/* Footer subtle tag (sticky notes remain standalone) */}
+      <div className="flex items-center justify-between pt-2 mt-auto border-t border-white/5 text-[11.5px] font-semibold text-white/45 font-mono">
+        <span>便签 · 独立批注</span>
         <span>{content.length} 字符</span>
       </div>
     </div>

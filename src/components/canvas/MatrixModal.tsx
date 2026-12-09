@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
   X,
-  Sparkles,
   LayoutGrid,
   CheckSquare,
   Square,
@@ -12,6 +11,7 @@ import {
   Info,
 } from 'lucide-react';
 import { PromptMatrixService, MatrixPermutation } from '../../services/promptMatrix';
+import { BrandMark } from '../common/BrandMark';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 import { FrameThemeColor } from '../../types';
@@ -110,7 +110,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-2xl bg-white/10 text-white border border-white/20 shadow-sm">
-              <Sparkles className="w-5 h-5" />
+              <BrandMark className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
@@ -347,7 +347,7 @@ export const MatrixModal: React.FC<MatrixModalProps> = ({ isOpen, onClose, nodeI
               disabled={selectedIndices.length === 0}
               className="flex items-center gap-2 px-5 py-2 rounded-xl bg-white hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-40 text-black text-xs font-semibold shadow-sm transition-all"
             >
-              <Sparkles className="w-4 h-4 text-black" />
+              <BrandMark className="w-4 h-4 text-black shrink-0" />
               <span>在画布中展开 {selectedIndices.length} 个矩阵分支</span>
             </button>
           </div>

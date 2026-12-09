@@ -10,7 +10,7 @@ import {
   SelectionMode,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ImageIcon, FileText } from 'lucide-react';
+import { ImageIcon, FileText, StickyNote, Paintbrush } from 'lucide-react';
 import { isGlobalShortcutBlocked, matchesShortcut, shortcutFromEvent, shortcutReleased, type ShortcutAction } from '../../services/shortcuts';
 
 import { ImageNode } from './ImageNode';
@@ -57,6 +57,8 @@ const CanvasInner: React.FC = () => {
   const setViewport = useCanvasStore((s) => s.setViewport);
   const addNode = useCanvasStore((s) => s.addNode);
   const addTextNode = useCanvasStore((s) => s.addTextNode);
+  const addStickyNote = useCanvasStore((s) => s.addStickyNote);
+  const addSketchNode = useCanvasStore((s) => s.addSketchNode);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const deleteSelectedNodes = useCanvasStore((s) => s.deleteSelectedNodes);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
@@ -333,6 +335,9 @@ const CanvasInner: React.FC = () => {
       const currentNodes = useCanvasStore.getState().nodes;
       const targetNode = currentNodes.find((node) => node.id === connection.target);
       const sourceNode = currentNodes.find((node) => node.id === connection.source);
+      if (sourceNode?.type === 'stickyNoteNode' || targetNode?.type === 'stickyNoteNode') {
+        return;
+      }
       const references = targetNode?.data?.params?.referenceImages || (targetNode?.data?.params?.sourceImageUrl ? [{ sourceNodeId: targetNode.data.parentId }] : []);
       const alreadyLinked = references.some((reference: any) => reference.sourceNodeId === connection.source || reference.id === `ref_${connection.source}`);
       if (targetNode?.type === 'imageNode' && sourceNode?.type !== 'textNode' && !alreadyLinked && references.length >= 2) {
@@ -382,8 +387,10 @@ const CanvasInner: React.FC = () => {
       if (!sourceNode) return;
 
       // Check distance: avoid creating node if user just clicked or barely moved
-      const sourceRightX = sourceNode.position.x + (sourceNode.data.width || 420);
-      const sourceMidY = sourceNode.position.y + 240;
+      const defaultWidth = sourceNode.type === 'textNode' ? 320 : sourceNode.type === 'sketchNode' ? 380 : 420;
+      const defaultHeight = sourceNode.type === 'textNode' ? 180 : sourceNode.type === 'sketchNode' ? 450 : 480;
+      const sourceRightX = sourceNode.position.x + (sourceNode.data.width || defaultWidth);
+      const sourceMidY = sourceNode.position.y + (sourceNode.data.height || defaultHeight) / 2;
       const distance = Math.hypot(dropFlowPos.x - sourceRightX, dropFlowPos.y - sourceMidY);
 
       if (distance < 40) {
@@ -554,15 +561,16 @@ const CanvasInner: React.FC = () => {
           y: e.clientY,
         });
 
-        if (!DesktopAdapter.isDesktop) {
+          if (!DesktopAdapter.isDesktop) {
           void WebImageAssetService.store(file).then((assetRef) => {
-            addNode({
+            const createdId = addNode({
               x: position.x - 210,
               y: position.y - 150,
               prompt: 'Imported: ' + file.name.replace(/\.[^/.]+$/, ''),
               title: '导入图片: ' + file.name.slice(0, 16),
               resultImageUrl: assetRef,
             });
+            useCanvasStore.getState().updateNodeParams(createdId, { aspectRatio: 'auto' });
             toast('图片已存入浏览器本地图库并以轻量预览载入画布', 'success');
           }).catch((error) => {
             console.warn('Could not store dropped Web image:', error);
@@ -574,13 +582,14 @@ const CanvasInner: React.FC = () => {
         const reader = new FileReader();
         reader.onload = (event) => {
           const imgUrl = event.target?.result as string;
-          addNode({
+          const createdId = addNode({
             x: position.x - 210,
             y: position.y - 150,
             prompt: `Imported: ${file.name.replace(/\.[^/.]+$/, '')}`,
             title: `导入图片: ${file.name.slice(0, 16)}`,
             resultImageUrl: imgUrl,
           });
+          useCanvasStore.getState().updateNodeParams(createdId, { aspectRatio: 'auto' });
           toast(`🖼️ 成功将本地图片 ${file.name} 实例化为画布生图节点！`, 'success');
         };
         reader.readAsDataURL(file);
@@ -601,7 +610,7 @@ const CanvasInner: React.FC = () => {
 
       {spawnMenu && (
         <div
-          className="fixed z-50 w-44 overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-1 text-xs shadow-2xl"
+          className="fixed z-50 w-48 overflow-hidden rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-1.5 text-[13px] font-semibold shadow-2xl"
           ref={spawnMenuRef}
           role="group"
           aria-label="新建节点"
@@ -609,7 +618,7 @@ const CanvasInner: React.FC = () => {
           onMouseDown={(event) => event.stopPropagation()}
           data-testid="spawn-node-menu"
         >
-          <p className="px-2 py-1 text-[10px] text-[var(--color-muted)]">新建节点</p>
+          <p className="px-2.5 py-1 text-[12px] font-bold text-[var(--color-muted)]">新建节点</p>
           <button
             type="button"
             onClick={() => {
@@ -619,9 +628,9 @@ const CanvasInner: React.FC = () => {
               setSpawnMenu(null);
               if (childId) toast('已创建图片节点', 'success');
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
           >
-            <ImageIcon className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+            <ImageIcon className="h-4 w-4 text-[var(--color-muted)]" />
             <span>图片节点</span>
           </button>
           <button
@@ -635,15 +644,43 @@ const CanvasInner: React.FC = () => {
               setSpawnMenu(null);
               toast('已创建文本节点', 'success');
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
           >
-            <FileText className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+            <FileText className="h-4 w-4 text-[var(--color-muted)]" />
             <span>文本节点</span>
           </button>
+          {!spawnMenu.sourceId && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  addStickyNote({ x: spawnMenu.flowX, y: spawnMenu.flowY });
+                  setSpawnMenu(null);
+                  toast('已创建便签节点', 'success');
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
+              >
+                <StickyNote className="h-4 w-4 text-[var(--color-muted)]" />
+                <span>便签节点</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  addSketchNode({ x: spawnMenu.flowX, y: spawnMenu.flowY });
+                  setSpawnMenu(null);
+                  toast('已创建草图节点', 'success');
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-paper-3)]"
+              >
+                <Paintbrush className="h-4 w-4 text-[var(--color-muted)]" />
+                <span>草图节点</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setSpawnMenu(null)}
-            className="mt-0.5 flex w-full items-center justify-center rounded-lg px-2 py-1 text-[10px] text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+            className="mt-0.5 flex w-full items-center justify-center rounded-lg px-2 py-1.5 text-[12px] font-semibold text-[var(--color-muted)] hover:text-[var(--color-ink)]"
           >
             取消
           </button>

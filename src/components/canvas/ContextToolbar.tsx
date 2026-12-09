@@ -142,7 +142,7 @@ const ContextToolbarComponent: React.FC = () => {
           top: `${toolbarTop}px`,
           transform: 'translate(-50%, -100%)',
         }}
-        className="z-50 pointer-events-auto flex w-max max-w-[calc(100vw-24px)] flex-wrap items-center justify-center gap-1 p-1.5 rounded-xl studio-node-toolbar animate-in fade-in zoom-in-95 duration-150 text-xs font-sans select-none"
+        className="z-50 pointer-events-auto flex w-max max-w-[calc(100vw-24px)] flex-wrap items-center justify-center gap-1 p-1.5 rounded-xl studio-node-toolbar animate-in fade-in zoom-in-95 duration-150 text-[13px] font-semibold font-sans select-none"
       >
         {/* ↔️ 画幅外扩 (Outpaint) - 首要高能操作 */}
         <button

@@ -15,6 +15,7 @@ import { useProjectStore } from './store/projectStore';
 import { useSettingsStore } from './store/settingsStore';
 import { useAgentStore } from './store/agentStore';
 import { applyThemeMode } from './services/themeMode';
+import { DesktopAdapter } from './services/desktopAdapter';
 import { WallpaperField } from './components/common/WallpaperField';
 import { SplashScreen } from './components/common/SplashScreen';
 
@@ -35,7 +36,16 @@ export const AppContent: React.FC = () => {
 
   useEffect(() => {
     applyThemeMode(themeMode);
+    if (typeof window !== 'undefined' && window.desktopWindow?.setTheme) {
+      void window.desktopWindow.setTheme(themeMode === 'light' ? 'light' : 'dark').catch(() => {});
+    }
   }, [themeMode]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.desktop = DesktopAdapter.isDesktop ? 'true' : 'false';
+    }
+  }, []);
 
   useEffect(() => {
     if (!activeProjectId) useAgentStore.getState().setSidecarOpen(false);

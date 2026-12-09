@@ -3,7 +3,6 @@ import { CanvasImage } from '../common/CanvasImage';
 import { WebImageAssetService } from '../../services/webImageAssets';
 import { DesktopAdapter } from '../../services/desktopAdapter';
 import {
-  Server,
   Plus,
   Send,
   X,
@@ -12,17 +11,11 @@ import {
   ChevronDown,
   Paperclip,
   Maximize2,
-  Minimize2,
-  Bot,
   BookOpen,
-  PanelRightClose,
   PanelRight,
-  Cpu,
   Laptop,
-  Cloud,
-  Zap,
-  Coins,
 } from 'lucide-react';
+import { BrandMark } from '../common/BrandMark';
 import { useAgentStore } from '../../store/agentStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { ChatMessageList } from './ChatMessageList';
@@ -83,57 +76,36 @@ export const AgentSidecar: React.FC = () => {
   const [showSessionMenu, setShowSessionMenu] = useState(false);
   const [showSkillsManager, setShowSkillsManager] = useState(false);
   const [showSkillPicker, setShowSkillPicker] = useState(false);
+  const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [skillPickerIndex, setSkillPickerIndex] = useState(0);
   const [pendingSkillId, setPendingSkillId] = useState<string | null>(null);
-  const [skillToDelete, setSkillToDelete] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const referenceFileInputRef = useRef<HTMLInputElement>(null);
+  const plusMenuRef = useRef<HTMLDivElement>(null);
   const [showModelMenu, setShowModelMenu] = useState(false);
-  const modelMenuRef = useRef<HTMLDivElement>(null);
+  const modelTriggerRef = useRef<HTMLDivElement>(null);
+  const modelListboxRef = useRef<HTMLDivElement>(null);
 
-  const sessionTotalUsage = React.useMemo(() => {
-    if (!activeSession?.messages) return null;
-    let totalTokens = 0;
-    let totalCostUsd = 0;
-    let totalPoints = 0;
-    let hasPoints = false;
-    let hasTokens = false;
-    let hasProviderManaged = false;
-    let totalProviderCredits = 0;
-    let hasProviderCredits = false;
-
-    for (const m of activeSession.messages) {
-      if (m.usage) {
-        if (m.usage.billingType === 'points') {
-          hasPoints = true;
-          totalPoints += m.usage.pointsCost ?? 1;
-        } else if (m.usage.billingType === 'provider-managed') {
-          hasProviderManaged = true;
-          totalTokens += m.usage.totalTokens ?? 0;
-          if (Number.isFinite(m.usage.providerCredits)) { totalProviderCredits += m.usage.providerCredits!; hasProviderCredits = true; }
-        } else {
-          hasTokens = true;
-          totalTokens += m.usage.totalTokens ?? 0;
-          totalCostUsd += m.usage.costUsd ?? 0;
-        }
-      }
-    }
-
-    if (!hasPoints && !hasTokens && !hasProviderManaged) return null;
-    return { totalTokens, totalCostUsd, totalPoints, hasPoints, hasTokens, hasProviderManaged, totalProviderCredits, hasProviderCredits };
-  }, [activeSession?.messages]);
-
-  // Close model menu when clicked outside
+  // Close model menu or plus menu when clicked outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        showModelMenu &&
+        !modelTriggerRef.current?.contains(target) &&
+        !modelListboxRef.current?.contains(target)
+      ) {
         setShowModelMenu(false);
       }
+      if (showPlusMenu && plusMenuRef.current && !plusMenuRef.current.contains(target)) {
+        setShowPlusMenu(false);
+      }
     };
-    if (showModelMenu) {
+    if (showModelMenu || showPlusMenu) {
       document.addEventListener('mousedown', handleClickOutside);
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showModelMenu]);
+  }, [showModelMenu, showPlusMenu]);
 
   // Dragging and resizing states
   const [isDraggingWindow, setIsDraggingWindow] = useState(false);
@@ -497,11 +469,11 @@ export const AgentSidecar: React.FC = () => {
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="studio-drag-grip" aria-hidden="true" />
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r1)] border border-[var(--color-rule)] text-[var(--color-ink)]">
-            <Bot className="h-4 w-4" />
+            <BrandMark className="h-4 w-4" />
           </div>
           <div className="min-w-0 leading-tight">
-            <h2 className="whitespace-nowrap text-[13px] font-semibold tracking-normal text-[var(--color-ink)]">灵感智能体</h2>
-            <p className="mt-0.5 whitespace-nowrap text-[10px] text-[var(--color-muted)]">视觉创作助手</p>
+            <h2 className="whitespace-nowrap text-[14px] font-bold tracking-normal text-[var(--color-ink)]">灵感智能体</h2>
+            <p className="mt-0.5 whitespace-nowrap text-[11.5px] font-semibold text-[var(--color-muted)]">视觉创作助手</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1" onMouseDown={(event) => event.stopPropagation()}>
@@ -515,85 +487,42 @@ export const AgentSidecar: React.FC = () => {
         </div>
       </header>
 
-      {/* Current conversation and provider settings */}
+      {/* Current conversation bar */}
       <div className="relative flex shrink-0 items-center justify-between gap-2 studio-sidecar__header border-b px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[11px] font-medium text-[var(--color-ink-2)]" title={activeSession?.title || '新对话'}>{activeSession?.title || '新对话'}</span>
+          <span className="truncate text-[13px] font-semibold text-[var(--color-ink-2)]" title={activeSession?.title || '新对话'}>{activeSession?.title || '新对话'}</span>
         </div>
         <div className="flex min-w-0 shrink-0 items-center gap-1.5">
-          {/* Model / Local Host Agent Status Pill */}
-          {agentExecutionMode === 'desktop-agent' ? (
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true, 'api', 'agent')}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[10px] font-mono transition-colors max-w-[140px] truncate shadow-sm group"
-              title={desktopAgentType === 'codebuddy-cli' ? '由本机 CodeBuddy CLI 中国站账号和 CLI 模型配置处理；点击查看接入设置' : '当前由本地宿主 Agent 代理托管；点击前往设置调试'}
-            >
-              <Laptop className="w-3 h-3 text-white shrink-0" />
-              <span className="truncate font-semibold">
-                {desktopAgentType === 'codebuddy-cli' ? 'CodeBuddy CLI' : desktopAgentType === 'workbuddy' ? 'WorkBuddy HTTP' : desktopAgentType === 'claude-cli' ? 'Claude 代理' : '本地 Agent'}
-              </span>
-            </button>
-          ) : (
-            <div className="relative" ref={modelMenuRef}>
-              <button
-                type="button"
-                onClick={() => setShowModelMenu(!showModelMenu)}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-lg studio-sidecar__model-button border text-[10px] font-mono transition-colors max-w-[130px] truncate shadow-sm group"
-                title={modelLabel}
-                aria-label={'助手模型：' + modelLabel}
-                aria-haspopup="listbox"
-                aria-expanded={showModelMenu}
-              >
-                <span className="truncate font-medium">{modelLabel}</span>
-                <ChevronDown className={`w-3 h-3 text-[var(--color-muted)] shrink-0 transition-transform ${showModelMenu ? 'rotate-180' : ''}`} />
-              </button>
-
-              {showModelMenu && (
-                <div role="listbox" aria-label="助手模型" className="absolute right-0 top-full z-50 mt-1.5 w-64 max-w-[80vw] rounded-lg studio-popover border p-1.5 shadow-md"
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest('[data-close-popover]')) setShowModelMenu(false);
-                  }}>
-                  <ModelOptions category="agent" choices={choices} current={activeModel} onPick={(choice) => {
-                    void updateSettings({ agentModel: choice.model.id, agentModelProviderId: choice.providerId });
-                    setShowModelMenu(false);
-                  }} />
-                </div>
-              )}
-            </div>
-          )}
-          <ContextUsageRing messages={activeSession?.messages} />
-          {sessionTotalUsage && <span className="hidden 2xl:inline-block max-w-28 truncate text-[10px] text-[var(--color-muted)]" title="当前对话累计 Token">{sessionTotalUsage.totalTokens.toLocaleString()} Tok</span>}
           <button type="button" aria-label="新建对话" title="新建对话" onClick={() => { setPendingSkillId(null); setInputText(''); void createSession(); }} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><Plus className="h-3.5 w-3.5" /></button>
           <button type="button" aria-label="历史对话" title="选择或删除历史对话" aria-expanded={showSessionMenu} onClick={() => setShowSessionMenu((open) => !open)} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><History className="h-3.5 w-3.5" /></button>
         </div>
         {showSessionMenu && (
           <div role="dialog" aria-label="历史对话列表" className="absolute left-2 right-2 top-full z-[70] mt-1 max-h-72 overflow-y-auto rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-2 text-[var(--color-ink)] shadow-lg">
             <div className="flex items-center justify-between border-b border-[var(--color-rule)] px-2 pb-2">
-              <div><p className="text-xs font-medium">历史对话</p><p className="mt-0.5 text-[10px] text-[var(--color-muted)]">选择继续，或删除不需要的记录</p></div>
-              <span className="font-mono text-[10px] text-[var(--color-muted)]">{sessions.length}</span>
+              <div><p className="text-[13px] font-bold">历史对话</p><p className="mt-0.5 text-[11.5px] font-semibold text-[var(--color-muted)]">选择继续，或删除不需要的记录</p></div>
+              <span className="font-mono text-[11.5px] font-semibold text-[var(--color-muted)]">{sessions.length}</span>
             </div>
             {sessions.length ? <div className="mt-1 space-y-0.5">{sessions.map((session) => (
               <div key={session.id} className={`flex items-center gap-1 rounded-md border px-1 ${session.id === activeSession?.id ? 'border-white/20 bg-white/[0.06]' : 'border-transparent hover:bg-white/[0.04]'}`}>
                 <button type="button" onClick={() => { void selectSession(session.id); setPendingSkillId(null); setInputText(''); setShowSessionMenu(false); }} className="min-w-0 flex-1 px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
-                  <span className="block truncate text-[11px] text-[var(--color-ink-2)]">{session.title || '新对话'}</span>
-                  <span className="mt-0.5 block text-[10px] text-[var(--color-muted)]">{new Date(session.updatedAt).toLocaleString()}</span>
+                  <span className="block truncate text-[12.5px] font-semibold text-[var(--color-ink-2)]">{session.title || '新对话'}</span>
+                  <span className="mt-0.5 block text-[11.5px] font-semibold text-[var(--color-muted)]">{new Date(session.updatedAt).toLocaleString()}</span>
                 </button>
                 <button type="button" aria-label={`删除对话 ${session.title || '新对话'}`} title="删除此对话" disabled={isStreaming} onClick={() => { if (window.confirm(`确定删除对话“${session.title || '新对话'}”吗？`)) { void deleteSession(session.id); setShowSessionMenu(false); } }} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-[var(--color-muted)] hover:bg-[var(--color-bad-soft)] hover:text-[var(--color-bad)] disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
-            ))}</div> : <p className="px-2 py-5 text-center text-[11px] text-[var(--color-muted)]">还没有历史对话</p>}
+            ))}</div> : <p className="px-2 py-5 text-center text-[12px] font-semibold text-[var(--color-muted)]">还没有历史对话</p>}
           </div>
         )}
       </div>
 
       {/* Conversation and composer */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto">
           <ChatMessageList messages={activeSession?.messages || []} isStreaming={isStreaming} />
         </div>
 
         {pendingImage && (
-          <div className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[var(--color-rule)] bg-white/[0.03] p-2 text-xs">
+          <div className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[var(--color-rule)] bg-white/[0.03] p-2 text-[13px] font-semibold">
             <div className="flex min-w-0 items-center gap-2">
               <CanvasImage src={pendingImage} alt="Attachment" className="h-8 w-8 shrink-0 rounded object-cover" />
               <span className="truncate text-[var(--color-ink-2)]">已载入参考图</span>
@@ -607,15 +536,32 @@ export const AgentSidecar: React.FC = () => {
             {showSkillPicker && (
               <div role="listbox" aria-label="可用 Skills" className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-[65] max-h-64 overflow-y-auto rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-2 text-[var(--color-ink)] shadow-lg">
                 <div className="mb-1 flex items-center justify-between border-b border-[var(--color-rule)] px-2 pb-2">
-                  <div><p className="text-xs font-medium">调用 Skill</p><p className="mt-0.5 text-[10px] text-[var(--color-muted)]">输入 / 搜索，Enter 选择，Esc 关闭</p></div>
-                  <button type="button" onClick={() => { setShowSkillPicker(false); setShowSkillsManager(true); }} className="rounded-md border border-[var(--color-rule)] px-2 py-1 text-[10px] text-[var(--color-ink-2)] hover:bg-white/[0.06]">管理 Skills</button>
+                  <div><p className="text-[13px] font-bold">调用 Skill</p><p className="mt-0.5 text-[11.5px] font-semibold text-[var(--color-muted)]">输入 / 搜索，Enter 选择，Esc 关闭</p></div>
+                  <button type="button" onClick={() => { setShowSkillPicker(false); setShowSkillsManager(true); }} className="rounded-md border border-[var(--color-rule)] px-2.5 py-1 text-[12px] font-semibold text-[var(--color-ink-2)] hover:bg-white/[0.06]">管理 Skills</button>
                 </div>
                 {skillChoices.length ? skillChoices.map((skill, index) => (
                   <button key={skill.id} type="button" role="option" aria-selected={index === skillPickerIndex} onMouseEnter={() => setSkillPickerIndex(index)} onClick={() => chooseSkill(skill)} className={`mt-1 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left ${index === skillPickerIndex ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}>
                     <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
-                    <span className="min-w-0"><span className="block truncate text-[11px] font-medium">/{skill.name}</span><span className="mt-0.5 block truncate text-[10px] text-[var(--color-muted)]">{skill.description}</span></span>
+                    <span className="min-w-0"><span className="block truncate text-[12.5px] font-bold">/{skill.name}</span><span className="mt-0.5 block truncate text-[11.5px] font-semibold text-[var(--color-muted)]">{skill.description}</span></span>
                   </button>
-                )) : <div className="px-2 py-4 text-center text-[10px] text-[var(--color-muted)]">没有匹配的已启用 Skill。可到管理面板导入或新建。</div>}
+                )) : <div className="px-2 py-4 text-center text-[12px] font-semibold text-[var(--color-muted)]">没有匹配的已启用 Skill。可到管理面板导入或新建。</div>}
+              </div>
+            )}
+
+            {showModelMenu && agentExecutionMode !== 'desktop-agent' && (
+              <div
+                ref={modelListboxRef}
+                role="listbox"
+                aria-label="助手模型"
+                className="absolute left-0 bottom-[calc(100%+0.5rem)] z-[70] w-full max-w-[320px] rounded-xl studio-popover border p-1.5"
+                onClick={(event) => {
+                  if ((event.target as HTMLElement).closest('[data-close-popover]')) setShowModelMenu(false);
+                }}
+              >
+                <ModelOptions category="agent" choices={choices} current={activeModel} onPick={(choice) => {
+                  void updateSettings({ agentModel: choice.model.id, agentModelProviderId: choice.providerId });
+                  setShowModelMenu(false);
+                }} />
               </div>
             )}
 
@@ -634,25 +580,109 @@ export const AgentSidecar: React.FC = () => {
                 placeholder="向助手提问；输入 / 调用 Skill"
                 rows={2}
                 onKeyDown={handleInputKeyDown}
-                className="studio-assistant-composer__textarea w-full resize-none text-xs text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
+                className="studio-assistant-composer__textarea w-full resize-none text-[13.5px] font-semibold text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
               />
               <div className="studio-assistant-composer__actions">
-                <div className="flex items-center gap-1">
-                  <label className="studio-control-muted inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1.5 text-[10px] focus-within:outline focus-within:outline-2 focus-within:outline-[var(--color-focus)]">
-                    <Paperclip className="h-3.5 w-3.5" /><span>参考图</span><input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-                  </label>
-                  <button type="button" aria-label="选择 Skill" aria-expanded={showSkillPicker} onClick={() => { setShowSkillPicker((open) => !open); setSkillPickerIndex(0); inputRef.current?.focus(); }} className={`studio-control-muted inline-flex items-center gap-1 rounded-md border px-2 py-1.5 text-[10px] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${showSkillPicker || pendingSkillId ? 'studio-toolbar-button--active' : ''}`}>
-                    <BookOpen className="h-3.5 w-3.5" /><span>Skills</span>{enabledSkills.length > 0 && <span className="font-mono text-[10px] opacity-70">{enabledSkills.length}</span>}
-                  </button>
-                  {pendingSkillId && <span className="max-w-24 truncate rounded border border-[var(--color-rule)] px-1.5 py-1 text-[10px] text-[var(--color-muted)]">/{agentSkills.find((skill) => skill.id === pendingSkillId)?.name}</span>}
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <div className="relative shrink-0" ref={plusMenuRef}>
+                    <button
+                      type="button"
+                      aria-label="添加参考图或技能"
+                      aria-expanded={showPlusMenu}
+                      title="添加参考图或 Skills"
+                      onClick={() => {
+                        setShowPlusMenu((open) => !open);
+                        setShowModelMenu(false);
+                      }}
+                      className={`studio-control-muted inline-flex h-8 w-8 items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${showPlusMenu ? 'studio-toolbar-button--active' : ''}`}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                    {showPlusMenu && (
+                      <div
+                        role="menu"
+                        aria-label="附加内容"
+                        className="absolute left-0 bottom-[calc(100%+0.5rem)] z-[65] w-44 rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-1.5 text-[13px] font-semibold text-[var(--color-ink)]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowPlusMenu(false);
+                            referenceFileInputRef.current?.click();
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--color-paper-3)]"
+                        >
+                          <Paperclip className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+                          <span>参考图</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="选择 Skill"
+                          onClick={() => {
+                            setShowPlusMenu(false);
+                            setShowSkillPicker(true);
+                            setSkillPickerIndex(0);
+                            inputRef.current?.focus();
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--color-paper-3)]"
+                        >
+                          <BookOpen className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+                          <span>Skills</span>
+                          {enabledSkills.length > 0 && (
+                            <span className="ml-auto font-mono text-[11.5px] font-bold text-[var(--color-muted)]">{enabledSkills.length}</span>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                    <input ref={referenceFileInputRef} type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                  </div>
+
+                  {/* Model / Local Host Agent Selector */}
+                  {agentExecutionMode === 'desktop-agent' ? (
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(true, 'api', 'agent')}
+                      className="flex min-w-0 max-w-[160px] items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-[12px] font-mono font-semibold text-white truncate hover:bg-white/20 transition-colors"
+                      title={desktopAgentType === 'codebuddy-cli' ? '由本机 CodeBuddy CLI 中国站账号和 CLI 模型配置处理；点击查看接入设置' : '当前由本地宿主 Agent 代理托管；点击前往设置调试'}
+                    >
+                      <Laptop className="h-3.5 w-3.5 shrink-0 text-white" />
+                      <span className="truncate font-semibold">
+                        {desktopAgentType === 'codebuddy-cli' ? 'CodeBuddy CLI' : desktopAgentType === 'workbuddy' ? 'WorkBuddy HTTP' : desktopAgentType === 'claude-cli' ? 'Claude 代理' : '本地 Agent'}
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="min-w-0" ref={modelTriggerRef}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowModelMenu((open) => !open);
+                          setShowPlusMenu(false);
+                        }}
+                        className="flex h-8 min-w-0 max-w-[175px] items-center gap-1.5 rounded-lg studio-sidecar__model-button border px-2.5 text-[12px] font-mono font-semibold transition-colors"
+                        title={modelLabel}
+                        aria-label={'助手模型：' + modelLabel}
+                        aria-haspopup="listbox"
+                        aria-expanded={showModelMenu}
+                      >
+                        <span className="truncate font-semibold">{modelLabel}</span>
+                        <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-[var(--color-muted)] transition-transform ${showModelMenu ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
+                  )}
+
+                  {pendingSkillId && <span className="max-w-24 truncate rounded border border-[var(--color-rule)] px-1.5 py-1 text-[11.5px] font-semibold text-[var(--color-muted)]">/{agentSkills.find((skill) => skill.id === pendingSkillId)?.name}</span>}
                 </div>
-                <button type="button" onClick={handleSend} disabled={(!inputText.trim() && !pendingImage) || isStreaming} className="studio-primary-action inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
-                  <span>发送</span><Send className="h-3.5 w-3.5" />
-                </button>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <ContextUsageRing messages={activeSession?.messages} />
+                  <button type="button" onClick={handleSend} disabled={(!inputText.trim() && !pendingImage) || isStreaming} className="studio-primary-action inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-bold disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+                    <span>发送</span><Send className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-          <p className="mt-1.5 text-center text-[10px] text-[var(--color-muted)]">{shortcutLabel(bindings, 'sendMessage')} 发送 · Shift+Enter 换行</p>
+          <p className="mt-1.5 text-center text-[11.5px] font-semibold text-[var(--color-muted)]">{shortcutLabel(bindings, 'sendMessage')} 发送 · Shift+Enter 换行</p>
         </div>
       </div>
 

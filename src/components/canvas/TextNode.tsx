@@ -2,7 +2,6 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import { createPortal } from 'react-dom';
 import { Handle, Position, useViewport } from '@xyflow/react';
 import {
-  Sparkles,
   RefreshCw,
   Trash2,
   AlertTriangle,
@@ -11,6 +10,7 @@ import {
   Copy,
   Check,
 } from 'lucide-react';
+import { BrandMark } from '../common/BrandMark';
 import { CanvasTextNodeData } from '../../types';
 import { useCanvasStore, TEXT_REVERSE_DEFAULT_PROMPT } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -212,7 +212,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
             }}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
-            className="node-header-pill__input min-w-0 flex-1 rounded border px-1.5 py-0.5 text-xs font-medium outline-none nodrag nopan"
+            className="node-header-pill__input min-w-0 flex-1 rounded border px-1.5 py-0.5 text-[13.5px] font-bold outline-none nodrag nopan"
             aria-label="节点名称"
           />
         ) : (
@@ -232,7 +232,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
                 setIsRenamingTitle(true);
               }
             }}
-            className="min-w-0 flex-1 cursor-text truncate text-xs font-medium tracking-tight outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
+            className="min-w-0 flex-1 cursor-text truncate text-[13.5px] font-bold tracking-tight outline-none focus-visible:ring-1 focus-visible:ring-[var(--color-focus)]"
           >
             {nodeData.title}
           </span>
@@ -295,14 +295,14 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
             </div>
             <p
               onMouseDown={(event) => event.stopPropagation()}
-              className="max-h-[220px] overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--color-ink)] select-text nodrag nopan nowheel"
+              className="max-h-[220px] overflow-y-auto whitespace-pre-wrap break-words text-[13.5px] font-semibold leading-relaxed text-[var(--color-ink)] select-text nodrag nopan nowheel"
             >
               {displayText}
             </p>
           </div>
         ) : (
           <div className="flex min-h-[108px] items-center justify-center">
-            <p className="text-[10px] text-[var(--color-muted)] opacity-0 transition-opacity group-hover:opacity-100">
+            <p className="text-[12.5px] font-semibold text-[var(--color-muted)] opacity-0 transition-opacity group-hover:opacity-100">
               单击输入提示词
             </p>
           </div>
@@ -336,7 +336,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
                   loading="lazy"
                   decoding="async"
                 />
-                <span className="truncate text-[10px] text-[var(--color-ink-2)]">已接入上游图片</span>
+                <span className="truncate text-[12px] font-semibold text-[var(--color-ink-2)]">已接入上游图片</span>
               </div>
             )}
             <textarea
@@ -353,7 +353,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
               rows={3}
               aria-label="文本提示词"
               placeholder={hasInputImage ? '写下反推指令，例如：根据此图反推出提示词' : `输入提示词内容…（${shortcutLabel({ shortcuts }, 'runNode')} 运行）`}
-              className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-xs leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
+              className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-[13.5px] font-semibold leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
             />
 
             <div className="mt-2 flex items-center justify-between gap-2">
@@ -376,7 +376,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
                 type="button"
                 data-testid="text-node-run"
                 onClick={() => void runNode()}
-                className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 text-[11px] font-semibold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 text-[13px] font-bold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
               >
                 {isGenerating ? (
                   <>
@@ -390,7 +390,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-3 w-3" />
+                    <BrandMark className="h-3.5 w-3.5 shrink-0" />
                     <span>生成</span>
                   </>
                 )}

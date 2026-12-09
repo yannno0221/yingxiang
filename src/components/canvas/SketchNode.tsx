@@ -6,10 +6,8 @@ import {
   RotateCcw,
   Undo2,
   Trash2,
-  Sparkles,
   Sun,
   Moon,
-  ArrowRight,
   Minus,
   Square,
   Circle,
@@ -123,7 +121,6 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
   const sketchData = data as CanvasSketchNodeData;
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
-  const evolveFromSketch = useCanvasStore((s) => s.evolveFromSketch);
   const { toast } = useToast();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -368,13 +365,6 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
     updateNodeData(id, { backgroundColor: nextBg });
   };
 
-  const handleEvolve = () => {
-    const childId = evolveFromSketch(id);
-    if (childId) {
-      toast('🚀 已从手绘线稿成功衍生生图框！', 'success');
-    }
-  };
-
   const isShapeTool = tool === 'rect' || tool === 'circle' || tool === 'triangle';
 
   return (
@@ -383,7 +373,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
         width: nodeWidth,
         height: nodeHeight,
       }}
-      className={`relative rounded-[var(--r3)] bg-[var(--color-paper-2)] backdrop-blur-2xl border transition-all flex flex-col overflow-hidden select-none ${
+      className={`relative rounded-[var(--r3)] bg-[var(--color-paper-2)] backdrop-blur-2xl border transition-all flex flex-col overflow-visible select-none ${
         selected
           ? 'studio-node--selected'
           : 'border-white/10 hover:border-white/20'
@@ -408,7 +398,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
       />
 
       {/* Header Bar */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--color-rule)] shrink-0">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--color-rule)] shrink-0 rounded-t-[var(--r3)]">
         <div className="flex items-center gap-2 min-w-0">
           <div className="p-1.5 rounded-lg bg-white/10 text-white border border-white/20">
             <Paintbrush className="w-4 h-4" />
@@ -418,7 +408,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
             value={sketchData.title || '手绘草图板'}
             onChange={(e) => updateNodeData(id, { title: e.target.value })}
             onMouseDown={(e) => e.stopPropagation()}
-            className="bg-transparent text-xs font-semibold text-white focus:outline-none focus:border-b border-white truncate select-text nodrag nopan"
+            className="bg-transparent text-[13.5px] font-bold text-white focus:outline-none focus:border-b border-white truncate select-text nodrag nopan"
             placeholder="草图名称..."
           />
         </div>
@@ -576,7 +566,7 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
             className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500 nodrag nopan"
             title={`当前笔触粗细: ${strokeWidth}px`}
           />
-          <span className="font-mono text-[10px] text-cyan-300 w-7 shrink-0 text-right">
+          <span className="font-mono text-[12px] font-bold text-cyan-300 w-9 shrink-0 text-right">
             {strokeWidth}px
           </span>
         </div>
@@ -621,19 +611,19 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
         />
 
         {strokes.length === 0 && !isDrawing && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-500/50 text-xs gap-1 select-none">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-500/50 text-[13px] font-semibold gap-1.5 select-none">
             <Paintbrush className="w-6 h-6 stroke-1" />
             <span>在此自由手绘涂鸦 (按住 Shift 锁正形/画直线)...</span>
           </div>
         )}
       </div>
 
-      {/* Bottom Footer: Evolve Action */}
-      <div className="px-3.5 py-2 bg-slate-950/80 border-t border-white/10 flex items-center justify-between shrink-0">
-        <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5">
+      {/* Bottom Footer: Stroke Status & Drag-out Hint */}
+      <div className="px-3.5 py-2 bg-slate-950/80 border-t border-white/10 flex items-center justify-between shrink-0 rounded-b-[var(--r3)]">
+        <div className="text-[12px] font-semibold text-slate-400 font-mono flex items-center gap-1.5">
           <span>{strokes.length} 笔画</span>
           <span>·</span>
-          <span className="text-white font-medium">
+          <span className="text-white font-bold">
             {tool === 'brush'
               ? '自由笔'
               : tool === 'line'
@@ -647,20 +637,13 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
               : '橡皮擦'}
           </span>
           {isShapeTool && (
-            <span className="text-slate-500">({fillMode === 'fill' ? '实心' : '描边'})</span>
+            <span className="text-slate-400">({fillMode === 'fill' ? '实心' : '描边'})</span>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleEvolve}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-neutral-200 active:scale-[0.98] text-black text-xs font-semibold shadow-sm transition-all"
-          title="将此手绘线稿作为构图参考，在右侧拉出衍生生图框"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-black" />
-          <span>衍生生图框</span>
-          <ArrowRight className="w-3 h-3 text-black" />
-        </button>
+        <span className="text-[12px] font-semibold text-[var(--color-muted)]">
+          从右侧锚点拖出连线生成节点
+        </span>
       </div>
 
       {/* Downstream Connector (Source Handle) */}
@@ -668,10 +651,10 @@ const SketchNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) =
         type="source"
         position={Position.Right}
         id="source"
-        title="向右拉线至下游生图框：自动作为构图/线稿参考图"
-        className="!w-5 !h-5 !bg-white !border-2 !border-black -mr-2.5 transition-all hover:scale-125 hover:shadow-[0_0_10px_rgba(255,255,255,0.9)] cursor-crosshair flex items-center justify-center shadow-lg pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:pointer-events-auto"
+        title="向右拖出连线：直接拉出图片或文本节点"
+        className="!w-5 !h-5 !bg-[var(--color-paper-3)] !border-2 !border-white -mr-2.5 transition-transform hover:scale-125 cursor-crosshair flex items-center justify-center pointer-events-auto z-20 before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:pointer-events-auto"
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-black opacity-90 pointer-events-none" />
+        <span className="w-1.5 h-1.5 rounded-full bg-white pointer-events-none" />
       </Handle>
     </div>
   );

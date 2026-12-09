@@ -1,4 +1,5 @@
 import React from 'react';
+import { flushSync } from 'react-dom';
 import { Moon, Sun } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
 
@@ -7,15 +8,30 @@ export const ThemeToggleButton: React.FC<{ compact?: boolean }> = ({ compact = f
   const toggleThemeMode = useSettingsStore((state) => state.toggleThemeMode);
   const handleToggleTheme = (event: React.MouseEvent<HTMLButtonElement>) => {
     const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const transitionDocument = document as Document & { startViewTransition?: (callback: () => void) => unknown };
+    const transitionDocument = document as Document & {
+      startViewTransition?: (callback: () => void) => { finished?: Promise<void> };
+    };
     if (reducedMotion || !transitionDocument.startViewTransition) {
       toggleThemeMode();
       return;
     }
     const rect = event.currentTarget.getBoundingClientRect();
-    document.documentElement.style.setProperty('--theme-origin-x', (rect.left + rect.width / 2) + 'px');
-    document.documentElement.style.setProperty('--theme-origin-y', (rect.top + rect.height / 2) + 'px');
-    transitionDocument.startViewTransition(() => toggleThemeMode());
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const radius = Math.ceil(Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)));
+    const root = document.documentElement;
+    root.style.setProperty('--theme-origin-x', x + 'px');
+    root.style.setProperty('--theme-origin-y', y + 'px');
+    root.style.setProperty('--theme-radius', radius + 'px');
+    root.classList.add('theme-transitioning');
+    const transition = transitionDocument.startViewTransition(() => {
+      flushSync(() => {
+        toggleThemeMode();
+      });
+    });
+    void Promise.resolve(transition?.finished).finally(() => {
+      root.classList.remove('theme-transitioning');
+    });
   };
   return (
     <button

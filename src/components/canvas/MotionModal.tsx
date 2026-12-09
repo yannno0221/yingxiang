@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { CanvasImage } from '../common/CanvasImage';
 import {
   X,
-  Sparkles,
   Film,
   ZoomIn,
   ZoomOut,
@@ -17,6 +16,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { MotionCameraType, MotionParams } from '../../types';
+import { BrandMark } from '../common/BrandMark';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 
@@ -187,7 +187,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
 
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 text-[11px] text-slate-300 space-y-1">
               <div className="flex items-center gap-1.5 font-medium text-white">
-                <Sparkles className="w-3.5 h-3.5" />
+                <BrandMark className="w-3.5 h-3.5 shrink-0" />
                 <span>演化连线感知</span>
               </div>
               <p className="text-slate-400 leading-normal">
@@ -313,7 +313,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
             {/* Optional Motion Prompt */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-neutral-300" />
+                <BrandMark className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
                 <span>动作补充描述 (选填 Motion Prompt)</span>
               </label>
               <textarea

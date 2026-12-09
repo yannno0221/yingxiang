@@ -47,6 +47,26 @@ describe('Sticky Note Node & Edge Evolution Labels', () => {
       expect(updated?.data.content).toBe('修改后的提示词建议');
       expect(updated?.data.color).toBe('emerald');
     });
+
+    it('keeps sticky notes standalone by rejecting connections and evolutions', () => {
+      const noteId = useCanvasStore.getState().addStickyNote({ title: '独立便签' });
+      const imageId = useCanvasStore.getState().addNode({ prompt: 'A house' });
+
+      useCanvasStore.getState().onConnect({
+        source: noteId,
+        target: imageId,
+        sourceHandle: 'source',
+        targetHandle: 'target',
+      });
+      useCanvasStore.getState().onConnect({
+        source: imageId,
+        target: noteId,
+        sourceHandle: 'source',
+        targetHandle: 'target',
+      });
+      expect(useCanvasStore.getState().edges).toHaveLength(0);
+      expect(useCanvasStore.getState().evolveFromNode(noteId)).toBeNull();
+    });
   });
 
   describe('Clean lineage edges without text badges', () => {

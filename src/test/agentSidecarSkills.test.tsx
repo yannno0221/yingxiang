@@ -49,12 +49,17 @@ describe('Assistant composer skill picker', () => {
     expect(useAgentStore.getState().sendMessage).toHaveBeenCalledWith('describe this portrait', skill.id);
   });
 
-  it('shows the manager entry inside the composer picker rather than the title row', () => {
+  it('places plus menu, model selector, and context ring in the composer below the prompt input', () => {
     render(<ToastProvider><AgentSidecar /></ToastProvider>);
     expect(screen.queryByRole('button', { name: '管理助手技能' })).toBeNull();
     const input = screen.getByRole('textbox', { name: '助手消息' });
     expect(input).toHaveClass('studio-assistant-composer__textarea');
-    expect(input.parentElement).toHaveClass('studio-assistant-composer');
+    const composer = input.parentElement!;
+    expect(composer).toHaveClass('studio-assistant-composer');
+    expect(composer.contains(screen.getByRole('button', { name: /助手模型：/ }))).toBe(true);
+    expect(composer.contains(screen.getByTestId('context-usage-ring'))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '添加参考图或技能' }));
+    expect(screen.getByText('参考图')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '选择 Skill' }));
     expect(screen.getByRole('button', { name: '管理 Skills' })).toBeTruthy();
   });

@@ -197,6 +197,21 @@ describe('Sketchboard Node & Sketch-to-Image Pipeline', () => {
       expect(sketchRef?.role).toBe('composition');
       expect(sketchRef?.imageUrl).toBe('data:image/png;base64,mountain_sketch');
     });
+
+    it('evolves a downstream image node via wire drag (evolveFromNode) inheriting sketch lineart', () => {
+      const sketchId = useCanvasStore.getState().addSketchNode({ title: '线稿节点' });
+      useCanvasStore.getState().updateNodeData(sketchId, {
+        sketchDataUrl: 'data:image/png;base64,drag_sketch_lineart',
+      });
+
+      const childId = useCanvasStore.getState().evolveFromNode(sketchId, '', { x: 640, y: 120 });
+      expect(childId).toBeTruthy();
+
+      const child = useCanvasStore.getState().nodes.find((n) => n.id === childId);
+      expect(child?.data.parentId).toBe(sketchId);
+      expect(child?.data.params?.sourceImageUrl).toBe('data:image/png;base64,drag_sketch_lineart');
+      expect(child?.data.params?.referenceImages?.[0]?.role).toBe('composition');
+    });
   });
 
   describe('Sketchboard Frame Grouping & Undo', () => {

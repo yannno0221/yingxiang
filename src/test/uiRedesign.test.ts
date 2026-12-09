@@ -14,17 +14,31 @@ describe('terminal-canvas redesign fidelity', () => {
     expect(dashboard).toContain('dashboard-create-pulse');
   });
 
-  it('matches the v5 monochrome tokens and restrained dashboard card effects', () => {
+  it('matches the v5 monochrome tokens, thumbnail edge-flow, and smooth theme wipe', () => {
     const css = fs.readFileSync('src/index.css', 'utf8');
+    const mainCjs = fs.readFileSync('desktop/main.cjs', 'utf8');
+    const canvasHeader = fs.readFileSync('src/components/canvas/CanvasHeader.tsx', 'utf8');
+    const sidecar = fs.readFileSync('src/components/sidecar/AgentSidecar.tsx', 'utf8');
+    const imageNode = fs.readFileSync('src/components/canvas/ImageNode.tsx', 'utf8');
     expect(css).toContain('.dashboard-topbar');
     expect(css).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))');
     expect(css).toContain('dashboard-grid-sweep 3.6s');
     expect(css).toContain('perspective(760px)');
+    expect(css).toContain('.dashboard-project-card__thumb-wrap::before');
     expect(css).toContain('var(--card-angle, 0deg)');
+    expect(css).toContain('filter: none');
     expect(css).toContain('box-shadow: none !important');
     expect(css).toContain('border-radius: var(--r3) !important');
-    expect(css).toContain('dashboard-theme-wipe 700ms');
-    expect(fs.readFileSync('src/components/common/ThemeToggleButton.tsx', 'utf8')).toContain('startViewTransition(() => toggleThemeMode())');
+    expect(css).toContain('dashboard-theme-wipe 480ms');
+    expect(fs.readFileSync('src/components/common/ThemeToggleButton.tsx', 'utf8')).toContain('flushSync');
+    expect(mainCjs).toContain("titleBarStyle: 'hidden'");
+    expect(mainCjs).toContain('titleBarOverlay');
+    expect(canvasHeader).toContain('<BrandMark');
+    expect(canvasHeader).not.toContain('导出海报');
+    expect(canvasHeader).not.toContain('宏模板');
+    expect(canvasHeader).not.toContain('{nodeCount} 节点');
+    expect(sidecar).toContain('<BrandMark');
+    expect(imageNode).not.toContain('object-contain ${aspectStyle}');
   });
 
   it('preserves the right-docked history gallery and splash experience', () => {

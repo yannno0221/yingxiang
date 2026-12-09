@@ -3,7 +3,6 @@ import { CanvasImage } from '../common/CanvasImage';
 import { useReactFlow } from '@xyflow/react';
 import {
   Search,
-  Sparkles,
   Layers,
   CheckCircle2,
   AlertTriangle,
@@ -15,6 +14,7 @@ import {
   Star,
   Image as ImageIcon,
 } from 'lucide-react';
+import { BrandMark } from '../common/BrandMark';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 
@@ -145,7 +145,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
         {/* Category Filter Pills */}
         <div className="flex items-center gap-1.5 px-3 py-2 bg-slate-950/40 border-b border-white/5 overflow-x-auto">
           {[
-            { id: 'all', label: '全部', icon: Sparkles },
+            { id: 'all', label: '全部', icon: BrandMark },
             { id: 'favorites', label: '星标收藏', icon: Star, color: 'text-white' },
             { id: 'images', label: '生图节点', icon: ImageIcon, color: 'text-neutral-300' },
             { id: 'frames', label: '智能画框', icon: Box, color: 'text-neutral-300' },
@@ -178,7 +178,7 @@ export const CanvasSearchModal: React.FC<CanvasSearchModalProps> = ({ isOpen, on
         <div className="max-h-[380px] overflow-y-auto divide-y divide-white/5 p-2">
           {filteredNodes.length === 0 ? (
             <div className="p-8 text-center text-slate-500 flex flex-col items-center gap-2">
-              <Sparkles className="w-6 h-6 text-slate-600 opacity-60" />
+              <BrandMark className="w-6 h-6 text-slate-600 opacity-60" />
               <span>未找到与「{query}」匹配的画布节点</span>
             </div>
           ) : (
