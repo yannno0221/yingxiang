@@ -40,7 +40,7 @@ describe('InfiniteCanvas Full Render & Multi-Select', () => {
     const content = header.querySelector('.canvas-header__content') as HTMLElement;
     expect(content).toBeTruthy();
     expect(content.style.transform === '' || content.style.transform.startsWith('scale(')).toBe(true);
-    expect(document.documentElement.style.getPropertyValue('--studio-toolbar-bottom')).toBe('80px');
+    expect(document.documentElement.style.getPropertyValue('--studio-toolbar-bottom')).toBe('88px');
   });
 
   it('drops a history gallery image onto the canvas as a new node', async () => {

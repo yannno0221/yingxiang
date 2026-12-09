@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, act } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { ToastProvider } from '../components/common/Toast';
 import { AppWindowTopbar } from '../components/common/AppWindowTopbar';
@@ -9,6 +9,9 @@ import { AgentSidecar } from '../components/sidecar/AgentSidecar';
 import { TextNode } from '../components/canvas/TextNode';
 import { ImageNode } from '../components/canvas/ImageNode';
 import { CompareNode } from '../components/canvas/CompareNode';
+import { StickyNoteNode } from '../components/canvas/StickyNoteNode';
+import { ContextToolbar } from '../components/canvas/ContextToolbar';
+import { ThemeToggleButton } from '../components/common/ThemeToggleButton';
 import { useProjectStore } from '../store/projectStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAgentStore } from '../store/agentStore';
@@ -307,14 +310,141 @@ describe('Round 2 Workbench UI & Features', () => {
     const composer = screen.getByTestId('node-composer');
     expect(composer.textContent).toContain('gpt-image-2');
     expect(composer.textContent).not.toContain('(coco)');
-    expect(composer.textContent).toContain('分辨率');
+    expect(composer.textContent).toContain('图片参数');
 
-    fireEvent.click(screen.getByRole('button', { name: /分辨率：/ }));
+    fireEvent.click(screen.getByTestId('image-params-trigger'));
     expect(screen.getByRole('option', { name: '2K' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '4K' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('expand-prompt-button'));
     expect(screen.getByTestId('expanded-prompt-dialog')).toBeInTheDocument();
+  });
+
+  it('morphs blank ImageNode shape with aspectRatio and enforces unified dimensions for equal ratios', () => {
+    const id16x9 = useCanvasStore.getState().addNode({ title: '横屏空节点', prompt: '' });
+    useCanvasStore.getState().updateNodeParams(id16x9, { aspectRatio: '16:9' });
+    const id9x16 = useCanvasStore.getState().addNode({ title: '竖屏空节点', prompt: '' });
+    useCanvasStore.getState().updateNodeParams(id9x16, { aspectRatio: '9:16' });
+
+    const nodeWide = useCanvasStore.getState().nodes.find((n) => n.id === id16x9)!;
+    const nodeTall = useCanvasStore.getState().nodes.find((n) => n.id === id9x16)!;
+
+    const view = render(
+      <ToastProvider>
+        <ReactFlowProvider>
+          <ImageNode id={nodeWide.id} data={nodeWide.data} selected={false} />
+        </ReactFlowProvider>
+      </ToastProvider>
+    );
+    const wideBox = screen.getByTestId('blank-image-node-body');
+    const wideHeight = parseInt(wideBox.style.height, 10);
+    const wideWidth = parseInt((wideBox.closest('.studio-node--bare') as HTMLElement).style.width, 10);
+    expect(wideWidth).toBeGreaterThan(wideHeight);
+
+    view.rerender(
+      <ToastProvider>
+        <ReactFlowProvider>
+          <ImageNode id={nodeTall.id} data={nodeTall.data} selected={false} />
+        </ReactFlowProvider>
+      </ToastProvider>
+    );
+    const tallBox = screen.getByTestId('blank-image-node-body');
+    const tallHeight = parseInt(tallBox.style.height, 10);
+    const tallWidth = parseInt((tallBox.closest('.studio-node--bare') as HTMLElement).style.width, 10);
+    expect(tallHeight).toBeGreaterThan(tallWidth);
+    expect(wideWidth).toBe(tallHeight);
+  });
+
+  it('renders icon-only ThemeToggleButton, @ node citation in AgentSidecar, TextNode toolbar, and unified StickyNoteNode', async () => {
+    useSettingsStore.setState({ themeMode: 'light' });
+    const toggleView = render(
+      <ToastProvider>
+        <ThemeToggleButton />
+      </ToastProvider>
+    );
+    const toggleBtn = screen.getByRole('button', { name: '切换到深色模式' });
+    expect(toggleBtn.textContent?.trim()).toBe('');
+    expect(toggleBtn.querySelector('.lucide-sun')).toBeTruthy();
+
+    act(() => {
+      useSettingsStore.setState({ themeMode: 'dark' });
+    });
+    toggleView.rerender(
+      <ToastProvider>
+        <ThemeToggleButton />
+      </ToastProvider>
+    );
+    expect(screen.getByRole('button', { name: '切换到浅色模式' }).querySelector('.lucide-moon')).toBeTruthy();
+    cleanup();
+
+    // AgentSidecar: @ image node autocomplete & zero usage bubble under assistant messages
+    const imgId = useCanvasStore.getState().addNode({ title: '参考画风图', resultImageUrl: 'https://example.com/ref.png' });
+    expect(imgId).toBeTruthy();
+    useAgentStore.setState({
+      isSidecarOpen: true,
+      activeSession: {
+        id: 's-at',
+        title: '测试@引用',
+        messages: [
+          {
+            id: 'msg-assistant',
+            role: 'assistant',
+            content: '纯粹回复正文',
+            timestamp: 1,
+            usage: { billingType: 'provider-managed', totalTokens: 500 },
+          },
+        ],
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      sessions: [],
+    });
+    render(
+      <ToastProvider>
+        <AgentSidecar />
+      </ToastProvider>
+    );
+    expect(screen.queryByText(/CodeBuddy 账号额度/)).toBeNull();
+    const assistantInput = screen.getByPlaceholderText('输入 @ 可引用图片节点');
+    fireEvent.change(assistantInput, { target: { value: '@参考' } });
+    const picker = screen.getByRole('listbox', { name: '引用画布图片节点' });
+    expect(picker).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: /参考画风图/ }));
+    expect(useAgentStore.getState().pendingImage).toBe('https://example.com/ref.png');
+    cleanup();
+
+    // TextNode ContextToolbar: Agent & 复制
+    const textId = useCanvasStore.getState().addTextNode({
+      title: '反推文本卡',
+      extractedPrompt: 'cinematic portrait',
+      extractedPromptZh: '电影感人像',
+    });
+    useCanvasStore.getState().setSelectedNodeId(textId);
+    render(
+      <ToastProvider>
+        <ReactFlowProvider>
+          <ContextToolbar />
+        </ReactFlowProvider>
+      </ToastProvider>
+    );
+    const toolbar = screen.getByTestId('text-node-toolbar');
+    expect(toolbar.textContent).toContain('Agent');
+    expect(toolbar.textContent).toContain('复制');
+    fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
+    expect(useAgentStore.getState().pendingTextReference?.text).toContain('电影感人像');
+    cleanup();
+
+    // StickyNoteNode: unified sans-serif card without font-mono
+    render(
+      <ToastProvider>
+        <ReactFlowProvider>
+          <StickyNoteNode {...({ id: 'sticky-1', data: { title: '批注', content: '细节优化', color: 'amber' }, selected: false, type: 'stickyNoteNode', zIndex: 1, isConnectable: true, dragging: false, positionAbsoluteX: 0, positionAbsoluteY: 0 } as any)} />
+        </ReactFlowProvider>
+      </ToastProvider>
+    );
+    const card = screen.getByTestId('sticky-note-card');
+    expect(card.className).toContain('font-sans');
+    expect(card.innerHTML).not.toContain('font-mono');
   });
 
   it('spawns CompareNode between two nodes and toggles curtain vs opacity modes', () => {

@@ -14,14 +14,14 @@ import {
   BookOpen,
   PanelRight,
   Laptop,
+  ImageIcon,
+  FileText,
 } from 'lucide-react';
-import { BrandMark } from '../common/BrandMark';
 import { useAgentStore } from '../../store/agentStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { ChatMessageList } from './ChatMessageList';
 import { AgentSkillsModal } from './AgentSkillsModal';
 import { ContextUsageRing } from './ContextUsageRing';
-import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { matchAgentSkillCommand } from '../../services/agentSkills';
 import { useToast } from '../common/Toast';
 import { ModelOptions } from '../canvas/ModelOptions';
@@ -46,6 +46,8 @@ export const AgentSidecar: React.FC = () => {
   const isStreaming = useAgentStore((s) => s.isStreaming);
   const pendingImage = useAgentStore((s) => s.pendingImage);
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
+  const pendingTextReference = useAgentStore((s) => s.pendingTextReference);
+  const setPendingTextReference = useAgentStore((s) => s.setPendingTextReference);
   const loadSessions = useAgentStore((s) => s.loadSessions);
   const createSession = useAgentStore((s) => s.createSession);
   const selectSession = useAgentStore((s) => s.selectSession);
@@ -87,7 +89,10 @@ export const AgentSidecar: React.FC = () => {
   const [showSessionMenu, setShowSessionMenu] = useState(false);
   const [showSkillsManager, setShowSkillsManager] = useState(false);
   const [showSkillPicker, setShowSkillPicker] = useState(false);
+  const [showAtPicker, setShowAtPicker] = useState(false);
+  const [atPickerIndex, setAtPickerIndex] = useState(0);
   const [showPlusMenu, setShowPlusMenu] = useState(false);
+  const canvasNodes = useCanvasStore((s) => s.nodes);
   const [skillPickerIndex, setSkillPickerIndex] = useState(0);
   const [pendingSkillId, setPendingSkillId] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -356,6 +361,34 @@ export const AgentSidecar: React.FC = () => {
   };
 
   const slashQuery = inputText.match(/^\/([^\s]*)$/)?.[1] ?? null;
+  const atQuery = inputText.match(/(?:^|\s)@([^\s]*)$/)?.[1] ?? null;
+  const atImageChoices = React.useMemo(() => {
+    if (!showAtPicker) return [];
+    const items = canvasNodes
+      .map((node) => {
+        const preview =
+          (node.data?.resultImageUrl as string) ||
+          (node.data?.sketchDataUrl as string) ||
+          (node.data?.annotationPreviewUrl as string) ||
+          (node.data?.originalImageUrl as string) ||
+          '';
+        if (!preview) return null;
+        const title = String(node.data?.title || '图片节点');
+        return { id: node.id, title, imageUrl: preview };
+      })
+      .filter((item): item is { id: string; title: string; imageUrl: string } => Boolean(item));
+    if (!atQuery) return items;
+    const q = atQuery.toLowerCase();
+    return items.filter((item) => item.title.toLowerCase().includes(q));
+  }, [showAtPicker, canvasNodes, atQuery]);
+
+  const chooseAtNode = (item: { id: string; title: string; imageUrl: string }) => {
+    setPendingImage(item.imageUrl);
+    setInputText((prev) => prev.replace(/(?:^|\s)@[^\s]*$/, (match) => (match.startsWith(' ') ? ' ' : '')));
+    setShowAtPicker(false);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
   const enabledSkills = agentSkills.filter((skill) => skill.enabled);
   const skillChoices = !showSkillPicker ? [] : slashQuery === null ? enabledSkills : enabledSkills.filter((skill) =>
     skill.name.toLocaleLowerCase().includes(slashQuery.toLocaleLowerCase()) || skill.description.toLocaleLowerCase().includes(slashQuery.toLocaleLowerCase()));
@@ -368,17 +401,39 @@ export const AgentSidecar: React.FC = () => {
   };
 
   const handleSend = () => {
-    if ((!inputText.trim() && !pendingImage) || isStreaming) return;
+    if ((!inputText.trim() && !pendingImage && !pendingTextReference) || isStreaming) return;
     const invocation = matchAgentSkillCommand(inputText, agentSkills);
-    const textToSend = invocation?.prompt || (invocation ? '请按照此技能处理当前对话任务。' : inputText.trim()) || '请分析这张参考图并提供演化提示词。';
+    const textToSend = invocation?.prompt || (invocation ? '请按照此技能处理当前对话任务。' : inputText.trim()) || (pendingTextReference ? '' : '请分析这张参考图并提供演化提示词。');
     const skillId = invocation?.skill.id || pendingSkillId || undefined;
     setInputText('');
     setPendingSkillId(null);
+    setShowAtPicker(false);
     sendMessage(textToSend, skillId);
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229 || useSettingsStore.getState().isSettingsOpen) return;
+    if (showAtPicker && atImageChoices.length) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setAtPickerIndex((index) => (index + 1) % atImageChoices.length);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setAtPickerIndex((index) => (index - 1 + atImageChoices.length) % atImageChoices.length);
+        return;
+      }
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        chooseAtNode(atImageChoices[atPickerIndex] || atImageChoices[0]);
+        return;
+      }
+      if (event.key === 'Escape') {
+        setShowAtPicker(false);
+        return;
+      }
+    }
     if (showSkillPicker && skillChoices.length && event.key === 'ArrowDown') {
       event.preventDefault();
       setSkillPickerIndex((index) => (index + 1) % skillChoices.length);
@@ -470,42 +525,26 @@ export const AgentSidecar: React.FC = () => {
         </div>
       )}
 
-      {/* Assistant title and window actions */}
-      <header
+      {/* Single conversation header bar (logo/app title/duplicate theme toggle removed; dock/detach & close retained) */}
+      <div
         onMouseDown={handleHeaderMouseDown}
         onDoubleClick={() => { if (isFloating) handleToggleMode(); }}
         title={isFloating ? '按住拖拽移动 · 双击重新停靠' : '按住标题栏拖出为自由浮窗'}
-        className={`studio-sidecar__titlebar flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-[var(--color-rule)] px-3 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`relative flex h-[44px] shrink-0 items-center justify-between gap-2 studio-sidecar__header border-b px-3 ${isFloating ? 'cursor-move' : 'cursor-grab active:cursor-grabbing'}`}
       >
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <span className="studio-drag-grip" aria-hidden="true" />
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r1)] border border-[var(--color-rule)] text-[var(--color-ink)]">
-            <BrandMark className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 leading-tight">
-            <h2 className="whitespace-nowrap text-[14px] font-bold tracking-normal text-[var(--color-ink)]">灵感智能体</h2>
-            <p className="mt-0.5 whitespace-nowrap text-[11.5px] font-normal text-[var(--color-muted)]">视觉创作助手</p>
-          </div>
+          <span className="truncate text-[13px] font-medium text-[var(--color-ink)]" title={activeSession?.title || '新对话'}>{activeSession?.title || '新对话'}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1" onMouseDown={(event) => event.stopPropagation()}>
-          <ThemeToggleButton compact />
-          <button type="button" aria-label={isFloating ? '停靠助手' : '浮动助手'} title={isFloating ? '重新停靠' : '脱离为浮窗'} onClick={handleToggleMode} className="flex h-7 w-7 items-center justify-center rounded-[var(--r1)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+          <button type="button" aria-label="新建对话" title="新建对话" onClick={() => { setPendingSkillId(null); setInputText(''); void createSession(); }} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--rule0)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><Plus className="h-3.5 w-3.5" /></button>
+          <button type="button" aria-label="历史对话" title="选择或删除历史对话" aria-expanded={showSessionMenu} onClick={() => setShowSessionMenu((open) => !open)} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--rule0)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><History className="h-3.5 w-3.5" /></button>
+          <button type="button" aria-label={isFloating ? '停靠助手' : '浮动助手'} title={isFloating ? '重新停靠' : '脱离为浮窗'} onClick={handleToggleMode} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--rule0)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
             {isFloating ? <PanelRight className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
-          <button type="button" aria-label="关闭助手" title={`关闭助手窗口 (${shortcutLabel(bindings, 'assistant')})`} onClick={() => setSidecarOpen(false)} className="flex h-7 w-7 items-center justify-center rounded-[var(--r1)] border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+          <button type="button" aria-label="关闭助手" title={`关闭助手窗口 (${shortcutLabel(bindings, 'assistant')})`} onClick={() => setSidecarOpen(false)} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--rule0)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
             <X className="h-3.5 w-3.5" />
           </button>
-        </div>
-      </header>
-
-      {/* Current conversation bar */}
-      <div className="relative flex shrink-0 items-center justify-between gap-2 studio-sidecar__header border-b px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[13px] font-semibold text-[var(--color-ink-2)]" title={activeSession?.title || '新对话'}>{activeSession?.title || '新对话'}</span>
-        </div>
-        <div className="flex min-w-0 shrink-0 items-center gap-1.5">
-          <button type="button" aria-label="新建对话" title="新建对话" onClick={() => { setPendingSkillId(null); setInputText(''); void createSession(); }} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><Plus className="h-3.5 w-3.5" /></button>
-          <button type="button" aria-label="历史对话" title="选择或删除历史对话" aria-expanded={showSessionMenu} onClick={() => setShowSessionMenu((open) => !open)} className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--color-rule)] text-[var(--color-muted)] hover:bg-white/[0.08] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><History className="h-3.5 w-3.5" /></button>
         </div>
         {showSessionMenu && (
           <div role="dialog" aria-label="历史对话列表" className="absolute left-2 right-2 top-full z-[70] mt-1 max-h-72 overflow-y-auto rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-2 text-[var(--color-ink)] shadow-lg">
@@ -535,13 +574,29 @@ export const AgentSidecar: React.FC = () => {
           <div aria-hidden="true" className="studio-sidecar__fade-mask pointer-events-none absolute inset-x-0 bottom-0 h-10" />
         </div>
 
-        {pendingImage && (
-          <div className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[var(--color-rule)] bg-white/[0.03] p-2 text-[13px] font-semibold">
-            <div className="flex min-w-0 items-center gap-2">
-              <CanvasImage src={pendingImage} alt="Attachment" className="h-8 w-8 shrink-0 rounded object-cover" />
-              <span className="truncate text-[var(--color-ink-2)]">已载入参考图</span>
-            </div>
-            <button type="button" onClick={() => setPendingImage(null)} aria-label="移除参考图" className="rounded p-1 text-[var(--color-muted)] hover:text-[var(--color-ink)]"><X className="h-3.5 w-3.5" /></button>
+        {(pendingImage || pendingTextReference) && (
+          <div className="mx-3 mb-2 space-y-1.5 shrink-0">
+            {pendingImage && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--rule0)] bg-white/[0.03] p-2 text-[12.5px] font-normal">
+                <div className="flex min-w-0 items-center gap-2">
+                  <CanvasImage src={pendingImage} alt="Attachment" className="h-8 w-8 shrink-0 rounded object-cover" />
+                  <span className="truncate text-[var(--color-ink-2)]">已引用画布图片</span>
+                </div>
+                <button type="button" onClick={() => setPendingImage(null)} aria-label="移除参考图" className="rounded p-1 text-[var(--color-muted)] hover:text-[var(--color-ink)]"><X className="h-3.5 w-3.5" /></button>
+              </div>
+            )}
+            {pendingTextReference && (
+              <div data-testid="sidecar-pending-text-ref" className="flex items-center justify-between gap-3 rounded-lg border border-[var(--rule0)] bg-white/[0.03] p-2 text-[12.5px] font-normal">
+                <div className="flex min-w-0 items-center gap-2">
+                  <FileText className="h-4 w-4 shrink-0 text-[var(--color-muted)]" />
+                  <span className="truncate text-[var(--color-ink-2)]">
+                    {pendingTextReference.title ? `${pendingTextReference.title}：` : '已引用文本：'}
+                    {pendingTextReference.text}
+                  </span>
+                </div>
+                <button type="button" onClick={() => setPendingTextReference(null)} aria-label="移除文本引用" className="rounded p-1 text-[var(--color-muted)] hover:text-[var(--color-ink)]"><X className="h-3.5 w-3.5" /></button>
+              </div>
+            )}
           </div>
         )}
 
@@ -618,6 +673,31 @@ export const AgentSidecar: React.FC = () => {
               </div>
             )}
 
+            {showAtPicker && (
+              <div role="listbox" aria-label="引用画布图片节点" className="studio-popover absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-[65] max-h-60 overflow-y-auto rounded-xl border border-[var(--rule0)] p-2 text-[var(--color-ink)]">
+                <p className="mb-1 border-b border-[var(--rule0)] px-2 pb-1.5 text-[12px] font-medium text-[var(--color-muted)]">引用图片节点</p>
+                {atImageChoices.length > 0 ? atImageChoices.map((item, index) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={index === atPickerIndex}
+                    onMouseEnter={() => setAtPickerIndex(index)}
+                    onClick={() => chooseAtNode(item)}
+                    className={`mt-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left ${index === atPickerIndex ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}
+                  >
+                    <CanvasImage src={item.imageUrl} alt={item.title} className="h-7 w-7 shrink-0 rounded object-cover" />
+                    <span className="truncate text-[12.5px] font-normal text-[var(--color-ink)]">{item.title}</span>
+                  </button>
+                )) : (
+                  <div className="flex items-center justify-center gap-1.5 px-2 py-4 text-[12px] font-normal text-[var(--color-muted)]">
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span>当前画布暂无可引用的图片节点</span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="studio-assistant-composer">
               <textarea
                 ref={inputRef}
@@ -627,10 +707,12 @@ export const AgentSidecar: React.FC = () => {
                   const value = event.target.value;
                   setInputText(value);
                   if (!value.startsWith('/')) setPendingSkillId(null);
-                  if (/^\/[^\s]*$/.test(value)) { setShowSkillPicker(true); setSkillPickerIndex(0); }
+                  if (/^\/[^\s]*$/.test(value)) { setShowSkillPicker(true); setSkillPickerIndex(0); setShowAtPicker(false); }
                   else setShowSkillPicker(false);
+                  if (/(?:^|\s)@[^\s]*$/.test(value)) { setShowAtPicker(true); setAtPickerIndex(0); }
+                  else setShowAtPicker(false);
                 }}
-                placeholder="向助手提问；输入 / 调用 Skill"
+                placeholder="输入 @ 可引用图片节点"
                 rows={3}
                 onKeyDown={handleInputKeyDown}
                 className="studio-assistant-composer__textarea w-full resize-none font-sans text-[13.5px] font-normal text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
@@ -728,8 +810,15 @@ export const AgentSidecar: React.FC = () => {
 
                 <div className="flex shrink-0 items-center gap-1.5">
                   <ContextUsageRing messages={activeSession?.messages} />
-                  <button type="button" onClick={handleSend} disabled={(!inputText.trim() && !pendingImage) || isStreaming} className="studio-primary-action inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--color-accent)] px-3 font-sans text-[13px] font-semibold disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
-                    <span>发送</span><Send className="h-3.5 w-3.5" />
+                  <button
+                    type="button"
+                    aria-label="发送"
+                    title="发送消息"
+                    onClick={handleSend}
+                    disabled={(!inputText.trim() && !pendingImage && !pendingTextReference) || isStreaming}
+                    className="studio-primary-action inline-flex h-8 w-9 items-center justify-center rounded-full border border-[var(--color-accent)] font-sans disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                  >
+                    <Send className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>

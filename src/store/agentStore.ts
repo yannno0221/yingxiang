@@ -21,6 +21,7 @@ interface AgentState {
   activeSession: ChatSession | null;
   isStreaming: boolean;
   pendingImage: string | null;
+  pendingTextReference: { title?: string; text: string } | null;
 
   // Multi-Agent Personas & Brainstorming
   activePersonaId: string | 'all';
@@ -37,6 +38,7 @@ interface AgentState {
   setFloatingPosition: (pos: { x: number; y: number }) => void;
   setFloatingSize: (size: { width: number; height: number }) => void;
   setPendingImage: (imgUrl: string | null) => void;
+  setPendingTextReference: (ref: { title?: string; text: string } | null) => void;
 
   loadSessions: () => Promise<void>;
   createSession: (title?: string) => Promise<string>;
@@ -74,6 +76,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   activeSession: null,
   isStreaming: false,
   pendingImage: null,
+  pendingTextReference: null,
 
   // Multi-Agent Personas & Brainstorming
   activePersonaId: 'all',
@@ -96,6 +99,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       },
     }),
   setPendingImage: (imgUrl) => set({ pendingImage: imgUrl, isSidecarOpen: true }),
+  setPendingTextReference: (ref) => set({ pendingTextReference: ref, isSidecarOpen: true }),
 
   loadSessions: async () => {
     try {
@@ -188,10 +192,14 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     if (!active) return;
 
     const userImg = state.pendingImage;
+    const textRef = state.pendingTextReference;
+    const composedContent = textRef?.text
+      ? (content.trim() ? `[引用文本「${textRef.title || '文本节点'}」]\n${textRef.text}\n\n${content}` : textRef.text)
+      : content;
     const userMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
       role: 'user',
-      content,
+      content: composedContent,
       imageUrl: userImg || undefined,
       timestamp: Date.now(),
     };
@@ -201,12 +209,13 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       ...active,
       messages: updatedMessages,
       updatedAt: Date.now(),
-      title: active.messages.length <= 1 ? content.slice(0, 16) || '新灵感对话' : active.title,
+      title: active.messages.length <= 1 ? composedContent.slice(0, 16) || '新灵感对话' : active.title,
     };
 
     set({
       activeSession: updatedSession,
       pendingImage: null,
+      pendingTextReference: null,
       isStreaming: true,
       sessions: state.sessions.map((s) => (s.id === active.id ? updatedSession : s)),
     });

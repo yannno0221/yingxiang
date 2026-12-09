@@ -60,9 +60,7 @@ describe('Collapsed node surface', () => {
     expect(textarea).toBeTruthy();
     expect(textarea.className).toContain('node-composer__prompt');
     expect(screen.getByRole('button', { name: /模型：/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /比例：/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /质量：/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /格式：/ })).toBeTruthy();
+    expect(screen.getByTestId('image-params-trigger')).toBeTruthy();
     // 旧的「参数」抽屉与云端/本地算力切换不再出现在节点浮层
     expect(screen.queryByRole('button', { name: '参数' })).toBeNull();
     expect(screen.queryByText(/算力执行引擎/)).toBeNull();

@@ -39,6 +39,7 @@ const ContextToolbarComponent: React.FC = () => {
   const cancelNodeAnnotation = useCanvasStore((s) => s.cancelNodeAnnotation);
   const activeAnnotationNodeId = useCanvasStore((s) => s.activeAnnotationNodeId);
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
+  const setPendingTextReference = useAgentStore((s) => s.setPendingTextReference);
   const flow = useReactFlow();
   const { toast } = useToast();
 
@@ -73,7 +74,81 @@ const ContextToolbarComponent: React.FC = () => {
 
 
 
-  if (!selectedNode || !selectedNode.data?.resultImageUrl) {
+  if (!selectedNode) {
+    return null;
+  }
+
+  // 文本节点选中工具栏：支持直接复制到剪贴板，或一键引用到灵感助手侧边栏
+  if (selectedNode.type === 'textNode') {
+    const zh = String((selectedNode.data as any)?.extractedPromptZh || '').trim();
+    const en = String((selectedNode.data as any)?.extractedPrompt || '').trim();
+    const rawPrompt = String((selectedNode.data as any)?.prompt || '').trim();
+    const textContent = zh && en ? `${zh}\n\n${en}` : (en || zh || rawPrompt);
+    const textScreenPos = flow.flowToScreenPosition({
+      x: selectedNode.position.x + ((selectedNode.data as any)?.width || 320) / 2,
+      y: selectedNode.position.y - 12,
+    });
+    const textViewport = {
+      width: typeof window !== 'undefined' ? window.innerWidth : 1440,
+      height: typeof window !== 'undefined' ? window.innerHeight : 900,
+    };
+    const { x: textLeft, y: textTop } = clampToolbarPosition(textScreenPos, toolbarSize, textViewport);
+
+    return (
+      <div
+        ref={toolbarRef}
+        data-testid="text-node-toolbar"
+        style={{
+          position: 'fixed',
+          left: `${textLeft}px`,
+          top: `${textTop}px`,
+          transform: 'translate(-50%, -100%)',
+        }}
+        className="z-50 pointer-events-auto flex w-max max-w-[calc(100vw-24px)] items-center justify-center gap-1 p-1.5 rounded-xl studio-node-toolbar animate-in fade-in zoom-in-95 duration-150 text-[13px] font-normal font-sans select-none"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            if (!textContent) {
+              toast('当前文本节点暂无内容', 'info');
+              return;
+            }
+            setPendingTextReference({ title: String(selectedNode.data?.title || '文本节点'), text: textContent });
+            toast('已将文本内容引用至助手侧边栏', 'info');
+          }}
+          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
+          title="将文本节点内容引用至助手侧边栏"
+        >
+          <MessageSquare className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
+          <span>Agent</span>
+        </button>
+        <button
+          type="button"
+          onClick={async () => {
+            if (!textContent) {
+              toast('当前文本节点暂无可复制内容', 'info');
+              return;
+            }
+            try {
+              await navigator.clipboard?.writeText(textContent);
+              setHasCopied(true);
+              setTimeout(() => setHasCopied(false), 1800);
+              toast('已复制文本内容到剪贴板', 'success');
+            } catch {
+              toast('复制失败，请手动选中复制', 'error');
+            }
+          }}
+          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
+          title="复制文本节点内容到剪贴板"
+        >
+          {hasCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />}
+          <span>{hasCopied ? '已复制' : '复制'}</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (!selectedNode.data?.resultImageUrl) {
     return null;
   }
 
@@ -145,19 +220,17 @@ const ContextToolbarComponent: React.FC = () => {
           top: `${toolbarTop}px`,
           transform: 'translate(-50%, -100%)',
         }}
-        className="z-50 pointer-events-auto flex w-max max-w-[calc(100vw-24px)] flex-wrap items-center justify-center gap-1 p-1.5 rounded-xl studio-node-toolbar animate-in fade-in zoom-in-95 duration-150 text-[13px] font-semibold font-sans select-none"
+        className="z-50 pointer-events-auto flex w-max max-w-[calc(100vw-24px)] flex-wrap items-center justify-center gap-1 p-1.5 rounded-xl studio-node-toolbar animate-in fade-in zoom-in-95 duration-150 text-[13px] font-normal font-sans select-none"
       >
-        {/* ↔️ 画幅外扩 (Outpaint) - 首要高能操作 */}
+        {/* ↔️ 画幅外扩 (Outpaint)：与其余操作统一按钮风格，无独立气泡或分隔线 */}
         <button
           onClick={handleOutpaint}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg studio-primary-action group"
+          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
           title="向右延伸生成扩图节点，可自定延展方向与画幅尺寸"
         >
-          <Maximize2 className="w-3.5 h-3.5 text-[var(--color-accent-ink)] group-hover:scale-110 transition-transform" />
+          <Maximize2 className="w-3.5 h-3.5 text-[var(--color-muted)] group-hover:text-[var(--color-ink)] transition-colors" />
           <span>扩图</span>
         </button>
-
-        <div className="w-px h-4 studio-divider mx-0.5" />
 
         {/* 区域标注 */}
         <button
@@ -169,7 +242,7 @@ const ContextToolbarComponent: React.FC = () => {
             const ok = startNodeAnnotation(selectedNode.id);
             if (ok) toast('直接在节点图片上涂画需要修改的区域', 'info');
           }}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg active:scale-[0.97] transition-colors group ${activeAnnotationNodeId === selectedNode.id ? 'studio-toolbar-button--active' : 'studio-toolbar-button'}`}
+          className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg active:scale-[0.97] transition-colors group leading-none ${activeAnnotationNodeId === selectedNode.id ? 'studio-toolbar-button--active' : 'studio-toolbar-button'}`}
           title="在所选节点中直接标注要修改的区域；确认后只建立节点，不自动生成"
         >
           <Paintbrush className={`w-3.5 h-3.5 ${activeAnnotationNodeId === selectedNode.id ? 'text-[var(--color-accent-ink)]' : 'text-[var(--color-muted)] group-hover:text-[var(--color-ink)]'}`} />
@@ -179,7 +252,7 @@ const ContextToolbarComponent: React.FC = () => {
         {/* 🌿 拉出演化节点 */}
         <button
           onClick={handleEvolve}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg studio-toolbar-button group"
+          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
           title="以此图为基础拉出图生图分支"
         >
           <GitBranch className="w-3.5 h-3.5 text-[var(--color-muted)] group-hover:text-[var(--color-ink)] transition-colors" />
@@ -189,7 +262,7 @@ const ContextToolbarComponent: React.FC = () => {
         {/* 🎨 提取色板 (Color Palette) */}
         <button
           onClick={() => setShowPalette(true)}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg studio-toolbar-button group"
+          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
           title="提取画面主导色板与色彩和弦"
         >
           <Palette className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
@@ -206,7 +279,7 @@ const ContextToolbarComponent: React.FC = () => {
               }
               setShowCompare(true);
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg studio-toolbar-button group"
+            className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
             title="拉出对比节点（卷帘门 / 不透明度切换）"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
@@ -219,7 +292,7 @@ const ContextToolbarComponent: React.FC = () => {
         {/* 📂 在文件夹中定位 */}
         <button
           onClick={handleRevealExplorer}
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg studio-toolbar-button group"
+          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
           title="在物理磁盘资源管理器中定位高亮选中"
         >
           <FolderOpen className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
@@ -229,17 +302,17 @@ const ContextToolbarComponent: React.FC = () => {
         {/* 💬 发送给 Agent */}
         <button
           onClick={handleSendToAgent}
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg studio-toolbar-button group"
+          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
           title="发送至右侧 Agent 进行画风分析与提示词反推"
         >
           <MessageSquare className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
           <span>Agent</span>
         </button>
 
-        {/* 📋 复制/保存 */}
+        {/* 📋 复制图片 */}
         <button
           onClick={handleCopyOrDownload}
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg studio-toolbar-button group"
+          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
           title="复制到剪贴板或另存为"
         >
           {hasCopied ? (
@@ -247,7 +320,7 @@ const ContextToolbarComponent: React.FC = () => {
           ) : (
             <Copy className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
           )}
-          <span>{hasCopied ? '已复制' : '保存'}</span>
+          <span>{hasCopied ? '已复制' : '复制'}</span>
         </button>
       </div>
 

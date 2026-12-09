@@ -42,7 +42,7 @@ if (!app.requestSingleInstanceLock()) {
         mainWindow.setTitleBarOverlay({
           color: isLight ? '#fcfcfd' : '#181a1f',
           symbolColor: isLight ? '#1f2329' : '#f3f4f6',
-          height: 40,
+          height: 48,
         });
       } catch {
         // Ignore on platforms where setTitleBarOverlay is unsupported.
@@ -123,7 +123,7 @@ async function createMainWindow() {
     titleBarOverlay: {
       color: '#181a1f',
       symbolColor: '#f3f4f6',
-      height: 40,
+      height: 48,
     },
     backgroundColor: '#101216',
     webPreferences: {

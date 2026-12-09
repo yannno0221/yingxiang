@@ -17,8 +17,8 @@
   --ink2: oklch(76% 0.008 250);
   --surf1: oklch(20% 0.009 250 / 0.96);
   --surf2: oklch(26% 0.011 250 / 0.96);
-  --rule0: oklch(80% 0.008 250 / 0.18);
-  --rule1: oklch(86% 0.006 250 / 0.36);
+  --rule0: oklch(80% 0.008 250 / 0.075);
+  --rule1: oklch(86% 0.006 250 / 0.135);
   --bg0: oklch(13.5% 0.007 250);
   --bg1: oklch(15.5% 0.007 250);
   --ph: #17191d;
@@ -46,8 +46,8 @@
   --color-cool: oklch(77% 0.012 250); --color-cool-soft: oklch(29% 0.006 250);
   --color-ok: oklch(80% 0.012 250); --color-ok-soft: oklch(24.5% 0.006 250);
   --color-bad: oklch(74% 0.02 27); --color-bad-soft: oklch(24.5% 0.012 25);
-  --wallpaper-veil: oklch(15% 0.01 250 / 0.12);
-  --wallpaper-grid: oklch(84% 0.008 250 / 0.09);
+  --wallpaper-veil: oklch(15% 0.01 250 / 0.1);
+  --wallpaper-grid: oklch(84% 0.008 250 / 0.035);
   --color-scrollbar: oklch(78% 0.008 250 / 0.24);
   --color-scrollbar-hover: oklch(89% 0.006 250 / 0.38);
   --color-edge: oklch(90% 0.004 250 / 0.72);
@@ -61,10 +61,14 @@
   --color-toolbar: var(--surf1); --color-toolbar-hover: var(--surf2); --color-toolbar-rule: var(--rule0); --color-toolbar-ink: var(--ink0);
   --color-guide: oklch(88% 0.018 250); --color-guide-glow: oklch(84% 0.012 250 / 0.28); --color-guide-surface: var(--surf1); --color-guide-ink: var(--ink0);
   --color-selection: var(--ink0); --color-selection-surface: oklch(25% 0.008 250); --color-selection-glow: transparent;
-  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif; --font-body: var(--font-display);
-  --font-outlier: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --font-display: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-body: var(--font-display);
+  --font-outlier: var(--font-display);
   --radius-card: var(--r2); --radius-pill: var(--r1); --rule-hair: 1px;
   --shadow-card: none;
+  --shadow-float-low: 0 8px 28px -6px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.14);
+  --shadow-float-mid: 0 16px 44px -8px rgba(0, 0, 0, 0.38), 0 4px 14px rgba(0, 0, 0, 0.18);
+  --shadow-float-high: 0 24px 60px -10px rgba(0, 0, 0, 0.48), 0 8px 22px rgba(0, 0, 0, 0.22);
   --tracking-display: -0.03em; --display-weight: 600;
 }
 
@@ -76,8 +80,8 @@
   --ink2: oklch(45% 0.012 250);
   --surf1: oklch(100% 0 0 / 0.97);
   --surf2: oklch(93% 0.005 250);
-  --rule0: oklch(24% 0.01 250 / 0.16);
-  --rule1: oklch(24% 0.01 250 / 0.3);
+  --rule0: oklch(24% 0.01 250 / 0.07);
+  --rule1: oklch(24% 0.01 250 / 0.115);
   --bg0: oklch(96.5% 0.004 250);
   --bg1: oklch(99% 0.002 250);
   --ph: oklch(89% 0.006 250);
@@ -95,11 +99,14 @@
   --color-cool: oklch(40% 0.012 250); --color-cool-soft: oklch(91% 0.006 250);
   --color-ok: oklch(38% 0.012 250); --color-ok-soft: oklch(92% 0.006 250);
   --color-bad: oklch(48% 0.03 27); --color-bad-soft: oklch(93% 0.012 25);
-  --wallpaper-dot: oklch(42% 0.02 250 / 0.22);
-  --wallpaper-grid: oklch(42% 0.02 250 / 0.14);
-  --wallpaper-scan: oklch(44% 0.012 250 / 0.1);
-  --wallpaper-orbit: oklch(38% 0.022 250 / 0.18);
-  --wallpaper-veil: oklch(98% 0.004 250 / 0.1);
+  --wallpaper-dot: oklch(42% 0.016 250 / 0.13);
+  --wallpaper-grid: oklch(42% 0.016 250 / 0.055);
+  --wallpaper-scan: oklch(44% 0.01 250 / 0.045);
+  --wallpaper-orbit: oklch(38% 0.016 250 / 0.065);
+  --wallpaper-veil: oklch(98% 0.004 250 / 0.08);
+  --shadow-float-low: 0 8px 26px -6px rgba(15, 23, 42, 0.07), 0 2px 8px rgba(15, 23, 42, 0.035);
+  --shadow-float-mid: 0 16px 40px -8px rgba(15, 23, 42, 0.10), 0 4px 14px rgba(15, 23, 42, 0.045);
+  --shadow-float-high: 0 24px 56px -10px rgba(15, 23, 42, 0.13), 0 8px 20px rgba(15, 23, 42, 0.055);
   --color-scrollbar: oklch(42% 0.008 250 / 0.24);
   --color-scrollbar-hover: oklch(33% 0.01 250 / 0.42);
   --color-edge: oklch(26% 0.012 250 / 0.78);
@@ -117,8 +124,8 @@
 
 
 [data-theme="dark"] {
-  --wallpaper-grid: oklch(84% 0.008 250 / 0.09);
-  --wallpaper-dot: oklch(84% 0.008 250 / 0.42);
-  --wallpaper-scan: oklch(92% 0.025 245 / 0.065);
-  --wallpaper-orbit: oklch(83% 0.01 250 / 0.13);
+  --wallpaper-grid: oklch(84% 0.008 250 / 0.035);
+  --wallpaper-dot: oklch(84% 0.008 250 / 0.14);
+  --wallpaper-scan: oklch(92% 0.02 245 / 0.025);
+  --wallpaper-orbit: oklch(83% 0.01 250 / 0.045);
 }

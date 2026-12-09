@@ -53,7 +53,7 @@ export const AppContent: React.FC = () => {
     if (!activeProjectId) {
       useAgentStore.getState().setSidecarOpen(false);
       if (typeof document !== 'undefined') {
-        document.documentElement.style.setProperty('--studio-toolbar-bottom', '40px');
+        document.documentElement.style.setProperty('--studio-toolbar-bottom', '48px');
       }
     }
   }, [activeProjectId]);
@@ -80,8 +80,8 @@ export const AppContent: React.FC = () => {
       {/* Shared Window Topbar across Dashboard and Canvas with browser-style open tabs */}
       <AppWindowTopbar />
 
-      {/* Main Viewport: Dashboard vs Infinite Canvas (offset beneath the 40px window topbar) */}
-      <div className="relative z-10 w-full h-full pt-[40px] flex overflow-hidden">
+      {/* Main Viewport: Dashboard vs Infinite Canvas (offset beneath the 48px window topbar) */}
+      <div className="relative z-10 w-full h-full pt-[48px] flex overflow-hidden">
         {activeProjectId ? <InfiniteCanvas /> : <ProjectDashboard />}
       </div>
 

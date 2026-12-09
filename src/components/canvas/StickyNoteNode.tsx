@@ -5,57 +5,12 @@ import { CanvasStickyNoteData, StickyNoteColor } from '../../types';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useToast } from '../common/Toast';
 
-const COLOR_THEMES: Record<
-  StickyNoteColor,
-  {
-    bg: string;
-    border: string;
-    text: string;
-    placeholder: string;
-    pill: string;
-    accent: string;
-  }
-> = {
-  amber: {
-    bg: 'bg-amber-950/80',
-    border: 'border-amber-500/50',
-    text: 'text-amber-100',
-    placeholder: 'placeholder-amber-400/40',
-    pill: 'bg-amber-500',
-    accent: 'text-amber-400',
-  },
-  emerald: {
-    bg: 'bg-emerald-950/80',
-    border: 'border-emerald-500/50',
-    text: 'text-emerald-100',
-    placeholder: 'placeholder-emerald-400/40',
-    pill: 'bg-emerald-500',
-    accent: 'text-emerald-400',
-  },
-  rose: {
-    bg: 'bg-rose-950/80',
-    border: 'border-rose-500/50',
-    text: 'text-rose-100',
-    placeholder: 'placeholder-rose-400/40',
-    pill: 'bg-rose-500',
-    accent: 'text-rose-400',
-  },
-  sky: {
-    bg: 'bg-sky-950/80',
-    border: 'border-sky-500/50',
-    text: 'text-sky-100',
-    placeholder: 'placeholder-sky-400/40',
-    pill: 'bg-sky-500',
-    accent: 'text-sky-400',
-  },
-  purple: {
-    bg: 'bg-purple-950/80',
-    border: 'border-purple-500/50',
-    text: 'text-purple-100',
-    placeholder: 'placeholder-purple-400/40',
-    pill: 'bg-purple-500',
-    accent: 'text-purple-400',
-  },
+const NOTE_ACCENTS: Record<StickyNoteColor, { dot: string; label: string }> = {
+  amber: { dot: '#d97706', label: '琥珀' },
+  emerald: { dot: '#059669', label: '翠绿' },
+  rose: { dot: '#e11d48', label: '玫瑰' },
+  sky: { dot: '#0284c7', label: '天蓝' },
+  purple: { dot: '#7c3aed', label: '暮紫' },
 };
 
 const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected }) => {
@@ -65,7 +20,7 @@ const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected 
   const { toast } = useToast();
 
   const currentColor: StickyNoteColor = (noteData.color as StickyNoteColor) || 'amber';
-  const theme = COLOR_THEMES[currentColor] || COLOR_THEMES.amber;
+  const accent = NOTE_ACCENTS[currentColor] || NOTE_ACCENTS.amber;
 
   const [title, setTitle] = useState(noteData.title || '灵感便签');
   const [content, setContent] = useState(noteData.content || '');
@@ -92,7 +47,7 @@ const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected 
       await navigator.clipboard.writeText(hex);
       setCopiedHex(hex);
       setTimeout(() => setCopiedHex(null), 1500);
-      toast(`📋 已复制色彩代码: ${hex}`, 'success');
+      toast(`已复制色彩代码: ${hex}`, 'success');
     } catch {
       toast('复制失败', 'error');
     }
@@ -100,86 +55,100 @@ const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected 
 
   return (
     <div
+      data-testid="sticky-note-card"
       style={{
         width: noteData.width || 280,
         minHeight: noteData.height || 220,
+        backgroundColor: `color-mix(in oklab, var(--surf1) 93%, ${accent.dot} 7%)`,
+        borderColor: selected ? 'var(--ink0)' : 'var(--rule0)',
+        boxShadow: 'var(--shadow-float-mid)',
       }}
-      className={`relative rounded-2xl backdrop-blur-xl border-2 transition-all shadow-2xl flex flex-col p-3.5 select-text ${
-        theme.bg
-      } ${theme.border} ${
-        selected ? 'studio-node--selected' : 'hover:border-white/30'
+      className={`sticky-note-card relative flex flex-col rounded-2xl border p-3.5 font-sans backdrop-blur-xl transition-colors select-text ${
+        selected ? 'studio-node--selected' : ''
       }`}
     >
       <NodeResizer
         isVisible={selected}
         minWidth={200}
         minHeight={150}
-        lineClassName="!border-white/40"
-        handleClassName="!w-2.5 !h-2.5 !bg-white !rounded-full"
+        lineClassName="!border-[var(--ink1)]"
+        handleClassName="!w-2.5 !h-2.5 !bg-[var(--ink0)] !rounded-full"
         onResize={(_, params) => {
           updateNodeData(id, { width: params.width, height: params.height }, false);
         }}
         onResizeEnd={() => useCanvasStore.getState().triggerAutoSave()}
       />
 
-      {/* Header bar */}
-      <div className="flex items-center justify-between pb-2 border-b border-white/10 mb-2 gap-2">
-        <div className="flex items-center gap-1.5 flex-1 min-w-0">
-          <StickyNote className={`w-3.5 h-3.5 shrink-0 ${theme.accent}`} />
+      {/* Unified Header bar */}
+      <div
+        style={{ borderColor: 'var(--rule0)' }}
+        className="mb-2 flex items-center justify-between gap-2 border-b pb-2"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <StickyNote className="h-3.5 w-3.5 shrink-0" style={{ color: accent.dot }} />
           <input
             type="text"
             value={title}
             onChange={handleTitleChange}
             onMouseDown={(e) => e.stopPropagation()}
             placeholder="便签标题..."
-            className={`w-full bg-transparent font-bold text-[13.5px] tracking-wide focus:outline-none truncate select-text nodrag nopan ${theme.text} ${theme.placeholder}`}
+            style={{ backgroundColor: 'transparent', borderColor: 'transparent', color: 'var(--ink0)' }}
+            className="sticky-note-input w-full truncate border-0 bg-transparent font-sans text-[13.5px] font-semibold tracking-normal focus:outline-none select-text nodrag nopan placeholder:text-[var(--ink2)]"
           />
         </div>
 
-        {/* Color picker pills */}
-        <div className="flex items-center gap-1 shrink-0">
-          {(Object.keys(COLOR_THEMES) as StickyNoteColor[]).map((c) => (
+        {/* Unified Color Dots & Delete */}
+        <div className="flex shrink-0 items-center gap-1">
+          {(Object.keys(NOTE_ACCENTS) as StickyNoteColor[]).map((c) => (
             <button
               key={c}
+              type="button"
               onClick={() => handleColorChange(c)}
-              className={`w-2.5 h-2.5 rounded-full transition-transform ${COLOR_THEMES[c].pill} ${
-                currentColor === c ? 'scale-125 ring-1 ring-white' : 'opacity-60 hover:opacity-100'
+              style={{ backgroundColor: NOTE_ACCENTS[c].dot }}
+              className={`h-2.5 w-2.5 rounded-full transition-transform ${
+                currentColor === c ? 'scale-125 ring-1 ring-[var(--ink0)]' : 'opacity-65 hover:opacity-100'
               }`}
-              title={`切换至 ${c} 颜色`}
+              title={`切换至${NOTE_ACCENTS[c].label}标记`}
+              aria-label={`切换至${NOTE_ACCENTS[c].label}标记`}
             />
           ))}
 
           <button
+            type="button"
             onClick={() => deleteNode(id)}
-            className="p-1 rounded-md text-white/40 hover:text-rose-300 hover:bg-rose-500/20 transition-colors ml-1"
+            className="ml-1 rounded-md p-1 text-[var(--ink2)] transition-colors hover:bg-[var(--color-bad-soft)] hover:text-[var(--color-bad)]"
             title="删除便签"
+            aria-label="删除便签"
           >
-            <Trash2 className="w-3 h-3" />
+            <Trash2 className="h-3 w-3" />
           </button>
         </div>
       </div>
 
       {/* Interactive Palette Swatch Ribbon if palette data is attached */}
       {noteData.palette && noteData.palette.length > 0 && (
-        <div className="mb-2 p-1.5 rounded-xl bg-black/30 border border-white/10 space-y-1.5">
-          <div className="flex items-center justify-between text-[12px] font-semibold text-white/70">
-            <span className="font-bold flex items-center gap-1">
-              <Palette className="w-3.5 h-3.5 text-neutral-300" />
+        <div
+          style={{ borderColor: 'var(--rule0)', backgroundColor: 'var(--surf2)' }}
+          className="mb-2 space-y-1.5 rounded-xl border p-1.5"
+        >
+          <div className="flex items-center justify-between text-[12px] font-medium text-[var(--ink1)]">
+            <span className="flex items-center gap-1">
+              <Palette className="h-3.5 w-3.5 text-[var(--ink2)]" />
               <span>色彩标尺萃取 ({noteData.palette.length}阶)</span>
             </span>
-            <span className="text-[11.5px] font-semibold text-white/50">点击色块复制 HEX</span>
+            <span className="text-[11px] font-normal text-[var(--ink2)]">点击色块复制 HEX</span>
           </div>
           <div className="flex gap-1 overflow-x-auto pb-0.5">
             {noteData.palette.map((c, idx) => (
               <div
                 key={idx}
                 onClick={() => handleCopyHex(c.hex)}
-                style={{ backgroundColor: c.hex }}
-                className="flex-1 min-w-[28px] h-6 rounded-md cursor-pointer hover:scale-110 transition-transform relative group flex items-center justify-center border border-white/10"
+                style={{ backgroundColor: c.hex, borderColor: 'var(--rule0)' }}
+                className="group relative flex h-6 min-w-[28px] flex-1 cursor-pointer items-center justify-center rounded-md border transition-transform hover:scale-110"
                 title={`${c.name} (${c.hex}): ${c.percentage}%`}
               >
                 {copiedHex === c.hex && (
-                  <Check className={`w-3 h-3 ${c.isDark ? 'text-white' : 'text-black'}`} />
+                  <Check className={`h-3 w-3 ${c.isDark ? 'text-white' : 'text-black'}`} />
                 )}
               </div>
             ))}
@@ -187,17 +156,21 @@ const StickyNoteNodeComponent: React.FC<NodeProps<any>> = ({ id, data, selected 
         </div>
       )}
 
-      {/* Content Textarea */}
+      {/* Unified Transparent Content Textarea */}
       <textarea
         value={content}
         onChange={handleContentChange}
         onMouseDown={(e) => e.stopPropagation()}
         placeholder="在此快速记录设计思路、色彩指引、待调整的提示词词组或评审批注..."
-        className={`w-full flex-1 bg-transparent resize-none focus:outline-none text-[13.5px] font-semibold leading-relaxed select-text nodrag nopan nowheel ${theme.text} ${theme.placeholder}`}
+        style={{ backgroundColor: 'transparent', borderColor: 'transparent', color: 'var(--ink0)' }}
+        className="sticky-note-textarea w-full flex-1 resize-none border-0 bg-transparent font-sans text-[13px] font-normal leading-relaxed focus:outline-none select-text nodrag nopan nowheel placeholder:text-[var(--ink2)]"
       />
 
-      {/* Footer subtle tag (sticky notes remain standalone) */}
-      <div className="flex items-center justify-between pt-2 mt-auto border-t border-white/5 text-[11.5px] font-semibold text-white/45 font-mono">
+      {/* Unified Footer */}
+      <div
+        style={{ borderColor: 'var(--rule0)' }}
+        className="mt-auto flex items-center justify-between border-t pt-2 font-sans text-[11.5px] font-normal text-[var(--ink2)]"
+      >
         <span>便签 · 独立批注</span>
         <span>{content.length} 字符</span>
       </div>

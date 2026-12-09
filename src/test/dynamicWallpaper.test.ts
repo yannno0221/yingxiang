@@ -41,7 +41,7 @@ describe('Dynamic Video Wallpaper & Appearance Settings', () => {
     expect(styles).toContain('radial-gradient(var(--wallpaper-dot) 1px, transparent 1.35px)');
     expect(styles).not.toContain('studio-orbit-drift');
     expect(styles).toContain('history-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr))');
-    expect(fs.readFileSync('src/tokens.css', 'utf8')).toContain('--wallpaper-dot: oklch(84% 0.008 250 / 0.42);');
+    expect(fs.readFileSync('src/tokens.css', 'utf8')).toContain('--wallpaper-dot: oklch(84% 0.008 250 / 0.14);');
   });
 
   it('applies and normalizes explicit light and dark theme modes', () => {

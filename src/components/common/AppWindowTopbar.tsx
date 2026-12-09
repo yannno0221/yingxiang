@@ -46,17 +46,17 @@ export const AppWindowTopbar: React.FC = () => {
         <nav
           aria-label="已打开画布窗口"
           data-testid="window-project-tabs"
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar py-1"
+          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar py-1"
         >
           <button
             type="button"
             onClick={handleReturnDashboard}
             data-testid="window-tab-dashboard"
             aria-current={activeProjectId === null ? 'page' : undefined}
-            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[12px] transition-colors ${
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-[12.5px] transition-colors ${
               activeProjectId === null
-                ? 'border-[var(--rule1)] bg-[var(--surf2)] font-semibold text-[var(--ink0)]'
-                : 'border-transparent bg-transparent font-medium text-[var(--ink2)] hover:bg-[var(--surf2)]/60 hover:text-[var(--ink0)]'
+                ? 'border-[var(--rule1)] bg-[var(--surf2)] font-medium text-[var(--ink0)]'
+                : 'border-transparent bg-transparent font-normal text-[var(--ink2)] hover:bg-[var(--surf2)]/60 hover:text-[var(--ink0)]'
             }`}
             title="回到项目大厅"
           >
@@ -72,7 +72,7 @@ export const AppWindowTopbar: React.FC = () => {
               <div
                 key={projectId}
                 data-testid={`window-tab-${projectId}`}
-                className={`group inline-flex h-7 max-w-[180px] shrink-0 items-center rounded-md border transition-colors ${
+                className={`group inline-flex h-8 min-w-[136px] max-w-[260px] shrink-0 items-center rounded-lg border transition-colors ${
                   isActive
                     ? 'border-[var(--rule1)] bg-[var(--surf2)] text-[var(--ink0)]'
                     : 'border-transparent bg-transparent text-[var(--ink2)] hover:bg-[var(--surf2)]/60 hover:text-[var(--ink0)]'
@@ -82,8 +82,8 @@ export const AppWindowTopbar: React.FC = () => {
                   type="button"
                   onClick={() => void switchProjectTab(projectId)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex h-full min-w-0 flex-1 items-center truncate pl-2.5 pr-1 text-left text-[12px] ${
-                    isActive ? 'font-semibold' : 'font-medium'
+                  className={`flex h-full min-w-0 flex-1 items-center truncate pl-3.5 pr-1.5 text-left text-[12.5px] ${
+                    isActive ? 'font-medium' : 'font-normal'
                   }`}
                   title={title}
                 >
@@ -97,7 +97,7 @@ export const AppWindowTopbar: React.FC = () => {
                     event.stopPropagation();
                     void closeProjectTab(projectId);
                   }}
-                  className="mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded text-[var(--ink2)] opacity-70 transition-colors hover:bg-[var(--color-paper-3)] hover:text-[var(--ink0)] hover:opacity-100"
+                  className="mr-1.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--ink2)] opacity-70 transition-colors hover:bg-[var(--color-paper-3)] hover:text-[var(--ink0)] hover:opacity-100"
                   title={`关闭 ${title}`}
                 >
                   <X className="h-3 w-3" />
@@ -114,7 +114,7 @@ export const AppWindowTopbar: React.FC = () => {
         <button
           type="button"
           onClick={() => setSettingsOpen(true, 'api')}
-          className="flex h-8 items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-2)] px-2.5 text-[11px] font-medium text-[var(--color-ink-2)] transition-colors duration-150 hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+          className="flex h-8 items-center gap-1.5 rounded-md border border-[var(--rule0)] bg-[var(--color-paper-2)] px-2.5 text-[12px] font-normal text-[var(--color-ink-2)] transition-colors duration-150 hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
           title="换肤与模型服务配置"
         >
           <Settings className="h-3.5 w-3.5 text-[var(--color-muted)]" />

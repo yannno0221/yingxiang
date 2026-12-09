@@ -28,7 +28,7 @@ describe('terminal-canvas redesign fidelity', () => {
     expect(css).toContain('.dashboard-project-card__thumb-wrap::before');
     expect(css).toContain('var(--card-angle, 0deg)');
     expect(css).toContain('filter: none');
-    expect(css).toContain('box-shadow: none !important');
+    expect(css).toContain('var(--shadow-float-mid)');
     expect(css).toContain('border-radius: var(--r3) !important');
     expect(css).toContain('dashboard-theme-wipe 480ms');
     expect(fs.readFileSync('src/components/common/ThemeToggleButton.tsx', 'utf8')).toContain('flushSync');
@@ -37,8 +37,10 @@ describe('terminal-canvas redesign fidelity', () => {
     expect(canvasHeader).toContain('<BrandMark');
     expect(canvasHeader).not.toContain('导出海报');
     expect(canvasHeader).not.toContain('宏模板');
+    expect(canvasHeader).not.toContain('新建生图框');
+    expect(canvasHeader).not.toContain('>大厅<');
     expect(canvasHeader).not.toContain('{nodeCount} 节点');
-    expect(sidecar).toContain('<BrandMark');
+    expect(sidecar).toContain('输入 @ 可引用图片节点');
     expect(imageNode).not.toContain('object-contain ${aspectStyle}');
   });
 

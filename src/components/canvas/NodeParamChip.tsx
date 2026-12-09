@@ -17,6 +17,8 @@ interface NodeParamChipProps {
   popoverClassName?: string;
   /** 内容区无障碍标签，默认与 label 相同 */
   contentLabel?: string;
+  /** 仅隐藏可见前缀标签，保留无障碍名称 */
+  hideLabel?: boolean;
   children: React.ReactNode;
 }
 
@@ -33,6 +35,7 @@ export const NodeParamChip: React.FC<NodeParamChipProps> = ({
   className = '',
   popoverClassName = '',
   contentLabel,
+  hideLabel = false,
   children,
 }) => {
   const [open, setOpen] = useState(false);
@@ -65,7 +68,7 @@ export const NodeParamChip: React.FC<NodeParamChipProps> = ({
         onClick={() => setOpen((previous) => !previous)}
         className={`node-param-chip__trigger ${open ? 'is-open' : ''}`}
       >
-        <span className="node-param-chip__label">{label}</span>
+        {!hideLabel && label && <span className="node-param-chip__label">{label}</span>}
         <span className="node-param-chip__value">{value}</span>
         <ChevronDown className={`node-param-chip__caret ${open ? 'is-open' : ''}`} aria-hidden="true" />
       </button>

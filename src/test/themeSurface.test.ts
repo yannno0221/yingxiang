@@ -5,7 +5,7 @@ describe('dual theme semantic surface system', () => {
   it('keeps light wallpaper tokens after the dark fallback block', () => {
     const tokens = fs.readFileSync('src/tokens.css', 'utf8');
     expect(tokens.indexOf('[data-theme="light"]')).toBeLessThan(tokens.indexOf('[data-theme="dark"]'));
-    expect(tokens).toContain('--wallpaper-dot: oklch(42% 0.02 250 / 0.22);');
+    expect(tokens).toContain('--wallpaper-dot: oklch(42% 0.016 250 / 0.13);');
   });
 
   it('uses shared semantic surfaces for sidecar, node toolbar and smart guides', () => {

@@ -2,15 +2,14 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import { createPortal } from 'react-dom';
 import { Handle, Position, useViewport } from '@xyflow/react';
 import {
-  RefreshCw,
   Trash2,
   AlertTriangle,
   ArrowRight,
   Square,
   Copy,
   Check,
+  Send,
 } from 'lucide-react';
-import { BrandMark } from '../common/BrandMark';
 import { CanvasTextNodeData } from '../../types';
 import { useCanvasStore, TEXT_REVERSE_DEFAULT_PROMPT } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -388,28 +387,19 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
                 })} />
               </NodeParamChip>
 
-              {/* 右下角：生成模块 */}
+              {/* 右下角：图标发送按钮 */}
               <button
                 type="button"
                 data-testid="text-node-run"
+                aria-label={isGenerating ? '停止' : hasRun || resultText ? '重新生成' : '生成'}
+                title={isGenerating ? '停止' : hasRun || resultText ? '重新生成' : '运行节点'}
                 onClick={() => void runNode()}
-                className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 text-[13px] font-bold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                className="flex h-8 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
               >
                 {isGenerating ? (
-                  <>
-                    <Square className="h-3 w-3 fill-current" />
-                    <span>停止</span>
-                  </>
-                ) : hasRun || resultText ? (
-                  <>
-                    <RefreshCw className="h-3 w-3" />
-                    <span>重新生成</span>
-                  </>
+                  <Square className="h-3.5 w-3.5 fill-current" />
                 ) : (
-                  <>
-                    <BrandMark className="h-3.5 w-3.5 shrink-0" />
-                    <span>生成</span>
-                  </>
+                  <Send className="h-3.5 w-3.5" />
                 )}
               </button>
             </div>

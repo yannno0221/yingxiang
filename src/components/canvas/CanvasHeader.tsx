@@ -1,8 +1,6 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
-  ArrowLeft,
-  Plus,
   PanelRightClose,
   PanelRightOpen,
   Download,
@@ -32,8 +30,6 @@ import { getStudioUiScale } from '../../services/responsiveUi';
 
 const CanvasHeaderComponent: React.FC = () => {
   const activeProject = useProjectStore((s) => s.activeProject);
-  const closeProject = useProjectStore((s) => s.closeProject);
-  const addNode = useCanvasStore((s) => s.addNode);
 
   const isSpacePanning = useCanvasStore((s) => s.isSpacePanning);
   const exportProjectAsJson = useCanvasStore((s) => s.exportProjectAsJson);
@@ -78,7 +74,7 @@ const CanvasHeaderComponent: React.FC = () => {
       const availableWidth = Math.max(1, header.clientWidth - 20);
       const scale = Math.min(1, getStudioUiScale(availableWidth, naturalContentWidth) || 1);
       content.style.transform = scale < 0.999 ? `scale(${scale})` : '';
-      document.documentElement.style.setProperty('--studio-toolbar-bottom', '80px');
+      document.documentElement.style.setProperty('--studio-toolbar-bottom', '88px');
     };
 
     updateToolbarLayout();
@@ -103,14 +99,6 @@ const CanvasHeaderComponent: React.FC = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
-
-  const handleAddNewFrame = () => {
-    addNode({
-      x: 350 + Math.random() * 80,
-      y: 180 + Math.random() * 80,
-      prompt: '',
-    });
-  };
 
   const handleExportJson = async () => {
     try {
@@ -168,20 +156,10 @@ const CanvasHeaderComponent: React.FC = () => {
 
   return (
     <>
-      <header ref={headerRef} className="canvas-header z-40 flex items-center pointer-events-auto font-sans text-[13px] font-semibold">
+      <header ref={headerRef} className="canvas-header z-40 flex items-center pointer-events-auto font-sans text-[13px] font-normal">
         <div ref={contentRef} className="canvas-header__content">
         {/* Left Console Group */}
         <div ref={primaryGroupRef} className="canvas-header__group flex w-max shrink-0 items-center gap-2 pointer-events-auto">
-          {/* Back Button */}
-          <button
-            onClick={() => { useAgentStore.getState().setSidecarOpen(false); closeProject(); }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2)] hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-ink)] font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-            title="返回项目大厅"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-[var(--color-muted)]" />
-            <span>大厅</span>
-          </button>
-
           {/* History Gallery Modal Toggle */}
           <button
             onClick={() => setShowGalleryModal((open) => !open)}
@@ -189,7 +167,7 @@ const CanvasHeaderComponent: React.FC = () => {
             title={showGalleryModal ? '关闭历史图库侧栏' : '打开左侧历史图库侧栏'}
           >
             <Images className="w-3.5 h-3.5 text-[var(--color-muted)]" />
-            <span className="hidden sm:inline font-semibold">历史图库</span>
+            <span className="hidden sm:inline font-normal">历史图库</span>
           </button>
 
           {/* Quick Search */}
@@ -199,8 +177,8 @@ const CanvasHeaderComponent: React.FC = () => {
             title={`搜索节点与提示词 (${shortcutLabel(bindings, 'search')})`}
           >
             <Search className="w-3.5 h-3.5 text-[var(--color-muted)]" />
-            <span className="hidden md:inline font-semibold">搜索</span>
-            <kbd className="hidden sm:inline-flex text-[11.5px] font-mono font-semibold px-1.5 py-0.2 rounded bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)]">
+            <span className="hidden md:inline font-normal">搜索</span>
+            <kbd className="hidden sm:inline-flex text-[11px] font-normal px-1.5 py-0.2 rounded bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)]">
               {shortcutLabel(bindings, 'search')}
             </kbd>
           </button>
@@ -234,16 +212,6 @@ const CanvasHeaderComponent: React.FC = () => {
 
         {/* Right Creation & Tool Group */}
         <div ref={toolsGroupRef} className="canvas-header__group canvas-header__group--tools flex w-max shrink-0 items-center gap-2 pointer-events-auto">
-          {/* Primary Action: Add Frame */}
-          <button
-            onClick={handleAddNewFrame}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-black font-bold transition-colors duration-150 hover:bg-neutral-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-white shadow-sm"
-            title="在画布上放置一个新生图框"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>新建生图框</span>
-          </button>
-
           {/* Unified Pointer & Space Pan Indicator Pill */}
           <div
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-colors duration-150 select-none ${
@@ -258,14 +226,14 @@ const CanvasHeaderComponent: React.FC = () => {
             ) : (
               <MousePointer2 className="w-3.5 h-3.5 text-[var(--color-muted)]" />
             )}
-            <span className={`text-[12.5px] font-semibold ${isSpacePanning ? 'text-black font-bold' : 'text-[var(--color-ink-2)]'}`}>
+            <span className={`text-[12.5px] ${isSpacePanning ? 'text-black font-medium' : 'font-normal text-[var(--color-ink-2)]'}`}>
               {isSpacePanning ? '漫游中' : '框选'}
             </span>
             <span className={`w-px h-3 ${isSpacePanning ? 'bg-black/20' : 'bg-white/10'}`} />
             <kbd
-              className={`text-[11.5px] font-mono font-semibold px-1.5 py-0.2 rounded border transition-colors ${
+              className={`text-[11px] font-normal px-1.5 py-0.2 rounded border transition-colors ${
                 isSpacePanning
-                  ? 'bg-black text-white border-black font-bold'
+                  ? 'bg-black text-white border-black font-medium'
                   : 'bg-black/40 text-[var(--color-muted)] border-white/10'
               }`}
             >
@@ -289,11 +257,11 @@ const CanvasHeaderComponent: React.FC = () => {
 
             <button
               onClick={handleCycleEdgeType}
-              className="flex items-center gap-1 px-1.5 py-0.5 text-[12px] font-mono font-semibold text-[var(--color-muted)] hover:text-white transition-colors"
+              className="flex items-center gap-1 px-1.5 py-0.5 text-[12px] font-normal text-[var(--color-muted)] hover:text-white transition-colors"
               title={`连线形态：${canvasEdgeType === 'smoothstep' ? '折线' : canvasEdgeType === 'bezier' ? '曲线' : '直线'} (点击切换)`}
             >
               <Route className="w-3.5 h-3.5 text-[var(--color-muted)]" />
-              <span className="hidden xl:inline text-[12px] font-semibold">
+              <span className="hidden xl:inline text-[12px] font-normal">
                 {canvasEdgeType === 'smoothstep' ? '折线' : canvasEdgeType === 'bezier' ? '曲线' : '直线'}
               </span>
             </button>
@@ -338,7 +306,7 @@ const CanvasHeaderComponent: React.FC = () => {
             title="打开本地生成图片磁盘落盘目录 (Windows 资源管理器)"
           >
             <Folder className="w-3.5 h-3.5 text-[var(--color-muted)]" />
-            <span className="hidden sm:inline font-semibold">物理目录</span>
+            <span className="hidden sm:inline font-normal">物理目录</span>
           </button>
 
           {/* Sidecar Toggle */}
@@ -352,7 +320,7 @@ const CanvasHeaderComponent: React.FC = () => {
             title={`${isSidecarOpen ? '折叠灵感助手' : '展开灵感助手'} (${shortcutLabel(bindings, 'assistant')})`}
           >
             <BrandMark className={`w-3.5 h-3.5 shrink-0 ${isSidecarOpen ? 'text-[var(--color-accent-ink)]' : 'text-[var(--color-muted)]'}`} />
-            <span className="hidden md:inline font-semibold">助手</span>
+            <span className="hidden md:inline font-normal">助手</span>
             {isSidecarOpen ? (
               <PanelRightClose className="w-3.5 h-3.5" />
             ) : (

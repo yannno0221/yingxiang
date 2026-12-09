@@ -25,29 +25,27 @@ describe('ImageNode model capability controls', () => {
     useCanvasStore.setState({ nodes: [node], edges: [], selectedNodeId: node.id, selectedNodeIds: [node.id] });
   });
 
-  it('exposes the four parameter modules and keeps the primary action visible', () => {
+  it('exposes model selector, unified image-params control, and icon-only generate action', () => {
     const { container } = render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
     expect(fs.readFileSync('src/components/canvas/ImageNode.tsx', 'utf8')).toContain('studio-node--selected');
     expect(container.firstElementChild).toHaveClass('studio-node--selected');
 
-    expect(screen.getByRole('button', { name: /模型：/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /比例：/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /质量：/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /格式：/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /vendor\/image-preview/ })).toBeTruthy();
+    expect(screen.getByTestId('image-params-trigger')).toBeTruthy();
     expect(screen.getByRole('button', { name: /立即生成/ })).toHaveClass('image-generation-primary-action');
-    expect(screen.queryByRole('button', { name: '参数' })).toBeNull();
-    expect(screen.queryByText(/输出分辨率/)).toBeNull();
+    expect(screen.getByRole('button', { name: '翻译提示词' })).toBeTruthy();
     expect(screen.queryByText(/算力执行引擎/)).toBeNull();
   });
 
-  it('opens the ratio list as a three-column, upward picker', () => {
+  it('opens the unified image-params popover with three-column ratio grid and other params', () => {
     render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
-    fireEvent.click(screen.getByRole('button', { name: /比例：/ }));
+    fireEvent.click(screen.getByTestId('image-params-trigger'));
+    const popover = screen.getByTestId('image-params-popover');
     const list = screen.getByRole('listbox', { name: '图片比例' });
     const grid = list.querySelector('.node-param-grid--three');
     expect(grid).toBeTruthy();
     expect(grid?.children.length).toBe(9);
-    expect(list.className).toContain('node-param-popover');
+    expect(popover.className).toContain('node-param-popover');
   });
 
   it('loads finished full-resolution images lazily and decodes them asynchronously', () => {
@@ -58,7 +56,7 @@ describe('ImageNode model capability controls', () => {
     expect(image).toHaveAttribute('decoding', 'async');
   });
 
-  it('shows ordered reference images without unverified role or weight controls', () => {
+  it('shows ordered compact reference thumbnails without text labels or unverified role controls', () => {
     const referenceData = {
       ...node.data,
       params: {
@@ -72,24 +70,23 @@ describe('ImageNode model capability controls', () => {
     };
     useCanvasStore.setState({ nodes: [{ ...node, data: referenceData } as any], edges: [], selectedNodeId: node.id, selectedNodeIds: [node.id] });
     render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={referenceData} selected /></ReactFlowProvider></ToastProvider>);
-    expect(screen.getByText('图一')).toBeTruthy();
-    expect(screen.getByText('图二')).toBeTruthy();
-    expect(screen.getByText('主体图')).toBeTruthy();
-    expect(screen.getByText('场景图')).toBeTruthy();
+    expect(screen.getByText('1')).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
+    expect(screen.queryByText('图一')).toBeNull();
+    expect(screen.queryByText('主体图')).toBeNull();
     expect(screen.queryByText(/角色:/)).toBeNull();
     expect(document.querySelector('input[type="range"]')).toBeNull();
   });
 
-  it('shows model-declared formats and qualities and persists selections', () => {
+  it('shows model-declared formats and qualities inside image-params popover and persists selections', () => {
     const view = render(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={node.data} selected /></ReactFlowProvider></ToastProvider>);
 
-    fireEvent.click(screen.getByRole('button', { name: /质量：/ }));
+    fireEvent.click(screen.getByTestId('image-params-trigger'));
     const mediumOption = screen.getByRole('option', { name: 'MEDIUM' });
     expect(mediumOption).toBeTruthy();
     fireEvent.click(mediumOption);
     expect(useCanvasStore.getState().nodes.find((item) => item.id === node.id)?.data.params.quality).toBe('medium');
 
-    fireEvent.click(screen.getByRole('button', { name: /格式：/ }));
     const avifOption = screen.getByRole('option', { name: 'AVIF' });
     expect(avifOption).toBeTruthy();
     const formatList = screen.getByRole('listbox', { name: '图片格式' });
@@ -99,7 +96,7 @@ describe('ImageNode model capability controls', () => {
 
     const updated = useCanvasStore.getState().nodes.find((item) => item.id === node.id);
     view.rerender(<ToastProvider><ReactFlowProvider><ImageNode id={node.id} data={updated!.data} selected /></ReactFlowProvider></ToastProvider>);
-    expect(screen.getByRole('button', { name: /格式：AVIF/ })).toBeTruthy();
+    expect(screen.getByTestId('image-params-trigger').textContent).toContain('AVIF');
     expect(updated?.data.params.outputFormat).toBe('avif');
   });
 });

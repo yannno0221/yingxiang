@@ -3,7 +3,6 @@ import { CanvasImage } from '../common/CanvasImage';
 import { createPortal } from 'react-dom';
 import { Handle, Position, useViewport } from '@xyflow/react';
 import {
-  RefreshCw,
   Trash2,
   AlertTriangle,
   ImageIcon,
@@ -22,6 +21,9 @@ import {
   Eraser,
   Undo2,
   RotateCcw,
+  Languages,
+  Send,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { BrandMark } from '../common/BrandMark';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat, ImageResolution } from '../../types';
@@ -41,6 +43,38 @@ import { PromptMatrixService } from '../../services/promptMatrix';
 import { MatrixModal } from './MatrixModal';
 import { NodeParamChip, NodeParamOption } from './NodeParamChip';
 import { useToast } from '../common/Toast';
+
+const RATIO_NUMERIC: Record<AspectRatio, number> = {
+  auto: 1,
+  '1:1': 1,
+  '16:9': 16 / 9,
+  '9:16': 9 / 16,
+  '4:3': 4 / 3,
+  '3:4': 3 / 4,
+  '3:2': 3 / 2,
+  '2:3': 2 / 3,
+  '21:9': 21 / 9,
+};
+
+function computeImageNodeSize(
+  aspectRatio: AspectRatio,
+  naturalSize?: { width: number; height: number } | null
+): { width: number; height: number } {
+  const naturalRatio = naturalSize && naturalSize.height > 0 ? naturalSize.width / naturalSize.height : 1;
+  const ratio = aspectRatio === 'auto' ? naturalRatio : (RATIO_NUMERIC[aspectRatio] || naturalRatio || 1);
+  const targetArea = 144_000;
+  let width = Math.round(Math.sqrt(targetArea * ratio));
+  let height = Math.round(Math.sqrt(targetArea / ratio));
+  if (width > 560) {
+    width = 560;
+    height = Math.round(width / ratio);
+  } else if (width < 240) {
+    width = 240;
+    height = Math.round(width / ratio);
+  }
+  height = Math.min(560, Math.max(200, height));
+  return { width, height };
+}
 
 const RATIO_OPTIONS: { label: string; value: AspectRatio; title: string }[] = [
   { label: 'AUTO', value: 'auto', title: '模型自定比例' },
@@ -582,6 +616,35 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const [showMotionModal, setShowMotionModal] = useState(false);
   const [showMatrixModal, setShowMatrixModal] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
+  const [showParamsPopover, setShowParamsPopover] = useState(false);
+  const [showTranslateMenu, setShowTranslateMenu] = useState(false);
+  const paramsChipRef = useRef<HTMLDivElement>(null);
+  const translateChipRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showParamsPopover && !showTranslateMenu) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (showParamsPopover && paramsChipRef.current && !paramsChipRef.current.contains(target)) {
+        setShowParamsPopover(false);
+      }
+      if (showTranslateMenu && translateChipRef.current && !translateChipRef.current.contains(target)) {
+        setShowTranslateMenu(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowParamsPopover(false);
+        setShowTranslateMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [showParamsPopover, showTranslateMenu]);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
   const [imageError, setImageError] = useState(false);
   // 画布上展示真实像素尺寸（加载后回填）
@@ -655,22 +718,11 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     modelCapabilities,
   });
 
-  // 节点宽度跟随图片真实比例：以「高 460px」为基准换算，再夹到可读区间
-  const nodeWidth = useMemo(() => {
-    const ratio = imageSize && imageSize.height > 0 ? imageSize.width / imageSize.height : 1;
-    const raw = 460 * ratio;
-    if (!Number.isFinite(raw) || raw <= 0) return 420;
-    return Math.round(Math.min(620, Math.max(240, raw)));
-  }, [imageSize]);
-
-  let aspectStyle = 'aspect-square';
-  if (effectiveRatio === '16:9') aspectStyle = 'aspect-video';
-  if (effectiveRatio === '9:16') aspectStyle = 'aspect-[9/16]';
-  if (effectiveRatio === '4:3') aspectStyle = 'aspect-[4/3]';
-  if (effectiveRatio === '3:4') aspectStyle = 'aspect-[3/4]';
-  if (effectiveRatio === '3:2') aspectStyle = 'aspect-[3/2]';
-  if (effectiveRatio === '2:3') aspectStyle = 'aspect-[2/3]';
-  if (effectiveRatio === '21:9') aspectStyle = 'aspect-[21/9]';
+  // 画布节点统一尺度规范：同比例图片与空白节点保持完全一致的几何尺寸，仅当比例改变时变化形状
+  const { width: nodeWidth, height: nodeHeight } = useMemo(
+    () => computeImageNodeSize(effectiveRatio, imageSize),
+    [effectiveRatio, imageSize]
+  );
 
   const ratioLabel = effectiveRatio === 'auto'
     ? (imageSize ? `${imageSize.width}×${imageSize.height}` : 'AUTO')
@@ -681,8 +733,6 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     : (resolutionOptions[0] || 'auto')) as ImageResolution;
   const resolutionLabel = activeResolution === 'auto' ? 'AUTO' : activeResolution;
   const formatLabel = nodeData.params.outputFormat === 'auto' ? 'AUTO' : effectiveFormat.toUpperCase();
-  // 图片格式固定单行排列：根据当前模型支持的格式数计算弹出面板宽度。
-  const formatChipWidth = Math.min(360, Math.max(204, (formatOptions.length + 1) * 52 + 16));
 
   // 参数面板贴在节点下沿 +22px（UI-REDESIGN 3），平移/缩放时跟随重算。
   const viewport = useViewport();
@@ -695,7 +745,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
       const panel = composerRef.current;
       if (!node || !panel) return;
       const rect = node.getBoundingClientRect();
-      const width = panel.offsetWidth || 540;
+      const width = panel.offsetWidth || 600;
       const height = panel.offsetHeight || 280;
       let top = rect.bottom + 22;
       if (top + height > window.innerHeight - 12) top = Math.max(48, rect.top - height - 22);
@@ -780,7 +830,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           </span>
         )}
         <span
-          className="node-header-pill__meta shrink-0 font-mono text-[12.5px] font-bold"
+          className="node-header-pill__meta shrink-0 font-sans text-[12px] font-medium"
           title={imageSize ? `画幅比例 ${ratioLabel} · ${imageSize.width} × ${imageSize.height}` : '画幅比例'}
         >
           {ratioLabel}
@@ -828,7 +878,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   </div>
                 </div>
               ) : imageError ? (
-                <div className={`w-full flex flex-col items-center justify-center p-6 text-center gap-2.5 bg-neutral-950/90 border border-neutral-700/50 rounded-lg ${aspectStyle}`}>
+                <div style={{ height: nodeHeight }} className="w-full flex flex-col items-center justify-center p-6 text-center gap-2.5 bg-neutral-950/90 border border-neutral-700/50 rounded-lg">
                   <AlertTriangle className="w-6 h-6 text-amber-400" />
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-neutral-200">图像未能正常显示</p>
@@ -867,16 +917,17 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   alt={nodeData.params.prompt}
                   loading="lazy"
                   decoding="async"
-                  className="block h-auto w-full"
+                  style={{ height: nodeHeight }}
+                  className="block w-full object-cover"
                   onLoad={(event) => {
                     const img = event.currentTarget as HTMLImageElement;
                     if (img.naturalWidth && img.naturalHeight) {
-                      setImageSize({ width: img.naturalWidth, height: img.naturalHeight });
-                      const ratio = img.naturalWidth / img.naturalHeight;
-                      const nextWidth = Math.round(Math.min(620, Math.max(240, 460 * ratio)));
-                      const nextHeight = Math.round(nextWidth / ratio) + 48;
-                      if (nextWidth !== nodeData.width || nextHeight !== nodeData.height) {
-                        useCanvasStore.getState().updateNodeData(id, { width: nextWidth, height: nextHeight });
+                      const natural = { width: img.naturalWidth, height: img.naturalHeight };
+                      setImageSize(natural);
+                      const unified = computeImageNodeSize(effectiveRatio, natural);
+                      const storedHeight = unified.height + 48;
+                      if (unified.width !== nodeData.width || storedHeight !== nodeData.height) {
+                        useCanvasStore.getState().updateNodeData(id, { width: unified.width, height: storedHeight });
                       }
                     }
                   }}
@@ -953,7 +1004,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
             </div>
               ) : nodeData.status === 'generating' ? (
             <div
-              className={`node-image-body w-full rounded-lg bg-[var(--color-paper-3)] border border-[var(--color-rule)] flex flex-col items-center justify-center p-6 gap-3 ${aspectStyle}`}
+              style={{ height: nodeHeight }}
+              className="node-image-body w-full rounded-lg bg-[var(--color-paper-3)] border border-[var(--rule0)] flex flex-col items-center justify-center p-6 gap-3"
             >
               <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule)] border-t-white animate-spin" />
               <div className="text-center space-y-1 px-4">
@@ -969,15 +1021,22 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               </div>
             </div>
           ) : nodeData.status === 'error' ? (
-            <div className="node-image-body p-3.5 rounded-lg bg-[var(--color-bad-soft)] border border-[var(--color-bad)]/30 flex flex-col items-center text-center gap-1.5">
+            <div
+              style={{ height: nodeHeight }}
+              className="node-image-body p-3.5 rounded-lg bg-[var(--color-bad-soft)] border border-[var(--color-bad)]/30 flex flex-col items-center justify-center text-center gap-1.5"
+            >
               <AlertTriangle className="w-5 h-5 text-[var(--color-bad)]" />
-              <p className="text-[13px] text-[var(--color-bad)] font-bold">生成遇到异常</p>
-              <p className="text-[12px] font-semibold text-[var(--color-muted)] max-w-xs">{nodeData.error}</p>
+              <p className="text-[13px] text-[var(--color-bad)] font-semibold">生成遇到异常</p>
+              <p className="text-[12px] font-normal text-[var(--color-muted)] max-w-xs">{nodeData.error}</p>
             </div>
           ) : (
-            <div className="node-image-body flex min-h-[260px] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--color-rule-2)] bg-[var(--color-paper-2)] p-6 text-center">
+            <div
+              style={{ height: nodeHeight }}
+              data-testid="blank-image-node-body"
+              className="node-image-body flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--rule1)] bg-[var(--color-paper-2)] p-6 text-center transition-[height] duration-150"
+            >
               <ImageIcon className="h-6 w-6 text-[var(--color-muted)]" />
-              <p className="text-[13.5px] font-bold text-[var(--color-ink-2)]">空白图片节点</p>
+              <p className="text-[13px] font-medium text-[var(--color-ink-2)]">空白图片节点</p>
             </div>
           )}
         </div>
@@ -990,50 +1049,57 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               style={{ visibility: 'hidden' }}
               className="node-composer fixed z-40"
             >
-              {/* 参考图：顺序即输入契约，收成一行紧凑胶囊 */}
+              {/* 参考图：仅渲染紧凑小图缩略与角标序号，无文字 */}
               {orderedReferenceImages.length > 0 && !nodeData.params.isOutpaint ? (
-                <div className="mb-2 flex flex-wrap items-center gap-1.5" aria-label="参考图">
+                <div className="mb-2.5 flex flex-wrap items-center gap-2" aria-label="参考图">
                   {orderedReferenceImages.map((ref, idx) => (
                     <div
                       key={ref.id || `ref_${idx}`}
-                      className="flex h-8 max-w-full items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1 pl-1.5 pr-1"
+                      title={ref.title || `参考图 ${idx + 1}`}
+                      className="group/ref relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[var(--rule0)] bg-[var(--color-paper-3)]"
                     >
-                      <span className="shrink-0 font-mono text-[12px] font-semibold text-[var(--color-muted)]">
-                        {idx === 0 ? '图一' : idx === 1 ? '图二' : `图${idx + 1}`}
-                      </span>
                       <CanvasImage
                         src={ref.imageUrl}
                         alt={ref.title || `参考图 ${idx + 1}`}
-                        className="h-5 w-5 shrink-0 rounded border border-[var(--color-rule)] object-cover"
+                        className="h-full w-full object-cover"
                         loading="lazy"
                         decoding="async"
                       />
-                      <span className="max-w-[92px] truncate text-[12px] font-semibold text-[var(--color-ink-2)]">
-                        {ref.title || `参考源 ${idx + 1}`}
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-black/75 px-1 text-[10px] font-medium leading-none text-white"
+                      >
+                        {idx + 1}
                       </span>
                       <button
                         type="button"
                         onClick={() => removeReferenceImage(id, ref.id)}
-                        className="rounded p-0.5 text-[var(--color-muted)] transition-colors hover:text-[var(--color-bad)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                        className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/75 text-white opacity-0 transition-opacity group-hover/ref:opacity-100 focus-visible:opacity-100"
                         title="移除参考图"
                         aria-label={`移除参考图 ${idx + 1}`}
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <X className="h-2.5 w-2.5" />
                       </button>
                     </div>
                   ))}
                 </div>
               ) : nodeData.params.sourceImageUrl && !nodeData.params.isOutpaint ? (
-                <div className="mb-2 flex w-fit max-w-full items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1 pl-1.5 pr-2">
-                  <span className="font-mono text-[12px] font-semibold text-[var(--color-muted)]">图一</span>
-                  <CanvasImage
-                    src={nodeData.params.sourceImageUrl}
-                    alt="图一参考图"
-                    className="h-5 w-5 shrink-0 rounded border border-[var(--color-rule)] object-cover"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <span className="truncate text-[12px] font-semibold text-[var(--color-ink-2)]">继承上游参考图</span>
+                <div className="mb-2.5 flex items-center gap-2" aria-label="参考图">
+                  <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[var(--rule0)] bg-[var(--color-paper-3)]">
+                    <CanvasImage
+                      src={nodeData.params.sourceImageUrl}
+                      alt="上游参考图"
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-black/75 px-1 text-[10px] font-medium leading-none text-white"
+                    >
+                      1
+                    </span>
+                  </div>
                 </div>
               ) : null}
 
@@ -1150,19 +1216,19 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               )}
 
               {promptOverrides.ratio && (
-                <div className="mt-2 flex items-center gap-1.5 rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-1 font-mono text-[12px] font-semibold text-[var(--color-ink-2)]">
+                <div className="mt-2 flex items-center gap-1.5 rounded border border-[var(--rule0)] bg-[var(--color-paper-3)] px-2.5 py-1 font-sans text-[12px] font-normal text-[var(--color-ink-2)]">
                   <BrandMark className="h-3.5 w-3.5 shrink-0 text-[var(--color-muted)]" />
                   <span className="truncate">词控优先：画幅比例 ({promptOverrides.ratio})</span>
                 </div>
               )}
 
-              {/* 无边框参数行 + 右侧生成主按钮 */}
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+              {/* 单行底部控制条：左侧 [模型] + [图片参数]，右侧 [翻译图标] + [发送图标] */}
+              <div className="mt-2 flex items-center justify-between gap-2 pt-1">
+                <div className="flex min-w-0 flex-1 items-center gap-1">
                   {localComfy ? (
-                    <span className="flex min-h-8 min-w-0 items-center truncate px-2 text-xs text-[var(--color-ink-2)]" title={checkpoint}>本地 ComfyUI</span>
+                    <span className="flex min-h-8 min-w-0 items-center truncate px-2 text-xs font-normal text-[var(--color-ink-2)]" title={checkpoint}>本地 ComfyUI</span>
                   ) : (
-                    <NodeParamChip label="模型" value={choice?.model.id || (nodeData.params.modelProviderId ? '模型已停用' : '选择模型')} width={280} className="node-param-chip--compact" contentLabel="生图模型">
+                    <NodeParamChip label="模型" hideLabel value={choice?.model.id || (!providers ? currentModel : (nodeData.params.modelProviderId ? '模型已停用' : '选择模型'))} width={280} className="node-param-chip--compact" contentLabel="生图模型">
                       <ModelOptions category="image" choices={choices} current={choice} onPick={(model) => updateParams(id, {
                         model: model.model.id,
                         modelProviderId: model.providerId,
@@ -1171,157 +1237,169 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                     </NodeParamChip>
                   )}
 
-                  {!outpaint && (
-                    <NodeParamChip
-                      label="比例"
-                      value={ratioLabel}
-                      width={240}
-                      className="node-param-chip--compact"
-                      popoverClassName="node-param-popover--grid"
-                      contentLabel="图片比例"
+                  <div className="relative shrink-0" ref={paramsChipRef}>
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-expanded={showParamsPopover}
+                      aria-label={`图片参数：${!outpaint ? `${ratioLabel} · ` : ''}${resolutionLabel} · ${qualityLabel}${!outpaint ? ` · ${formatLabel}` : ''}`}
+                      data-testid="image-params-trigger"
+                      onClick={() => {
+                        setShowParamsPopover((open) => !open);
+                        setShowTranslateMenu(false);
+                      }}
+                      className={`inline-flex h-8 max-w-[260px] items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-normal text-[var(--color-ink-2)] transition-colors hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)] ${showParamsPopover ? 'bg-[var(--color-toolbar-hover)] text-[var(--color-ink)]' : ''}`}
+                      title="调整比例、分辨率、质量与格式"
                     >
-                      <div className="node-param-grid node-param-grid--three">
-                        {RATIO_OPTIONS.map((option) => (
-                          <NodeParamOption
-                            key={option.value}
-                            title={option.title}
-                            selected={nodeData.params.aspectRatio === option.value}
-                            onClick={() => handleRatioChange(option.value)}
-                          >
-                            {option.label}
-                          </NodeParamOption>
-                        ))}
-                      </div>
-                    </NodeParamChip>
-                  )}
+                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[var(--color-muted)]" />
+                      <span className="shrink-0 font-normal text-[var(--color-ink)]">图片参数</span>
+                      <span className="truncate text-[11.5px] font-normal text-[var(--color-muted)]">
+                        {`${!outpaint ? `${ratioLabel} · ` : ''}${resolutionLabel} · ${qualityLabel}${!outpaint ? ` · ${formatLabel}` : ''}`}
+                      </span>
+                    </button>
 
-                  <NodeParamChip
-                    label="分辨率"
-                    value={resolutionLabel}
-                    width={210}
-                    className="node-param-chip--compact"
-                    popoverClassName="node-param-popover--grid"
-                    contentLabel="生成分辨率"
-                  >
-                    {resolutionOptions.length > 0 ? (
+                    {showParamsPopover && (
                       <div
-                        className="node-param-grid"
-                        style={{ gridTemplateColumns: `repeat(${Math.min(4, resolutionOptions.length + 1)}, minmax(0, 1fr))` }}
+                        role="dialog"
+                        aria-label="图片参数设置"
+                        data-testid="image-params-popover"
+                        className="node-param-popover nowheel nodrag nopan w-[min(360px,calc(100vw-24px))] space-y-3"
+                        onWheel={(event) => event.stopPropagation()}
                       >
-                        <NodeParamOption
-                          selected={activeResolution === 'auto'}
-                          onClick={() => handleResolutionChange('auto')}
-                        >
-                          AUTO
-                        </NodeParamOption>
-                        {resolutionOptions.map((resOption) => (
-                          <NodeParamOption
-                            key={resOption}
-                            selected={activeResolution === resOption}
-                            onClick={() => handleResolutionChange(resOption)}
+                        {!outpaint && (
+                          <div role="listbox" aria-label="图片比例">
+                            <p className="mb-1.5 text-[11.5px] font-medium text-[var(--color-muted)]">比例</p>
+                            <div className="node-param-grid node-param-grid--three">
+                              {RATIO_OPTIONS.map((option) => (
+                                <NodeParamOption
+                                  key={option.value}
+                                  title={option.title}
+                                  selected={nodeData.params.aspectRatio === option.value}
+                                  onClick={() => handleRatioChange(option.value)}
+                                >
+                                  {option.label}
+                                </NodeParamOption>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <div role="listbox" aria-label="生成分辨率">
+                          <p className="mb-1.5 text-[11.5px] font-medium text-[var(--color-muted)]">分辨率</p>
+                          {resolutionOptions.length > 0 ? (
+                            <div
+                              className="node-param-grid"
+                              style={{ gridTemplateColumns: `repeat(${Math.min(4, resolutionOptions.length + 1)}, minmax(0, 1fr))` }}
+                            >
+                              <NodeParamOption
+                                selected={activeResolution === 'auto'}
+                                onClick={() => handleResolutionChange('auto')}
+                              >
+                                AUTO
+                              </NodeParamOption>
+                              {resolutionOptions.map((resOption) => (
+                                <NodeParamOption
+                                  key={resOption}
+                                  selected={activeResolution === resOption}
+                                  onClick={() => handleResolutionChange(resOption)}
+                                >
+                                  {resOption}
+                                </NodeParamOption>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="px-1 py-0.5 text-[11.5px] font-normal text-[var(--color-muted)]">
+                              当前模型未在 API 中声明可选分辨率，默认 AUTO
+                            </p>
+                          )}
+                        </div>
+
+                        <div role="listbox" aria-label="图片质量">
+                          <p className="mb-1.5 text-[11.5px] font-medium text-[var(--color-muted)]">质量</p>
+                          <div
+                            className="node-param-grid"
+                            style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, qualityOptions.length))}, minmax(0, 1fr))` }}
                           >
-                            {resOption}
-                          </NodeParamOption>
-                        ))}
+                            {qualityOptions.map((quality) => (
+                              <NodeParamOption
+                                key={quality}
+                                selected={nodeData.params.quality === quality}
+                                onClick={() => handleQualityChange(quality)}
+                              >
+                                {quality.toUpperCase()}
+                              </NodeParamOption>
+                            ))}
+                          </div>
+                        </div>
+
+                        {!outpaint && (
+                          <div role="listbox" aria-label="图片格式">
+                            <p className="mb-1.5 text-[11.5px] font-medium text-[var(--color-muted)]">格式</p>
+                            <div
+                              className="node-param-grid"
+                              style={{ gridTemplateColumns: `repeat(${formatOptions.length + 1}, minmax(0, 1fr))` }}
+                            >
+                              <NodeParamOption
+                                selected={nodeData.params.outputFormat === 'auto'}
+                                onClick={() => handleFormatChange('auto')}
+                              >
+                                AUTO
+                              </NodeParamOption>
+                              {formatOptions.map((format) => (
+                                <NodeParamOption
+                                  key={format}
+                                  selected={nodeData.params.outputFormat !== 'auto' && nodeData.params.outputFormat === format}
+                                  onClick={() => handleFormatChange(format)}
+                                >
+                                  {format.toUpperCase()}
+                                </NodeParamOption>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                    ) : (
-                      <p className="px-1.5 py-1 text-[11.5px] font-normal text-[var(--color-muted)]">
-                        当前模型未在 API 中声明可选分辨率，默认 AUTO
-                      </p>
                     )}
-                  </NodeParamChip>
-
-                  <NodeParamChip
-                    label="质量"
-                    value={qualityLabel}
-                    width={220}
-                    className="node-param-chip--compact"
-                    popoverClassName="node-param-popover--grid"
-                    contentLabel="图片质量"
-                  >
-                    <div
-                      className="node-param-grid"
-                      style={{ gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, qualityOptions.length))}, minmax(0, 1fr))` }}
-                    >
-                      {qualityOptions.map((quality) => (
-                        <NodeParamOption
-                          key={quality}
-                          selected={nodeData.params.quality === quality}
-                          onClick={() => handleQualityChange(quality)}
-                        >
-                          {quality.toUpperCase()}
-                        </NodeParamOption>
-                      ))}
-                    </div>
-                  </NodeParamChip>
-
-                  {!outpaint && (
-                    <NodeParamChip
-                      label="格式"
-                      value={formatLabel}
-                      width={formatChipWidth}
-                      align="right"
-                      className="node-param-chip--compact"
-                      popoverClassName="node-param-popover--grid"
-                      contentLabel="图片格式"
-                    >
-                      <div
-                        className="node-param-grid"
-                        style={{ gridTemplateColumns: `repeat(${formatOptions.length + 1}, minmax(0, 1fr))` }}
-                      >
-                        <NodeParamOption
-                          selected={nodeData.params.outputFormat === 'auto'}
-                          onClick={() => handleFormatChange('auto')}
-                        >
-                          AUTO
-                        </NodeParamOption>
-                        {formatOptions.map((format) => (
-                          <NodeParamOption
-                            key={format}
-                            selected={nodeData.params.outputFormat !== 'auto' && nodeData.params.outputFormat === format}
-                            onClick={() => handleFormatChange(format)}
-                          >
-                            {format.toUpperCase()}
-                          </NodeParamOption>
-                        ))}
-                      </div>
-                    </NodeParamChip>
-                  )}
+                  </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <NodeParamChip
-                    label="翻译"
-                    value={isTranslating ? '进行中…' : '中英'}
-                    width={148}
-                    align="right"
-                    className="node-param-chip--compact"
-                    contentLabel="翻译方向"
-                    disabled={!promptInput.trim() || isTranslating || nodeData.status === 'generating'}
-                  >
-                    <NodeParamOption variant="row" onClick={() => void translate('zh')}>英文 → 中文</NodeParamOption>
-                    <NodeParamOption variant="row" onClick={() => void translate('en')}>中文 → 英文</NodeParamOption>
-                  </NodeParamChip>
+                  <div className="relative shrink-0" ref={translateChipRef}>
+                    <button
+                      type="button"
+                      disabled={!promptInput.trim() || isTranslating || nodeData.status === 'generating'}
+                      onClick={() => {
+                        setShowTranslateMenu((open) => !open);
+                        setShowParamsPopover(false);
+                      }}
+                      aria-label="翻译提示词"
+                      title={isTranslating ? '正在翻译…' : '中英提示词互译'}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-ink-2)] transition-colors hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    >
+                      <Languages className="h-4 w-4" />
+                    </button>
+                    {showTranslateMenu && (
+                      <div
+                        role="menu"
+                        aria-label="翻译方向"
+                        className="node-param-popover node-param-popover--right w-36 space-y-0.5"
+                      >
+                        <NodeParamOption variant="row" onClick={() => { setShowTranslateMenu(false); void translate('zh'); }}>英文 → 中文</NodeParamOption>
+                        <NodeParamOption variant="row" onClick={() => { setShowTranslateMenu(false); void translate('en'); }}>中文 → 英文</NodeParamOption>
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     disabled={isTranslating}
                     onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
-                    className="image-generation-primary-action flex h-8 items-center gap-1.5 rounded-full bg-[var(--color-accent)] px-4 text-[13px] font-semibold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    aria-label={nodeData.status === 'generating' ? '中断生成' : nodeData.status === 'success' ? '重新出图' : '立即生成'}
+                    title={nodeData.status === 'generating' ? '中断生成' : nodeData.status === 'success' ? '重新生成图像' : '立即生成图像'}
+                    className="image-generation-primary-action flex h-8 w-9 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                   >
                     {nodeData.status === 'generating' ? (
-                      <>
-                        <Square className="h-3 w-3 fill-current" />
-                        <span>中断生成</span>
-                      </>
-                    ) : nodeData.status === 'success' ? (
-                      <>
-                        <RefreshCw className="h-3 w-3" />
-                        <span>重新出图</span>
-                      </>
+                      <Square className="h-3.5 w-3.5 fill-current" />
                     ) : (
-                      <>
-                        <BrandMark className="h-3.5 w-3.5 shrink-0" />
-                        <span>立即生成</span>
-                      </>
+                      <Send className="h-3.5 w-3.5" />
                     )}
                   </button>
                 </div>
