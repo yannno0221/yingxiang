@@ -12,6 +12,7 @@ import {
 } from '@xyflow/react';
 import {
   CanvasNodeData,
+  CanvasCompareNodeData,
   ImageGenerationParams,
   WorkflowMacro,
   CanvasSelectionMode,
@@ -134,6 +135,7 @@ export interface CanvasState {
   evolveFromNode: (sourceNodeId: string, prompt?: string, targetPos?: { x: number; y: number }) => string | null;
   outpaintFromNode: (sourceNodeId: string) => string | null;
   evolveFromSketch: (sketchNodeId: string, prompt?: string) => string | null;
+  createCompareNode: (nodeAId: string, nodeBId: string) => string | null;
   generateMotionVideo: (sourceNodeId: string, params: MotionParams) => string | null;
   copyNode: (id: string) => boolean;
   pasteNode: (targetPos?: { x: number; y: number }) => string | null;
@@ -537,11 +539,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             order: 1,
             title: '主参考源',
           }] : []);
-
-      if (targetNode?.type === 'imageNode' && sourceNode?.type !== 'textNode' && refImgUrl) {
-        const exists = existingRefs.some((reference) => reference.sourceNodeId === connection.source);
-        if (!exists && existingRefs.length >= 2) return state;
-      }
 
       const existingIndex = existingRefs.findIndex((reference) => reference.sourceNodeId === connection.source);
       let newRole: ReferenceConditionType = 'style';
@@ -960,6 +957,86 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
     get().triggerAutoSave();
     return id;
+  },
+
+  createCompareNode: (nodeAId, nodeBId) => {
+    const state = get();
+    const nodeA = state.nodes.find((n) => n.id === nodeAId);
+    const nodeB = state.nodes.find((n) => n.id === nodeBId);
+    if (!nodeA || !nodeB) return null;
+
+    const resolveNodePreview = (node: Node<any>): string =>
+      (node.data?.resultImageUrl as string) ||
+      (node.data?.originalImageUrl as string) ||
+      (node.data?.sketchDataUrl as string) ||
+      (node.data?.annotationPreviewUrl as string) ||
+      (node.data?.params?.sourceImageUrl as string) ||
+      '';
+
+    const imageAUrl = resolveNodePreview(nodeA);
+    const imageBUrl = resolveNodePreview(nodeB);
+    if (!imageAUrl || !imageBUrl) return null;
+
+    get().takeSnapshot();
+    const compareId = createEntityId('compare');
+    const midX = Math.round((nodeA.position.x + nodeB.position.x) / 2);
+    const midY = Math.round((nodeA.position.y + nodeB.position.y) / 2);
+    const settings = useSettingsStore.getState();
+    const edgeType = settings.canvasEdgeType || 'smoothstep';
+
+    const compareNode: Node<CanvasCompareNodeData> = {
+      id: compareId,
+      type: 'compareNode',
+      position: { x: midX, y: midY },
+      data: {
+        title: `${nodeA.data?.title || '图 A'} ↔ ${nodeB.data?.title || '图 B'}`,
+        nodeAId,
+        nodeBId,
+        imageAUrl,
+        imageBUrl,
+        labelA: String(nodeA.data?.title || '图 A'),
+        labelB: String(nodeB.data?.title || '图 B'),
+        mode: 'curtain',
+        sliderPosition: 50,
+        opacity: 50,
+        swapped: false,
+        width: 440,
+        height: 360,
+        createdAt: Date.now(),
+      },
+    };
+
+    const newEdges: Edge[] = [
+      {
+        id: `edge-${nodeAId}-${compareId}-${Date.now()}`,
+        source: nodeAId,
+        target: compareId,
+        type: edgeType,
+        animated: false,
+        style: { stroke: 'var(--color-edge)', strokeWidth: 2 },
+      },
+      {
+        id: `edge-${nodeBId}-${compareId}-${Date.now() + 1}`,
+        source: nodeBId,
+        target: compareId,
+        type: edgeType,
+        animated: false,
+        style: { stroke: 'var(--color-edge)', strokeWidth: 2 },
+      },
+    ];
+
+    set((s) => ({
+      nodes: [
+        ...s.nodes.map((n) => ({ ...n, selected: false })),
+        { ...compareNode, selected: true },
+      ],
+      edges: [...s.edges, ...newEdges],
+      selectedNodeId: compareId,
+      selectedNodeIds: [compareId],
+    }));
+
+    get().triggerAutoSave();
+    return compareId;
   },
 
   updateNodeData: (id, partial, persist = true) => {

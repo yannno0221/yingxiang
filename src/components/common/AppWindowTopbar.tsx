@@ -1,0 +1,126 @@
+import React from 'react';
+import { LayoutGrid, Settings, X } from 'lucide-react';
+import { BrandMark } from './BrandMark';
+import { ThemeToggleButton } from './ThemeToggleButton';
+import { useProjectStore } from '../../store/projectStore';
+import { useSettingsStore } from '../../store/settingsStore';
+import { useAgentStore } from '../../store/agentStore';
+
+export const AppWindowTopbar: React.FC = () => {
+  const projects = useProjectStore((s) => s.projects);
+  const openProjectIds = useProjectStore((s) => s.openProjectIds);
+  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const activeProject = useProjectStore((s) => s.activeProject);
+  const switchProjectTab = useProjectStore((s) => s.switchProjectTab);
+  const closeProjectTab = useProjectStore((s) => s.closeProjectTab);
+  const closeProject = useProjectStore((s) => s.closeProject);
+  const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
+
+  const handleReturnDashboard = () => {
+    useAgentStore.getState().setSidecarOpen(false);
+    closeProject();
+  };
+
+  return (
+    <header
+      className="dashboard-surface dashboard-topbar studio-window-topbar fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-3 px-4 select-none"
+      data-testid="app-window-topbar"
+    >
+      {/* Left: Brand Identity without inline version badge */}
+      <button
+        type="button"
+        onClick={handleReturnDashboard}
+        className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-1.5 text-left transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+        title="返回应象大厅"
+      >
+        <div className="dashboard-brand-mark flex items-center justify-center text-[var(--color-ink)]">
+          <BrandMark className="h-5 w-5" title="应象" />
+        </div>
+        <h1 className="text-[13.5px] font-bold tracking-[0.18em] text-[var(--color-ink)]">
+          应象
+        </h1>
+      </button>
+
+      {/* Center: Browser-style Open Canvas Tabs */}
+      {openProjectIds.length > 0 && (
+        <nav
+          aria-label="已打开画布窗口"
+          data-testid="window-project-tabs"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar py-1"
+        >
+          <button
+            type="button"
+            onClick={handleReturnDashboard}
+            data-testid="window-tab-dashboard"
+            aria-current={activeProjectId === null ? 'page' : undefined}
+            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[12px] transition-colors ${
+              activeProjectId === null
+                ? 'border-[var(--rule1)] bg-[var(--surf2)] font-semibold text-[var(--ink0)]'
+                : 'border-transparent bg-transparent font-medium text-[var(--ink2)] hover:bg-[var(--surf2)]/60 hover:text-[var(--ink0)]'
+            }`}
+            title="回到项目大厅"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>大厅</span>
+          </button>
+
+          {openProjectIds.map((projectId) => {
+            const meta = projects.find((project) => project.id === projectId);
+            const title = meta?.name || (activeProject?.id === projectId ? activeProject.name : '画布工程');
+            const isActive = activeProjectId === projectId;
+            return (
+              <div
+                key={projectId}
+                data-testid={`window-tab-${projectId}`}
+                className={`group inline-flex h-7 max-w-[180px] shrink-0 items-center rounded-md border transition-colors ${
+                  isActive
+                    ? 'border-[var(--rule1)] bg-[var(--surf2)] text-[var(--ink0)]'
+                    : 'border-transparent bg-transparent text-[var(--ink2)] hover:bg-[var(--surf2)]/60 hover:text-[var(--ink0)]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => void switchProjectTab(projectId)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex h-full min-w-0 flex-1 items-center truncate pl-2.5 pr-1 text-left text-[12px] ${
+                    isActive ? 'font-semibold' : 'font-medium'
+                  }`}
+                  title={title}
+                >
+                  <span className="truncate">{title}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`关闭 ${title} 标签页`}
+                  data-testid={`close-tab-${projectId}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void closeProjectTab(projectId);
+                  }}
+                  className="mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded text-[var(--ink2)] opacity-70 transition-colors hover:bg-[var(--color-paper-3)] hover:text-[var(--ink0)] hover:opacity-100"
+                  title={`关闭 ${title}`}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            );
+          })}
+        </nav>
+      )}
+
+      {/* Right: Persistent Theme Toggle + Settings */}
+      <div className="dashboard-topbar__actions flex shrink-0 items-center gap-2">
+        <ThemeToggleButton />
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true, 'api')}
+          className="flex h-8 items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-2)] px-2.5 text-[11px] font-medium text-[var(--color-ink-2)] transition-colors duration-150 hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+          title="换肤与模型服务配置"
+        >
+          <Settings className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+          <span>系统设置</span>
+        </button>
+      </div>
+    </header>
+  );
+};

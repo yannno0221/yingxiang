@@ -363,8 +363,8 @@ body {
 .studio-primary-action { color: var(--color-accent-ink); background: var(--color-accent); font-weight: 600; transition: color var(--dur-micro) ease, background-color var(--dur-micro) ease, transform var(--dur-micro) ease; }
 .studio-primary-action:hover { background: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink) 12%); }
 .studio-toolbar-button--active { color: var(--color-accent-ink); background: var(--color-accent); }
-.studio-chat-bubble--user { color: var(--color-accent-ink); background: var(--color-accent); }
-.studio-chat-bubble--assistant { color: var(--color-ink-2); background: var(--color-paper-3); border: 1px solid var(--color-rule); }
+.studio-chat-bubble--user { color: var(--ink0); background: var(--surf2); border: 0; }
+.studio-chat-bubble--assistant { color: var(--ink0); background: transparent; border: 0; }
 .studio-prompt-card { background: color-mix(in oklab, var(--color-paper-2) 94%, var(--color-ink) 6%); border: 1px solid var(--color-rule); }
 .studio-prompt-card__code { color: var(--color-ink-2); background: color-mix(in oklab, var(--color-paper) 78%, var(--color-ink) 22%); border-color: var(--color-rule); }
 .studio-divider { background: var(--color-rule); }
@@ -413,8 +413,8 @@ body {
 .node-header-pill .node-header-pill__delete { color: #6b7280; }
 .node-header-pill .node-header-pill__delete:hover { color: #dc2626; }
 
-.node-composer { isolation: isolate; font-size: 13px; font-weight: 600; }
-.node-composer__prompt { min-height: 84px; max-height: 156px; overflow-y: auto; font-size: 13.5px; font-weight: 600; }
+.node-composer { isolation: isolate; font-size: 13px; font-weight: 500; }
+.node-composer__prompt { min-height: 88px; max-height: 152px; overflow-y: auto; font-size: 13.5px; font-weight: 400; font-family: var(--font-sans, sans-serif); }
 
 .node-param-chip { position: relative; display: flex; width: 100%; min-width: 0; }
 .node-param-chip--compact { width: auto; max-width: 240px; }
@@ -465,12 +465,15 @@ body {
 /* 文本节点：空框 + 悬停/选中高亮 */
 .node-text-body { min-height: 132px; }
 
-/* One continuous assistant composer surface; the editor no longer becomes a white inset in light mode. */
-.studio-assistant-composer { padding: var(--space-xs); border: 1px solid var(--color-rule-2); border-radius: var(--radius-card); color: var(--color-ink); background: var(--color-paper-2); transition: border-color var(--dur-short) ease, box-shadow var(--dur-short) ease; }
-.studio-assistant-composer:focus-within { border-color: var(--color-focus); box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-focus) 12%, transparent); }
-.studio-assistant-composer__textarea { display: block; min-height: 64px; max-height: 180px; padding: var(--space-3xs) 0 var(--space-xs); border: 0 !important; color: var(--color-ink); background-color: transparent !important; line-height: 1.55; overflow-y: auto; }
+/* One continuous assistant composer surface; borderless bottom actions with soft feathered fade above. */
+.studio-sidecar__fade-mask {
+  background: linear-gradient(to bottom, transparent 0%, color-mix(in oklab, var(--surf1) 96%, transparent) 92%);
+}
+.studio-assistant-composer { padding: 12px 14px; border: 1px solid var(--color-rule-2); border-radius: var(--r3); color: var(--color-ink); background: var(--color-paper-2); transition: border-color var(--dur-short) ease; }
+.studio-assistant-composer:focus-within { border-color: var(--color-focus); }
+.studio-assistant-composer__textarea { display: block; min-height: 84px; max-height: 210px; padding: 2px 0 10px; border: 0 !important; color: var(--color-ink); background-color: transparent !important; font-family: var(--font-sans, sans-serif); font-weight: 400; line-height: 1.6; overflow-y: auto; }
 .studio-assistant-composer__textarea::placeholder { color: var(--color-muted); }
-.studio-assistant-composer__actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); padding-top: var(--space-xs); border-top: 1px solid var(--color-rule); }
+.studio-assistant-composer__actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); padding-top: 6px; border-top: 0; }
 
 /* Keep the dock resize hit area while reducing its permanent visual weight. */
 .studio-sidecar__dock-resize-hitbox { position: absolute; top: 0; bottom: 0; left: 0; z-index: 50; display: flex; width: 8px; align-items: center; justify-content: center; cursor: col-resize; background: transparent; }
@@ -514,15 +517,14 @@ body {
 
 /* ---- 1. 顶栏：高 40 通栏，底部 1px 结构线，支持桌面无边框窗口拖拽 ---- */
 .canvas-header {
-  position: fixed; left: 0; right: 0; top: 0;
+  position: fixed; left: 0; right: 0; top: var(--studio-window-topbar-h, 40px);
   width: auto; height: var(--studio-topbar-h);
   padding: 0 10px; gap: 10px;
   border: 0; border-bottom: 1px solid var(--rule0); border-radius: 0;
   background: color-mix(in oklab, var(--bg1) 96%, transparent);
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag;
 }
-[data-desktop="true"] .canvas-header { padding-right: 144px; }
 .canvas-header button,
 .canvas-header label,
 .canvas-header input,
@@ -584,23 +586,46 @@ body {
 }
 .studio-node--selected .studio-node-header { background: transparent !important; }
 
-/* ---- 3. 参数面板：宽 356、贴节点下沿 +22，无投影 ---- */
+/* ---- 3. 参数面板：宽 540、贴节点下沿 +22，无内部边框，无投影 ---- */
 .node-composer {
-  width: min(356px, calc(100vw - 24px));
-  padding: 10px;
+  width: min(540px, calc(100vw - 24px));
+  padding: 14px 16px;
   border: 1px solid var(--rule1);
-  border-radius: var(--r2);
+  border-radius: var(--r3);
   background: color-mix(in oklab, var(--surf1) 96%, transparent);
   box-shadow: none;
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
 }
-.node-composer__prompt { min-height: 64px; max-height: 132px; border-radius: var(--r1) !important; }
+.node-composer__prompt { min-height: 88px; max-height: 152px; border: 0 !important; background: transparent !important; padding: 4px 30px 6px 2px; border-radius: 0 !important; }
+.node-composer .node-param-chip__trigger {
+  border: 0;
+  background: transparent;
+  padding: 0 7px;
+  height: 30px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+.node-composer .node-param-chip__trigger:hover {
+  background: var(--color-toolbar-hover);
+}
+.node-composer .node-param-chip__value {
+  font-family: var(--font-sans, sans-serif);
+  font-weight: 600;
+}
 
-/* ---- 4. 停靠面板（历史图库左停靠 / 助手右停靠） ---- */
-.history-gallery-panel,
+/* ---- 4. 停靠面板（历史图库左停靠毛玻璃 / 助手右停靠） ---- */
 .studio-sidecar {
   border-radius: var(--r2); border-color: var(--rule1);
   background: color-mix(in oklab, var(--surf1) 96%, transparent);
+  box-shadow: none;
+}
+.history-gallery-panel,
+.history-gallery-panel.studio-sidecar {
+  border-radius: var(--r2);
+  border-color: var(--rule1);
+  background: color-mix(in oklab, var(--surf1) 66%, transparent) !important;
+  backdrop-filter: blur(26px) saturate(1.18) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.18) !important;
   box-shadow: none;
 }
 .history-gallery-panel .studio-sidecar__header,
@@ -672,8 +697,10 @@ body input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([c
   perspective: 1200px;
 }
 .dashboard-topbar {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 50;
   width: 100%;
   min-height: 40px;

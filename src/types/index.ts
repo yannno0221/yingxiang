@@ -149,6 +149,25 @@ export interface ImageVariation {
   aspectRatio?: AspectRatio;
 }
 
+export interface CanvasCompareNodeData extends Record<string, unknown> {
+  title: string;
+  nodeAId: string;
+  nodeBId: string;
+  imageAUrl: string;
+  imageBUrl: string;
+  labelA?: string;
+  labelB?: string;
+  mode: 'curtain' | 'opacity';
+  sliderPosition: number;
+  opacity: number;
+  swapped?: boolean;
+  width: number;
+  height: number;
+  createdAt: number;
+  frameId?: string;
+  [key: string]: unknown;
+}
+
 export interface CanvasNodeData extends Record<string, unknown> {
   title: string;
   params: ImageGenerationParams;
@@ -287,6 +306,7 @@ export interface ProviderModel {
   id: string;
   imageCapabilities?: ImageModelCapabilities;
   contextWindow?: number;
+  reasoningEfforts?: string[];
 }
 
 export interface ModelProvider {
@@ -346,6 +366,7 @@ export interface AppSettings {
   agentApiKey: string;
   agentBaseUrl: string;
   agentModel: string; // e.g. 'gpt-4o', 'claude-3-5-sonnet-20241022', 'deepseek-chat', etc.
+  agentReasoningEffort?: string;
   availableAgentModels?: string[];
   agentProvider?: AgentProvider;
   agentSkills?: AgentSkill[];

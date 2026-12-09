@@ -42,6 +42,90 @@ export function providerContextWindow(raw: unknown): number | undefined {
   return limit;
 }
 
+function readEffortStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry) => {
+      if (typeof entry === 'string') return entry.trim().toLowerCase();
+      if (entry && typeof entry === 'object') {
+        const record = entry as Record<string, unknown>;
+        const raw = record.reasoning_effort ?? record.reasoningEffort ?? record.level ?? record.effort ?? record.name ?? record.id ?? record.value;
+        return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+      }
+      return '';
+    })
+    .filter(Boolean);
+}
+
+export function providerReasoningEfforts(raw: unknown): string[] | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const model = raw as Record<string, unknown>;
+  const capabilities = model.capabilities && typeof model.capabilities === 'object' ? model.capabilities as Record<string, unknown> : {};
+  const parameters = model.parameters && typeof model.parameters === 'object' ? model.parameters as Record<string, unknown> : {};
+  const reasoningParam = parameters.reasoning_effort && typeof parameters.reasoning_effort === 'object'
+    ? parameters.reasoning_effort as Record<string, unknown>
+    : parameters.reasoning && typeof parameters.reasoning === 'object'
+      ? parameters.reasoning as Record<string, unknown>
+      : {};
+  const thinkingParam = parameters.thinking_level && typeof parameters.thinking_level === 'object'
+    ? parameters.thinking_level as Record<string, unknown>
+    : parameters.thinking && typeof parameters.thinking === 'object'
+      ? parameters.thinking as Record<string, unknown>
+      : {};
+
+  const collected = [
+    ...readEffortStrings(model.supported_reasoning_efforts),
+    ...readEffortStrings(model.reasoning_efforts),
+    ...readEffortStrings(model.reasoning_levels),
+    ...readEffortStrings(model.thinking_levels),
+    ...readEffortStrings(capabilities.supported_reasoning_efforts),
+    ...readEffortStrings(capabilities.reasoning_efforts),
+    ...readEffortStrings(capabilities.thinking_levels),
+    ...readEffortStrings(reasoningParam.enum),
+    ...readEffortStrings(thinkingParam.enum),
+  ];
+  const unique = Array.from(new Set(collected));
+  return unique.length > 0 ? unique : undefined;
+}
+
+export function knownReasoningEfforts(modelId?: string, apiEfforts?: string[]): string[] | undefined {
+  if (apiEfforts && apiEfforts.length > 0) return apiEfforts;
+  const id = (modelId || '').toLowerCase();
+  if (!id) return undefined;
+  if (/\b(?:gpt-6|gpt-5|o1|o3|o4)\b/i.test(id) || /gpt-[56]|o[134](?:-|$)/.test(id)) {
+    return ['low', 'medium', 'high', 'xhigh'];
+  }
+  if (/claude-(?:opus|sonnet|3-7|4|5)/i.test(id) || /gemini-(?:2\.5|3|4)/i.test(id)) {
+    return ['low', 'medium', 'high'];
+  }
+  if (/deepseek-reasoner|r1/i.test(id)) {
+    return ['low', 'medium', 'high'];
+  }
+  return undefined;
+}
+
+export function formatReasoningEffortLabel(effort?: string): string {
+  switch ((effort || '').toLowerCase()) {
+    case 'none':
+    case 'off':
+      return '关闭';
+    case 'minimal':
+      return '极简';
+    case 'low':
+      return '低';
+    case 'medium':
+      return '中';
+    case 'high':
+      return '高';
+    case 'xhigh':
+      return '超高';
+    case 'max':
+      return '极高';
+    default:
+      return effort || '';
+  }
+}
+
 function legacyModelRoute(settings: AppSettings, category: ModelCategory) {
   const image = {
     apiKey: settings.imageApiKey || settings.openaiApiKey || settings.customApiKey,
@@ -99,10 +183,20 @@ export function resolveAgentConfig(settings: AppSettings) {
   const local = settings.agentExecutionMode === 'desktop-agent';
   const route = local ? { model: settings.agentModel || undefined } : resolveModelRoute(settings, 'agent', settings.agentModel, settings.agentModelProviderId);
   const localModel = local ? enabledModelChoices(settings.modelProviders, 'agent').find((choice) => choice.providerId === settings.agentModelProviderId && choice.model.id === settings.agentModel) : undefined;
-  const routedContextWindow = 'modelInfo' in route && route.modelInfo && 'contextWindow' in route.modelInfo ? route.modelInfo.contextWindow : undefined;
+  const routedModelInfo = 'modelInfo' in route ? route.modelInfo : undefined;
+  const routedContextWindow = routedModelInfo && 'contextWindow' in routedModelInfo ? routedModelInfo.contextWindow : undefined;
+  const routedEfforts = routedModelInfo && 'reasoningEfforts' in routedModelInfo ? routedModelInfo.reasoningEfforts : undefined;
+  const supportedEfforts = knownReasoningEfforts(route.model, routedEfforts || localModel?.model.reasoningEfforts);
+  const selectedEffort = supportedEfforts?.length
+    ? (settings.agentReasoningEffort && supportedEfforts.includes(settings.agentReasoningEffort)
+      ? settings.agentReasoningEffort
+      : (supportedEfforts.includes('medium') ? 'medium' : supportedEfforts[0]))
+    : undefined;
   return {
     ...route,
     contextWindow: routedContextWindow || localModel?.model.contextWindow,
+    reasoningEffort: selectedEffort,
+    reasoningEfforts: supportedEfforts,
     executionMode: settings.agentExecutionMode || 'direct-api' as const,
     desktopAgentType: settings.desktopAgentType,
     desktopAgentBridgeType: settings.desktopAgentBridgeType,

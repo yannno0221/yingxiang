@@ -24,13 +24,13 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { BrandMark } from '../common/BrandMark';
-import { CanvasNodeData, AspectRatio, Quality, ImageFormat } from '../../types';
+import { CanvasNodeData, AspectRatio, Quality, ImageFormat, ImageResolution } from '../../types';
 import { enabledModelChoices, findModelChoice } from '../../services/modelProviders';
 import { ModelOptions } from './ModelOptions';
 import { knownImageModelCapabilities } from '../../services/imageCapabilities';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { matchesShortcut, shortcutLabel } from '../../services/shortcuts';
+import { matchesShortcut } from '../../services/shortcuts';
 import { MAX_OUTPAINT_MULTIPLIER, MAX_OUTPAINT_PIXELS, OUTPAINT_PIXEL_PRESETS, outpaintOptions } from '../../services/outpaint';
 import { translateImagePrompt, type TranslationLanguage } from '../../services/promptTranslation';
 import { AIService } from '../../services/api';
@@ -534,6 +534,9 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const qualityOptions = modelCapabilities?.qualities?.length
     ? modelCapabilities.qualities
     : (['low', 'standard', 'high'] as Quality[]);
+  const resolutionOptions = modelCapabilities?.resolutions?.length
+    ? modelCapabilities.resolutions
+    : ([] as Exclude<ImageResolution, 'auto'>[]);
 
   const [promptInput, setPromptInput] = useState(nodeData.params.prompt);
   const [isTranslating, setIsTranslating] = useState(false);
@@ -578,6 +581,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
   const [showMotionModal, setShowMotionModal] = useState(false);
   const [showMatrixModal, setShowMatrixModal] = useState(false);
+  const [showPromptModal, setShowPromptModal] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
   const [imageError, setImageError] = useState(false);
   // 画布上展示真实像素尺寸（加载后回填）
@@ -632,6 +636,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
   const handleRatioChange = (ratio: AspectRatio) => updateParams(id, { aspectRatio: ratio });
   const handleQualityChange = (quality: Quality) => updateParams(id, { quality });
+  const handleResolutionChange = (resolution: ImageResolution) => updateParams(id, { resolution });
   const handleFormatChange = (format: string) => updateParams(id, { outputFormat: format as ImageFormat | 'auto' });
 
   const handleGenerate = (e: React.MouseEvent) => {
@@ -671,6 +676,10 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     ? (imageSize ? `${imageSize.width}×${imageSize.height}` : 'AUTO')
     : effectiveRatio;
   const qualityLabel = effectiveQuality.toUpperCase();
+  const activeResolution: ImageResolution = (nodeData.params.resolution && (nodeData.params.resolution === 'auto' || !resolutionOptions.length || resolutionOptions.includes(nodeData.params.resolution as Exclude<ImageResolution, 'auto'>))
+    ? nodeData.params.resolution
+    : (resolutionOptions[0] || 'auto')) as ImageResolution;
+  const resolutionLabel = activeResolution === 'auto' ? 'AUTO' : activeResolution;
   const formatLabel = nodeData.params.outputFormat === 'auto' ? 'AUTO' : effectiveFormat.toUpperCase();
   // 图片格式固定单行排列：根据当前模型支持的格式数计算弹出面板宽度。
   const formatChipWidth = Math.min(360, Math.max(204, (formatOptions.length + 1) * 52 + 16));
@@ -686,7 +695,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
       const panel = composerRef.current;
       if (!node || !panel) return;
       const rect = node.getBoundingClientRect();
-      const width = panel.offsetWidth || 356;
+      const width = panel.offsetWidth || 540;
       const height = panel.offsetHeight || 280;
       let top = rect.bottom + 22;
       if (top + height > window.innerHeight - 12) top = Math.max(48, rect.top - height - 22);
@@ -1088,23 +1097,38 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 </div>
               )}
 
-              {/* 提示词：浮层里占最大面积 */}
-              <textarea
-                value={promptInput}
-                onChange={handlePromptChange}
-                onMouseDown={(event) => event.stopPropagation()}
-                placeholder="描述你想生成的画面…"
-                rows={3}
-                aria-label="提示词"
-                className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-[13.5px] font-semibold leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
-                onKeyDown={(event) => {
-                  if (event.repeat || event.nativeEvent.isComposing || event.keyCode === 229 ||
-                      useSettingsStore.getState().isSettingsOpen || !matchesShortcut(event, { shortcuts }, 'runNode')) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (nodeData.status !== 'generating' && !isTranslating) triggerGen(id);
-                }}
-              />
+              {/* 提示词：无内框、居中宽面板 + 右上角放大查看全量提示词 */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setShowPromptModal(true);
+                  }}
+                  aria-label="放大查看提示词"
+                  data-testid="expand-prompt-button"
+                  title="放大编辑完整提示词"
+                  className="absolute right-0.5 top-0.5 z-10 flex h-7 w-7 items-center justify-center rounded-md text-[var(--color-muted)] transition-colors hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                </button>
+                <textarea
+                  value={promptInput}
+                  onChange={handlePromptChange}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  placeholder="描述你想生成的画面…"
+                  rows={3}
+                  aria-label="提示词"
+                  className="node-composer__prompt w-full resize-none font-sans text-[13.5px] font-normal leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:outline-none select-text nodrag nopan nowheel"
+                  onKeyDown={(event) => {
+                    if (event.repeat || event.nativeEvent.isComposing || event.keyCode === 229 ||
+                        useSettingsStore.getState().isSettingsOpen || !matchesShortcut(event, { shortcuts }, 'runNode')) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (nodeData.status !== 'generating' && !isTranslating) triggerGen(id);
+                  }}
+                />
+              </div>
 
               {/* 矩阵语法 */}
               {matrixResult.hasMatrix && matrixResult.totalCombinations > 1 && (
@@ -1132,136 +1156,174 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 </div>
               )}
 
-              {/* 四个参数模块依次排列：模型 / 比例 / 质量 / 格式 */}
-              <div className={`mt-2 grid grid-cols-2 gap-1.5 ${outpaint ? '' : 'sm:grid-cols-[1.45fr_0.85fr_0.9fr_0.9fr]'}`}>
-                {localComfy ? (
-                  <span className="flex min-h-8 min-w-0 items-center truncate text-xs text-[var(--color-ink-2)]" title={checkpoint}>本地 ComfyUI</span>
-                ) : (
-                  <NodeParamChip label="模型" value={choice?.label || (nodeData.params.modelProviderId ? '模型已停用' : '选择模型')} width={300} contentLabel="生图模型">
-                    <ModelOptions category="image" choices={choices} current={choice} onPick={(model) => updateParams(id, {
-                      model: model.model.id,
-                      modelProviderId: model.providerId,
-                      modelCapabilitiesOverride: undefined,
-                    })} />
-                  </NodeParamChip>
-                )}
-
-                {!outpaint && (
-                <NodeParamChip
-                  label="比例"
-                  value={ratioLabel}
-                  width={240}
-                  popoverClassName="node-param-popover--grid"
-                  contentLabel="图片比例"
-                >
-                  <div className="node-param-grid node-param-grid--three">
-                    {RATIO_OPTIONS.map((option) => (
-                      <NodeParamOption
-                        key={option.value}
-                        title={option.title}
-                        selected={nodeData.params.aspectRatio === option.value}
-                        onClick={() => handleRatioChange(option.value)}
-                      >
-                        {option.label}
-                      </NodeParamOption>
-                    ))}
-                  </div>
-                </NodeParamChip>
-
-                )}
-
-                <NodeParamChip
-                  label="质量"
-                  value={qualityLabel}
-                  width={220}
-                  popoverClassName="node-param-popover--grid"
-                  contentLabel="图片质量"
-                >
-                  <div
-                    className="node-param-grid"
-                    style={{ gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, qualityOptions.length))}, minmax(0, 1fr))` }}
-                  >
-                    {qualityOptions.map((quality) => (
-                      <NodeParamOption
-                        key={quality}
-                        selected={nodeData.params.quality === quality}
-                        onClick={() => handleQualityChange(quality)}
-                      >
-                        {quality.toUpperCase()}
-                      </NodeParamOption>
-                    ))}
-                  </div>
-                </NodeParamChip>
-
-                {!outpaint && (
-                <NodeParamChip
-                  label="格式"
-                  value={formatLabel}
-                  width={formatChipWidth}
-                  align="right"
-                  popoverClassName="node-param-popover--grid"
-                  contentLabel="图片格式"
-                >
-                  <div
-                    className="node-param-grid"
-                    style={{ gridTemplateColumns: `repeat(${formatOptions.length + 1}, minmax(0, 1fr))` }}
-                  >
-                    <NodeParamOption
-                      selected={nodeData.params.outputFormat === 'auto'}
-                      onClick={() => handleFormatChange('auto')}
-                    >
-                      AUTO
-                    </NodeParamOption>
-                    {formatOptions.map((format) => (
-                      <NodeParamOption
-                        key={format}
-                        selected={nodeData.params.outputFormat !== 'auto' && nodeData.params.outputFormat === format}
-                        onClick={() => handleFormatChange(format)}
-                      >
-                        {format.toUpperCase()}
-                      </NodeParamOption>
-                    ))}
-                  </div>
-                </NodeParamChip>
-                )}
-              </div>
-
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <span className="font-mono text-[12px] font-semibold text-[var(--color-muted)]">{shortcutLabel({ shortcuts }, 'runNode')}</span>
-                <div className="flex items-center gap-1.5">
-                <NodeParamChip
-                  label="翻译"
-                  value={isTranslating ? '进行中…' : '中英'}
-                  width={148}
-                  align="right"
-                  contentLabel="翻译方向"
-                  disabled={!promptInput.trim() || isTranslating || nodeData.status === 'generating'}
-                >
-                  <NodeParamOption variant="row" onClick={() => void translate('zh')}>英文 → 中文</NodeParamOption>
-                  <NodeParamOption variant="row" onClick={() => void translate('en')}>中文 → 英文</NodeParamOption>
-                </NodeParamChip>
-                <button
-                  disabled={isTranslating}
-                  onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
-                  className="image-generation-primary-action flex h-8 items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 text-[13px] font-bold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-                >
-                  {nodeData.status === 'generating' ? (
-                    <>
-                      <Square className="h-3 w-3 fill-current" />
-                      <span>中断生成</span>
-                    </>
-                  ) : nodeData.status === 'success' ? (
-                    <>
-                      <RefreshCw className="h-3 w-3" />
-                      <span>重新出图</span>
-                    </>
+              {/* 无边框参数行 + 右侧生成主按钮 */}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+                  {localComfy ? (
+                    <span className="flex min-h-8 min-w-0 items-center truncate px-2 text-xs text-[var(--color-ink-2)]" title={checkpoint}>本地 ComfyUI</span>
                   ) : (
-                    <>
-                      <BrandMark className="h-3.5 w-3.5 shrink-0" />
-                      <span>立即生成</span>
-                    </>
+                    <NodeParamChip label="模型" value={choice?.model.id || (nodeData.params.modelProviderId ? '模型已停用' : '选择模型')} width={280} className="node-param-chip--compact" contentLabel="生图模型">
+                      <ModelOptions category="image" choices={choices} current={choice} onPick={(model) => updateParams(id, {
+                        model: model.model.id,
+                        modelProviderId: model.providerId,
+                        modelCapabilitiesOverride: undefined,
+                      })} />
+                    </NodeParamChip>
                   )}
-                </button>
+
+                  {!outpaint && (
+                    <NodeParamChip
+                      label="比例"
+                      value={ratioLabel}
+                      width={240}
+                      className="node-param-chip--compact"
+                      popoverClassName="node-param-popover--grid"
+                      contentLabel="图片比例"
+                    >
+                      <div className="node-param-grid node-param-grid--three">
+                        {RATIO_OPTIONS.map((option) => (
+                          <NodeParamOption
+                            key={option.value}
+                            title={option.title}
+                            selected={nodeData.params.aspectRatio === option.value}
+                            onClick={() => handleRatioChange(option.value)}
+                          >
+                            {option.label}
+                          </NodeParamOption>
+                        ))}
+                      </div>
+                    </NodeParamChip>
+                  )}
+
+                  <NodeParamChip
+                    label="分辨率"
+                    value={resolutionLabel}
+                    width={210}
+                    className="node-param-chip--compact"
+                    popoverClassName="node-param-popover--grid"
+                    contentLabel="生成分辨率"
+                  >
+                    {resolutionOptions.length > 0 ? (
+                      <div
+                        className="node-param-grid"
+                        style={{ gridTemplateColumns: `repeat(${Math.min(4, resolutionOptions.length + 1)}, minmax(0, 1fr))` }}
+                      >
+                        <NodeParamOption
+                          selected={activeResolution === 'auto'}
+                          onClick={() => handleResolutionChange('auto')}
+                        >
+                          AUTO
+                        </NodeParamOption>
+                        {resolutionOptions.map((resOption) => (
+                          <NodeParamOption
+                            key={resOption}
+                            selected={activeResolution === resOption}
+                            onClick={() => handleResolutionChange(resOption)}
+                          >
+                            {resOption}
+                          </NodeParamOption>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="px-1.5 py-1 text-[11.5px] font-normal text-[var(--color-muted)]">
+                        当前模型未在 API 中声明可选分辨率，默认 AUTO
+                      </p>
+                    )}
+                  </NodeParamChip>
+
+                  <NodeParamChip
+                    label="质量"
+                    value={qualityLabel}
+                    width={220}
+                    className="node-param-chip--compact"
+                    popoverClassName="node-param-popover--grid"
+                    contentLabel="图片质量"
+                  >
+                    <div
+                      className="node-param-grid"
+                      style={{ gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, qualityOptions.length))}, minmax(0, 1fr))` }}
+                    >
+                      {qualityOptions.map((quality) => (
+                        <NodeParamOption
+                          key={quality}
+                          selected={nodeData.params.quality === quality}
+                          onClick={() => handleQualityChange(quality)}
+                        >
+                          {quality.toUpperCase()}
+                        </NodeParamOption>
+                      ))}
+                    </div>
+                  </NodeParamChip>
+
+                  {!outpaint && (
+                    <NodeParamChip
+                      label="格式"
+                      value={formatLabel}
+                      width={formatChipWidth}
+                      align="right"
+                      className="node-param-chip--compact"
+                      popoverClassName="node-param-popover--grid"
+                      contentLabel="图片格式"
+                    >
+                      <div
+                        className="node-param-grid"
+                        style={{ gridTemplateColumns: `repeat(${formatOptions.length + 1}, minmax(0, 1fr))` }}
+                      >
+                        <NodeParamOption
+                          selected={nodeData.params.outputFormat === 'auto'}
+                          onClick={() => handleFormatChange('auto')}
+                        >
+                          AUTO
+                        </NodeParamOption>
+                        {formatOptions.map((format) => (
+                          <NodeParamOption
+                            key={format}
+                            selected={nodeData.params.outputFormat !== 'auto' && nodeData.params.outputFormat === format}
+                            onClick={() => handleFormatChange(format)}
+                          >
+                            {format.toUpperCase()}
+                          </NodeParamOption>
+                        ))}
+                      </div>
+                    </NodeParamChip>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <NodeParamChip
+                    label="翻译"
+                    value={isTranslating ? '进行中…' : '中英'}
+                    width={148}
+                    align="right"
+                    className="node-param-chip--compact"
+                    contentLabel="翻译方向"
+                    disabled={!promptInput.trim() || isTranslating || nodeData.status === 'generating'}
+                  >
+                    <NodeParamOption variant="row" onClick={() => void translate('zh')}>英文 → 中文</NodeParamOption>
+                    <NodeParamOption variant="row" onClick={() => void translate('en')}>中文 → 英文</NodeParamOption>
+                  </NodeParamChip>
+                  <button
+                    disabled={isTranslating}
+                    onClick={nodeData.status === 'generating' ? () => cancelGeneration(id) : handleGenerate}
+                    className="image-generation-primary-action flex h-8 items-center gap-1.5 rounded-full bg-[var(--color-accent)] px-4 text-[13px] font-semibold text-[var(--color-accent-ink)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                  >
+                    {nodeData.status === 'generating' ? (
+                      <>
+                        <Square className="h-3 w-3 fill-current" />
+                        <span>中断生成</span>
+                      </>
+                    ) : nodeData.status === 'success' ? (
+                      <>
+                        <RefreshCw className="h-3 w-3" />
+                        <span>重新出图</span>
+                      </>
+                    ) : (
+                      <>
+                        <BrandMark className="h-3.5 w-3.5 shrink-0" />
+                        <span>立即生成</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
             </div>,
@@ -1282,6 +1344,57 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
 
       {activeAnnotationNodeId === id && nodeData.resultImageUrl && (
         <AnnotationCanvas nodeId={id} imageUrl={(nodeData.annotationSourceImageUrl || nodeData.resultImageUrl) as string} />
+      )}
+
+      {/* Motion Modal */}
+      {showPromptModal && createPortal(
+        <div
+          className="fixed inset-0 z-50 studio-modal-scrim flex items-center justify-center p-4 font-sans"
+          onClick={() => setShowPromptModal(false)}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="完整提示词编辑"
+            data-testid="expanded-prompt-dialog"
+            onClick={(event) => event.stopPropagation()}
+            className="studio-modal-panel flex h-[min(560px,80vh)] w-[min(720px,92vw)] flex-col overflow-hidden rounded-[var(--r3)] border border-[var(--rule1)] p-5"
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--color-rule)] pb-3">
+              <div>
+                <h3 className="text-[14px] font-bold text-[var(--ink0)]">{nodeData.title || '完整提示词'}</h3>
+                <p className="mt-0.5 text-[11.5px] font-normal text-[var(--color-muted)]">实时同步至当前生图节点 · {promptInput.length} 字符</p>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭完整提示词弹窗"
+                onClick={() => setShowPromptModal(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-muted)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--ink0)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <textarea
+              autoFocus
+              value={promptInput}
+              onChange={handlePromptChange}
+              placeholder="输入或编辑完整的生图提示词…"
+              aria-label="完整提示词内容"
+              className="flex-1 w-full resize-none rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-3.5 font-sans text-[14px] font-normal leading-relaxed text-[var(--ink0)] focus:border-[var(--color-focus)] focus:outline-none select-text"
+            />
+            <div className="mt-3 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPromptModal(false)}
+                className="rounded-lg border border-[var(--color-rule)] px-4 py-1.5 text-[12.5px] font-semibold text-[var(--ink0)] hover:bg-[var(--color-toolbar-hover)]"
+              >
+                完成
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* Motion Modal */}

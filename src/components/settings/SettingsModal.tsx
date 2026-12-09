@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Palette,
@@ -69,6 +69,53 @@ export const SettingsModal: React.FC = () => {
   const [isReclaiming, setIsReclaiming] = useState(false);
   const [isChoosingOutputDirectory, setIsChoosingOutputDirectory] = useState(false);
   const [wallpaperCropSource, setWallpaperCropSource] = useState<string | null>(null);
+  const [dialogOffset, setDialogOffset] = useState({ x: 0, y: 0 });
+  const [isDraggingDialog, setIsDraggingDialog] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogDragRef = useRef({ startX: 0, startY: 0, baseX: 0, baseY: 0 });
+
+  useEffect(() => {
+    if (isSettingsOpen) setDialogOffset({ x: 0, y: 0 });
+  }, [isSettingsOpen]);
+
+  useEffect(() => {
+    if (!isDraggingDialog) return;
+    const handleMouseMove = (event: MouseEvent) => {
+      const dialogEl = dialogRef.current;
+      const dx = event.clientX - dialogDragRef.current.startX;
+      const dy = event.clientY - dialogDragRef.current.startY;
+      let nextX = dialogDragRef.current.baseX + dx;
+      let nextY = dialogDragRef.current.baseY + dy;
+      if (dialogEl && typeof window !== 'undefined') {
+        const maxX = Math.max(24, (window.innerWidth - dialogEl.offsetWidth) / 2 + dialogEl.offsetWidth * 0.45);
+        const maxY = Math.max(24, (window.innerHeight - dialogEl.offsetHeight) / 2 + dialogEl.offsetHeight * 0.35);
+        nextX = Math.max(-maxX, Math.min(maxX, nextX));
+        nextY = Math.max(-maxY, Math.min(maxY, nextY));
+      }
+      setDialogOffset({ x: nextX, y: nextY });
+    };
+    const handleMouseUp = () => setIsDraggingDialog(false);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isDraggingDialog]);
+
+  const handleDialogHeaderMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('button, input, textarea, select, a')) return;
+    event.preventDefault();
+    dialogDragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      baseX: dialogOffset.x,
+      baseY: dialogOffset.y,
+    };
+    setIsDraggingDialog(true);
+  };
 
   useEffect(() => {
     if (isSettingsOpen) {
@@ -193,10 +240,10 @@ export const SettingsModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 studio-modal-scrim flex items-center justify-center p-4 select-none motion-safe:animate-fade-in motion-reduce:animate-none font-sans">
       {/* Modal Dialog Window */}
-      <div role="dialog" aria-label="系统设置" aria-modal="true" className="w-full max-w-3xl h-[620px] max-h-[88vh] rounded-[var(--r3)] bg-[var(--color-paper-2)] border border-[var(--color-rule)] flex flex-col overflow-hidden text-xs text-[var(--color-ink-2)]">
+      <div ref={dialogRef} role="dialog" aria-label="系统设置" aria-modal="true" style={{ transform: `translate3d(${dialogOffset.x}px, ${dialogOffset.y}px, 0)` }} className="w-full max-w-3xl h-[620px] max-h-[88vh] rounded-[var(--r3)] bg-[var(--color-paper-2)] border border-[var(--color-rule)] flex flex-col overflow-hidden text-xs text-[var(--color-ink-2)]">
 
         {/* Window Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-white/[0.02] shrink-0">
+        <div onMouseDown={handleDialogHeaderMouseDown} data-testid="settings-modal-drag-handle" className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-white/[0.02] shrink-0 cursor-grab active:cursor-grabbing">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-lg bg-white/10 text-white border border-white/15">
               <SlidersHorizontal className="w-4 h-4" />

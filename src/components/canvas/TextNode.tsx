@@ -48,9 +48,11 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
 
   const promptValue = nodeData.prompt || '';
   const resultText = (nodeData.extractedPrompt || '').trim();
+  const resultZh = (nodeData.extractedPromptZh || '').trim();
   const hasRun = Boolean(nodeData.hasRun);
   // 运行过一次才在框里显示内容：反推结果优先，纯文本节点则显示用户写下的提示词。
   const displayText = resultText || (hasRun ? promptValue.trim() : '');
+  const copyText = resultZh && resultText ? `${resultZh}\n\n${resultText}` : (displayText || resultZh);
   const isGenerating = nodeData.status === 'generating';
   const hasInputImage = Boolean(nodeData.inputImageUrl);
 
@@ -262,14 +264,14 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
             <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
             <span className="line-clamp-4">{nodeData.error || '运行遇到异常'}</span>
           </div>
-        ) : displayText ? (
+        ) : (displayText || resultZh) ? (
           <div className="relative">
             <div className="absolute -right-1 -top-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <button
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();
-                  void navigator.clipboard?.writeText(displayText);
+                  void navigator.clipboard?.writeText(copyText);
                   setCopied(true);
                   toast('提示词已复制', 'success');
                   setTimeout(() => setCopied(false), 1500);
@@ -293,12 +295,27 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
                 <ArrowRight className="h-3 w-3" />
               </button>
             </div>
-            <p
+            <div
               onMouseDown={(event) => event.stopPropagation()}
-              className="max-h-[220px] overflow-y-auto whitespace-pre-wrap break-words text-[13.5px] font-semibold leading-relaxed text-[var(--color-ink)] select-text nodrag nopan nowheel"
+              className="max-h-[260px] space-y-2.5 overflow-y-auto pr-1 select-text nodrag nopan nowheel"
             >
-              {displayText}
-            </p>
+              {resultZh && (
+                <div data-testid="text-node-zh">
+                  <div className="mb-0.5 text-[11px] font-semibold text-[var(--color-muted)]">中文提示词</div>
+                  <p className="whitespace-pre-wrap break-words font-sans text-[13px] font-normal leading-relaxed text-[var(--color-ink)]">
+                    {resultZh}
+                  </p>
+                </div>
+              )}
+              {displayText && (
+                <div data-testid="text-node-en" className={resultZh ? 'border-t border-[var(--color-rule)] pt-2' : ''}>
+                  {resultZh && <div className="mb-0.5 text-[11px] font-semibold text-[var(--color-muted)]">英文提示词</div>}
+                  <p className="whitespace-pre-wrap break-words font-sans text-[13px] font-normal leading-relaxed text-[var(--color-ink)]">
+                    {displayText}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="flex min-h-[108px] items-center justify-center">
@@ -360,7 +377,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
               {/* 左下角：模型选择模块 */}
               <NodeParamChip
                 label="模型"
-                value={choice?.label || (nodeData.modelProviderId ? '模型已停用' : '选择模型')}
+                value={choice?.model.id || (nodeData.modelProviderId ? '模型已停用' : '选择模型')}
                 width={280}
                 className="node-param-chip--compact"
                 contentLabel="文本模型"

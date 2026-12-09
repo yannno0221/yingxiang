@@ -9,6 +9,7 @@ import { DesktopAdapter } from '../services/desktopAdapter';
 
 interface ProjectState {
   projects: ProjectMetadata[];
+  openProjectIds: string[];
   activeProjectId: string | null;
   activeProject: ProjectData | null;
   isLoading: boolean;
@@ -16,6 +17,8 @@ interface ProjectState {
   loadProjects: () => Promise<void>;
   createProject: (name: string, description?: string) => Promise<string>;
   openProject: (id: string) => Promise<void>;
+  switchProjectTab: (id: string | null) => Promise<void>;
+  closeProjectTab: (id: string) => Promise<void>;
   closeProject: () => void;
   deleteProject: (id: string) => Promise<void>;
   cloneProject: (id: string) => Promise<string | null>;
@@ -41,6 +44,7 @@ const toProjectMetadata = (project: Partial<ProjectData> & { id: string; name: s
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
   projects: [],
+  openProjectIds: [],
   activeProjectId: null,
   activeProject: null,
   isLoading: true,
@@ -150,11 +154,16 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         }
       }));
       try { localStorage.removeItem('last_active_project_id'); } catch {}
-      set({
-        projects: cards.sort((a, b) => b.updatedAt - a.updatedAt),
-        activeProjectId: null,
-        activeProject: null,
-        isLoading: false,
+      set((state) => {
+        const sorted = cards.sort((a, b) => b.updatedAt - a.updatedAt);
+        const validIds = new Set(sorted.map((item) => item.id));
+        return {
+          projects: sorted,
+          openProjectIds: state.openProjectIds.filter((id) => validIds.has(id)),
+          activeProjectId: null,
+          activeProject: null,
+          isLoading: false,
+        };
       });
     } catch (error) {
       console.error('Failed to load projects from DB:', error);
@@ -163,7 +172,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   createProject: async (name: string, description?: string) => {
-    const newId = `proj-${Date.now()}`;
+    const newId = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newProject: ProjectData = {
       id: newId,
       name: name.trim() || '未命名无限画布',
@@ -185,6 +194,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     });
     set((state) => ({
       projects: [metadata, ...state.projects],
+      openProjectIds: state.openProjectIds.includes(newId) ? state.openProjectIds : [...state.openProjectIds, newId],
       activeProjectId: newId,
       activeProject: newProject,
     }));
@@ -257,11 +267,42 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           }));
         }
         try { localStorage.setItem('last_active_project_id', id); } catch {}
-        set({ activeProjectId: id, activeProject: proj, isLoading: false });
+        set((state) => ({
+          openProjectIds: state.openProjectIds.includes(id) ? state.openProjectIds : [...state.openProjectIds, id],
+          activeProjectId: id,
+          activeProject: proj,
+          isLoading: false,
+        }));
       }
     } catch (e) {
       console.error('Failed to open project:', e);
       set({ isLoading: false });
+    }
+  },
+
+  switchProjectTab: async (id: string | null) => {
+    if (!id) {
+      get().closeProject();
+      return;
+    }
+    if (get().activeProjectId === id) return;
+    await get().openProject(id);
+  },
+
+  closeProjectTab: async (id: string) => {
+    const state = get();
+    const index = state.openProjectIds.indexOf(id);
+    const nextOpenIds = state.openProjectIds.filter((openId) => openId !== id);
+    if (state.activeProjectId !== id) {
+      set({ openProjectIds: nextOpenIds });
+      return;
+    }
+    const nextActiveId = nextOpenIds[index] || nextOpenIds[index - 1] || null;
+    set({ openProjectIds: nextOpenIds });
+    if (nextActiveId) {
+      await get().openProject(nextActiveId);
+    } else {
+      get().closeProject();
     }
   },
 
@@ -287,6 +328,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const remaining = state.projects.filter((p) => p.id !== id);
       return {
         projects: remaining,
+        openProjectIds: state.openProjectIds.filter((openId) => openId !== id),
         activeProjectId: state.activeProjectId === id ? null : state.activeProjectId,
         activeProject: state.activeProject?.id === id ? null : state.activeProject,
       };

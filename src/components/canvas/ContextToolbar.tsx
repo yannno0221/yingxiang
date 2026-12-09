@@ -25,12 +25,15 @@ const ContextToolbarComponent: React.FC = () => {
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const selectedContext = useCanvasStore(useShallow((s) => {
     const selected = s.nodes.find((node) => node.id === s.selectedNodeId) || null;
-    const parent = selected?.data?.parentId ? s.nodes.find((node) => node.id === selected.data.parentId) || null : null;
+    const connectedEdge = selected ? s.edges.find((edge) => edge.target === selected.id) : null;
+    const parentId = selected?.data?.parentId || connectedEdge?.source;
+    const parent = parentId ? s.nodes.find((node) => node.id === parentId) || null : null;
     return [selected, parent] as const;
   }));
   const [selectedNode, parentNode] = selectedContext;
   const evolveFromNode = useCanvasStore((s) => s.evolveFromNode);
   const outpaintFromNode = useCanvasStore((s) => s.outpaintFromNode);
+  const createCompareNode = useCanvasStore((s) => s.createCompareNode);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
   const startNodeAnnotation = useCanvasStore((s) => s.startNodeAnnotation);
   const cancelNodeAnnotation = useCanvasStore((s) => s.cancelNodeAnnotation);
@@ -195,9 +198,16 @@ const ContextToolbarComponent: React.FC = () => {
 
         {compareSourceUrl && (
           <button
-            onClick={() => setShowCompare(true)}
+            onClick={() => {
+              if (parentNode && parentNode.id !== selectedNode.id && (parentNode.data?.resultImageUrl || parentNode.data?.sketchDataUrl)) {
+                const compareId = createCompareNode(parentNode.id, selectedNode.id);
+                if (compareId) toast('已拉出图像对比节点（支持卷帘门 / 不透明度对比）', 'success');
+                return;
+              }
+              setShowCompare(true);
+            }}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg studio-toolbar-button group"
-            title="演化前后效果对比滑块"
+            title="拉出对比节点（卷帘门 / 不透明度切换）"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
             <span>对比</span>

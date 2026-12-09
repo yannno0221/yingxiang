@@ -3,7 +3,6 @@ import { useReactFlow } from '@xyflow/react';
 import {
   ArrowLeft,
   Plus,
-  Settings,
   PanelRightClose,
   PanelRightOpen,
   Download,
@@ -29,7 +28,6 @@ import { HistoryGalleryModal } from './HistoryGalleryModal';
 import { DesktopAdapter } from '../../services/desktopAdapter';
 import { useToast } from '../common/Toast';
 import { CanvasEdgeType } from '../../types';
-import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { getStudioUiScale } from '../../services/responsiveUi';
 
 const CanvasHeaderComponent: React.FC = () => {
@@ -47,7 +45,6 @@ const CanvasHeaderComponent: React.FC = () => {
 
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
   const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
-  const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
 
   const setEdgeType = useCanvasStore((s) => s.setEdgeType);
   const canvasEdgeType = useSettingsStore((s) => s.canvasEdgeType || 'smoothstep');
@@ -81,7 +78,7 @@ const CanvasHeaderComponent: React.FC = () => {
       const availableWidth = Math.max(1, header.clientWidth - 20);
       const scale = Math.min(1, getStudioUiScale(availableWidth, naturalContentWidth) || 1);
       content.style.transform = scale < 0.999 ? `scale(${scale})` : '';
-      document.documentElement.style.setProperty('--studio-toolbar-bottom', '40px');
+      document.documentElement.style.setProperty('--studio-toolbar-bottom', '80px');
     };
 
     updateToolbarLayout();
@@ -342,18 +339,6 @@ const CanvasHeaderComponent: React.FC = () => {
           >
             <Folder className="w-3.5 h-3.5 text-[var(--color-muted)]" />
             <span className="hidden sm:inline font-semibold">物理目录</span>
-          </button>
-
-          <ThemeToggleButton compact />
-
-          {/* Settings Modal Toggle */}
-          <button
-            onClick={() => setSettingsOpen(true, 'api')}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2)] hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-ink)] transition-colors focus-visible:outline-2 focus-visible:outline-white"
-            title="系统设置 (外观 / API Key / 生图参数)"
-          >
-            <Settings className="w-3.5 h-3.5 text-[var(--color-muted)]" />
-            <span className="hidden sm:inline font-semibold">系统设置</span>
           </button>
 
           {/* Sidecar Toggle */}

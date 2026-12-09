@@ -21,7 +21,7 @@ import { WebImageAssetService, isWebImageAssetRef } from './webImageAssets';
 import { NativeBackendBridge } from './nativeBackendBridge';
 import { UsageCalculator } from './usageCalculator';
 import { buildAgentSystemPrompt } from './agentSkills';
-import { providerContextWindow } from './modelProviders';
+import { providerContextWindow, providerReasoningEfforts } from './modelProviders';
 import { dimensionsForResolution, knownImageModelCapabilities, parseAvailableImageModels } from './imageCapabilities';
 
 export interface GenerateImageResponse {
@@ -902,6 +902,7 @@ export class AIService {
       baseUrl?: string;
       model?: string;
       contextWindow?: number;
+      reasoningEffort?: string;
       protocol?: 'openai-compatible' | 'anthropic-claude';
       systemPrompt?: string;
       executionMode?: AgentExecutionMode;
@@ -1008,6 +1009,7 @@ export class AIService {
               max_tokens: 2048,
               system: systemPrompt,
               messages: claudeMessages,
+              ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
               temperature: 0.7,
             }),
           });
@@ -1104,6 +1106,7 @@ export class AIService {
           body: JSON.stringify({
             model: model,
             messages: formattedMessages,
+            ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
             temperature: 0.7,
           }),
         });
@@ -1710,6 +1713,7 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
     message: string;
     capabilities?: Record<string, ImageModelCapabilities>;
     contextWindows?: Record<string, number>;
+    reasoningEfforts?: Record<string, string[]>;
   }> {
     const apiKey = config.apiKey?.trim();
     if (!apiKey) return { ok: false, models: [], message: '请先填写 API Key' };
@@ -1748,7 +1752,12 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
         const limit = providerContextWindow(entry);
         return typeof model === 'string' && limit ? [[model, limit]] : [];
       }));
-      return { ok: true, models, capabilities, contextWindows, message: '成功拉取 ' + models.length + ' 个可用模型' };
+      const reasoningEfforts = Object.fromEntries(entries.flatMap((entry: { id?: unknown; name?: unknown } | null) => {
+        const model = entry?.id ?? entry?.name;
+        const efforts = providerReasoningEfforts(entry);
+        return typeof model === 'string' && efforts?.length ? [[model, efforts]] : [];
+      }));
+      return { ok: true, models, capabilities, contextWindows, reasoningEfforts, message: '成功拉取 ' + models.length + ' 个可用模型' };
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       return { ok: false, models: [], message: '拉取失败：' + this.formatProxyAllowlistError(baseUrl, detail) };

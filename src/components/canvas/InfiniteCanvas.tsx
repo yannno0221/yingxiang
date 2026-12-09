@@ -10,7 +10,7 @@ import {
   SelectionMode,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ImageIcon, FileText, StickyNote, Paintbrush } from 'lucide-react';
+import { ImageIcon, FileText, StickyNote, Paintbrush, SlidersHorizontal } from 'lucide-react';
 import { isGlobalShortcutBlocked, matchesShortcut, shortcutFromEvent, shortcutReleased, type ShortcutAction } from '../../services/shortcuts';
 
 import { ImageNode } from './ImageNode';
@@ -18,6 +18,7 @@ import { TextNode } from './TextNode';
 import { GroupFrameNode } from './GroupFrameNode';
 import { StickyNoteNode } from './StickyNoteNode';
 import { SketchNode } from './SketchNode';
+import { CompareNode } from './CompareNode';
 import { ContextToolbar } from './ContextToolbar';
 import { BatchActionBar } from './BatchActionBar';
 import { CanvasHeader } from './CanvasHeader';
@@ -41,6 +42,7 @@ const nodeTypes: NodeTypes = {
   groupFrameNode: GroupFrameNode as any,
   stickyNoteNode: StickyNoteNode as any,
   sketchNode: SketchNode as any,
+  compareNode: CompareNode as any,
 };
 
 const CanvasInner: React.FC = () => {
@@ -338,12 +340,6 @@ const CanvasInner: React.FC = () => {
       if (sourceNode?.type === 'stickyNoteNode' || targetNode?.type === 'stickyNoteNode') {
         return;
       }
-      const references = targetNode?.data?.params?.referenceImages || (targetNode?.data?.params?.sourceImageUrl ? [{ sourceNodeId: targetNode.data.parentId }] : []);
-      const alreadyLinked = references.some((reference: any) => reference.sourceNodeId === connection.source || reference.id === `ref_${connection.source}`);
-      if (targetNode?.type === 'imageNode' && sourceNode?.type !== 'textNode' && !alreadyLinked && references.length >= 2) {
-        toast('一个生图节点最多接入两张参考图，请先移除一张再连接。', 'info');
-        return;
-      }
       onConnect(connection);
     },
     [onConnect]
@@ -530,6 +526,98 @@ const CanvasInner: React.FC = () => {
     };
   }, [setIsSpacePanning, deleteNode, deleteSelectedNodes, clearSelection, copyNode, pasteNode, duplicateNode, undo, redo, flow, toast]);
 
+  // System clipboard image paste onto canvas (Ctrl+V with an image in clipboard)
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || useSettingsStore.getState().isSettingsOpen) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable)) {
+        return;
+      }
+
+      const items = event.clipboardData?.items;
+      const files = event.clipboardData?.files;
+      let imageFile: File | null = null;
+      if (items) {
+        for (let i = 0; i < items.length; i += 1) {
+          if (items[i].type.startsWith('image/')) {
+            imageFile = items[i].getAsFile();
+            if (imageFile) break;
+          }
+        }
+      }
+      if (!imageFile && files && files.length > 0) {
+        for (let i = 0; i < files.length; i += 1) {
+          if (files[i].type.startsWith('image/')) {
+            imageFile = files[i];
+            break;
+          }
+        }
+      }
+      if (!imageFile) return;
+
+      event.preventDefault();
+      const centerPos = flow.screenToFlowPosition({
+        x: window.innerWidth / 2,
+        y: window.innerHeight / 2,
+      });
+      const placeX = centerPos.x - 190;
+      const placeY = centerPos.y - 160;
+      const fileName = imageFile.name || 'clipboard-image.png';
+
+      if (!DesktopAdapter.isDesktop) {
+        void WebImageAssetService.store(imageFile)
+          .then((assetRef) => {
+            const createdId = addNode({
+              x: placeX,
+              y: placeY,
+              prompt: '',
+              title: '粘贴图片',
+              resultImageUrl: assetRef,
+            });
+            useCanvasStore.getState().updateNodeParams(createdId, { aspectRatio: 'auto' });
+            toast('已从剪贴板粘贴图片节点', 'success');
+          })
+          .catch((error) => {
+            console.warn('Could not store pasted Web image:', error);
+            toast('剪贴板图片保存失败，请检查浏览器存储权限或图片格式', 'error');
+          });
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const imgUrl = ev.target?.result as string;
+        if (!imgUrl) return;
+        const createdId = addNode({
+          x: placeX,
+          y: placeY,
+          prompt: '',
+          title: fileName === 'image.png' ? '粘贴图片' : `粘贴: ${fileName.slice(0, 16)}`,
+          resultImageUrl: imgUrl,
+        });
+        useCanvasStore.getState().updateNodeParams(createdId, { aspectRatio: 'auto' });
+        toast('已从剪贴板粘贴图片节点', 'success');
+      };
+      reader.readAsDataURL(imageFile);
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [addNode, flow, toast]);
+
+  const comparableSelectedEdge = React.useMemo(() => {
+    const selectedEdge = edges.find((edge) => edge.selected);
+    if (!selectedEdge) return null;
+    const sourceNode = nodes.find((node) => node.id === selectedEdge.source);
+    const targetNode = nodes.find((node) => node.id === selectedEdge.target);
+    if (!sourceNode || !targetNode) return null;
+    const hasSrcImg = Boolean(sourceNode.data?.resultImageUrl || sourceNode.data?.sketchDataUrl || sourceNode.data?.originalImageUrl);
+    const hasTgtImg = Boolean(targetNode.data?.resultImageUrl || targetNode.data?.sketchDataUrl || targetNode.data?.originalImageUrl);
+    if (!hasSrcImg || !hasTgtImg) return null;
+    return { edge: selectedEdge, sourceNode, targetNode };
+  }, [edges, nodes]);
+
   // Drag & drop external images directly onto canvas
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -607,6 +695,30 @@ const CanvasInner: React.FC = () => {
       <CanvasHeader />
       <ContextToolbar />
       {selectedNodeIds.length > 1 && <BatchActionBar />}
+      {comparableSelectedEdge && (() => {
+        const { sourceNode, targetNode } = comparableSelectedEdge;
+        const midFlow = {
+          x: (sourceNode.position.x + Number(sourceNode.data?.width || 380) / 2 + targetNode.position.x + Number(targetNode.data?.width || 380) / 2) / 2,
+          y: (sourceNode.position.y + Number(sourceNode.data?.height || 260) / 2 + targetNode.position.y + Number(targetNode.data?.height || 260) / 2) / 2,
+        };
+        const screen = flow.flowToScreenPosition(midFlow);
+        return (
+          <button
+            type="button"
+            data-testid="edge-compare-trigger"
+            style={{ left: `${Math.round(screen.x)}px`, top: `${Math.round(screen.y)}px`, transform: 'translate(-50%, -50%)' }}
+            onClick={() => {
+              const compareId = useCanvasStore.getState().createCompareNode(sourceNode.id, targetNode.id);
+              if (compareId) toast('已在两节点间拉出对比节点（支持卷帘门 / 不透明度）', 'success');
+            }}
+            className="fixed z-40 inline-flex items-center gap-1.5 rounded-full border border-[var(--rule1)] bg-[var(--surf1)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink0)] hover:bg-[var(--surf2)]"
+            title="在两条连线节点中间生成图像对比节点"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>拉出对比节点</span>
+          </button>
+        );
+      })()}
 
       {spawnMenu && (
         <div
@@ -730,7 +842,7 @@ const CanvasInner: React.FC = () => {
         className="touch-none"
       >
         <SmartGuideOverlay />
-        <div className="absolute bottom-6 left-6 z-30 flex items-center gap-2">
+        <div className="absolute bottom-8 left-4 z-30 flex items-center gap-2">
           <Controls
             showInteractive={false}
             className="!bg-slate-900/80 !backdrop-blur-xl !border-white/10 !rounded-2xl !overflow-hidden !shadow-2xl !p-1 [&_button]:!bg-transparent [&_button]:!border-none [&_button]:!text-slate-300 [&_button:hover]:!bg-white/10 [&_button:hover]:!text-white [&_svg]:!fill-current"

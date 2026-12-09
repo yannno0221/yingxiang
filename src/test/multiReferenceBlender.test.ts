@@ -68,15 +68,14 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
     expect(compEdge?.label).toBeUndefined();
   });
 
-  it('does not accept a third image reference on an already full generation node', () => {
+  it('accepts three or more image references without capping at two', () => {
     const sourceIds = [0, 1, 2].map((index) => useCanvasStore.getState().addNode({ title: '参考 ' + index, resultImageUrl: 'https://images.example/ref-' + index + '.png' }));
-    const target = useCanvasStore.getState().addNode({ title: '最多两图' });
-    for (const source of sourceIds.slice(0, 2)) useCanvasStore.getState().onConnect({ source, target, sourceHandle: 'source', targetHandle: 'target' });
-    const edgeCountBeforeThird = useCanvasStore.getState().edges.length;
-    useCanvasStore.getState().onConnect({ source: sourceIds[2], target, sourceHandle: 'source', targetHandle: 'target' });
+    const target = useCanvasStore.getState().addNode({ title: '无限参考源' });
+    for (const source of sourceIds) useCanvasStore.getState().onConnect({ source, target, sourceHandle: 'source', targetHandle: 'target' });
     const result = useCanvasStore.getState().nodes.find((node) => node.id === target)!;
-    expect(result.data.params.referenceImages).toHaveLength(2);
-    expect(useCanvasStore.getState().edges).toHaveLength(edgeCountBeforeThird);
+    expect(result.data.params.referenceImages).toHaveLength(3);
+    expect(result.data.params.referenceImages?.[2].sourceNodeId).toBe(sourceIds[2]);
+    expect(useCanvasStore.getState().edges).toHaveLength(3);
   });
 
   it('should remove reference condition and disconnect edge when removeReferenceImage is invoked', () => {

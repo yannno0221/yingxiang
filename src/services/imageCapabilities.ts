@@ -31,9 +31,13 @@ export function parseProviderImageCapabilities(model: unknown): ImageModelCapabi
     .concat(firstArray(capabilities, ['output_formats', 'image_formats', 'formats']), parameterFormats)
     .map((item) => item.toLowerCase().replace(/^image\//, '').replace('jpg', 'jpeg'))
     .filter((item, index, all) => FORMAT_PATTERN.test(item) && all.indexOf(item) === index);
-  const sizeEnum = strings((parameters.size as Record<string, unknown> | undefined)?.enum || (parameters.image_size as Record<string, unknown> | undefined)?.enum);
-  const rawResolutions = firstArray(record, ['supported_resolutions', 'resolutions', 'image_sizes'])
-    .concat(firstArray(capabilities, ['resolutions', 'image_sizes']), sizeEnum);
+  const sizeEnum = strings(
+    (parameters.resolution as Record<string, unknown> | undefined)?.enum
+    || (parameters.size as Record<string, unknown> | undefined)?.enum
+    || (parameters.image_size as Record<string, unknown> | undefined)?.enum
+  );
+  const rawResolutions = firstArray(record, ['supported_resolutions', 'resolutions', 'image_sizes', 'sizes'])
+    .concat(firstArray(capabilities, ['resolutions', 'image_sizes', 'sizes']), sizeEnum);
   const resolutions = rawResolutions.map((value) => {
     const upper = value.toUpperCase();
     if (/\b4K\b/i.test(upper) || /(?:3840|4096)x|x(?:3840|4096)/i.test(upper)) return '4K';

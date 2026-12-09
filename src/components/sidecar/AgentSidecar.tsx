@@ -25,7 +25,7 @@ import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { matchAgentSkillCommand } from '../../services/agentSkills';
 import { useToast } from '../common/Toast';
 import { ModelOptions } from '../canvas/ModelOptions';
-import { enabledModelChoices, findModelChoice } from '../../services/modelProviders';
+import { enabledModelChoices, findModelChoice, formatReasoningEffortLabel, knownReasoningEfforts } from '../../services/modelProviders';
 import { isGlobalShortcutBlocked, matchesShortcut, shortcutLabel } from '../../services/shortcuts';
 import { useCanvasStore } from '../../store/canvasStore';
 
@@ -59,11 +59,22 @@ export const AgentSidecar: React.FC = () => {
   const shortcuts = useSettingsStore((s) => s.shortcuts);
   const bindings = { shortcuts, sidecarShortcut };
   const agentModel = useSettingsStore((s) => s.agentModel);
+  const agentReasoningEffort = useSettingsStore((s) => s.agentReasoningEffort);
   const providerId = useSettingsStore((s) => s.agentModelProviderId);
   const providers = useSettingsStore((s) => s.modelProviders);
   const choices = React.useMemo(() => enabledModelChoices(providers, 'agent'), [providers]);
   const activeModel = findModelChoice(choices, agentModel, providerId);
-  const modelLabel = activeModel?.label || (providerId ? '模型已停用' : '选择模型');
+  const modelDisplayName = activeModel?.model.id || (providerId ? '模型已停用' : '选择模型');
+  const reasoningEfforts = React.useMemo(
+    () => knownReasoningEfforts(activeModel?.model.id, activeModel?.model.reasoningEfforts) || [],
+    [activeModel?.model.id, activeModel?.model.reasoningEfforts],
+  );
+  const activeEffort = reasoningEfforts.length
+    ? (agentReasoningEffort && reasoningEfforts.includes(agentReasoningEffort)
+      ? agentReasoningEffort
+      : (reasoningEfforts.includes('medium') ? 'medium' : reasoningEfforts[0]))
+    : undefined;
+  const modelLabel = activeEffort ? `${modelDisplayName} ${formatReasoningEffortLabel(activeEffort)}` : modelDisplayName;
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
   const { toast } = useToast();
@@ -473,7 +484,7 @@ export const AgentSidecar: React.FC = () => {
           </div>
           <div className="min-w-0 leading-tight">
             <h2 className="whitespace-nowrap text-[14px] font-bold tracking-normal text-[var(--color-ink)]">灵感智能体</h2>
-            <p className="mt-0.5 whitespace-nowrap text-[11.5px] font-semibold text-[var(--color-muted)]">视觉创作助手</p>
+            <p className="mt-0.5 whitespace-nowrap text-[11.5px] font-normal text-[var(--color-muted)]">视觉创作助手</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1" onMouseDown={(event) => event.stopPropagation()}>
@@ -517,8 +528,11 @@ export const AgentSidecar: React.FC = () => {
 
       {/* Conversation and composer */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <ChatMessageList messages={activeSession?.messages || []} isStreaming={isStreaming} />
+        <div className="relative min-h-0 flex-1 flex flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <ChatMessageList messages={activeSession?.messages || []} isStreaming={isStreaming} />
+          </div>
+          <div aria-hidden="true" className="studio-sidecar__fade-mask pointer-events-none absolute inset-x-0 bottom-0 h-10" />
         </div>
 
         {pendingImage && (
@@ -531,20 +545,20 @@ export const AgentSidecar: React.FC = () => {
           </div>
         )}
 
-        <div className="shrink-0 border-t border-[var(--color-rule)] bg-[var(--color-paper)] p-3">
+        <div className="shrink-0 bg-transparent px-3 pb-2.5 pt-1">
           <div className="relative">
             {showSkillPicker && (
               <div role="listbox" aria-label="可用 Skills" className="absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-[65] max-h-64 overflow-y-auto rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-2 text-[var(--color-ink)] shadow-lg">
                 <div className="mb-1 flex items-center justify-between border-b border-[var(--color-rule)] px-2 pb-2">
-                  <div><p className="text-[13px] font-bold">调用 Skill</p><p className="mt-0.5 text-[11.5px] font-semibold text-[var(--color-muted)]">输入 / 搜索，Enter 选择，Esc 关闭</p></div>
+                  <div><p className="text-[13px] font-bold">调用 Skill</p><p className="mt-0.5 text-[11.5px] font-normal text-[var(--color-muted)]">输入 / 搜索，Enter 选择，Esc 关闭</p></div>
                   <button type="button" onClick={() => { setShowSkillPicker(false); setShowSkillsManager(true); }} className="rounded-md border border-[var(--color-rule)] px-2.5 py-1 text-[12px] font-semibold text-[var(--color-ink-2)] hover:bg-white/[0.06]">管理 Skills</button>
                 </div>
                 {skillChoices.length ? skillChoices.map((skill, index) => (
                   <button key={skill.id} type="button" role="option" aria-selected={index === skillPickerIndex} onMouseEnter={() => setSkillPickerIndex(index)} onClick={() => chooseSkill(skill)} className={`mt-1 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left ${index === skillPickerIndex ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}>
                     <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
-                    <span className="min-w-0"><span className="block truncate text-[12.5px] font-bold">/{skill.name}</span><span className="mt-0.5 block truncate text-[11.5px] font-semibold text-[var(--color-muted)]">{skill.description}</span></span>
+                    <span className="min-w-0"><span className="block truncate text-[12.5px] font-semibold">/{skill.name}</span><span className="mt-0.5 block truncate text-[11.5px] font-normal text-[var(--color-muted)]">{skill.description}</span></span>
                   </button>
-                )) : <div className="px-2 py-4 text-center text-[12px] font-semibold text-[var(--color-muted)]">没有匹配的已启用 Skill。可到管理面板导入或新建。</div>}
+                )) : <div className="px-2 py-4 text-center text-[12px] font-normal text-[var(--color-muted)]">没有匹配的已启用 Skill。可到管理面板导入或新建。</div>}
               </div>
             )}
 
@@ -553,15 +567,54 @@ export const AgentSidecar: React.FC = () => {
                 ref={modelListboxRef}
                 role="listbox"
                 aria-label="助手模型"
-                className="absolute left-0 bottom-[calc(100%+0.5rem)] z-[70] w-full max-w-[320px] rounded-xl studio-popover border p-1.5"
+                className="absolute left-0 bottom-[calc(100%+0.5rem)] z-[70] w-full max-w-[320px] rounded-xl studio-popover border p-2 space-y-2"
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('[data-close-popover]')) setShowModelMenu(false);
                 }}
               >
                 <ModelOptions category="agent" choices={choices} current={activeModel} onPick={(choice) => {
-                  void updateSettings({ agentModel: choice.model.id, agentModelProviderId: choice.providerId });
-                  setShowModelMenu(false);
+                  const nextEfforts = knownReasoningEfforts(choice.model.id, choice.model.reasoningEfforts);
+                  const nextEffort = nextEfforts?.length
+                    ? (agentReasoningEffort && nextEfforts.includes(agentReasoningEffort)
+                      ? agentReasoningEffort
+                      : (nextEfforts.includes('medium') ? 'medium' : nextEfforts[0]))
+                    : undefined;
+                  void updateSettings({
+                    agentModel: choice.model.id,
+                    agentModelProviderId: choice.providerId,
+                    ...(nextEffort ? { agentReasoningEffort: nextEffort } : {}),
+                  });
                 }} />
+                <div className="border-t border-[var(--color-rule)] pt-2" data-testid="agent-reasoning-effort-section">
+                  <p className="mb-1.5 px-1 text-[11.5px] font-semibold text-[var(--color-muted)]">思考强度</p>
+                  {reasoningEfforts.length > 0 ? (
+                    <div className="grid grid-cols-4 gap-1">
+                      {reasoningEfforts.map((effort) => {
+                        const selected = activeEffort === effort;
+                        return (
+                          <button
+                            key={effort}
+                            type="button"
+                            data-testid={`reasoning-effort-${effort}`}
+                            aria-pressed={selected}
+                            onClick={() => {
+                              void updateSettings({ agentReasoningEffort: effort });
+                            }}
+                            className={`rounded-md border px-2 py-1 text-[12px] transition-colors ${
+                              selected
+                                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] font-semibold text-[var(--color-accent-ink)]'
+                                : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] font-normal text-[var(--color-ink-2)] hover:text-[var(--color-ink)]'
+                            }`}
+                          >
+                            {formatReasoningEffortLabel(effort)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="px-1 text-[11px] font-normal text-[var(--color-muted)]">当前模型未在 API 中声明思考强度挡位</p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -578,9 +631,9 @@ export const AgentSidecar: React.FC = () => {
                   else setShowSkillPicker(false);
                 }}
                 placeholder="向助手提问；输入 / 调用 Skill"
-                rows={2}
+                rows={3}
                 onKeyDown={handleInputKeyDown}
-                className="studio-assistant-composer__textarea w-full resize-none text-[13.5px] font-semibold text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
+                className="studio-assistant-composer__textarea w-full resize-none font-sans text-[13.5px] font-normal text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
               />
               <div className="studio-assistant-composer__actions">
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -594,7 +647,7 @@ export const AgentSidecar: React.FC = () => {
                         setShowPlusMenu((open) => !open);
                         setShowModelMenu(false);
                       }}
-                      className={`studio-control-muted inline-flex h-8 w-8 items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${showPlusMenu ? 'studio-toolbar-button--active' : ''}`}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-md border-0 bg-transparent text-[var(--color-ink-2)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${showPlusMenu ? 'studio-toolbar-button--active' : ''}`}
                     >
                       <Plus className="h-4 w-4" />
                     </button>
@@ -658,13 +711,13 @@ export const AgentSidecar: React.FC = () => {
                           setShowModelMenu((open) => !open);
                           setShowPlusMenu(false);
                         }}
-                        className="flex h-8 min-w-0 max-w-[175px] items-center gap-1.5 rounded-lg studio-sidecar__model-button border px-2.5 text-[12px] font-mono font-semibold transition-colors"
-                        title={modelLabel}
+                        className="flex h-8 min-w-0 max-w-[210px] items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 font-sans text-[12.5px] font-medium text-[var(--color-ink-2)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)] transition-colors"
+                        title={activeModel?.label || modelLabel}
                         aria-label={'助手模型：' + modelLabel}
                         aria-haspopup="listbox"
                         aria-expanded={showModelMenu}
                       >
-                        <span className="truncate font-semibold">{modelLabel}</span>
+                        <span className="truncate font-medium">{modelLabel}</span>
                         <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-[var(--color-muted)] transition-transform ${showModelMenu ? 'rotate-180' : ''}`} />
                       </button>
                     </div>
@@ -675,14 +728,14 @@ export const AgentSidecar: React.FC = () => {
 
                 <div className="flex shrink-0 items-center gap-1.5">
                   <ContextUsageRing messages={activeSession?.messages} />
-                  <button type="button" onClick={handleSend} disabled={(!inputText.trim() && !pendingImage) || isStreaming} className="studio-primary-action inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-bold disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+                  <button type="button" onClick={handleSend} disabled={(!inputText.trim() && !pendingImage) || isStreaming} className="studio-primary-action inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--color-accent)] px-3 font-sans text-[13px] font-semibold disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
                     <span>发送</span><Send className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
             </div>
           </div>
-          <p className="mt-1.5 text-center text-[11.5px] font-semibold text-[var(--color-muted)]">{shortcutLabel(bindings, 'sendMessage')} 发送 · Shift+Enter 换行</p>
+          <p className="mt-1.5 text-center font-sans text-[11px] font-normal text-[var(--color-muted)]">{shortcutLabel(bindings, 'sendMessage')} 发送 · Shift+Enter 换行</p>
         </div>
       </div>
 

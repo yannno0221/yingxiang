@@ -26,7 +26,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '../../store/agentStore';
 import { useProjectStore } from '../../store/projectStore';
 import { useToast } from '../common/Toast';
-import { CompareModal } from './CompareModal';
 
 const STYLE_PRESETS = [
   { name: '赛博霓虹', prompt: 'cyberpunk style, neon aesthetic, chromatic aberration, ray tracing, octane render' },
@@ -55,6 +54,7 @@ const BatchActionBarComponent: React.FC = () => {
   const batchCutout = useCanvasStore((s) => s.batchCutout);
   const batchStyleTransfer = useCanvasStore((s) => s.batchStyleTransfer);
   const batchExportZip = useCanvasStore((s) => s.batchExportZip);
+  const createCompareNode = useCanvasStore((s) => s.createCompareNode);
   const saveSelectedAsMacro = useCanvasStore((s) => s.saveSelectedAsMacro);
   const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
@@ -65,7 +65,6 @@ const BatchActionBarComponent: React.FC = () => {
   const { toast } = useToast();
 
   const [isSavingMacro, setIsSavingMacro] = useState(false);
-  const [showCompareModal, setShowCompareModal] = useState(false);
   const [showPipelineMenu, setShowPipelineMenu] = useState(false);
   const [showZipModal, setShowZipModal] = useState(false);
   const [showStyleModal, setShowStyleModal] = useState(false);
@@ -354,15 +353,22 @@ const BatchActionBarComponent: React.FC = () => {
           <span>存为宏</span>
         </button>
 
-        {/* A/B Compare Button for exactly 2 nodes */}
+        {/* A/B Compare Node Spawn for exactly 2 nodes */}
         {selectedNodeIds.length === 2 && readyCount === 2 && (
           <button
-            onClick={() => setShowCompareModal(true)}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-cool,#38bdf8)]/40 text-[var(--color-cool,#38bdf8)] hover:text-white transition-colors duration-150 font-medium"
-            title="开启两图深度对比评测镜 (A/B Compare)"
+            onClick={() => {
+              const compareId = createCompareNode(selectedNodeIds[0], selectedNodeIds[1]);
+              if (compareId) {
+                toast('已在两节点间生成对比节点（支持卷帘门 / 不透明度）', 'success');
+              } else {
+                toast('请确保两个节点均包含可对比的图像', 'info');
+              }
+            }}
+            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] border border-[var(--color-rule)] text-[var(--color-ink)] hover:bg-[var(--color-toolbar-hover)] transition-colors duration-150 font-medium"
+            title="在两个节点之间拉出图像对比节点（卷帘门 / 不透明度）"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>A/B 对比</span>
+            <span>对比</span>
           </button>
         )}
 
@@ -709,15 +715,6 @@ const BatchActionBarComponent: React.FC = () => {
         </div>
       )}
 
-      {/* A/B Multi-Mode Compare Modal */}
-      {showCompareModal && selectedNodes.length === 2 && (
-        <CompareModal
-          isOpen={showCompareModal}
-          onClose={() => setShowCompareModal(false)}
-          nodeA={selectedNodes[0] as any}
-          nodeB={selectedNodes[1] as any}
-        />
-      )}
     </>
   );
 };

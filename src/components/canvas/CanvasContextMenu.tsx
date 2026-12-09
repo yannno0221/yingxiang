@@ -36,7 +36,6 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { shortcutLabel } from '../../services/shortcuts';
 import { useToast } from '../common/Toast';
 import { ColorPaletteModal } from './ColorPaletteModal';
-import { CompareModal } from './CompareModal';
 
 export interface ContextMenuProps {
   x: number;
@@ -80,6 +79,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const canUndo = useCanvasStore((s) => s.canUndo);
   const canRedo = useCanvasStore((s) => s.canRedo);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+  const createCompareNode = useCanvasStore((s) => s.createCompareNode);
   const createFrameFromSelection = useCanvasStore((s) => s.createFrameFromSelection);
   const ungroupFrame = useCanvasStore((s) => s.ungroupFrame);
   const deleteFrame = useCanvasStore((s) => s.deleteFrame);
@@ -93,18 +93,17 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
 
   const targetNode = targetNodeId ? nodes.find((n) => n.id === targetNodeId) : null;
   const [showPaletteModal, setShowPaletteModal] = useState(false);
-  const [showCompareModal, setShowCompareModal] = useState(false);
 
   // Close when clicking outside
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (showPaletteModal || showCompareModal) return;
+      if (showPaletteModal) return;
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !showPaletteModal && !showCompareModal) onClose();
+      if (e.key === 'Escape' && !showPaletteModal) onClose();
     };
 
     window.addEventListener('mousedown', handleClick);
@@ -113,22 +112,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
       window.removeEventListener('mousedown', handleClick);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose, showPaletteModal, showCompareModal]);
-
-  if (showCompareModal && selectedNodeIds.length === 2) {
-    const selNodes = nodes.filter((n) => selectedNodeIds.includes(n.id));
-    return (
-      <CompareModal
-        isOpen={true}
-        onClose={() => {
-          setShowCompareModal(false);
-          onClose();
-        }}
-        nodeA={selNodes[0] as any}
-        nodeB={selNodes[1] as any}
-      />
-    );
-  }
+  }, [onClose, showPaletteModal]);
 
   if (showPaletteModal && targetNode?.data?.resultImageUrl) {
     return (
@@ -247,12 +231,18 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
           {selectedNodeIds.length === 2 && (
             <button
               onClick={() => {
-                setShowCompareModal(true);
+                const compareId = createCompareNode(selectedNodeIds[0], selectedNodeIds[1]);
+                if (compareId) {
+                  toast('已在两节点间生成对比节点（支持卷帘门 / 不透明度）', 'success');
+                } else {
+                  toast('请确保两个节点均包含可对比的图像', 'info');
+                }
+                onClose();
               }}
               className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-left transition-colors font-semibold"
             >
               <SlidersHorizontal className="w-4 h-4 text-white" />
-              <span>A/B 深度对比评测</span>
+              <span>生成对比节点</span>
             </button>
           )}
 

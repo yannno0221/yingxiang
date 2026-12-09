@@ -18,6 +18,8 @@ import { applyThemeMode } from './services/themeMode';
 import { DesktopAdapter } from './services/desktopAdapter';
 import { WallpaperField } from './components/common/WallpaperField';
 import { SplashScreen } from './components/common/SplashScreen';
+import { AppWindowTopbar } from './components/common/AppWindowTopbar';
+import { APP_VERSION } from './services/appVersion';
 
 export const AppContent: React.FC = () => {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
@@ -48,7 +50,12 @@ export const AppContent: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!activeProjectId) useAgentStore.getState().setSidecarOpen(false);
+    if (!activeProjectId) {
+      useAgentStore.getState().setSidecarOpen(false);
+      if (typeof document !== 'undefined') {
+        document.documentElement.style.setProperty('--studio-toolbar-bottom', '40px');
+      }
+    }
   }, [activeProjectId]);
 
   const isVideoWallpaper = Boolean(
@@ -70,9 +77,20 @@ export const AppContent: React.FC = () => {
       )}
       <div className="absolute inset-0 z-0 pointer-events-none" style={{ opacity: overlayOpacity / 100, background: 'var(--wallpaper-veil)' }} />
 
-      {/* Main Viewport: Dashboard vs Infinite Canvas */}
-      <div className="relative z-10 w-full h-full flex overflow-hidden">
+      {/* Shared Window Topbar across Dashboard and Canvas with browser-style open tabs */}
+      <AppWindowTopbar />
+
+      {/* Main Viewport: Dashboard vs Infinite Canvas (offset beneath the 40px window topbar) */}
+      <div className="relative z-10 w-full h-full pt-[40px] flex overflow-hidden">
         {activeProjectId ? <InfiniteCanvas /> : <ProjectDashboard />}
+      </div>
+
+      {/* Subtle Bottom-Left Version Watermark */}
+      <div
+        data-testid="app-version-watermark"
+        className="pointer-events-none fixed bottom-2 left-3 z-20 select-none text-[10px] font-normal tracking-wide text-[var(--color-muted)] opacity-55"
+      >
+        v{APP_VERSION}
       </div>
 
       {/* The sidecar stays mounted for session continuity, but is forcibly closed in the project hall. */}

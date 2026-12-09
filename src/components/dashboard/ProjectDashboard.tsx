@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CanvasImage } from '../common/CanvasImage';
-import { BrandMark } from '../common/BrandMark';
 import {
   Plus,
   Layers,
   Clock,
   Trash2,
   FolderPlus,
-  Settings,
   Search,
   ExternalLink,
   Copy,
@@ -23,12 +21,9 @@ import {
   X,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/projectStore';
-import { useSettingsStore } from '../../store/settingsStore';
 import { useToast } from '../common/Toast';
-import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { db } from '../../db';
 import { collectProjectCoverChoices, ProjectCoverChoice } from '../../services/projectCovers';
-import { APP_VERSION } from '../../services/appVersion';
 import { ImageCacheService } from '../../services/imageCache';
 import { DesktopAdapter } from '../../services/desktopAdapter';
 import { WebImageAssetService } from '../../services/webImageAssets';
@@ -43,7 +38,6 @@ export const ProjectDashboard: React.FC = () => {
   const deleteProject = useProjectStore((s) => s.deleteProject);
   const cloneProject = useProjectStore((s) => s.cloneProject);
   const renameProject = useProjectStore((s) => s.renameProject);
-  const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
   const importProjectFromJson = useCanvasStore((s) => s.importProjectFromJson);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -282,35 +276,6 @@ export const ProjectDashboard: React.FC = () => {
 
   return (
     <div className="dashboard-shell relative h-full w-full overflow-y-auto flex flex-col z-10 select-none font-sans text-[var(--color-ink)]">
-      {/* Persistent top chrome replacing the native OS window title bar. */}
-      <header className="dashboard-surface dashboard-topbar flex items-center justify-between gap-4 px-5">
-        <div className="flex items-center gap-3">
-          <div className="dashboard-brand-mark flex items-center justify-center text-[var(--color-ink)]">
-            <BrandMark className="h-6 w-6" title="应象" />
-          </div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-base font-semibold tracking-tight text-[var(--color-ink)]">
-              应象
-            </h1>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-muted)]">
-              v{APP_VERSION}
-            </span>
-          </div>
-        </div>
-
-        <div className="dashboard-topbar__actions flex items-center gap-2">
-          <ThemeToggleButton />
-          <button
-            onClick={() => setSettingsOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-paper-2)] hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-xs font-medium text-[var(--color-ink-2)] hover:text-[var(--color-ink)] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-            title="换肤与模型服务配置"
-          >
-            <Settings className="w-3.5 h-3.5 text-[var(--color-muted)]" />
-            <span>系统设置</span>
-          </button>
-        </div>
-      </header>
-
       {/* Main Content Area: create/import first, recent project library below. */}
       <main className="dashboard-content space-y-8">
         <section className="dashboard-create-actions" aria-label="创建或导入画布">

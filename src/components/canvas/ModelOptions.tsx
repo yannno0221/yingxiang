@@ -28,7 +28,7 @@ export function ModelOptions({ category, choices, current, onPick }: {
           variant="row"
           onClick={() => onPick(choice)}
         >
-          {choice.label}
+          {choice.model.id}
         </NodeParamOption>
       ))}
     </div>

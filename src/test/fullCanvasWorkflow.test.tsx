@@ -6,6 +6,7 @@ import { useCanvasStore } from '../store/canvasStore';
 import { useProjectStore } from '../store/projectStore';
 import { ToastProvider } from '../components/common/Toast';
 import { HISTORY_GALLERY_DRAG_TYPE } from '../services/historyGallery';
+import { WebImageAssetService } from '../services/webImageAssets';
 
 class ResizeObserverMock {
   observe() {}
@@ -39,7 +40,7 @@ describe('InfiniteCanvas Full Render & Multi-Select', () => {
     const content = header.querySelector('.canvas-header__content') as HTMLElement;
     expect(content).toBeTruthy();
     expect(content.style.transform === '' || content.style.transform.startsWith('scale(')).toBe(true);
-    expect(document.documentElement.style.getPropertyValue('--studio-toolbar-bottom')).toBe('40px');
+    expect(document.documentElement.style.getPropertyValue('--studio-toolbar-bottom')).toBe('80px');
   });
 
   it('drops a history gallery image onto the canvas as a new node', async () => {
@@ -201,4 +202,27 @@ describe('InfiniteCanvas Full Render & Multi-Select', () => {
     expect(screen.queryByRole('group', { name: '新建节点' })).toBeNull();
   });
 
+  it('creates an image node with auto aspect ratio when pasting a clipboard image', async () => {
+    const storeSpy = vi.spyOn(WebImageAssetService, 'store').mockResolvedValue('data:image/png;base64,pastedclip');
+    render(<ToastProvider><InfiniteCanvas /></ToastProvider>);
+    const beforeCount = useCanvasStore.getState().nodes.length;
+    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], 'clip.png', { type: 'image/png' });
+    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(pasteEvent, 'clipboardData', {
+      value: {
+        items: [{ type: 'image/png', getAsFile: () => pngFile }],
+        files: [pngFile],
+      },
+    });
+    await act(async () => {
+      window.dispatchEvent(pasteEvent);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    const nodes = useCanvasStore.getState().nodes;
+    expect(nodes.length).toBe(beforeCount + 1);
+    const pasted = nodes.find((node) => node.data?.title === '粘贴图片' || node.data?.resultImageUrl === 'data:image/png;base64,pastedclip');
+    expect(pasted).toBeDefined();
+    expect(pasted!.data.params.aspectRatio).toBe('auto');
+    storeSpy.mockRestore();
+  });
 });

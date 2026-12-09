@@ -62,6 +62,7 @@ function ProviderEditor({ initial, onSave, onRemove, onBack }: {
           id,
           imageCapabilities: current.category === 'image' && result.capabilities && Object.prototype.hasOwnProperty.call(result.capabilities, id) ? result.capabilities[id] : undefined,
           contextWindow: previous.get(id)?.contextWindow ?? result.contextWindows?.[id],
+          reasoningEfforts: result.reasoningEfforts?.[id] ?? previous.get(id)?.reasoningEfforts,
         }));
         const fetchedIds = new Set(result.models);
         const selected = new Set(current.enabledModelIds);
