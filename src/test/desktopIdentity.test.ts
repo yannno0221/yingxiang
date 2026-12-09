@@ -30,4 +30,18 @@ describe('應象 desktop identity', () => {
     const installerScript = fs.readFileSync(path.resolve(process.cwd(), packageConfig.build.nsis.include), 'utf8');
     expect(installerScript).toContain('AI Infinite Canvas.lnk');
   });
+
+  it('keeps multi-resolution desktop icon frames with safe outer margin', () => {
+    const rootIco = fs.readFileSync(path.resolve(process.cwd(), 'icon.ico'));
+    const publicIco = fs.readFileSync(path.resolve(process.cwd(), 'public', 'icon.ico'));
+    expect(rootIco.equals(publicIco)).toBe(true);
+
+    const frameCount = rootIco.readUInt16LE(4);
+    expect(frameCount).toBe(8);
+    const frameSizes = Array.from({ length: frameCount }, (_, idx) => rootIco.readUInt8(6 + idx * 16) || 256);
+    expect(frameSizes).toEqual([16, 24, 32, 48, 64, 96, 128, 256]);
+
+    const iconGenerator = fs.readFileSync(path.resolve(process.cwd(), 'desktop', 'create-icon.mjs'), 'utf8');
+    expect(iconGenerator).toContain('const bgMargin = size * 0.1;');
+  });
 });

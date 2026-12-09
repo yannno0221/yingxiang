@@ -81,9 +81,15 @@ const CanvasInner: React.FC = () => {
   const spawnMenuRef = useRef<HTMLDivElement>(null);
   const hoveredConnectNodeRef = useRef<HTMLElement | null>(null);
   const cleanupConnectDragRef = useRef<(() => void) | null>(null);
+  const connectFlowRafRef = useRef<number | null>(null);
+  const connectFlowAngleRef = useRef<number>(0);
   const isSettingsOpen = useSettingsStore((state) => state.isSettingsOpen);
 
   const clearConnectHover = useCallback(() => {
+    if (connectFlowRafRef.current !== null) {
+      cancelAnimationFrame(connectFlowRafRef.current);
+      connectFlowRafRef.current = null;
+    }
     const hovered = hoveredConnectNodeRef.current;
     if (hovered) {
       hovered.removeAttribute('data-connect-hover');
@@ -395,7 +401,8 @@ const CanvasInner: React.FC = () => {
         return;
       }
 
-      if (hoveredConnectNodeRef.current && hoveredConnectNodeRef.current !== nodeEl) {
+      const isNewHoverTarget = hoveredConnectNodeRef.current !== nodeEl;
+      if (hoveredConnectNodeRef.current && isNewHoverTarget) {
         clearConnectHover();
       }
 
@@ -404,13 +411,41 @@ const CanvasInner: React.FC = () => {
       const ny = rect.height > 0 ? Math.max(-0.5, Math.min(0.5, (moveEvent.clientY - rect.top) / rect.height - 0.5)) : 0;
       const tiltX = (-ny * 6).toFixed(2);
       const tiltY = (nx * 6).toFixed(2);
-      const angle = ((Math.atan2(ny, nx) * 180) / Math.PI + 90).toFixed(1);
 
       nodeEl.setAttribute('data-connect-hover', 'true');
       nodeEl.style.setProperty('--connect-tilt-x', `${tiltX}deg`);
       nodeEl.style.setProperty('--connect-tilt-y', `${tiltY}deg`);
-      nodeEl.style.setProperty('--connect-angle', `${angle}deg`);
       hoveredConnectNodeRef.current = nodeEl;
+
+      if (isNewHoverTarget) {
+        const dx = moveEvent.clientX - (rect.left + rect.width / 2);
+        const dy = moveEvent.clientY - (rect.top + rect.height / 2);
+        const pointerAngle = (Math.atan2(dx, -dy) * 180) / Math.PI;
+        const startAngle = pointerAngle - 318;
+        connectFlowAngleRef.current = startAngle;
+        nodeEl.style.setProperty('--connect-angle', `${startAngle.toFixed(1)}deg`);
+
+        const prefersReducedMotion =
+          typeof window !== 'undefined' &&
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!prefersReducedMotion) {
+          let previous = performance.now();
+          const tick = (now: number) => {
+            if (hoveredConnectNodeRef.current !== nodeEl) {
+              connectFlowRafRef.current = null;
+              return;
+            }
+            const elapsed = now - previous;
+            previous = now;
+            const next = connectFlowAngleRef.current + (360 * elapsed) / 2600;
+            connectFlowAngleRef.current = next;
+            nodeEl.style.setProperty('--connect-angle', `${next.toFixed(1)}deg`);
+            connectFlowRafRef.current = requestAnimationFrame(tick);
+          };
+          connectFlowRafRef.current = requestAnimationFrame(tick);
+        }
+      }
     };
 
     const stopListening = () => {

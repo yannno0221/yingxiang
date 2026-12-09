@@ -592,18 +592,16 @@ describe('Round 2 Workbench UI & Features', () => {
     expect(screen.getByText('检查 Codex CLI')).toBeInTheDocument();
   });
 
-  it('renders centered wallpaper veil and unclipped BrandMark outline, plus Chinese canvas controls with tidy action', () => {
+  it('renders plain studio wallpaper without center logo and Chinese canvas controls with tidy action', () => {
     expect(BRAND_MARK_VIEWBOX).toBe('-24 -24 776 776');
     const { container: bmContainer } = render(<BrandMark variant="outline" />);
     expect(bmContainer.querySelector('svg')).toHaveAttribute('viewBox', '-24 -24 776 776');
     cleanup();
 
     const { container: wpContainer } = render(<WallpaperField presetId="dot-grid" />);
-    expect(wpContainer.querySelector('.studio-wallpaper__center-veil')).toBeTruthy();
-    const wpLogo = wpContainer.querySelector('.studio-wallpaper__logo');
-    expect(wpLogo).toBeTruthy();
-    expect(wpLogo?.querySelector('path')).toHaveAttribute('stroke-width', '1.15');
-    expect(wpLogo?.querySelector('path')).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+    expect(wpContainer.querySelector('.studio-wallpaper--dot-grid')).toBeTruthy();
+    expect(wpContainer.querySelector('.studio-wallpaper__center-veil')).toBeNull();
+    expect(wpContainer.querySelector('.studio-wallpaper__logo')).toBeNull();
     cleanup();
 
     class ResizeObserverMock {

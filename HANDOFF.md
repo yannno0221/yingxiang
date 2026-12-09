@@ -1115,3 +1115,11 @@ d:\image agent\
 - **视觉边界**：统一常见弹窗/浮层无投影和令牌描边；保留 768×620 设置、顶部搜索定位、图库右停靠、SplashScreen、壁纸预置/视频/裁切与既有节点/批量/助手能力。
 - **验证**：Vitest 全量 84 文件 / 534 项全绿；TypeScript 检查、Vite 生产构建通过（1763 modules）；Electron 桌面 smoke test 通过。
 - **安装包**：1.6.4 x64 安装包已发布至 D:\Apps\应象-安装包\应象-1.6.4-x64-Setup.exe，125,427,960 字节，SHA-256 24264E04B9581A4FA2219066EA6E6C79ED7C920C5FB14C585C11A2AD9438E036；当前无代码签名。
+
+### 2026-12-09 补充：壁纸还原、桌面图标安全边距与连线悬停流动光效（1.7.3）
+
+- **壁纸还原**：`WallpaperField.tsx` 与 `src/index.css` 去除中间遮罩（`.studio-wallpaper__center-veil`）与中心线稿 Logo（`.studio-wallpaper__logo`），恢复纯净底纹动效壁纸。
+- **桌面快捷方式图标防裁切**：`desktop/create-icon.mjs` 将图标外圈透明安全边距 `bgMargin` 从 `size * 0.055` 调整为 `size * 0.1`（比例调整 `cornerRadius` 与内标尺），重新生成 `icon.ico` 与 `public/icon.ico`（16/24/32/48/64/96/128/256 全帧），避免小尺寸边缘裁切并与桌面快捷方式角标保持留白。
+- **连线悬停流动光效**：`InfiniteCanvas.tsx` 在保留拖拽悬停 3D 压力倾斜（`--connect-tilt-x/y`）的同时，参照大厅项目卡片机制改由 `requestAnimationFrame` 按 2.6 秒/圈连续推进 `--connect-angle`（从连线进入方位起跑，`prefers-reduced-motion` 下静止），`src/index.css` 对齐相同的 `conic-gradient` 光段分布。
+- **测试与构建**：Vitest 串行全量 **85 文件 / 551 项全部通过**；`tsc --noEmit`、`vite build`（1762 modules）、`desktop/build.mjs` 全部 0 报错通过。
+- **安装包**：1.7.3 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.3-x64-Setup.exe`，125,502,697 字节，SHA-256 `DC3A814BBF39A7FAE86FD068244F33B85014F689AD214A2D5D0117AFBE5852D7`；未签名，安装前需关闭正在运行的应象。

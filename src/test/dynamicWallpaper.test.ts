@@ -40,6 +40,8 @@ describe('Dynamic Video Wallpaper & Appearance Settings', () => {
     expect(styles).toContain('[data-theme="dark"] .studio-wallpaper--dot-grid');
     expect(styles).toContain('radial-gradient(var(--wallpaper-dot) 1px, transparent 1.35px)');
     expect(styles).not.toContain('studio-orbit-drift');
+    expect(styles).not.toContain('.studio-wallpaper__center-veil');
+    expect(styles).not.toContain('.studio-wallpaper__logo');
     expect(styles).toContain('history-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr))');
     expect(fs.readFileSync('src/tokens.css', 'utf8')).toContain('--wallpaper-dot: oklch(84% 0.008 250 / 0.14);');
   });

@@ -278,31 +278,6 @@ body {
   background-size: 100% 100%;
 }
 .studio-wallpaper--orbit::after { content: none; }
-.studio-wallpaper__center-veil {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: clamp(188px, 20.4vw, 250px);
-  height: clamp(188px, 20.4vw, 250px);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 1;
-  background: radial-gradient(circle, var(--color-paper) 0%, var(--color-paper) 74%, transparent 100%);
-}
-.studio-wallpaper__logo {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: clamp(148px, 16vw, 196px);
-  height: clamp(148px, 16vw, 196px);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 2;
-  color: var(--ink2);
-  opacity: 0.14;
-}
-.studio-wallpaper--signal-flow .studio-wallpaper__logo { opacity: 0.085; }
-.studio-wallpaper--orbit .studio-wallpaper__logo { opacity: 0.11; }
 @keyframes studio-grid-scan { to { transform: translate3d(0, 290%, 0); } }
 @keyframes studio-ambient-drift { to { transform: translate3d(2%, -1.5%, 0); } }
 @media (prefers-reduced-motion: reduce) {
@@ -650,12 +625,12 @@ body {
   opacity: 1;
   animation: none;
   background: conic-gradient(
-    from var(--connect-angle, var(--node-flow-angle, 0deg)),
-    transparent 0deg 248deg,
-    rgba(255, 255, 255, 0.1) 280deg,
-    var(--ring-mid, var(--rule1)) 312deg,
-    var(--ring, var(--ink0)) 336deg,
-    transparent 356deg
+    from var(--connect-angle, 0deg),
+    transparent 0deg 276deg,
+    rgba(255, 255, 255, 0.06) 296deg,
+    var(--ring-mid, var(--rule0)) 318deg,
+    var(--ring, var(--ink0)) 338deg,
+    transparent 353deg
   );
 }
 .studio-node--bare.studio-node--selected .node-image-body,

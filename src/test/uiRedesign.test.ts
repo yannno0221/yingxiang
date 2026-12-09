@@ -55,4 +55,15 @@ describe('terminal-canvas redesign fidelity', () => {
     expect(splash).toContain('SPLASH_TOTAL_MS');
     expect(splash).toContain('onComplete');
   });
+
+  it('animates canvas connect-hover perimeter glow continuously like dashboard cards', () => {
+    const canvas = fs.readFileSync('src/components/canvas/InfiniteCanvas.tsx', 'utf8');
+    const css = fs.readFileSync('src/index.css', 'utf8');
+    expect(canvas).toContain('connectFlowRafRef');
+    expect(canvas).toContain('requestAnimationFrame(tick)');
+    expect(canvas).toContain('(360 * elapsed) / 2600');
+    expect(canvas).toContain("nodeEl.style.setProperty('--connect-angle'");
+    expect(css).toContain('.react-flow__node[data-connect-hover="true"] .studio-node--bare::after');
+    expect(css).toContain('from var(--connect-angle, 0deg)');
+  });
 });
