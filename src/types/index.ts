@@ -442,7 +442,15 @@ export interface WorkflowMacro {
   createdAt?: number;
 }
 
+export interface TextNodeInputImage {
+  id: string;
+  sourceNodeId: string;
+  imageUrl: string;
+  title?: string;
+}
+
 export interface CanvasTextNodeData extends Record<string, unknown> {
+  inputImages?: TextNodeInputImage[];
   modelProviderId?: string;
   title: string;
   inputImageUrl?: string;

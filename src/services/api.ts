@@ -1522,7 +1522,7 @@ export class AIService {
    * Reverses / captions an image into high-grade generative AI prompts using Vision multimodal models.
    */
   static async reversePromptFromImage(
-    imageUrl: string,
+    imageUrlOrUrls: string | string[],
     config: {
       apiKey?: string;
       baseUrl?: string;
@@ -1537,7 +1537,11 @@ export class AIService {
     analysis?: string;
     suggestedPrompts: string[];
   }> {
-    if (imageUrl.startsWith('web-image://')) imageUrl = (await ImageCacheService.getCachedDataUrl(imageUrl)) || imageUrl;
+    const rawInputs = (Array.isArray(imageUrlOrUrls) ? imageUrlOrUrls : [imageUrlOrUrls]).filter(Boolean);
+    const resolvedImages = await Promise.all(rawInputs.map(async (url) => (
+      url.startsWith('web-image://') ? (await ImageCacheService.getCachedDataUrl(url)) || url : url
+    )));
+    const imageUrl = resolvedImages[0] || '';
     const apiKey = config.apiKey?.trim();
     const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     const model = config.model?.trim() || 'gpt-4o';
@@ -1595,7 +1599,16 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
                   source: {
                     type: 'base64',
                     media_type: mediaType,
-                    data: base64Data,
+                  ...resolvedImages.map((imgSrc) => {
+                    let mt = 'image/png';
+                    let b64 = imgSrc;
+                    if (imgSrc.startsWith('data:')) {
+                      const p = imgSrc.split(',');
+                      mt = p[0].split(':')[1].split(';')[0];
+                      b64 = p[1];
+                    }
+                    return { type: 'image', source: { type: 'base64', media_type: mt, data: b64 } };
+                  }),
                   },
                 },
                 { type: 'text', text: userPrompt },
@@ -1649,7 +1662,8 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
             role: 'user',
             content: [
               { type: 'text', text: userPrompt },
-              { type: 'image_url', image_url: { url: imageUrl } },
+              { type: 'image_url', image_url: { url: resolvedImages[0] || imageUrl } },
+              ...resolvedImages.slice(1).map((imgSrc) => ({ type: 'image_url', image_url: { url: imgSrc } })),
             ],
           },
         ],

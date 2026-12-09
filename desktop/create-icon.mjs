@@ -1,77 +1,279 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const size = 256;
-const pixels = Buffer.alloc(size * size * 4);
-const insideRoundRect = (x, y, left, top, right, bottom, radius) => {
-  const cx = Math.max(left + radius, Math.min(x, right - radius));
-  const cy = Math.max(top + radius, Math.min(y, bottom - radius));
-  return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2;
-};
-const segmentDistance = (x, y, x1, y1, x2, y2) => {
-  const dx = x2 - x1; const dy = y2 - y1;
-  const lengthSq = dx * dx + dy * dy;
-  const t = lengthSq ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / lengthSq)) : 0;
-  return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
-};
-const nodes = [{ x: 88, y: 91 }, { x: 169, y: 128 }, { x: 96, y: 176 }];
-const segments = [[nodes[0], nodes[1]], [nodes[0], nodes[2]], [nodes[2], nodes[1]]];
-const samples = 4;
 
-for (let y = 0; y < size; y++) {
-  for (let x = 0; x < size; x++) {
-    let red = 0, green = 0, blue = 0, alpha = 0;
-    for (let sy = 0; sy < samples; sy++) for (let sx = 0; sx < samples; sx++) {
-      const px = x + (sx + 0.5) / samples;
-      const py = y + (sy + 0.5) / samples;
-      if (!insideRoundRect(px, py, 18, 18, 238, 238, 48)) continue;
-      let color = [18, 20, 24, 255];
-      const borderDistance = Math.min(px - 18, py - 18, 238 - px, 238 - py);
-      if (borderDistance < 3.5) color = [244, 246, 248, 255];
-      for (const [a, b] of segments) {
-        const dx = b.x - a.x, dy = b.y - a.y;
-        const length = Math.hypot(dx, dy) || 1;
-        const start = { x: a.x + dx / length * 19, y: a.y + dy / length * 19 };
-        const end = { x: b.x - dx / length * 19, y: b.y - dy / length * 19 };
-        if (segmentDistance(px, py, start.x, start.y, end.x, end.y) <= 4.5) color = [192, 198, 205, 255];
+const OUTER_PATH =
+  'M87.94,281.81C134.4,124.94,303.72,37.32,459.9,92.78c141.34,50.2,220.56,203.18,180.3,347.66-26.4,94.76-97.38,164.86-183.65,194.57-6.44,2.22-10,9.1-8.06,15.63l14.39,48.57c2.05,6.94,9.47,10.79,16.33,8.47,110.38-37.29,201.25-126.83,234.6-248,51.7-187.87-55.97-385.01-241.96-443.1C278.19-43.89,72.42,66.35,15,260.21c-55.65,187.87,48.31,385.75,232.58,447.63,6.85,2.3,14.26-1.55,16.31-8.48l14.38-48.54c1.94-6.54-1.63-13.43-8.09-15.64-144.68-49.54-226.09-205.39-182.26-353.37Z';
+const INNER_PATH =
+  'M250.17,382.01c19.29,65.12,90.09,101.22,154.81,77.02,53.91-20.15,85.74-77.53,74.23-133.92-8.34-40.85-36.32-71.77-71.47-86.04-6.05-2.46-9.23-9.12-7.37-15.38l14.41-48.64c2.12-7.16,9.89-10.88,16.88-8.25,55.48,20.91,100.83,66.79,118.43,128.18,29.54,103.04-31.55,211.99-134.85,240.62-101.66,28.18-207.92-30.43-238-131.99-29.09-98.21,23.44-201.54,117.92-236.94,6.99-2.62,14.74,1.1,16.86,8.26l14.42,48.67c1.84,6.22-1.24,12.92-7.25,15.34-55.76,22.47-86.42,84.28-69.01,143.07Z';
+const DOT = { cx: 363.37, cy: 683.62, r: 42.96 };
+
+function parsePathToPolygon(d, curveSteps = 48) {
+  const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+)/g) || [];
+  const pts = [];
+  let i = 0;
+  let cmd = '';
+  let cx = 0;
+  let cy = 0;
+  let sx = 0;
+  let sy = 0;
+
+  const isNum = (tok) => tok !== undefined && !/^[a-zA-Z]$/.test(tok);
+
+  while (i < tokens.length) {
+    if (/^[a-zA-Z]$/.test(tokens[i])) {
+      cmd = tokens[i++];
+      if (cmd === 'Z' || cmd === 'z') {
+        cx = sx;
+        cy = sy;
+        continue;
       }
-      for (const node of nodes) {
-        const distance = Math.hypot(px - node.x, py - node.y);
-        if (distance <= 21) color = [248, 249, 250, 255];
-        if (distance <= 7) color = [18, 20, 24, 255];
-      }
-      red += color[0]; green += color[1]; blue += color[2]; alpha += color[3];
     }
-    const offset = ((size - 1 - y) * size + x) * 4;
-    pixels[offset] = Math.round(blue / (samples * samples));
-    pixels[offset + 1] = Math.round(green / (samples * samples));
-    pixels[offset + 2] = Math.round(red / (samples * samples));
-    pixels[offset + 3] = Math.round(alpha / (samples * samples));
+
+    if (cmd === 'M' || cmd === 'm') {
+      const nx = parseFloat(tokens[i++]) + (cmd === 'm' ? cx : 0);
+      const ny = parseFloat(tokens[i++]) + (cmd === 'm' ? cy : 0);
+      cx = sx = nx;
+      cy = sy = ny;
+      pts.push([cx, cy]);
+      cmd = cmd === 'm' ? 'l' : 'L';
+    } else if (cmd === 'L' || cmd === 'l') {
+      while (isNum(tokens[i])) {
+        const nx = parseFloat(tokens[i++]) + (cmd === 'l' ? cx : 0);
+        const ny = parseFloat(tokens[i++]) + (cmd === 'l' ? cy : 0);
+        cx = nx;
+        cy = ny;
+        pts.push([cx, cy]);
+      }
+    } else if (cmd === 'C' || cmd === 'c') {
+      while (isNum(tokens[i])) {
+        const rel = cmd === 'c';
+        const x0 = cx;
+        const y0 = cy;
+        const x1 = parseFloat(tokens[i++]) + (rel ? x0 : 0);
+        const y1 = parseFloat(tokens[i++]) + (rel ? y0 : 0);
+        const x2 = parseFloat(tokens[i++]) + (rel ? x0 : 0);
+        const y2 = parseFloat(tokens[i++]) + (rel ? y0 : 0);
+        const x3 = parseFloat(tokens[i++]) + (rel ? x0 : 0);
+        const y3 = parseFloat(tokens[i++]) + (rel ? y0 : 0);
+        for (let step = 1; step <= curveSteps; step++) {
+          const t = step / curveSteps;
+          const u = 1 - t;
+          const px = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3;
+          const py = u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3;
+          pts.push([px, py]);
+        }
+        cx = x3;
+        cy = y3;
+      }
+    }
   }
+  return pts;
 }
 
-const header = Buffer.alloc(40);
-header.writeUInt32LE(40, 0);
-header.writeInt32LE(size, 4);
-header.writeInt32LE(size * 2, 8);
-header.writeUInt16LE(1, 12);
-header.writeUInt16LE(32, 14);
-header.writeUInt32LE(0, 16);
-header.writeUInt32LE(pixels.length + size * (size / 8), 20);
-const mask = Buffer.alloc(size * (size / 8));
-const image = Buffer.concat([header, pixels, mask]);
-const directory = Buffer.alloc(22);
-directory.writeUInt16LE(0, 0);
-directory.writeUInt16LE(1, 2);
-directory.writeUInt16LE(1, 4);
-directory.writeUInt8(0, 6);
-directory.writeUInt8(0, 7);
-directory.writeUInt8(0, 8);
-directory.writeUInt8(0, 9);
-directory.writeUInt16LE(1, 10);
-directory.writeUInt16LE(32, 12);
-directory.writeUInt32LE(image.length, 14);
-directory.writeUInt32LE(directory.length, 18);
-fs.writeFileSync(path.join(root, 'icon.ico'), Buffer.concat([directory, image]));
+function pointInPolygon(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1];
+    const xj = poly[j][0], yj = poly[j][1];
+    const intersect = (yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+const outerPoly = parsePathToPolygon(OUTER_PATH, 56);
+const innerPoly = parsePathToPolygon(INNER_PATH, 56);
+
+let minX = DOT.cx - DOT.r;
+let maxX = DOT.cx + DOT.r;
+let minY = DOT.cy - DOT.r;
+let maxY = DOT.cy + DOT.r;
+for (const [px, py] of outerPoly) {
+  if (px < minX) minX = px;
+  if (px > maxX) maxX = px;
+  if (py < minY) minY = py;
+  if (py > maxY) maxY = py;
+}
+
+console.log(
+  `Measured BrandMark bounds: minX=${minX.toFixed(2)}, maxX=${maxX.toFixed(2)}, minY=${minY.toFixed(2)}, maxY=${maxY.toFixed(2)}`
+);
+
+const CRC_TABLE = new Uint32Array(256);
+for (let n = 0; n < 256; n++) {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  CRC_TABLE[n] = c >>> 0;
+}
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crc]);
+}
+
+function encodePng(width, height, rgba) {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.writeUInt8(8, 8);
+  ihdr.writeUInt8(6, 9);
+  ihdr.writeUInt8(0, 10);
+  ihdr.writeUInt8(0, 11);
+  ihdr.writeUInt8(0, 12);
+
+  const raw = Buffer.alloc(height * (width * 4 + 1));
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (width * 4 + 1);
+    raw[rowStart] = 0;
+    rgba.copy(raw, rowStart + 1, y * width * 4, (y + 1) * width * 4);
+  }
+  const idat = zlib.deflateSync(raw, { level: 9 });
+  return Buffer.concat([
+    signature,
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function squircleDistance(nx, ny, halfSize, radius) {
+  const ax = Math.abs(nx);
+  const ay = Math.abs(ny);
+  const qx = ax - (halfSize - radius);
+  const qy = ay - (halfSize - radius);
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
+}
+
+function renderIconPng(size) {
+  const supersample = size <= 48 ? 6 : 4;
+  const rgba = Buffer.alloc(size * size * 4);
+  const bgMargin = size * 0.055;
+  const halfTile = size * 0.5 - bgMargin;
+  const cornerRadius = size * 0.21;
+
+  // Map true mark bounding box symmetrically inside an inner margin inside the squircle
+  const contentWidth = maxX - minX;
+  const contentHeight = maxY - minY;
+  const contentSpan = Math.max(contentWidth, contentHeight);
+  const contentCx = (minX + maxX) * 0.5;
+  const contentCy = (minY + maxY) * 0.5;
+  const markTargetSpan = halfTile * 2 * 0.66;
+  const invScale = contentSpan / markTargetSpan;
+  const centerPx = size * 0.5;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let rSum = 0;
+      let gSum = 0;
+      let bSum = 0;
+      let aSum = 0;
+      const totalSamples = supersample * supersample;
+
+      for (let sy = 0; sy < supersample; sy++) {
+        for (let sx = 0; sx < supersample; sx++) {
+          const px = x + (sx + 0.5) / supersample;
+          const py = y + (sy + 0.5) / supersample;
+          const dist = squircleDistance(px - centerPx, py - centerPx, halfTile, cornerRadius);
+          if (dist > 0) continue;
+
+          // Dark studio surface #111317 with subtle hairline rim
+          let cr = 17;
+          let cg = 19;
+          let cb = 23;
+          if (dist > -Math.max(1.0, size * 0.012)) {
+            cr = 38;
+            cg = 41;
+            cb = 48;
+          }
+
+          const mx = (px - centerPx) * invScale + contentCx;
+          const my = (py - centerPx) * invScale + contentCy;
+          const inDot = (mx - DOT.cx) ** 2 + (my - DOT.cy) ** 2 <= DOT.r * DOT.r;
+          const inMark =
+            inDot ||
+            (mx >= minX - 2 &&
+              mx <= maxX + 2 &&
+              my >= minY - 2 &&
+              my <= maxY + 2 &&
+              (pointInPolygon(mx, my, outerPoly) || pointInPolygon(mx, my, innerPoly)));
+
+          if (inMark) {
+            cr = 244;
+            cg = 243;
+            cb = 239;
+          }
+
+          rSum += cr;
+          gSum += cg;
+          bSum += cb;
+          aSum += 255;
+        }
+      }
+
+      const idx = (y * size + x) * 4;
+      if (aSum === 0) {
+        rgba[idx] = 0;
+        rgba[idx + 1] = 0;
+        rgba[idx + 2] = 0;
+        rgba[idx + 3] = 0;
+      } else {
+        rgba[idx] = Math.round(rSum / aSum * 255);
+        rgba[idx + 1] = Math.round(gSum / aSum * 255);
+        rgba[idx + 2] = Math.round(bSum / aSum * 255);
+        rgba[idx + 3] = Math.round(aSum / totalSamples);
+      }
+    }
+  }
+  return encodePng(size, size, rgba);
+}
+
+const sizes = [24, 36, 48, 72, 96, 192, 256];
+const pngBuffers = sizes.map((size) => renderIconPng(size));
+
+const header = Buffer.alloc(6);
+header.writeUInt16LE(0, 0);
+header.writeUInt16LE(1, 2);
+header.writeUInt16LE(sizes.length, 4);
+
+const entries = [];
+let offset = 6 + sizes.length * 16;
+for (let idx = 0; idx < sizes.length; idx++) {
+  const size = sizes[idx];
+  const png = pngBuffers[idx];
+  const entry = Buffer.alloc(16);
+  entry.writeUInt8(size >= 256 ? 0 : size, 0);
+  entry.writeUInt8(size >= 256 ? 0 : size, 1);
+  entry.writeUInt8(0, 2);
+  entry.writeUInt8(0, 3);
+  entry.writeUInt16LE(1, 4);
+  entry.writeUInt16LE(32, 6);
+  entry.writeUInt32LE(png.length, 8);
+  entry.writeUInt32LE(offset, 12);
+  entries.push(entry);
+  offset += png.length;
+}
+
+const ico = Buffer.concat([header, ...entries, ...pngBuffers]);
+fs.writeFileSync(path.join(root, 'icon.ico'), ico);
+fs.writeFileSync(path.join(root, 'public', 'icon.ico'), ico);
+const scratchDir = process.env.ICON_PREVIEW_PATH;
+if (scratchDir) {
+  fs.mkdirSync(path.dirname(scratchDir), { recursive: true });
+  fs.writeFileSync(scratchDir, pngBuffers[pngBuffers.length - 1]);
+}
+console.log(`Generated icon.ico and public/icon.ico (${ico.length} bytes, frames: ${sizes.join(',')})`);

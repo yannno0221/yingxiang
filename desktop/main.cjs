@@ -40,7 +40,7 @@ if (!app.requestSingleInstanceLock()) {
     if (typeof mainWindow.setTitleBarOverlay === 'function') {
       try {
         mainWindow.setTitleBarOverlay({
-          color: isLight ? '#fcfcfd' : '#181a1f',
+          color: isLight ? '#fbfcfd' : '#0b0d10',
           symbolColor: isLight ? '#1f2329' : '#f3f4f6',
           height: 48,
         });
@@ -121,11 +121,11 @@ async function createMainWindow() {
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',
     titleBarOverlay: {
-      color: '#181a1f',
+      color: '#0b0d10',
       symbolColor: '#f3f4f6',
       height: 48,
     },
-    backgroundColor: '#101216',
+    backgroundColor: '#0b0d10',
     webPreferences: {
       preload: path.join(app.getAppPath(), 'desktop-build', 'preload.cjs'),
       nodeIntegration: false,

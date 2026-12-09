@@ -39,7 +39,6 @@ const ContextToolbarComponent: React.FC = () => {
   const cancelNodeAnnotation = useCanvasStore((s) => s.cancelNodeAnnotation);
   const activeAnnotationNodeId = useCanvasStore((s) => s.activeAnnotationNodeId);
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
-  const setPendingTextReference = useAgentStore((s) => s.setPendingTextReference);
   const flow = useReactFlow();
   const { toast } = useToast();
 
@@ -74,81 +73,7 @@ const ContextToolbarComponent: React.FC = () => {
 
 
 
-  if (!selectedNode) {
-    return null;
-  }
-
-  // 文本节点选中工具栏：支持直接复制到剪贴板，或一键引用到灵感助手侧边栏
-  if (selectedNode.type === 'textNode') {
-    const zh = String((selectedNode.data as any)?.extractedPromptZh || '').trim();
-    const en = String((selectedNode.data as any)?.extractedPrompt || '').trim();
-    const rawPrompt = String((selectedNode.data as any)?.prompt || '').trim();
-    const textContent = zh && en ? `${zh}\n\n${en}` : (en || zh || rawPrompt);
-    const textScreenPos = flow.flowToScreenPosition({
-      x: selectedNode.position.x + ((selectedNode.data as any)?.width || 320) / 2,
-      y: selectedNode.position.y - 12,
-    });
-    const textViewport = {
-      width: typeof window !== 'undefined' ? window.innerWidth : 1440,
-      height: typeof window !== 'undefined' ? window.innerHeight : 900,
-    };
-    const { x: textLeft, y: textTop } = clampToolbarPosition(textScreenPos, toolbarSize, textViewport);
-
-    return (
-      <div
-        ref={toolbarRef}
-        data-testid="text-node-toolbar"
-        style={{
-          position: 'fixed',
-          left: `${textLeft}px`,
-          top: `${textTop}px`,
-          transform: 'translate(-50%, -100%)',
-        }}
-        className="z-50 pointer-events-auto flex w-max max-w-[calc(100vw-24px)] items-center justify-center gap-1 p-1.5 rounded-xl studio-node-toolbar animate-in fade-in zoom-in-95 duration-150 text-[13px] font-normal font-sans select-none"
-      >
-        <button
-          type="button"
-          onClick={() => {
-            if (!textContent) {
-              toast('当前文本节点暂无内容', 'info');
-              return;
-            }
-            setPendingTextReference({ title: String(selectedNode.data?.title || '文本节点'), text: textContent });
-            toast('已将文本内容引用至助手侧边栏', 'info');
-          }}
-          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
-          title="将文本节点内容引用至助手侧边栏"
-        >
-          <MessageSquare className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />
-          <span>Agent</span>
-        </button>
-        <button
-          type="button"
-          onClick={async () => {
-            if (!textContent) {
-              toast('当前文本节点暂无可复制内容', 'info');
-              return;
-            }
-            try {
-              await navigator.clipboard?.writeText(textContent);
-              setHasCopied(true);
-              setTimeout(() => setHasCopied(false), 1800);
-              toast('已复制文本内容到剪贴板', 'success');
-            } catch {
-              toast('复制失败，请手动选中复制', 'error');
-            }
-          }}
-          className="inline-flex h-7 items-center gap-1.5 px-2.5 rounded-lg studio-toolbar-button group leading-none"
-          title="复制文本节点内容到剪贴板"
-        >
-          {hasCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" />}
-          <span>{hasCopied ? '已复制' : '复制'}</span>
-        </button>
-      </div>
-    );
-  }
-
-  if (!selectedNode.data?.resultImageUrl) {
+  if (!selectedNode || !selectedNode.data?.resultImageUrl) {
     return null;
   }
 

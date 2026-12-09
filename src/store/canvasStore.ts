@@ -186,6 +186,7 @@ export interface CanvasState {
     }
   ) => { createdNodeIds: string[]; frameId?: string | null };
   removeReferenceImage: (targetNodeId: string, refId: string) => void;
+  removeTextInputImage: (targetNodeId: string, refId: string) => void;
 
   createPaletteStickyNote: (
     sourceNodeId: string,
@@ -482,6 +483,23 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       const removedEdges = state.edges.filter((e) => removedEdgeIds.has(e.id));
       for (const edge of removedEdges) {
         updatedNodes = updatedNodes.map((node) => {
+          if (node.id === edge.target && node.type === 'textNode') {
+            const currentInputs = Array.isArray((node.data as any)?.inputImages)
+              ? ((node.data as any).inputImages as Array<{ id: string; sourceNodeId: string; imageUrl: string; title?: string }>)
+              : ((node.data as any)?.inputImageUrl
+                ? [{ id: `ref_${(node.data as any).parentId || edge.source}`, sourceNodeId: (node.data as any).parentId || edge.source, imageUrl: (node.data as any).inputImageUrl, title: '上游图片' }]
+                : []);
+            const nextInputs = currentInputs.filter((item) => item.sourceNodeId !== edge.source && item.id !== `ref_${edge.source}`);
+            return {
+              ...node,
+              data: {
+                ...node.data,
+                parentId: nextInputs[0]?.sourceNodeId || undefined,
+                inputImageUrl: nextInputs[0]?.imageUrl || undefined,
+                inputImages: nextInputs,
+              },
+            };
+          }
           if (node.id === edge.target && node.data?.params?.referenceImages) {
             const nextRefs = (node.data.params.referenceImages as ReferenceImageItem[]).filter(
               (r) => r.sourceNodeId !== edge.source && r.id !== `ref_${edge.source}`
@@ -572,13 +590,43 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       const updatedNodes = state.nodes.map((node) => {
         if (node.id === connection.target && connection.source) {
           if (node.type === 'textNode' && sourceNode) {
-            const srcImg = (sourceNode.data as any)?.resultImageUrl || (sourceNode.data as any)?.params?.sourceImageUrl;
+            const srcImg =
+              (sourceNode.data as any)?.resultImageUrl ||
+              (sourceNode.data as any)?.sketchDataUrl ||
+              (sourceNode.data as any)?.annotationPreviewUrl ||
+              (sourceNode.data as any)?.params?.sourceImageUrl ||
+              '';
+            const existingInputs: Array<{ id: string; sourceNodeId: string; imageUrl: string; title?: string }> = Array.isArray((node.data as any)?.inputImages)
+              ? [...(node.data as any).inputImages]
+              : ((node.data as any)?.inputImageUrl
+                ? [{
+                    id: `ref_${(node.data as any).parentId || 'upstream'}`,
+                    sourceNodeId: (node.data as any).parentId || '',
+                    imageUrl: (node.data as any).inputImageUrl,
+                    title: '上游图片',
+                  }]
+                : []);
+            if (srcImg) {
+              const existingInputIdx = existingInputs.findIndex((item) => item.sourceNodeId === connection.source);
+              const nextTitle = String(sourceNode.data?.title || `图片 ${existingInputs.length + 1}`);
+              if (existingInputIdx >= 0) {
+                existingInputs[existingInputIdx] = { ...existingInputs[existingInputIdx], imageUrl: srcImg, title: nextTitle };
+              } else {
+                existingInputs.push({
+                  id: `ref_${connection.source}`,
+                  sourceNodeId: connection.source,
+                  imageUrl: srcImg,
+                  title: nextTitle,
+                });
+              }
+            }
             return {
               ...node,
               data: {
                 ...node.data,
                 parentId: connection.source,
-                inputImageUrl: srcImg || (node.data as any).inputImageUrl,
+                inputImages: existingInputs,
+                inputImageUrl: existingInputs[0]?.imageUrl || (node.data as any).inputImageUrl,
                 prompt: (node.data as any).prompt || TEXT_REVERSE_DEFAULT_PROMPT,
               },
             };
@@ -2614,6 +2662,41 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         sourceImageUrl: firstRef?.imageUrl || undefined,
         referenceImages: nextRefs.map((ref, index) => ({ ...ref, order: index + 1 })),
       },
+    });
+
+    set({ edges: nextEdges });
+    get().triggerAutoSave();
+  },
+
+  removeTextInputImage: (targetNodeId, refId) => {
+    get().takeSnapshot();
+    const node = get().nodes.find((n) => n.id === targetNodeId);
+    if (!node || node.type !== 'textNode') return;
+
+    const currentInputs: Array<{ id: string; sourceNodeId: string; imageUrl: string; title?: string }> = Array.isArray((node.data as any)?.inputImages)
+      ? [...(node.data as any).inputImages]
+      : ((node.data as any)?.inputImageUrl
+        ? [{ id: `ref_${(node.data as any).parentId || 'upstream'}`, sourceNodeId: (node.data as any).parentId || '', imageUrl: (node.data as any).inputImageUrl, title: '上游图片' }]
+        : []);
+
+    let removedSourceNodeId = '';
+    const nextInputs = currentInputs.filter((item) => {
+      if (item.id === refId || item.sourceNodeId === refId) {
+        removedSourceNodeId = item.sourceNodeId;
+        return false;
+      }
+      return true;
+    });
+
+    const nextEdges = get().edges.filter(
+      (e) => !(removedSourceNodeId && e.source === removedSourceNodeId && e.target === targetNodeId)
+    );
+
+    const first = nextInputs[0];
+    get().updateNodeData(targetNodeId, {
+      parentId: first?.sourceNodeId || undefined,
+      inputImageUrl: first?.imageUrl || undefined,
+      inputImages: nextInputs,
     });
 
     set({ edges: nextEdges });

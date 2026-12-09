@@ -4,7 +4,7 @@ import React from 'react';
  * 应象品牌标记（螺旋环 + 底部圆点）。
  * 路径数据来自 `应象反白_logo.svg`，改为 currentColor 以适配深浅主题。
  */
-export const BRAND_MARK_VIEWBOX = '0 0 726.58 726.58';
+export const BRAND_MARK_VIEWBOX = '-24 -24 776 776';
 
 /** 外环带（底部开口，为圆点让位） */
 export const BRAND_MARK_RING_OUTER =

@@ -3,6 +3,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   Controls,
+  ControlButton,
   MiniMap,
   useReactFlow,
   NodeTypes,
@@ -10,7 +11,7 @@ import {
   SelectionMode,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ImageIcon, FileText, StickyNote, Paintbrush, SlidersHorizontal } from 'lucide-react';
+import { ImageIcon, FileText, StickyNote, Paintbrush, SlidersHorizontal, Plus, Minus, Maximize2, LayoutGrid } from 'lucide-react';
 import { isGlobalShortcutBlocked, matchesShortcut, shortcutFromEvent, shortcutReleased, type ShortcutAction } from '../../services/shortcuts';
 
 import { ImageNode } from './ImageNode';
@@ -78,7 +79,27 @@ const CanvasInner: React.FC = () => {
   const [contextMenu, setContextMenu] = useState<Omit<ContextMenuProps, 'onClose'> | null>(null);
   const [spawnMenu, setSpawnMenu] = useState<{ clientX: number; clientY: number; flowX: number; flowY: number; sourceId?: string } | null>(null);
   const spawnMenuRef = useRef<HTMLDivElement>(null);
+  const hoveredConnectNodeRef = useRef<HTMLElement | null>(null);
+  const cleanupConnectDragRef = useRef<(() => void) | null>(null);
   const isSettingsOpen = useSettingsStore((state) => state.isSettingsOpen);
+
+  const clearConnectHover = useCallback(() => {
+    const hovered = hoveredConnectNodeRef.current;
+    if (hovered) {
+      hovered.removeAttribute('data-connect-hover');
+      hovered.style.removeProperty('--connect-tilt-x');
+      hovered.style.removeProperty('--connect-tilt-y');
+      hovered.style.removeProperty('--connect-angle');
+      hoveredConnectNodeRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cleanupConnectDragRef.current?.();
+      clearConnectHover();
+    };
+  }, [clearConnectHover]);
 
   useEffect(() => {
     if (isSettingsOpen) {
@@ -324,11 +345,87 @@ const CanvasInner: React.FC = () => {
     openSpawnMenu(event.clientX, event.clientY);
   }, [clearSelection, openSpawnMenu]);
 
-  // Connection Start: record which node & handle initiated the drag
+  // Connection Start: record which node & handle initiated the drag, and highlight hovered target nodes
   const handleConnectStart = useCallback((_: any, params: any) => {
+    cleanupConnectDragRef.current?.();
+    clearConnectHover();
     connectingNodeRef.current = params;
     didConnectToHandleRef.current = false;
-  }, []);
+
+    const sourceNodeId = params?.nodeId;
+    const sourceNodeType = sourceNodeId
+      ? useCanvasStore.getState().nodes.find((node) => node.id === sourceNodeId)?.type
+      : undefined;
+    if (!sourceNodeId || sourceNodeType === 'stickyNoteNode') return;
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const candidates = document.elementsFromPoint
+        ? document.elementsFromPoint(moveEvent.clientX, moveEvent.clientY)
+        : [];
+      let nodeEl =
+        candidates
+          .map((el) => (el instanceof HTMLElement ? el.closest('.react-flow__node') : null))
+          .find((el): el is HTMLElement => el instanceof HTMLElement) || null;
+
+      if (!nodeEl) {
+        const allNodes = document.querySelectorAll('.react-flow__node[data-id]');
+        for (const candidate of Array.from(allNodes)) {
+          if (!(candidate instanceof HTMLElement)) continue;
+          const rect = candidate.getBoundingClientRect();
+          const pad = 18;
+          if (
+            moveEvent.clientX >= rect.left - pad &&
+            moveEvent.clientX <= rect.right + pad &&
+            moveEvent.clientY >= rect.top - pad &&
+            moveEvent.clientY <= rect.bottom + pad
+          ) {
+            nodeEl = candidate;
+            break;
+          }
+        }
+      }
+
+      const targetId = nodeEl?.getAttribute('data-id');
+      const targetType = targetId
+        ? useCanvasStore.getState().nodes.find((node) => node.id === targetId)?.type
+        : undefined;
+
+      if (!nodeEl || !targetId || targetId === sourceNodeId || targetType === 'stickyNoteNode') {
+        clearConnectHover();
+        return;
+      }
+
+      if (hoveredConnectNodeRef.current && hoveredConnectNodeRef.current !== nodeEl) {
+        clearConnectHover();
+      }
+
+      const rect = nodeEl.getBoundingClientRect();
+      const nx = rect.width > 0 ? Math.max(-0.5, Math.min(0.5, (moveEvent.clientX - rect.left) / rect.width - 0.5)) : 0;
+      const ny = rect.height > 0 ? Math.max(-0.5, Math.min(0.5, (moveEvent.clientY - rect.top) / rect.height - 0.5)) : 0;
+      const tiltX = (-ny * 6).toFixed(2);
+      const tiltY = (nx * 6).toFixed(2);
+      const angle = ((Math.atan2(ny, nx) * 180) / Math.PI + 90).toFixed(1);
+
+      nodeEl.setAttribute('data-connect-hover', 'true');
+      nodeEl.style.setProperty('--connect-tilt-x', `${tiltX}deg`);
+      nodeEl.style.setProperty('--connect-tilt-y', `${tiltY}deg`);
+      nodeEl.style.setProperty('--connect-angle', `${angle}deg`);
+      hoveredConnectNodeRef.current = nodeEl;
+    };
+
+    const stopListening = () => {
+      window.removeEventListener('pointermove', onPointerMove, true);
+      window.removeEventListener('pointerup', stopListening, true);
+      window.removeEventListener('pointercancel', stopListening, true);
+      cleanupConnectDragRef.current = null;
+      clearConnectHover();
+    };
+
+    window.addEventListener('pointermove', onPointerMove, true);
+    window.addEventListener('pointerup', stopListening, true);
+    window.addEventListener('pointercancel', stopListening, true);
+    cleanupConnectDragRef.current = stopListening;
+  }, [clearConnectHover]);
 
   // Connection Success: user successfully hooked up to an existing node's handle
   const handleConnect = useCallback(
@@ -348,6 +445,8 @@ const CanvasInner: React.FC = () => {
   // Connection End: user released connection line. If dropped on empty space, spawn an evolved node!
   const handleConnectEnd = useCallback(
     (event: any) => {
+      cleanupConnectDragRef.current?.();
+      clearConnectHover();
       const connecting = connectingNodeRef.current;
       connectingNodeRef.current = null;
 
@@ -844,9 +943,46 @@ const CanvasInner: React.FC = () => {
         <SmartGuideOverlay />
         <div className="absolute bottom-8 left-4 z-30 flex items-center gap-2">
           <Controls
+            showZoom={false}
+            showFitView={false}
             showInteractive={false}
-            className="!bg-slate-900/80 !backdrop-blur-xl !border-white/10 !rounded-2xl !overflow-hidden !shadow-2xl !p-1 [&_button]:!bg-transparent [&_button]:!border-none [&_button]:!text-slate-300 [&_button:hover]:!bg-white/10 [&_button:hover]:!text-white [&_svg]:!fill-current"
-          />
+            aria-label="画布视图控制"
+            className="!bg-slate-900/80 !backdrop-blur-xl !border-white/10 !rounded-2xl !overflow-hidden !shadow-2xl !p-1 [&_button]:!bg-transparent [&_button]:!border-none [&_button]:!text-slate-300 [&_button:hover]:!bg-white/10 [&_button:hover]:!text-white"
+          >
+            <ControlButton
+              onClick={() => void flow.zoomIn({ duration: 180 })}
+              title="放大画布"
+              aria-label="放大画布"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </ControlButton>
+            <ControlButton
+              onClick={() => void flow.zoomOut({ duration: 180 })}
+              title="缩小画布"
+              aria-label="缩小画布"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </ControlButton>
+            <ControlButton
+              onClick={() => void flow.fitView({ padding: 0.2, duration: 220 })}
+              title="适应画布"
+              aria-label="适应画布"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </ControlButton>
+            <ControlButton
+              onClick={() => {
+                useCanvasStore.getState().tidyUpLayout();
+                window.setTimeout(() => void flow.fitView({ padding: 0.2, duration: 240 }), 40);
+                toast('已整理画布布局', 'success');
+              }}
+              title="整理画布"
+              aria-label="整理画布"
+              data-testid="canvas-tidy-control-button"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </ControlButton>
+          </Controls>
 
           <div className="hidden lg:block w-36 h-24 rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-slate-950/80 backdrop-blur-xl">
             <MiniMap

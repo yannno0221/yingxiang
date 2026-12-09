@@ -11,6 +11,9 @@ import { ImageNode } from '../components/canvas/ImageNode';
 import { CompareNode } from '../components/canvas/CompareNode';
 import { StickyNoteNode } from '../components/canvas/StickyNoteNode';
 import { ContextToolbar } from '../components/canvas/ContextToolbar';
+import { InfiniteCanvas } from '../components/canvas/InfiniteCanvas';
+import { WallpaperField } from '../components/common/WallpaperField';
+import { BrandMark, BRAND_MARK_VIEWBOX } from '../components/common/BrandMark';
 import { ThemeToggleButton } from '../components/common/ThemeToggleButton';
 import { useProjectStore } from '../store/projectStore';
 import { useSettingsStore } from '../store/settingsStore';
@@ -18,6 +21,7 @@ import { useAgentStore } from '../store/agentStore';
 import { useCanvasStore } from '../store/canvasStore';
 import { AIService } from '../services/api';
 import { resolveAgentConfig } from '../services/modelProviders';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
 
 vi.mock('../db', () => {
   const projects = new Map<string, any>();
@@ -413,7 +417,7 @@ describe('Round 2 Workbench UI & Features', () => {
     expect(useAgentStore.getState().pendingImage).toBe('https://example.com/ref.png');
     cleanup();
 
-    // TextNode ContextToolbar: Agent & 复制
+    // TextNode: no top floating ContextToolbar; Agent & 复制 live in bottom composer
     const textId = useCanvasStore.getState().addTextNode({
       title: '反推文本卡',
       extractedPrompt: 'cinematic portrait',
@@ -427,10 +431,22 @@ describe('Round 2 Workbench UI & Features', () => {
         </ReactFlowProvider>
       </ToastProvider>
     );
-    const toolbar = screen.getByTestId('text-node-toolbar');
-    expect(toolbar.textContent).toContain('Agent');
-    expect(toolbar.textContent).toContain('复制');
-    fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
+    expect(screen.queryByTestId('text-node-toolbar')).toBeNull();
+    cleanup();
+
+    const textNodeObj = useCanvasStore.getState().nodes.find((n) => n.id === textId)!;
+    render(
+      <ToastProvider>
+        <ReactFlowProvider>
+          <TextNode {...({ id: textId, data: textNodeObj.data, selected: true, type: 'textNode', zIndex: 1, isConnectable: true, dragging: false, positionAbsoluteX: 0, positionAbsoluteY: 0 } as any)} />
+        </ReactFlowProvider>
+      </ToastProvider>
+    );
+    const agentBtn = screen.getByTestId('text-node-agent-button');
+    const copyBtn = screen.getByTestId('text-node-copy-button');
+    expect(agentBtn.textContent).toContain('Agent');
+    expect(copyBtn.textContent).toContain('复制');
+    fireEvent.click(agentBtn);
     expect(useAgentStore.getState().pendingTextReference?.text).toContain('电影感人像');
     cleanup();
 
@@ -480,5 +496,94 @@ describe('Round 2 Workbench UI & Features', () => {
     );
 
     expect(screen.getByTestId('compare-opacity-slider')).toBeInTheDocument();
+  });
+
+  it('connects multiple image nodes into a single TextNode and displays compact thumbnails in its composer', () => {
+    const img1 = useCanvasStore.getState().addNode({ x: 80, y: 80, title: '参考图一', resultImageUrl: 'https://example.com/1.png' });
+    const img2 = useCanvasStore.getState().addNode({ x: 80, y: 280, title: '参考图二', resultImageUrl: 'https://example.com/2.png' });
+    const textId = useCanvasStore.getState().addTextNode({ x: 420, y: 160, title: '反推提示词' });
+
+    useCanvasStore.getState().onConnect({ source: img1, target: textId, sourceHandle: 'right', targetHandle: 'left' });
+    useCanvasStore.getState().onConnect({ source: img2, target: textId, sourceHandle: 'right', targetHandle: 'left' });
+
+    const textNode = useCanvasStore.getState().nodes.find((n) => n.id === textId)!;
+    expect(textNode.data.inputImages).toHaveLength(2);
+    expect(textNode.data.inputImages?.map((item: any) => item.imageUrl)).toEqual([
+      'https://example.com/1.png',
+      'https://example.com/2.png',
+    ]);
+
+    useCanvasStore.getState().setSelectedNodeId(textId);
+    render(
+      <ToastProvider>
+        <ReactFlowProvider>
+          <TextNode {...({ id: textId, data: textNode.data, selected: true, type: 'textNode', zIndex: 1, isConnectable: true, dragging: false, positionAbsoluteX: 420, positionAbsoluteY: 160 } as any)} />
+        </ReactFlowProvider>
+      </ToastProvider>
+    );
+
+    const composer = screen.getByTestId('text-node-composer');
+    expect(composer.querySelectorAll('img')).toHaveLength(2);
+    expect(composer.textContent).not.toContain('已接入上游图片');
+  });
+
+  it('hides ACP adapter options for Claude Code and Codex CLI in SettingsModal', async () => {
+    vi.spyOn(NativeBackendBridge, 'checkHealth').mockResolvedValue({
+      available: true,
+      info: { status: 'ok', version: '1.0.0', dataDir: 'D:\\image agent' } as any,
+    });
+    useSettingsStore.setState({
+      isSettingsOpen: true,
+      settingsTab: 'api',
+      modelSettingsCategory: 'agent',
+      agentExecutionMode: 'desktop-agent',
+      desktopAgentType: 'claude-cli',
+      desktopAgentBridgeType: 'cli-pipe',
+      desktopAgentCliCommand: 'claude',
+    });
+
+    render(
+      <ToastProvider>
+        <SettingsModal />
+      </ToastProvider>
+    );
+
+    await waitFor(() => expect(screen.getByText('检查 Claude Code CLI')).toBeInTheDocument());
+    expect(screen.queryByText('ACP 适配器')).toBeNull();
+
+    fireEvent.click(screen.getByText('Codex CLI'));
+    expect(screen.queryByText('ACP 适配器')).toBeNull();
+    expect(useSettingsStore.getState().desktopAgentBridgeType).toBe('cli-pipe');
+    expect(useSettingsStore.getState().desktopAgentCliCommand).toBe('codex exec');
+    expect(screen.getByText('检查 Codex CLI')).toBeInTheDocument();
+  });
+
+  it('renders centered wallpaper veil and unclipped BrandMark outline, plus Chinese canvas controls with tidy action', () => {
+    expect(BRAND_MARK_VIEWBOX).toBe('-24 -24 776 776');
+    const { container: bmContainer } = render(<BrandMark variant="outline" />);
+    expect(bmContainer.querySelector('svg')).toHaveAttribute('viewBox', '-24 -24 776 776');
+    cleanup();
+
+    const { container: wpContainer } = render(<WallpaperField presetId="dot-grid" />);
+    expect(wpContainer.querySelector('.studio-wallpaper__center-veil')).toBeTruthy();
+    expect(wpContainer.querySelector('.studio-wallpaper__logo')).toBeTruthy();
+    cleanup();
+
+    class ResizeObserverMock {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+
+    render(
+      <ToastProvider>
+        <InfiniteCanvas />
+      </ToastProvider>
+    );
+    expect(screen.getByRole('button', { name: '放大画布' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '缩小画布' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '适应画布' })).toBeInTheDocument();
+    expect(screen.getByTestId('canvas-tidy-control-button')).toHaveAttribute('title', '整理画布');
   });
 });

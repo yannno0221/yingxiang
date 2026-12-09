@@ -74,7 +74,7 @@ const CanvasHeaderComponent: React.FC = () => {
       const availableWidth = Math.max(1, header.clientWidth - 20);
       const scale = Math.min(1, getStudioUiScale(availableWidth, naturalContentWidth) || 1);
       content.style.transform = scale < 0.999 ? `scale(${scale})` : '';
-      document.documentElement.style.setProperty('--studio-toolbar-bottom', '88px');
+      document.documentElement.style.setProperty('--studio-toolbar-bottom', '94px');
     };
 
     updateToolbarLayout();

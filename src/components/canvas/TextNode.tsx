@@ -9,10 +9,13 @@ import {
   Copy,
   Check,
   Send,
+  MessageSquare,
+  X,
 } from 'lucide-react';
 import { CanvasTextNodeData } from '../../types';
 import { useCanvasStore, TEXT_REVERSE_DEFAULT_PROMPT } from '../../store/canvasStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { useAgentStore } from '../../store/agentStore';
 import { matchesShortcut, shortcutLabel } from '../../services/shortcuts';
 import { AIService } from '../../services/api';
 import { CanvasImage } from '../common/CanvasImage';
@@ -30,6 +33,8 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const nodeData = data as CanvasTextNodeData;
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
+  const removeTextInputImage = useCanvasStore((s) => s.removeTextInputImage);
+  const setPendingTextReference = useAgentStore((s) => s.setPendingTextReference);
 
   const shortcuts = useSettingsStore((state) => state.shortcuts);
   const globalTextModel = useSettingsStore((s) => s.textModel);
@@ -53,7 +58,16 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const displayText = resultText || (hasRun ? promptValue.trim() : '');
   const copyText = resultZh && resultText ? `${resultZh}\n\n${resultText}` : (displayText || resultZh);
   const isGenerating = nodeData.status === 'generating';
-  const hasInputImage = Boolean(nodeData.inputImageUrl);
+  const orderedInputImages = useMemo(() => {
+    if (Array.isArray(nodeData.inputImages) && nodeData.inputImages.length > 0) {
+      return nodeData.inputImages;
+    }
+    if (nodeData.inputImageUrl) {
+      return [{ id: `ref_${nodeData.parentId || 'upstream'}`, sourceNodeId: nodeData.parentId || '', imageUrl: nodeData.inputImageUrl, title: '上游图片' }];
+    }
+    return [];
+  }, [nodeData.inputImages, nodeData.inputImageUrl, nodeData.parentId]);
+  const hasInputImage = orderedInputImages.length > 0;
 
   const commitTitle = () => {
     const next = titleDraft.trim();
@@ -75,8 +89,12 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
     const liveData = (useCanvasStore.getState().nodes.find((node) => node.id === id)?.data || nodeData) as CanvasTextNodeData;
     const instruction = String(liveData.prompt || '').trim();
 
+    const liveInputs = Array.isArray(liveData.inputImages) && liveData.inputImages.length > 0
+      ? liveData.inputImages.map((item) => item.imageUrl).filter(Boolean)
+      : (liveData.inputImageUrl ? [liveData.inputImageUrl] : []);
+
     // 没有上游图片：这就是一段纯文本，运行即把提示词落到框里。
-    if (!liveData.inputImageUrl) {
+    if (!liveInputs.length) {
       if (!instruction) {
         toast('先写下要放进文本节点的内容', 'info');
         return;
@@ -100,7 +118,8 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
     try {
       const settings = useSettingsStore.getState();
       const route = resolveModelRoute(settings, 'text', liveData.model || settings.textModel, liveData.modelProviderId);
-      const result = await AIService.reversePromptFromImage(liveData.inputImageUrl, {
+      const imageInputArg = liveInputs.length === 1 ? liveInputs[0] : liveInputs;
+      const result = await AIService.reversePromptFromImage(imageInputArg, {
         apiKey: route.apiKey,
         baseUrl: route.baseUrl,
         model: route.model,
@@ -155,7 +174,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
       const panel = composerRef.current;
       if (!node || !panel) return;
       const rect = node.getBoundingClientRect();
-      const width = panel.offsetWidth || 356;
+      const width = panel.offsetWidth || 600;
       const height = panel.offsetHeight || 240;
       let top = rect.bottom + 22;
       if (top + height > window.innerHeight - 12) top = Math.max(48, rect.top - height - 22);
@@ -343,16 +362,39 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
             style={{ visibility: 'hidden' }}
             className="node-composer fixed z-40"
           >
-            {nodeData.inputImageUrl && (
-              <div className="mb-2 flex w-fit max-w-full items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] py-1 pl-1.5 pr-2">
-                <CanvasImage
-                  src={nodeData.inputImageUrl}
-                  alt="上游参考图"
-                  className="h-5 w-5 shrink-0 rounded border border-[var(--color-rule)] object-cover"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span className="truncate text-[12px] font-semibold text-[var(--color-ink-2)]">已接入上游图片</span>
+            {/* 接入图像：与生图节点浮层一致的纯缩略图与角标序号，支持多图接入 */}
+            {orderedInputImages.length > 0 && (
+              <div className="mb-2.5 flex flex-wrap items-center gap-2" aria-label="接入图片">
+                {orderedInputImages.map((img, idx) => (
+                  <div
+                    key={img.id || `input_${idx}`}
+                    title={img.title || `上游图片 ${idx + 1}`}
+                    className="group/ref relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[var(--rule0)] bg-[var(--color-paper-3)]"
+                  >
+                    <CanvasImage
+                      src={img.imageUrl}
+                      alt={img.title || `上游图片 ${idx + 1}`}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-black/75 px-1 text-[10px] font-medium leading-none text-white"
+                    >
+                      {idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeTextInputImage(id, img.id)}
+                      className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/75 text-white opacity-0 transition-opacity group-hover/ref:opacity-100 focus-visible:opacity-100"
+                      title="移除接入图片"
+                      aria-label={`移除接入图片 ${idx + 1}`}
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
             <textarea
@@ -369,23 +411,70 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
               rows={3}
               aria-label="文本提示词"
               placeholder={hasInputImage ? '写下反推指令，例如：根据此图反推出提示词' : `输入提示词内容…（${shortcutLabel({ shortcuts }, 'runNode')} 运行）`}
-              className="node-composer__prompt w-full resize-none rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 py-2 text-[13.5px] font-semibold leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:border-[var(--color-focus)] focus:outline-none select-text nodrag nopan nowheel"
+              className="node-composer__prompt w-full resize-none font-sans text-[13.5px] font-normal leading-relaxed text-[var(--color-ink)] placeholder-[var(--color-muted)] transition-colors focus:outline-none select-text nodrag nopan nowheel"
             />
 
-            <div className="mt-2 flex items-center justify-between gap-2">
-              {/* 左下角：模型选择模块 */}
-              <NodeParamChip
-                label="模型"
-                value={choice?.model.id || (nodeData.modelProviderId ? '模型已停用' : '选择模型')}
-                width={280}
-                className="node-param-chip--compact"
-                contentLabel="文本模型"
-              >
-                <ModelOptions category="text" choices={choices} current={choice} onPick={(model) => updateNodeData(id, {
-                  model: model.model.id,
-                  modelProviderId: model.providerId,
-                })} />
-              </NodeParamChip>
+            <div className="mt-2 flex items-center justify-between gap-2 pt-1">
+              {/* 左下角：模型选择 + Agent + 复制（无上方悬浮条） */}
+              <div className="flex min-w-0 flex-1 items-center gap-1">
+                <NodeParamChip
+                  label="模型"
+                  hideLabel
+                  value={choice?.model.id || (nodeData.modelProviderId ? '模型已停用' : '选择模型')}
+                  width={280}
+                  className="node-param-chip--compact"
+                  contentLabel="文本模型"
+                >
+                  <ModelOptions category="text" choices={choices} current={choice} onPick={(model) => updateNodeData(id, {
+                    model: model.model.id,
+                    modelProviderId: model.providerId,
+                  })} />
+                </NodeParamChip>
+
+                <button
+                  type="button"
+                  data-testid="text-node-agent-button"
+                  onClick={() => {
+                    const textToCite = copyText || promptValue.trim();
+                    if (!textToCite) {
+                      toast('当前文本节点暂无内容', 'info');
+                      return;
+                    }
+                    setPendingTextReference({ title: nodeData.title || '文本节点', text: textToCite });
+                    toast('已将文本内容引用至助手侧边栏', 'info');
+                  }}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-normal text-[var(--color-ink-2)] transition-colors hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]"
+                  title="引用当前文本至灵感助手侧边栏"
+                >
+                  <MessageSquare className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+                  <span>Agent</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="text-node-copy-button"
+                  onClick={async () => {
+                    const textToCopy = copyText || promptValue.trim();
+                    if (!textToCopy) {
+                      toast('当前文本节点暂无可复制内容', 'info');
+                      return;
+                    }
+                    try {
+                      await navigator.clipboard?.writeText(textToCopy);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1500);
+                      toast('已复制文本内容到剪贴板', 'success');
+                    } catch {
+                      toast('复制失败，请手动选中复制', 'error');
+                    }
+                  }}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-normal text-[var(--color-ink-2)] transition-colors hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)]"
+                  title="复制文本内容到剪贴板"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5 text-[var(--color-muted)]" />}
+                  <span>{copied ? '已复制' : '复制'}</span>
+                </button>
+              </div>
 
               {/* 右下角：图标发送按钮 */}
               <button
