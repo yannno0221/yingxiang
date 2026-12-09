@@ -126,6 +126,40 @@ describe('Round 2 Workbench UI & Features', () => {
     expect(useProjectStore.getState().activeProjectId).toBe(id2);
   });
 
+  it('integrates desktop window minimize/maximize/close controls directly into AppWindowTopbar', async () => {
+    const minimize = vi.fn().mockResolvedValue(true);
+    const toggleMaximize = vi.fn().mockResolvedValue(true);
+    const close = vi.fn().mockResolvedValue(true);
+    const isMaximized = vi.fn().mockResolvedValue(false);
+    (window as any).desktopWindow = {
+      setTheme: vi.fn().mockResolvedValue(true),
+      minimize,
+      toggleMaximize,
+      close,
+      isMaximized,
+      onMaximizeChange: () => () => {},
+    };
+
+    try {
+      render(
+        <ToastProvider>
+          <AppWindowTopbar />
+        </ToastProvider>
+      );
+
+      const controls = screen.getByTestId('desktop-window-controls');
+      expect(controls).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '最小化窗口' }));
+      fireEvent.click(screen.getByRole('button', { name: '最大化窗口' }));
+      fireEvent.click(screen.getByRole('button', { name: '关闭窗口' }));
+      expect(minimize).toHaveBeenCalledTimes(1);
+      expect(toggleMaximize).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (window as any).desktopWindow;
+    }
+  });
+
   it('allows dragging SettingsModal within viewport via header handle', () => {
     useSettingsStore.setState({ isSettingsOpen: true });
     render(
@@ -566,7 +600,10 @@ describe('Round 2 Workbench UI & Features', () => {
 
     const { container: wpContainer } = render(<WallpaperField presetId="dot-grid" />);
     expect(wpContainer.querySelector('.studio-wallpaper__center-veil')).toBeTruthy();
-    expect(wpContainer.querySelector('.studio-wallpaper__logo')).toBeTruthy();
+    const wpLogo = wpContainer.querySelector('.studio-wallpaper__logo');
+    expect(wpLogo).toBeTruthy();
+    expect(wpLogo?.querySelector('path')).toHaveAttribute('stroke-width', '1.15');
+    expect(wpLogo?.querySelector('path')).toHaveAttribute('vector-effect', 'non-scaling-stroke');
     cleanup();
 
     class ResizeObserverMock {

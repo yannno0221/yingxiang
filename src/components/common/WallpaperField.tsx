@@ -6,7 +6,12 @@ export const WallpaperField: React.FC<{ presetId?: string }> = ({ presetId }) =>
   return (
     <div aria-hidden="true" data-wallpaper={preset} className={`studio-wallpaper studio-wallpaper--${preset}`}>
       <div className="studio-wallpaper__center-veil" />
-      <BrandMark variant="outline" strokeWidth={22} className="studio-wallpaper__logo" />
+      <BrandMark
+        variant="outline"
+        strokeWidth={1.15}
+        vectorEffect="non-scaling-stroke"
+        className="studio-wallpaper__logo"
+      />
     </div>
   );
 };

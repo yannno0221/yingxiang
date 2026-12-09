@@ -4,4 +4,13 @@ contextBridge.exposeInMainWorld('__IS_DESKTOP__', true);
 contextBridge.exposeInMainWorld('openAgentSkillSelection', (mode) => ipcRenderer.invoke('skills:open', mode));
 contextBridge.exposeInMainWorld('desktopWindow', {
   setTheme: (themeMode) => ipcRenderer.invoke('window:set-theme', themeMode),
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  toggleMaximize: () => ipcRenderer.invoke('window:toggle-maximize'),
+  isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+  close: () => ipcRenderer.invoke('window:close'),
+  onMaximizeChange: (listener) => {
+    const wrapped = (_event, maximized) => listener(Boolean(maximized));
+    ipcRenderer.on('window:maximized-changed', wrapped);
+    return () => ipcRenderer.removeListener('window:maximized-changed', wrapped);
+  },
 });

@@ -1,7 +1,7 @@
 {
   "name": "ai-infinite-canvas",
   "private": true,
-  "version": "1.7.1",
+  "version": "1.7.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -87,6 +87,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "应象",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
       "deleteAppDataOnUninstall": false,
       "include": "desktop/installer-rebrand.nsh"
     },

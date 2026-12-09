@@ -17,8 +17,13 @@
   Sleep 600
 !macroend
 
-; 安装完成后清掉改名前的旧快捷方式，避免桌面上出现两个应象。
+; 安装完成后清掉改名前的旧快捷方式，并刷新 Windows 图标缓存，避免升级沿用旧版本缓存图标。
 !macro customInstall
   Delete "$SMPROGRAMS\AI Infinite Canvas.lnk"
   Delete "$DESKTOP\AI Infinite Canvas.lnk"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x0000, i 0, i 0)'
+  nsExec::Exec '"$WINDIR\System32\ie4uinit.exe" -show'
+  Pop $0
+  nsExec::Exec '"$WINDIR\System32\ie4uinit.exe" -ClearIconCache'
+  Pop $0
 !macroend

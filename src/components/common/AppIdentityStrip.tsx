@@ -3,6 +3,11 @@ import { useSettingsStore } from '../../store/settingsStore';
 
 interface DesktopWindowBridge {
   setTheme: (themeMode: 'dark' | 'light') => Promise<boolean>;
+  minimize?: () => Promise<boolean>;
+  toggleMaximize?: () => Promise<boolean>;
+  isMaximized?: () => Promise<boolean>;
+  close?: () => Promise<boolean>;
+  onMaximizeChange?: (listener: (maximized: boolean) => void) => () => void;
 }
 
 declare global {

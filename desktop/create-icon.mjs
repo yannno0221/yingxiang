@@ -99,10 +99,6 @@ for (const [px, py] of outerPoly) {
   if (py > maxY) maxY = py;
 }
 
-console.log(
-  `Measured BrandMark bounds: minX=${minX.toFixed(2)}, maxX=${maxX.toFixed(2)}, minY=${minY.toFixed(2)}, maxY=${maxY.toFixed(2)}`
-);
-
 const CRC_TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n++) {
   let c = n;
@@ -151,6 +147,39 @@ function encodePng(width, height, rgba) {
   ]);
 }
 
+function encodeBmpDib(size, rgba) {
+  const header = Buffer.alloc(40);
+  header.writeUInt32LE(40, 0);
+  header.writeInt32LE(size, 4);
+  header.writeInt32LE(size * 2, 8);
+  header.writeUInt16LE(1, 12);
+  header.writeUInt16LE(32, 14);
+  header.writeUInt32LE(0, 16);
+
+  const xorPixels = Buffer.alloc(size * size * 4);
+  const andRowStride = Math.ceil(size / 32) * 4;
+  const andMask = Buffer.alloc(andRowStride * size);
+
+  for (let y = 0; y < size; y++) {
+    const bmpY = size - 1 - y;
+    for (let x = 0; x < size; x++) {
+      const src = (y * size + x) * 4;
+      const dst = (bmpY * size + x) * 4;
+      const alpha = rgba[src + 3];
+      xorPixels[dst] = rgba[src + 2];     // B
+      xorPixels[dst + 1] = rgba[src + 1]; // G
+      xorPixels[dst + 2] = rgba[src];     // R
+      xorPixels[dst + 3] = alpha;         // A
+      if (alpha === 0) {
+        const byteIdx = bmpY * andRowStride + (x >> 3);
+        andMask[byteIdx] |= 0x80 >> (x & 7);
+      }
+    }
+  }
+  header.writeUInt32LE(xorPixels.length + andMask.length, 20);
+  return Buffer.concat([header, xorPixels, andMask]);
+}
+
 function squircleDistance(nx, ny, halfSize, radius) {
   const ax = Math.abs(nx);
   const ay = Math.abs(ny);
@@ -159,20 +188,19 @@ function squircleDistance(nx, ny, halfSize, radius) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
 }
 
-function renderIconPng(size) {
+function renderIconRgba(size) {
   const supersample = size <= 48 ? 6 : 4;
   const rgba = Buffer.alloc(size * size * 4);
   const bgMargin = size * 0.055;
   const halfTile = size * 0.5 - bgMargin;
   const cornerRadius = size * 0.21;
 
-  // Map true mark bounding box symmetrically inside an inner margin inside the squircle
   const contentWidth = maxX - minX;
   const contentHeight = maxY - minY;
   const contentSpan = Math.max(contentWidth, contentHeight);
   const contentCx = (minX + maxX) * 0.5;
   const contentCy = (minY + maxY) * 0.5;
-  const markTargetSpan = halfTile * 2 * 0.66;
+  const markTargetSpan = halfTile * 2 * 0.62;
   const invScale = contentSpan / markTargetSpan;
   const centerPx = size * 0.5;
 
@@ -191,7 +219,6 @@ function renderIconPng(size) {
           const dist = squircleDistance(px - centerPx, py - centerPx, halfTile, cornerRadius);
           if (dist > 0) continue;
 
-          // Dark studio surface #111317 with subtle hairline rim
           let cr = 17;
           let cg = 19;
           let cb = 23;
@@ -232,18 +259,22 @@ function renderIconPng(size) {
         rgba[idx + 2] = 0;
         rgba[idx + 3] = 0;
       } else {
-        rgba[idx] = Math.round(rSum / aSum * 255);
-        rgba[idx + 1] = Math.round(gSum / aSum * 255);
-        rgba[idx + 2] = Math.round(bSum / aSum * 255);
+        rgba[idx] = Math.round((rSum / aSum) * 255);
+        rgba[idx + 1] = Math.round((gSum / aSum) * 255);
+        rgba[idx + 2] = Math.round((bSum / aSum) * 255);
         rgba[idx + 3] = Math.round(aSum / totalSamples);
       }
     }
   }
-  return encodePng(size, size, rgba);
+  return rgba;
 }
 
-const sizes = [24, 36, 48, 72, 96, 192, 256];
-const pngBuffers = sizes.map((size) => renderIconPng(size));
+const sizes = [16, 24, 32, 48, 64, 96, 128, 256];
+const frameBuffers = sizes.map((size) => {
+  const rgba = renderIconRgba(size);
+  // Use universal 32-bit BGRA DIB for <= 128px (legacy/Win32 rcedit + Explorer) and PNG for 256px
+  return size >= 256 ? encodePng(size, size, rgba) : encodeBmpDib(size, rgba);
+});
 
 const header = Buffer.alloc(6);
 header.writeUInt16LE(0, 0);
@@ -254,7 +285,7 @@ const entries = [];
 let offset = 6 + sizes.length * 16;
 for (let idx = 0; idx < sizes.length; idx++) {
   const size = sizes[idx];
-  const png = pngBuffers[idx];
+  const frame = frameBuffers[idx];
   const entry = Buffer.alloc(16);
   entry.writeUInt8(size >= 256 ? 0 : size, 0);
   entry.writeUInt8(size >= 256 ? 0 : size, 1);
@@ -262,18 +293,18 @@ for (let idx = 0; idx < sizes.length; idx++) {
   entry.writeUInt8(0, 3);
   entry.writeUInt16LE(1, 4);
   entry.writeUInt16LE(32, 6);
-  entry.writeUInt32LE(png.length, 8);
+  entry.writeUInt32LE(frame.length, 8);
   entry.writeUInt32LE(offset, 12);
   entries.push(entry);
-  offset += png.length;
+  offset += frame.length;
 }
 
-const ico = Buffer.concat([header, ...entries, ...pngBuffers]);
+const ico = Buffer.concat([header, ...entries, ...frameBuffers]);
 fs.writeFileSync(path.join(root, 'icon.ico'), ico);
 fs.writeFileSync(path.join(root, 'public', 'icon.ico'), ico);
 const scratchDir = process.env.ICON_PREVIEW_PATH;
 if (scratchDir) {
   fs.mkdirSync(path.dirname(scratchDir), { recursive: true });
-  fs.writeFileSync(scratchDir, pngBuffers[pngBuffers.length - 1]);
+  fs.writeFileSync(scratchDir, frameBuffers[frameBuffers.length - 1]);
 }
 console.log(`Generated icon.ico and public/icon.ico (${ico.length} bytes, frames: ${sizes.join(',')})`);

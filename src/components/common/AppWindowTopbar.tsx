@@ -1,5 +1,5 @@
-import React from 'react';
-import { LayoutGrid, Settings, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Copy, LayoutGrid, Minus, Settings, Square, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import { useProjectStore } from '../../store/projectStore';
@@ -15,16 +15,52 @@ export const AppWindowTopbar: React.FC = () => {
   const closeProjectTab = useProjectStore((s) => s.closeProjectTab);
   const closeProject = useProjectStore((s) => s.closeProject);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  const windowBridge = typeof window !== 'undefined' ? window.desktopWindow : undefined;
+  const hasIntegratedWindowControls = Boolean(
+    windowBridge?.minimize || windowBridge?.toggleMaximize || windowBridge?.close
+  );
+
+  useEffect(() => {
+    if (!windowBridge) return;
+    let active = true;
+    if (windowBridge.isMaximized) {
+      void windowBridge
+        .isMaximized()
+        .then((maximized) => {
+          if (active) setIsMaximized(Boolean(maximized));
+        })
+        .catch(() => {});
+    }
+    const unsubscribe = windowBridge.onMaximizeChange?.((maximized) => {
+      setIsMaximized(Boolean(maximized));
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [windowBridge]);
 
   const handleReturnDashboard = () => {
     useAgentStore.getState().setSidecarOpen(false);
     closeProject();
   };
 
+  const handleHeaderDoubleClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (!windowBridge?.toggleMaximize) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea, nav')) return;
+    void windowBridge.toggleMaximize().then((maximized) => {
+      setIsMaximized(Boolean(maximized));
+    }).catch(() => {});
+  };
+
   return (
     <header
       className="dashboard-surface dashboard-topbar studio-window-topbar fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-3 px-4 select-none"
       data-testid="app-window-topbar"
+      onDoubleClick={handleHeaderDoubleClick}
     >
       {/* Left: Brand Identity without inline version badge */}
       <button
@@ -108,7 +144,7 @@ export const AppWindowTopbar: React.FC = () => {
         </nav>
       )}
 
-      {/* Right: Persistent Theme Toggle + Settings */}
+      {/* Right: Persistent Theme Toggle + Settings + Integrated Desktop Window Controls */}
       <div className="dashboard-topbar__actions flex shrink-0 items-center gap-2">
         <ThemeToggleButton />
         <button
@@ -120,6 +156,50 @@ export const AppWindowTopbar: React.FC = () => {
           <Settings className="h-3.5 w-3.5 text-[var(--color-muted)]" />
           <span>系统设置</span>
         </button>
+
+        {hasIntegratedWindowControls && (
+          <div
+            className="ml-1 flex items-center gap-0.5 border-l border-[var(--rule-header)] pl-2"
+            data-testid="desktop-window-controls"
+          >
+            <button
+              type="button"
+              onClick={() => void windowBridge?.minimize?.()}
+              aria-label="最小化窗口"
+              title="最小化"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--color-ink-2)] transition-colors hover:bg-[var(--surf2)] hover:text-[var(--ink0)]"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void windowBridge
+                  ?.toggleMaximize?.()
+                  .then((maximized) => setIsMaximized(Boolean(maximized)))
+                  .catch(() => {})
+              }
+              aria-label={isMaximized ? '还原窗口' : '最大化窗口'}
+              title={isMaximized ? '还原' : '最大化'}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--color-ink-2)] transition-colors hover:bg-[var(--surf2)] hover:text-[var(--ink0)]"
+            >
+              {isMaximized ? (
+                <Copy className="h-3 w-3 -scale-x-100" />
+              ) : (
+                <Square className="h-3 w-3" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void windowBridge?.close?.()}
+              aria-label="关闭窗口"
+              title="关闭"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--color-ink-2)] transition-colors hover:bg-[var(--surf2)] hover:text-[var(--ink0)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

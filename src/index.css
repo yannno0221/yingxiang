@@ -282,25 +282,27 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: clamp(320px, 38vw, 480px);
-  height: clamp(320px, 38vw, 480px);
+  width: clamp(188px, 20.4vw, 250px);
+  height: clamp(188px, 20.4vw, 250px);
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 1;
-  background: radial-gradient(circle, var(--color-paper) 0%, var(--color-paper) 46%, transparent 78%);
+  background: radial-gradient(circle, var(--color-paper) 0%, var(--color-paper) 74%, transparent 100%);
 }
 .studio-wallpaper__logo {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: clamp(160px, 19vw, 224px);
-  height: clamp(160px, 19vw, 224px);
+  width: clamp(148px, 16vw, 196px);
+  height: clamp(148px, 16vw, 196px);
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 2;
-  color: var(--wallpaper-dot, var(--ink2));
-  opacity: 0.9;
+  color: var(--ink2);
+  opacity: 0.14;
 }
+.studio-wallpaper--signal-flow .studio-wallpaper__logo { opacity: 0.085; }
+.studio-wallpaper--orbit .studio-wallpaper__logo { opacity: 0.11; }
 @keyframes studio-grid-scan { to { transform: translate3d(0, 290%, 0); } }
 @keyframes studio-ambient-drift { to { transform: translate3d(2%, -1.5%, 0); } }
 @media (prefers-reduced-motion: reduce) {
@@ -800,7 +802,6 @@ body input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([c
   -webkit-backdrop-filter: none;
   -webkit-app-region: drag;
 }
-[data-desktop="true"] .dashboard-topbar { padding-right: 144px; }
 .dashboard-topbar button,
 .dashboard-topbar input,
 .dashboard-topbar a { -webkit-app-region: no-drag; }

@@ -32,8 +32,9 @@ describe('terminal-canvas redesign fidelity', () => {
     expect(css).toContain('border-radius: var(--r3) !important');
     expect(css).toContain('dashboard-theme-wipe 480ms');
     expect(fs.readFileSync('src/components/common/ThemeToggleButton.tsx', 'utf8')).toContain('flushSync');
-    expect(mainCjs).toContain("titleBarStyle: 'hidden'");
-    expect(mainCjs).toContain('titleBarOverlay');
+    expect(mainCjs).toContain('frame: false');
+    expect(mainCjs).not.toContain('titleBarOverlay');
+    expect(fs.readFileSync('src/components/common/AppWindowTopbar.tsx', 'utf8')).toContain('desktop-window-controls');
     expect(canvasHeader).toContain('<BrandMark');
     expect(canvasHeader).not.toContain('导出海报');
     expect(canvasHeader).not.toContain('宏模板');

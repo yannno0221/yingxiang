@@ -21,8 +21,9 @@ export type BrandMarkVariant = 'solid' | 'outline';
 interface BrandMarkProps {
   variant?: BrandMarkVariant;
   className?: string;
-  /** 描边模式下每个环带的线宽（viewBox 单位） */
+  /** 描边模式下每个环带的线宽（viewBox 单位，配合 vectorEffect 可保持屏幕等宽细线） */
   strokeWidth?: number;
+  vectorEffect?: 'non-scaling-stroke' | 'none';
   title?: string;
 }
 
@@ -30,14 +31,27 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
   variant = 'solid',
   className = '',
   strokeWidth = 22,
+  vectorEffect,
   title,
 }) => {
   const isOutline = variant === 'outline';
   const shapeProps = isOutline
-    ? { fill: 'none', stroke: 'currentColor', strokeWidth, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
+    ? {
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth,
+        strokeLinejoin: 'round' as const,
+        strokeLinecap: 'round' as const,
+        ...(vectorEffect ? { vectorEffect } : {}),
+      }
     : { fill: 'currentColor', stroke: 'none' };
   const dotProps = isOutline
-    ? { fill: 'none', stroke: 'currentColor', strokeWidth }
+    ? {
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth,
+        ...(vectorEffect ? { vectorEffect } : {}),
+      }
     : { fill: 'currentColor' };
 
   return (

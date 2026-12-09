@@ -37,17 +37,38 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('window:set-theme', (_event, themeMode) => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     const isLight = themeMode === 'light';
-    if (typeof mainWindow.setTitleBarOverlay === 'function') {
-      try {
-        mainWindow.setTitleBarOverlay({
-          color: isLight ? '#fbfcfd' : '#0b0d10',
-          symbolColor: isLight ? '#1f2329' : '#f3f4f6',
-          height: 48,
-        });
-      } catch {
-        // Ignore on platforms where setTitleBarOverlay is unsupported.
-      }
+    try {
+      mainWindow.setBackgroundColor(isLight ? '#fbfcfd' : '#0b0d10');
+    } catch {
+      // Ignore on platforms where setBackgroundColor is unsupported.
     }
+    return true;
+  });
+
+  ipcMain.handle('window:minimize', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    mainWindow.minimize();
+    return true;
+  });
+
+  ipcMain.handle('window:toggle-maximize', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+    } else {
+      mainWindow.maximize();
+    }
+    return mainWindow.isMaximized();
+  });
+
+  ipcMain.handle('window:is-maximized', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    return mainWindow.isMaximized();
+  });
+
+  ipcMain.handle('window:close', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    mainWindow.close();
     return true;
   });
 
@@ -111,6 +132,11 @@ async function createMainWindow() {
   if (!backendUrl || isQuitting) return;
 
   Menu.setApplicationMenu(null);
+  const iconCandidates = [
+    path.join(app.getAppPath(), 'dist', 'icon.ico'),
+    path.join(app.getAppPath(), 'icon.ico'),
+  ];
+  const windowIcon = iconCandidates.find((candidate) => fs.existsSync(candidate));
   const window = new BrowserWindow({
     title: '应象',
     width: 1440,
@@ -119,12 +145,8 @@ async function createMainWindow() {
     minHeight: 700,
     show: false,
     autoHideMenuBar: true,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#0b0d10',
-      symbolColor: '#f3f4f6',
-      height: 48,
-    },
+    frame: false,
+    ...(windowIcon ? { icon: windowIcon } : {}),
     backgroundColor: '#0b0d10',
     webPreferences: {
       preload: path.join(app.getAppPath(), 'desktop-build', 'preload.cjs'),
@@ -135,6 +157,13 @@ async function createMainWindow() {
     },
   });
   mainWindow = window;
+
+  window.on('maximize', () => {
+    if (!window.isDestroyed()) window.webContents.send('window:maximized-changed', true);
+  });
+  window.on('unmaximize', () => {
+    if (!window.isDestroyed()) window.webContents.send('window:maximized-changed', false);
+  });
 
   window.once('ready-to-show', () => {
     if (!window.isDestroyed() && !isSmokeTest) window.show();
