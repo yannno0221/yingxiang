@@ -1123,3 +1123,12 @@ d:\image agent\
 - **连线悬停流动光效**：`InfiniteCanvas.tsx` 在保留拖拽悬停 3D 压力倾斜（`--connect-tilt-x/y`）的同时，参照大厅项目卡片机制改由 `requestAnimationFrame` 按 2.6 秒/圈连续推进 `--connect-angle`（从连线进入方位起跑，`prefers-reduced-motion` 下静止），`src/index.css` 对齐相同的 `conic-gradient` 光段分布。
 - **测试与构建**：Vitest 串行全量 **85 文件 / 551 项全部通过**；`tsc --noEmit`、`vite build`（1762 modules）、`desktop/build.mjs` 全部 0 报错通过。
 - **安装包**：1.7.3 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.3-x64-Setup.exe`，125,502,697 字节，SHA-256 `DC3A814BBF39A7FAE86FD068244F33B85014F689AD214A2D5D0117AFBE5852D7`；未签名，安装前需关闭正在运行的应象。
+
+### 2026-12-09 补充：多图参考修复、导入原图比例、悬浮选中态审计、右击菜单规范、项目卡毛玻璃与桌面图标放大（1.7.4）
+
+- **云端多图参考支持**：`src/services/api.ts` 与 `src/services/imageCapabilities.ts` 解除仅限 `api.openai.com` 官方域及强制厂商元数据声明的多图拦截，除传统单图模型（`dall-e-2`/`dall-e-3`）外，对 OpenAI 兼容网关与 `gpt-image-*` 等模型统一按能力优先级使用 `input_images[]` / `images[]` / `image[]` 发送至 `/images/edits`。
+- **导入/粘贴图片保留原图比例**：`src/store/canvasStore.ts`（`addNode` 对带初始 `resultImageUrl` 节点默认 `aspectRatio: 'auto'`）、`InfiniteCanvas.tsx`（粘贴/拖拽/图库拖拽引入）与 `HistoryGalleryModal.tsx` 显式设为 `auto`；`ImageNode.tsx` 修复 `computeImageNodeSize` 与 `displayRatio` 被 `effectiveRatio` 强制覆盖为 `1:1` 及 `object-cover` 裁剪的问题，导入图片按真实 `naturalWidth / naturalHeight` 自适应节点形状并使用 `object-contain`。
+- **按钮悬浮与选中态全站修复**：修复 `.node-param-option:hover:not(:disabled)` 优先级高于 `.is-selected` 以及 `--color-paper-3` 与 `--color-toolbar-hover` 同色导致的悬浮无感/选中高亮消失问题；加宽 `image-params-popover`（400px）避免 `WEBP` 截断为 `WE...`；同步重构 `AgentSidecar.tsx`（模型下拉、思考强度、Skill/引用列表）、`SettingsModal.tsx`（左侧导航、连线形态、引擎切换）、`ModelManagement.tsx` 与 `MotionModal.tsx` 为通用 `.studio-list-item` / `.studio-seg-option` 语义类，双主题均保持清晰的未选中悬停高亮与不丢失的选中反转高亮。
+- **节点右击交互与菜单视觉对齐**：`InfiniteCanvas.tsx` 的 `handleNodeContextMenu` 不再在单节点右击时选中节点（且在单选或右键新节点时清理单节点选中态，避免上方功能条与底部提示词输入框遮挡菜单）；`ImageNode.tsx` 与 `TextNode.tsx` 在多选态（`selectedNodeIds.length > 1`）不弹出单节点输入框；`CanvasContextMenu.tsx` 全面改用 `studio-popover` 令牌底色与毛玻璃，并增加基于真实尺寸的视口钳制。
+- **大厅项目卡毛玻璃与桌面图标尺寸**：`src/index.css` 为 `.dashboard-project-card` 增加包住缩略图与文字区的高模糊度毛玻璃底层（`blur(28px) saturate(1.18)` + `--r3` 24px 圆角），清晰分离文字与背景；`desktop/create-icon.mjs` 将 `bgMargin` 调整为 `size * 0.025`，与桌面其余应用图标尺寸一致并重新生成 8 帧 `icon.ico` / `public/icon.ico`。
+- **安装包**：1.7.4 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.4-x64-Setup.exe`，125,509,533 字节，SHA-256 `A5600DD694782C1860A47198773479B156306544D28DC444C15E487C50A230F9`。

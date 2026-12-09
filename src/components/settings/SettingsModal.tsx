@@ -269,26 +269,22 @@ export const SettingsModal: React.FC = () => {
           <nav className="w-48 border-r border-white/10 p-2.5 space-y-1 bg-[var(--color-paper-3)]/70 shrink-0">
             <button
               onClick={() => setActiveTab('appearance')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
-                activeTab === 'appearance'
-                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
+              className={`studio-list-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium ${
+                activeTab === 'appearance' ? 'is-selected border-l-2 border-l-[var(--ink0)]' : ''
               }`}
             >
-              <Palette className="w-3.5 h-3.5 text-slate-300" />
+              <Palette className="w-3.5 h-3.5 text-[var(--color-ink-2)]" />
               <span>外观与环境</span>
             </button>
 
             <button
               onClick={() => setActiveTab('api')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
-                activeTab === 'api'
-                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
+              className={`studio-list-item w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium ${
+                activeTab === 'api' ? 'is-selected border-l-2 border-l-[var(--ink0)]' : ''
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <KeyRound className="w-3.5 h-3.5 text-slate-300" />
+                <KeyRound className="w-3.5 h-3.5 text-[var(--color-ink-2)]" />
                 <span>模型管理</span>
               </div>
             </button>
@@ -297,24 +293,20 @@ export const SettingsModal: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('system')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
-                activeTab === 'system'
-                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
+              className={`studio-list-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium ${
+                activeTab === 'system' ? 'is-selected border-l-2 border-l-[var(--ink0)]' : ''
               }`}
             >
-              <Folder className="w-3.5 h-3.5 text-slate-300" />
+              <Folder className="w-3.5 h-3.5 text-[var(--color-ink-2)]" />
               <span>存储与热键</span>
             </button>
             <button
               onClick={() => setActiveTab('updates')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
-                activeTab === 'updates'
-                  ? 'bg-white/10 text-white border-l-2 border-white shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
+              className={`studio-list-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium ${
+                activeTab === 'updates' ? 'is-selected border-l-2 border-l-[var(--ink0)]' : ''
               }`}
             >
-              <DownloadCloud className="w-3.5 h-3.5 text-slate-300" />
+              <DownloadCloud className="w-3.5 h-3.5 text-[var(--color-ink-2)]" />
               <span>版本与更新</span>
             </button>
           </nav>
@@ -451,15 +443,14 @@ export const SettingsModal: React.FC = () => {
                       <button
                         key={item.id}
                         type="button"
+                        aria-pressed={canvasEdgeType === item.id}
                         onClick={() => setEdgeType(item.id)}
-                        className={`p-2.5 rounded-lg border text-left transition-colors text-xs ${
-                          canvasEdgeType === item.id
-                            ? 'bg-white/10 border-white text-white ring-1 ring-white/30'
-                            : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                        className={`studio-seg-option studio-seg-option--card p-2.5 rounded-lg text-left text-xs ${
+                          canvasEdgeType === item.id ? 'is-selected' : ''
                         }`}
                       >
-                        <div className="font-medium text-slate-200">{item.label}</div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">{item.desc}</div>
+                        <div className="font-medium text-[var(--color-ink)]">{item.label}</div>
+                        <div className="text-[10px] text-[var(--color-muted)] mt-0.5">{item.desc}</div>
                       </button>
                     ))}
                   </div>
@@ -513,14 +504,13 @@ export const SettingsModal: React.FC = () => {
 
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
                     <h3 className="text-xs font-semibold text-[var(--color-ink)]">生图运行方式</h3>
-                    <div className="flex items-center p-0.5 rounded-lg bg-black/60 border border-white/10 text-[11px]">
+                    <div className="flex items-center p-0.5 rounded-lg bg-[var(--surf2)] border border-[var(--rule0)] text-[11px] gap-0.5">
                       <button
                         type="button"
+                        aria-pressed={engineMode === 'cloud'}
                         onClick={() => updateSettings({ engineMode: 'cloud' })}
-                        className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 ${
-                          engineMode === 'cloud'
-                            ? 'bg-white text-black font-medium shadow-sm'
-                            : 'text-slate-400 hover:text-white'
+                        className={`studio-seg-option border-transparent px-2.5 py-1 rounded-md flex items-center gap-1.5 ${
+                          engineMode === 'cloud' ? 'is-selected' : ''
                         }`}
                       >
                         <Server className="w-3 h-3" />
@@ -528,11 +518,10 @@ export const SettingsModal: React.FC = () => {
                       </button>
                       <button
                         type="button"
+                        aria-pressed={engineMode === 'local'}
                         onClick={() => updateSettings({ engineMode: 'local' })}
-                        className={`px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 ${
-                          engineMode === 'local'
-                            ? 'bg-white text-black font-medium shadow-sm'
-                            : 'text-slate-400 hover:text-white'
+                        className={`studio-seg-option border-transparent px-2.5 py-1 rounded-md flex items-center gap-1.5 ${
+                          engineMode === 'local' ? 'is-selected' : ''
                         }`}
                       >
                         <HardDrive className="w-3 h-3" />
@@ -546,27 +535,25 @@ export const SettingsModal: React.FC = () => {
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
+                          aria-pressed={localEngineType === 'comfyui'}
                           onClick={() => updateSettings({ localEngineType: 'comfyui', localEndpoint: 'http://127.0.0.1:8188' })}
-                          className={`p-2.5 rounded-lg border text-left transition-colors ${
-                            localEngineType === 'comfyui'
-                              ? 'bg-white/10 border-white text-white'
-                              : 'bg-black/40 border-white/10 text-slate-400 hover:text-white'
+                          className={`studio-seg-option studio-seg-option--card p-2.5 rounded-lg text-left ${
+                            localEngineType === 'comfyui' ? 'is-selected' : ''
                           }`}
                         >
-                          <div className="font-semibold text-xs text-white">ComfyUI 原生 API</div>
-                          <div className="text-[10px] text-slate-500 font-mono mt-0.5">默认端口 :8188</div>
+                          <div className="font-semibold text-xs text-[var(--color-ink)]">ComfyUI 原生 API</div>
+                          <div className="text-[10px] text-[var(--color-muted)] font-mono mt-0.5">默认端口 :8188</div>
                         </button>
                         <button
                           type="button"
+                          aria-pressed={localEngineType === 'sd-webui'}
                           onClick={() => updateSettings({ localEngineType: 'sd-webui', localEndpoint: 'http://127.0.0.1:7860' })}
-                          className={`p-2.5 rounded-lg border text-left transition-colors ${
-                            localEngineType === 'sd-webui'
-                              ? 'bg-white/10 border-white text-white'
-                              : 'bg-black/40 border-white/10 text-slate-400 hover:text-white'
+                          className={`studio-seg-option studio-seg-option--card p-2.5 rounded-lg text-left ${
+                            localEngineType === 'sd-webui' ? 'is-selected' : ''
                           }`}
                         >
-                          <div className="font-semibold text-xs text-white">SD-WebUI / Forge</div>
-                          <div className="text-[10px] text-slate-500 font-mono mt-0.5">默认端口 :7860</div>
+                          <div className="font-semibold text-xs text-[var(--color-ink)]">SD-WebUI / Forge</div>
+                          <div className="text-[10px] text-[var(--color-muted)] font-mono mt-0.5">默认端口 :7860</div>
                         </button>
                       </div>
 

@@ -553,12 +553,15 @@ const CanvasInner: React.FC = () => {
     [flow]
   );
 
-  // Handle Context Menu on Node
+  // Handle Context Menu on Node (never trigger single-node toolbar or prompt composer)
   const handleNodeContextMenu = useCallback(
     (event: any, node: any) => {
       event.preventDefault();
       event.stopPropagation();
-      useCanvasStore.getState().setSelectedNodeId(node.id);
+      const { selectedNodeIds, clearSelection } = useCanvasStore.getState();
+      if (!(selectedNodeIds.length > 1 && selectedNodeIds.includes(node.id))) {
+        clearSelection();
+      }
 
       const position = flow.screenToFlowPosition({
         x: event.clientX,
@@ -708,8 +711,8 @@ const CanvasInner: React.FC = () => {
               prompt: '',
               title: '粘贴图片',
               resultImageUrl: assetRef,
+              aspectRatio: 'auto',
             });
-            useCanvasStore.getState().updateNodeParams(createdId, { aspectRatio: 'auto' });
             toast('已从剪贴板粘贴图片节点', 'success');
           })
           .catch((error) => {
@@ -729,8 +732,8 @@ const CanvasInner: React.FC = () => {
           prompt: '',
           title: fileName === 'image.png' ? '粘贴图片' : `粘贴: ${fileName.slice(0, 16)}`,
           resultImageUrl: imgUrl,
+          aspectRatio: 'auto',
         });
-        useCanvasStore.getState().updateNodeParams(createdId, { aspectRatio: 'auto' });
         toast('已从剪贴板粘贴图片节点', 'success');
       };
       reader.readAsDataURL(imageFile);
@@ -770,6 +773,7 @@ const CanvasInner: React.FC = () => {
         title: historyAsset.title + ' (图库引入)',
         resultImageUrl: historyAsset.url,
         resultPrompt: historyAsset.prompt || undefined,
+        aspectRatio: 'auto',
       });
       toast('已将历史图库图片放入画布', 'success');
       return;
@@ -791,8 +795,8 @@ const CanvasInner: React.FC = () => {
               prompt: 'Imported: ' + file.name.replace(/\.[^/.]+$/, ''),
               title: '导入图片: ' + file.name.slice(0, 16),
               resultImageUrl: assetRef,
+              aspectRatio: 'auto',
             });
-            useCanvasStore.getState().updateNodeParams(createdId, { aspectRatio: 'auto' });
             toast('图片已存入浏览器本地图库并以轻量预览载入画布', 'success');
           }).catch((error) => {
             console.warn('Could not store dropped Web image:', error);
@@ -810,8 +814,8 @@ const CanvasInner: React.FC = () => {
             prompt: `Imported: ${file.name.replace(/\.[^/.]+$/, '')}`,
             title: `导入图片: ${file.name.slice(0, 16)}`,
             resultImageUrl: imgUrl,
+            aspectRatio: 'auto',
           });
-          useCanvasStore.getState().updateNodeParams(createdId, { aspectRatio: 'auto' });
           toast(`🖼️ 成功将本地图片 ${file.name} 实例化为画布生图节点！`, 'success');
         };
         reader.readAsDataURL(file);

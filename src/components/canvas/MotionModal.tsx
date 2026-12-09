@@ -213,24 +213,22 @@ export const MotionModal: React.FC<MotionModalProps> = ({
                     <div
                       key={cam.type}
                       onClick={() => setCameraType(cam.type)}
-                      className={`p-2.5 rounded-2xl border cursor-pointer transition-all flex flex-col gap-1.5 ${
-                        isSelected
-                          ? 'bg-white/10 border-white text-white shadow-sm ring-1 ring-white/30'
-                          : 'bg-slate-950/60 border-white/10 hover:border-white/20 hover:bg-slate-900/60'
+                      className={`studio-seg-option studio-seg-option--card p-2.5 rounded-2xl cursor-pointer flex flex-col gap-1.5 text-left ${
+                        isSelected ? 'is-selected' : ''
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <span
                           className={`p-1.5 rounded-xl ${
-                            isSelected ? 'bg-white text-black' : 'bg-white/5 text-slate-400'
+                            isSelected ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'bg-[var(--surf1)] text-[var(--color-muted)]'
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5" />
                         </span>
-                        <span className="text-[10px] font-mono text-slate-400">{cam.enTitle}</span>
+                        <span className="text-[10px] font-mono text-[var(--color-muted)]">{cam.enTitle}</span>
                       </div>
-                      <div className="font-semibold text-xs text-slate-100">{cam.title}</div>
-                      <div className="text-[10px] text-slate-400 line-clamp-2 leading-tight">
+                      <div className="font-semibold text-xs text-[var(--color-ink)]">{cam.title}</div>
+                      <div className="text-[10px] text-[var(--color-muted)] line-clamp-2 leading-tight">
                         {cam.desc}
                       </div>
                     </div>

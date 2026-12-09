@@ -701,12 +701,13 @@ export class AIService {
           : sourceImageUrl ? [sourceImageUrl] : [];
         const capabilityParameters = config.modelCapabilities?.parameters || [];
         const normalizedImageModel = (model || '').toLowerCase().replace(/^openai\//, '');
-        const officialOpenAiHost = (() => { try { return new URL(baseUrl).hostname === 'api.openai.com'; } catch { return false; } })();
-        const officialMultiImageModel = officialOpenAiHost && /^gpt-image-(?:1-mini|1\.5|2(?:\.\d+)?(?:-[a-z0-9-]+)?)(?:-\d{4}-\d{2}-\d{2})?$/.test(normalizedImageModel);
-        const providerDeclaresMultiImage = config.modelCapabilities?.source === 'provider' && capabilityParameters.some((parameter) => ['input_images', 'images', 'image[]'].includes(parameter));
-        const supportsMultipleEditImages = officialMultiImageModel || providerDeclaresMultiImage;
+        const isSingleImageLegacyModel = /^dall-e-[23]$/i.test(normalizedImageModel);
+        const providerDeclaresMultiImage =
+          config.modelCapabilities?.source === 'provider' &&
+          capabilityParameters.some((parameter) => ['input_images', 'images', 'image[]'].includes(parameter));
+        const supportsMultipleEditImages = providerDeclaresMultiImage || !isSingleImageLegacyModel;
         if (orderedInputImages.length > 1 && !supportsMultipleEditImages) {
-          throw new Error('当前云端模型未声明多图编辑能力。请选择支持多输入图片的模型，或切换到本地 ComfyUI；不会把未验证的图二字段发送给服务商。');
+          throw new Error('当前云端模型（DALL-E）不支持多图参考编辑，请更换支持多图参考的模型或切换到本地 ComfyUI。');
         }
         const shouldUseImageEdit = isMaskedEdit || orderedInputImages.length > 0;
         let requestUrl = `${baseUrl}/images/generations`;
@@ -720,12 +721,12 @@ export class AIService {
           const formData = new FormData();
           if (sourceBlobs.length === 1) {
             formData.append('image', sourceBlobs[0], 'canvas-reference-1.png');
-          } else if (config.modelCapabilities?.parameters?.includes('image[]') || officialMultiImageModel) {
-            sourceBlobs.forEach((blob, index) => formData.append('image[]', blob, `canvas-reference-${index + 1}.png`));
-          } else if (config.modelCapabilities?.parameters?.includes('input_images')) {
+          } else if (capabilityParameters.includes('input_images')) {
             sourceBlobs.forEach((blob, index) => formData.append('input_images[]', blob, `canvas-reference-${index + 1}.png`));
-          } else {
+          } else if (capabilityParameters.includes('images') && !capabilityParameters.includes('image[]')) {
             sourceBlobs.forEach((blob, index) => formData.append('images[]', blob, `canvas-reference-${index + 1}.png`));
+          } else {
+            sourceBlobs.forEach((blob, index) => formData.append('image[]', blob, `canvas-reference-${index + 1}.png`));
           }
           if (maskBlob) formData.append('mask', maskBlob, 'canvas-mask.png');
           formData.append('model', model || 'dall-e-3');

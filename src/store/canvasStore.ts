@@ -11,6 +11,7 @@ import {
   Viewport,
 } from '@xyflow/react';
 import {
+  AspectRatio,
   CanvasNodeData,
   CanvasCompareNodeData,
   ImageGenerationParams,
@@ -99,6 +100,7 @@ export interface CanvasState {
     resultVideoUrl?: string;
     motionParams?: MotionParams;
     referenceImages?: ReferenceImageItem[];
+    aspectRatio?: AspectRatio;
   }) => string;
 
   addStickyNote: (params?: {
@@ -746,6 +748,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       resultVideoUrl,
       motionParams,
       referenceImages,
+      aspectRatio,
     } = options;
 
     const id = createEntityId('node');
@@ -786,7 +789,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         parentId,
         params: {
           prompt,
-          aspectRatio: settings.defaultRatio || '1:1',
+          aspectRatio: aspectRatio || (resultImageUrl && !parentId ? 'auto' : (settings.defaultRatio || '1:1')),
           quality: settings.defaultQuality || 'high',
           outputFormat: settings.defaultFormat || 'auto',
           resolution: settings.defaultResolution || '1K',

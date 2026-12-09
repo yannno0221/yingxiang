@@ -42,6 +42,6 @@ describe('應象 desktop identity', () => {
     expect(frameSizes).toEqual([16, 24, 32, 48, 64, 96, 128, 256]);
 
     const iconGenerator = fs.readFileSync(path.resolve(process.cwd(), 'desktop', 'create-icon.mjs'), 'utf8');
-    expect(iconGenerator).toContain('const bgMargin = size * 0.1;');
+    expect(iconGenerator).toContain('const bgMargin = size * 0.025;');
   });
 });

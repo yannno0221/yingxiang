@@ -621,4 +621,32 @@ describe('Round 2 Workbench UI & Features', () => {
     expect(screen.getByRole('button', { name: '适应画布' })).toBeInTheDocument();
     expect(screen.getByTestId('canvas-tidy-control-button')).toHaveAttribute('title', '整理画布');
   });
+
+  it('preserves imported image natural aspect ratio instead of forcing 1:1', () => {
+    const nodeId = useCanvasStore.getState().addNode({
+      title: '导入宽图',
+      prompt: 'Imported: banner',
+      resultImageUrl: 'data:image/png;base64,aW1n',
+    });
+    const node = useCanvasStore.getState().nodes.find((item) => item.id === nodeId)!;
+    expect(node.data.params.aspectRatio).toBe('auto');
+
+    render(
+      <ToastProvider>
+        <ReactFlowProvider>
+          <ImageNode id={node.id} data={node.data} selected={false} />
+        </ReactFlowProvider>
+      </ToastProvider>
+    );
+
+    const img = screen.getByRole('img', { name: 'Imported: banner' }) as HTMLImageElement;
+    Object.defineProperty(img, 'naturalWidth', { configurable: true, value: 1600 });
+    Object.defineProperty(img, 'naturalHeight', { configurable: true, value: 500 });
+    fireEvent.load(img);
+
+    const updated = useCanvasStore.getState().nodes.find((item) => item.id === nodeId)!;
+    expect(updated.data.width).toBe(560);
+    expect((updated.data.height || 0) - 48).toBe(175);
+    expect(screen.getByText('1600×500')).toBeInTheDocument();
+  });
 });

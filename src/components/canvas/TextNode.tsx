@@ -34,6 +34,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const removeTextInputImage = useCanvasStore((s) => s.removeTextInputImage);
+  const isMultiSelected = useCanvasStore((s) => s.selectedNodeIds.length > 1);
   const setPendingTextReference = useAgentStore((s) => s.setPendingTextReference);
 
   const shortcuts = useSettingsStore((state) => state.shortcuts);
@@ -354,7 +355,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-ink-2)] pointer-events-none" />
       </Handle>
 
-      {selected &&
+      {selected && !isMultiSelected &&
         createPortal(
           <div
             ref={composerRef}

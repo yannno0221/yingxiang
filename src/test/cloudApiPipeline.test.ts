@@ -79,18 +79,31 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     expect(body.getAll('image[]')).toHaveLength(2);
     expect(body.get('prompt')).toContain('image 1 (图一), image 2 (图二)');
   });
-  it('rejects multiple cloud references unless the provider explicitly declares multi-image edits', async () => {
-    const fetchMock = vi.fn();
+  it('sends image[] for relay multi-image models and rejects legacy dall-e multi-image edits', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: [{ url: 'https://example.test/relay-edit.png' }] }) });
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValue(new Blob(['image']));
+
+    const relayResult = await AIService.generateImage({
+      prompt: 'Combine image 1 and image 2', aspectRatio: '16:9', quality: 'high', outputFormat: 'png', model: 'gpt-image-2.6-sunburst',
+      referenceImages: [
+        { id: 'one', sourceNodeId: 'one', imageUrl: 'data:image/png;base64,b25l', role: 'style', weight: 1, order: 1 },
+        { id: 'two', sourceNodeId: 'two', imageUrl: 'data:image/png;base64,dHdv', role: 'composition', weight: 1, order: 2 },
+      ],
+    }, { apiKey: 'key', baseUrl: 'https://api.example.test/v1' });
+    expect(relayResult.imageUrl).toBe('https://example.test/relay-edit.png');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = fetchMock.mock.calls[0][1].body as FormData;
+    expect(body.getAll('image[]')).toHaveLength(2);
+
     await expect(AIService.generateImage({
-      prompt: 'Reference image one and image two', aspectRatio: '1:1', quality: 'high', outputFormat: 'png', model: 'custom-model',
+      prompt: 'Reference image one and image two', aspectRatio: '1:1', quality: 'high', outputFormat: 'png', model: 'dall-e-3',
       referenceImages: [
         { id: 'one', sourceNodeId: 'one', imageUrl: 'data:image/png;base64,b25l', role: 'style', weight: 1, order: 1 },
         { id: 'two', sourceNodeId: 'two', imageUrl: 'data:image/png;base64,dHdv', role: 'style', weight: 1, order: 2 },
       ],
-    }, { apiKey: 'key', baseUrl: 'https://api.example.test/v1' })).rejects.toThrow(/未声明多图编辑能力/);
-    expect(fetchMock).not.toHaveBeenCalled();
+    }, { apiKey: 'key', baseUrl: 'https://api.example.test/v1' })).rejects.toThrow(/不支持多图参考编辑/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   describe('testImageApiConnection', () => {

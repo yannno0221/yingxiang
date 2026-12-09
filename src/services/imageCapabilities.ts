@@ -61,6 +61,13 @@ export function parseProviderImageCapabilities(model: unknown): ImageModelCapabi
   const resolvedValues = resolutionValues || (Object.keys(enumResolutionValues).length ? enumResolutionValues : undefined);
   const rawParameters = firstArray(record, ['supported_parameters'])
     .concat(firstArray(capabilities, ['supported_parameters']), parameterNames, firstArray(parameters, ['supported', 'properties']));
+  const multiImageFlag =
+    capabilities.multi_image === true ||
+    record.supports_multi_image === true ||
+    (parameters.image as Record<string, unknown> | undefined)?.type === 'array';
+  if (multiImageFlag && !rawParameters.some((item) => ['input_images', 'images', 'image[]'].includes(item))) {
+    rawParameters.push('image[]');
+  }
   if (!formats.length && !resolutions.length && !qualities.length && !rawParameters.length && !resolutionParameter && !resolvedValues) return undefined;
   return {
     ...(formats.length ? { formats: Array.from(new Set(formats)) } : {}),
@@ -80,7 +87,7 @@ export function knownImageModelCapabilities(modelName: string): ImageModelCapabi
       formats: ['png', 'jpeg', 'webp', 'gif', 'svg'],
       resolutions: ['1K', '2K', '4K'],
       qualities: ['low', 'medium', 'high', 'xhigh', 'max', 'auto'],
-      parameters: ['size', 'quality', 'output_format', 'output_compression', 'background', 'moderation', 'n', 'complexity', 'frame_count', 'frame_duration_ms'],
+      parameters: ['size', 'quality', 'output_format', 'output_compression', 'background', 'moderation', 'n', 'complexity', 'frame_count', 'frame_duration_ms', 'image[]'],
       source: 'known-model',
     };
   }
@@ -89,7 +96,7 @@ export function knownImageModelCapabilities(modelName: string): ImageModelCapabi
       formats: ['png', 'jpeg', 'webp', 'gif', 'svg'],
       resolutions: ['1K', '2K', '4K'],
       qualities: ['low', 'medium', 'high', 'xhigh', 'max', 'auto'],
-      parameters: ['size', 'quality', 'output_format', 'output_compression', 'background', 'moderation', 'n', 'complexity', 'frame_count', 'frame_duration_ms'],
+      parameters: ['size', 'quality', 'output_format', 'output_compression', 'background', 'moderation', 'n', 'complexity', 'frame_count', 'frame_duration_ms', 'image[]'],
       source: 'known-model',
     };
   }
@@ -98,12 +105,12 @@ export function knownImageModelCapabilities(modelName: string): ImageModelCapabi
       formats: ['png', 'jpeg', 'webp'],
       resolutions: ['1K', '2K', '4K'],
       qualities: ['low', 'medium', 'high', 'auto'],
-      parameters: ['size', 'quality', 'output_format', 'output_compression', 'background', 'n', 'moderation'],
+      parameters: ['size', 'quality', 'output_format', 'output_compression', 'background', 'n', 'moderation', 'image[]'],
       source: 'known-model',
     };
   }
   if (/^gpt-image-1\.5$|^gpt-image-1-mini$/.test(model)) {
-    return { formats: ['png', 'jpeg', 'webp'], qualities: ['low', 'medium', 'high', 'auto'], parameters: ['size', 'quality', 'output_format'], source: 'known-model' };
+    return { formats: ['png', 'jpeg', 'webp'], qualities: ['low', 'medium', 'high', 'auto'], parameters: ['size', 'quality', 'output_format', 'image[]'], source: 'known-model' };
   }
   if (/^dall-e-3$|^dall-e-2$/.test(model)) {
     return { formats: ['png'], resolutions: ['1K'], qualities: ['standard', 'high'], parameters: ['size', 'quality'], source: 'known-model' };

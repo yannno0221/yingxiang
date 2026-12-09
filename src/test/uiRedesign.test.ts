@@ -66,4 +66,20 @@ describe('terminal-canvas redesign fidelity', () => {
     expect(css).toContain('.react-flow__node[data-connect-hover="true"] .studio-node--bare::after');
     expect(css).toContain('from var(--connect-angle, 0deg)');
   });
+
+  it('preserves selected button contrast on hover, adds frosted glass to project cards, and keeps node context menu selection-free', () => {
+    const css = fs.readFileSync('src/index.css', 'utf8');
+    const canvas = fs.readFileSync('src/components/canvas/InfiniteCanvas.tsx', 'utf8');
+    const contextMenu = fs.readFileSync('src/components/canvas/CanvasContextMenu.tsx', 'utf8');
+
+    expect(css).toContain('.node-param-option:not(.is-selected):hover:not(:disabled)');
+    expect(css).toContain('.node-param-option.is-selected:hover:not(:disabled)');
+    expect(css).toContain('.dashboard-project-card');
+    expect(css).toContain('backdrop-filter: blur(28px)');
+
+    expect(canvas).toContain('if (!(selectedNodeIds.length > 1 && selectedNodeIds.includes(node.id)))');
+    expect(canvas).toContain('clearSelection();');
+    expect(contextMenu).toContain('studio-popover');
+    expect(contextMenu).not.toContain('bg-slate-900');
+  });
 });

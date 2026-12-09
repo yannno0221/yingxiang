@@ -230,6 +230,7 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
       title: `${item.nodeTitle.replace(/ \(.*\)/, '')} (图库引入)`,
       resultImageUrl: item.url,
       resultPrompt: item.prompt || undefined,
+      aspectRatio: 'auto',
     });
     toast('已将图片放置到画布', 'success');
   };

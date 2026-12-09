@@ -429,8 +429,8 @@ body {
   font-size: 12.5px; font-weight: 400; line-height: 1; cursor: default;
   transition: color var(--dur-micro) ease, background-color var(--dur-micro) ease, border-color var(--dur-micro) ease;
 }
-.node-param-chip__trigger:hover { color: var(--color-ink); border-color: var(--rule1); background: var(--color-toolbar-hover); }
-.node-param-chip__trigger.is-open { color: var(--color-ink); border-color: var(--rule1); }
+.node-param-chip__trigger:hover { color: var(--ink0); border-color: var(--ink2); background: color-mix(in oklab, var(--ink0) 11%, var(--surf2)); }
+.node-param-chip__trigger.is-open { color: var(--ink0); border-color: var(--ink2); background: color-mix(in oklab, var(--ink0) 8%, var(--surf2)); }
 .node-param-chip__trigger:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .node-param-chip__label { flex: 0 0 auto; color: var(--color-muted); font-weight: 400; }
 .node-param-chip__value {
@@ -455,16 +455,79 @@ body {
 
 .node-param-option {
   display: flex; min-width: 0; min-height: 30px; align-items: center; justify-content: center;
-  padding: 4px 8px; border: 1px solid var(--rule0); border-radius: 6px;
+  padding: 4px 6px; border: 1px solid var(--rule0); border-radius: 6px;
   color: var(--color-ink-2); background: var(--color-paper-3);
-  font-size: 12.5px; font-weight: 400; line-height: 1.2; cursor: default; text-align: center;
+  font-size: 12px; font-weight: 400; line-height: 1.2; cursor: default; text-align: center;
   transition: color var(--dur-micro) ease, background-color var(--dur-micro) ease, border-color var(--dur-micro) ease;
 }
-.node-param-option:hover:not(:disabled) { color: var(--color-ink); background: var(--color-toolbar-hover); border-color: var(--rule1); }
-.node-param-option.is-selected { color: var(--color-accent-ink); background: var(--color-accent); border-color: var(--color-accent); font-weight: 500; }
+.node-param-option:not(.is-selected):hover:not(:disabled) {
+  color: var(--ink0);
+  background: color-mix(in oklab, var(--ink0) 14%, var(--surf2));
+  border-color: var(--ink2);
+}
+.node-param-option.is-selected,
+.node-param-option.is-selected:hover:not(:disabled) {
+  color: var(--color-accent-ink);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  font-weight: 600;
+}
+.node-param-option.is-selected:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--color-accent) 92%, var(--surf1));
+}
 .node-param-option:disabled { cursor: not-allowed; opacity: 0.38; }
+.node-param-option:focus:not(:focus-visible) { outline: none; }
 .node-param-option:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .node-param-option--row { justify-content: flex-start; font-family: var(--font-body); text-align: left; }
+
+/* 列表项与分段选项：确保选中态不被悬停或浅色主题覆盖，未选中态悬停高亮清晰 */
+.studio-list-item {
+  border: 1px solid transparent;
+  color: var(--color-ink-2);
+  background: transparent;
+  transition: color var(--dur-micro) ease, background-color var(--dur-micro) ease, border-color var(--dur-micro) ease;
+}
+.studio-list-item:not(.is-selected):hover:not(:disabled) {
+  color: var(--ink0);
+  background: color-mix(in oklab, var(--ink0) 11%, var(--surf2));
+  border-color: var(--rule0);
+}
+.studio-list-item.is-selected,
+.studio-list-item.is-selected:hover:not(:disabled) {
+  color: var(--ink0);
+  background: color-mix(in oklab, var(--ink0) 15%, var(--surf2));
+  border-color: var(--rule1);
+  font-weight: 600;
+}
+
+.studio-seg-option {
+  border: 1px solid var(--rule0);
+  color: var(--color-ink-2);
+  background: var(--surf2);
+  transition: color var(--dur-micro) ease, background-color var(--dur-micro) ease, border-color var(--dur-micro) ease;
+}
+.studio-seg-option:not(.is-selected):hover:not(:disabled) {
+  color: var(--ink0);
+  background: color-mix(in oklab, var(--ink0) 13%, var(--surf2));
+  border-color: var(--ink2);
+}
+.studio-seg-option.is-selected,
+.studio-seg-option.is-selected:hover:not(:disabled) {
+  color: var(--color-accent-ink);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  font-weight: 600;
+}
+.studio-seg-option.is-selected:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--color-accent) 92%, var(--surf1));
+}
+.studio-seg-option--card.is-selected,
+.studio-seg-option--card.is-selected:hover:not(:disabled) {
+  color: var(--ink0);
+  background: color-mix(in oklab, var(--ink0) 12%, var(--surf2));
+  border-color: var(--ink0);
+  font-weight: 600;
+}
 
 /* 文本节点：空框 + 悬停/选中高亮 */
 .node-text-body { min-height: 132px; }
@@ -790,12 +853,21 @@ body input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([c
 .dashboard-project-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-top: 20px; }
 .dashboard-project-card {
   position: relative;
-  border-radius: 0;
-  background: transparent;
+  padding: 10px;
+  border: 1px solid var(--rule0);
+  border-radius: var(--r3);
+  background: color-mix(in oklab, var(--surf1) 66%, transparent);
+  backdrop-filter: blur(28px) saturate(1.18);
+  -webkit-backdrop-filter: blur(28px) saturate(1.18);
   transform: perspective(760px) rotateX(0deg) rotateY(0deg) translateZ(0) scale(1);
   transform-style: preserve-3d;
   will-change: transform;
-  transition: transform 460ms var(--ease-out);
+  transition: transform 460ms var(--ease-out), border-color 180ms ease, background-color 180ms ease;
+}
+.dashboard-project-card:hover,
+.dashboard-project-card:focus-within {
+  border-color: var(--rule1);
+  background: color-mix(in oklab, var(--surf1) 76%, transparent);
 }
 .dashboard-project-card__thumb-wrap { position: relative; }
 .dashboard-project-card__thumb-wrap::before {
@@ -820,7 +892,7 @@ body input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([c
   background: var(--ph);
 }
 .dashboard-project-card__thumb img { filter: none; }
-.dashboard-project-card__body { padding: 10px 0 0; }
+.dashboard-project-card__body { padding: 12px 4px 4px; }
 .dashboard-project-card__body > div:first-child p { margin-top: 5px; }
 .dashboard-project-card__body > div:last-child { margin-top: 0; padding-top: 5px; border-top: 0; }
 .dashboard-project-card__body h3 { font-size: 13px; font-weight: 700; }

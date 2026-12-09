@@ -72,7 +72,12 @@ function computeImageNodeSize(
     width = 240;
     height = Math.round(width / ratio);
   }
-  height = Math.min(560, Math.max(200, height));
+  if (height > 560) {
+    height = 560;
+    width = Math.max(aspectRatio === 'auto' && naturalSize ? 160 : 240, Math.round(height * ratio));
+  } else if (height < (aspectRatio === 'auto' && naturalSize ? 100 : 200)) {
+    height = aspectRatio === 'auto' && naturalSize ? Math.max(100, height) : 200;
+  }
   return { width, height };
 }
 
@@ -545,6 +550,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const toggleNodeFavorite = useCanvasStore((s) => s.toggleNodeFavorite);
   const branchFromVariation = useCanvasStore((s) => s.branchFromVariation);
   const removeReferenceImage = useCanvasStore((s) => s.removeReferenceImage);
+  const isMultiSelected = useCanvasStore((s) => s.selectedNodeIds.length > 1);
 
   const activeVarIndex = nodeData.activeVariationIndex ?? (nodeData.variations ? nodeData.variations.length - 1 : 0);
 
@@ -718,15 +724,20 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     modelCapabilities,
   });
 
-  // 画布节点统一尺度规范：同比例图片与空白节点保持完全一致的几何尺寸，仅当比例改变时变化形状
+  // 画布节点统一尺度规范：同比例图片与空白节点保持完全一致的几何尺寸；导入/AUTO 节点按原图自然宽高比自适应
+  const displayRatio: AspectRatio = promptOverrides.ratio
+    ? effectiveRatio
+    : nodeData.params.aspectRatio === 'auto'
+    ? 'auto'
+    : effectiveRatio;
   const { width: nodeWidth, height: nodeHeight } = useMemo(
-    () => computeImageNodeSize(effectiveRatio, imageSize),
-    [effectiveRatio, imageSize]
+    () => computeImageNodeSize(displayRatio, imageSize),
+    [displayRatio, imageSize]
   );
 
-  const ratioLabel = effectiveRatio === 'auto'
+  const ratioLabel = displayRatio === 'auto'
     ? (imageSize ? `${imageSize.width}×${imageSize.height}` : 'AUTO')
-    : effectiveRatio;
+    : displayRatio;
   const qualityLabel = effectiveQuality.toUpperCase();
   const activeResolution: ImageResolution = (nodeData.params.resolution && (nodeData.params.resolution === 'auto' || !resolutionOptions.length || resolutionOptions.includes(nodeData.params.resolution as Exclude<ImageResolution, 'auto'>))
     ? nodeData.params.resolution
@@ -918,13 +929,13 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   loading="lazy"
                   decoding="async"
                   style={{ height: nodeHeight }}
-                  className="block w-full object-cover"
+                  className={`block w-full ${displayRatio === 'auto' ? 'object-contain' : 'object-cover'}`}
                   onLoad={(event) => {
                     const img = event.currentTarget as HTMLImageElement;
                     if (img.naturalWidth && img.naturalHeight) {
                       const natural = { width: img.naturalWidth, height: img.naturalHeight };
                       setImageSize(natural);
-                      const unified = computeImageNodeSize(effectiveRatio, natural);
+                      const unified = computeImageNodeSize(displayRatio, natural);
                       const storedHeight = unified.height + 48;
                       if (unified.width !== nodeData.width || storedHeight !== nodeData.height) {
                         useCanvasStore.getState().updateNodeData(id, { width: unified.width, height: storedHeight });
@@ -1041,7 +1052,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           )}
         </div>
 
-        {selected &&
+        {selected && !isMultiSelected &&
           createPortal(
             <div
               ref={composerRef}
@@ -1263,7 +1274,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                         role="dialog"
                         aria-label="图片参数设置"
                         data-testid="image-params-popover"
-                        className="node-param-popover nowheel nodrag nopan w-[min(360px,calc(100vw-24px))] space-y-3"
+                        className="node-param-popover nowheel nodrag nopan w-[min(400px,calc(100vw-24px))] space-y-3"
                         onWheel={(event) => event.stopPropagation()}
                       >
                         {!outpaint && (

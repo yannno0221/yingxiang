@@ -553,7 +553,7 @@ export const AgentSidecar: React.FC = () => {
               <span className="font-mono text-[11.5px] font-semibold text-[var(--color-muted)]">{sessions.length}</span>
             </div>
             {sessions.length ? <div className="mt-1 space-y-0.5">{sessions.map((session) => (
-              <div key={session.id} className={`flex items-center gap-1 rounded-md border px-1 ${session.id === activeSession?.id ? 'border-white/20 bg-white/[0.06]' : 'border-transparent hover:bg-white/[0.04]'}`}>
+              <div key={session.id} className={`studio-list-item flex items-center gap-1 rounded-md px-1 ${session.id === activeSession?.id ? 'is-selected' : ''}`}>
                 <button type="button" onClick={() => { void selectSession(session.id); setPendingSkillId(null); setInputText(''); setShowSessionMenu(false); }} className="min-w-0 flex-1 px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
                   <span className="block truncate text-[12.5px] font-semibold text-[var(--color-ink-2)]">{session.title || '新对话'}</span>
                   <span className="mt-0.5 block text-[11.5px] font-semibold text-[var(--color-muted)]">{new Date(session.updatedAt).toLocaleString()}</span>
@@ -609,7 +609,7 @@ export const AgentSidecar: React.FC = () => {
                   <button type="button" onClick={() => { setShowSkillPicker(false); setShowSkillsManager(true); }} className="rounded-md border border-[var(--color-rule)] px-2.5 py-1 text-[12px] font-semibold text-[var(--color-ink-2)] hover:bg-white/[0.06]">管理 Skills</button>
                 </div>
                 {skillChoices.length ? skillChoices.map((skill, index) => (
-                  <button key={skill.id} type="button" role="option" aria-selected={index === skillPickerIndex} onMouseEnter={() => setSkillPickerIndex(index)} onClick={() => chooseSkill(skill)} className={`mt-1 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left ${index === skillPickerIndex ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}>
+                  <button key={skill.id} type="button" role="option" aria-selected={index === skillPickerIndex} onMouseEnter={() => setSkillPickerIndex(index)} onClick={() => chooseSkill(skill)} className={`studio-list-item mt-1 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left ${index === skillPickerIndex ? 'is-selected' : ''}`}>
                     <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
                     <span className="min-w-0"><span className="block truncate text-[12.5px] font-semibold">/{skill.name}</span><span className="mt-0.5 block truncate text-[11.5px] font-normal text-[var(--color-muted)]">{skill.description}</span></span>
                   </button>
@@ -655,11 +655,7 @@ export const AgentSidecar: React.FC = () => {
                             onClick={() => {
                               void updateSettings({ agentReasoningEffort: effort });
                             }}
-                            className={`rounded-md border px-2 py-1 text-[12px] transition-colors ${
-                              selected
-                                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] font-semibold text-[var(--color-accent-ink)]'
-                                : 'border-[var(--color-rule)] bg-[var(--color-paper-3)] font-normal text-[var(--color-ink-2)] hover:text-[var(--color-ink)]'
-                            }`}
+                            className={`node-param-option node-param-option--tile ${selected ? 'is-selected' : ''}`}
                           >
                             {formatReasoningEffortLabel(effort)}
                           </button>
@@ -684,7 +680,7 @@ export const AgentSidecar: React.FC = () => {
                     aria-selected={index === atPickerIndex}
                     onMouseEnter={() => setAtPickerIndex(index)}
                     onClick={() => chooseAtNode(item)}
-                    className={`mt-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left ${index === atPickerIndex ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}
+                    className={`studio-list-item mt-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left ${index === atPickerIndex ? 'is-selected' : ''}`}
                   >
                     <CanvasImage src={item.imageUrl} alt={item.title} className="h-7 w-7 shrink-0 rounded object-cover" />
                     <span className="truncate text-[12.5px] font-normal text-[var(--color-ink)]">{item.title}</span>
@@ -729,7 +725,7 @@ export const AgentSidecar: React.FC = () => {
                         setShowPlusMenu((open) => !open);
                         setShowModelMenu(false);
                       }}
-                      className={`inline-flex h-8 w-8 items-center justify-center rounded-md border-0 bg-transparent text-[var(--color-ink-2)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${showPlusMenu ? 'studio-toolbar-button--active' : ''}`}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-md border-0 bg-transparent text-[var(--color-ink-2)] hover:bg-[color-mix(in_oklab,var(--ink0)_12%,var(--surf2))] hover:text-[var(--ink0)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] ${showPlusMenu ? 'studio-toolbar-button--active' : ''}`}
                     >
                       <Plus className="h-4 w-4" />
                     </button>
@@ -793,7 +789,7 @@ export const AgentSidecar: React.FC = () => {
                           setShowModelMenu((open) => !open);
                           setShowPlusMenu(false);
                         }}
-                        className="flex h-8 min-w-0 max-w-[210px] items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 font-sans text-[12.5px] font-medium text-[var(--color-ink-2)] hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)] transition-colors"
+                        className={`flex h-8 min-w-0 max-w-[210px] items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 font-sans text-[12.5px] font-medium text-[var(--color-ink-2)] hover:bg-[color-mix(in_oklab,var(--ink0)_12%,var(--surf2))] hover:text-[var(--ink0)] transition-colors ${showModelMenu ? 'bg-[color-mix(in_oklab,var(--ink0)_10%,var(--surf2))] text-[var(--ink0)] border-[var(--rule0)]' : ''}`}
                         title={activeModel?.label || modelLabel}
                         aria-label={'助手模型：' + modelLabel}
                         aria-haspopup="listbox"

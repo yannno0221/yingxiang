@@ -1,11 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
   Plus,
   Copy,
   CopyPlus,
   GitBranch,
-  Sparkles,
   FolderOpen,
   MessageSquare,
   Trash2,
@@ -13,7 +12,6 @@ import {
   LayoutGrid,
   RefreshCw,
   ClipboardPaste,
-  ZoomIn,
   Undo2,
   Redo2,
   FolderPlus,
@@ -46,6 +44,16 @@ export interface ContextMenuProps {
   onClose: () => void;
 }
 
+const ITEM_CLASS =
+  'studio-list-item w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[var(--r1)] text-left text-[12.5px] font-medium disabled:opacity-40 disabled:cursor-not-allowed';
+const ITEM_WITH_SHORTCUT_CLASS =
+  'studio-list-item w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--r1)] text-left text-[12.5px] font-medium disabled:opacity-40 disabled:cursor-not-allowed';
+const ICON_CLASS = 'w-3.5 h-3.5 shrink-0 text-[var(--color-muted)]';
+const SHORTCUT_CLASS = 'text-[11px] text-[var(--color-muted)] font-mono shrink-0';
+const DIVIDER_CLASS = 'my-1 border-t border-[var(--rule0)]';
+const DANGER_CLASS =
+  'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--r1)] text-left text-[12.5px] font-medium text-[var(--color-bad)] hover:bg-[var(--color-bad-soft)] transition-colors';
+
 export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   x,
   y,
@@ -68,9 +76,6 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const duplicateNode = useCanvasStore((s) => s.duplicateNode);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const triggerGeneration = useCanvasStore((s) => s.triggerGeneration);
-  const triggerUpscale = useCanvasStore((s) => s.triggerUpscale);
-  const triggerOutpaint = useCanvasStore((s) => s.triggerOutpaint);
-  const performCutout = useCanvasStore((s) => s.performCutout);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
   const tidyUpLayout = useCanvasStore((s) => s.tidyUpLayout);
   const copiedNodeData = useCanvasStore((s) => s.copiedNodeData);
@@ -94,7 +99,18 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const targetNode = targetNodeId ? nodes.find((n) => n.id === targetNodeId) : null;
   const [showPaletteModal, setShowPaletteModal] = useState(false);
 
-  // Close when clicking outside
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu || showPaletteModal) return;
+    const edge = 10;
+    const width = menu.offsetWidth || 232;
+    const height = menu.offsetHeight || 280;
+    const clampedX = Math.max(edge, Math.min(x, window.innerWidth - width - edge));
+    const clampedY = Math.max(edge, Math.min(y, window.innerHeight - height - edge));
+    menu.style.left = `${Math.round(clampedX)}px`;
+    menu.style.top = `${Math.round(clampedY)}px`;
+  }, [x, y, targetNodeId, selectedNodeIds.length, showPaletteModal]);
+
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       if (showPaletteModal) return;
@@ -130,317 +146,331 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
     );
   }
 
-  // Adjust menu coordinates so it doesn't overflow screen
-  const menuWidth = 220;
-  const menuHeight = targetNode ? 320 : 220;
-  const adjustedX = Math.min(x, window.innerWidth - menuWidth - 10);
-  const adjustedY = Math.min(y, window.innerHeight - menuHeight - 10);
-
   return (
     <div
       ref={menuRef}
-      style={{ left: `${adjustedX}px`, top: `${adjustedY}px` }}
-      className="fixed z-50 w-56 rounded-2xl bg-slate-900/95 backdrop-blur-2xl border border-white/15 p-1.5 shadow-2xl text-xs select-none animate-fade-in text-slate-200"
+      role="menu"
+      aria-label={targetNode ? '节点操作菜单' : '画布操作菜单'}
+      data-testid="canvas-context-menu"
+      onMouseDown={(event) => event.stopPropagation()}
+      style={{ left: `${Math.max(10, x)}px`, top: `${Math.max(10, y)}px` }}
+      className="studio-popover fixed z-50 w-60 rounded-[var(--r2)] border border-[var(--rule0)] bg-[color-mix(in_oklab,var(--surf1)_96%,transparent)] p-1.5 text-[12.5px] text-[var(--color-ink)] backdrop-blur-xl select-none animate-fade-in"
     >
       {targetNode ? (
         targetNode.type === 'groupFrameNode' ? (
-          // Group Frame Context Menu
           <div className="space-y-0.5">
-            <div className="px-3 py-1 text-[10px] text-slate-500 font-medium border-b border-white/5 truncate">
-              📦 画框容器: {targetNode.data?.title || '未命名画框'}
+            <div className="px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--color-muted)] border-b border-[var(--rule0)] truncate">
+              画框：{targetNode.data?.title || '未命名画框'}
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 toggleFrameCollapse(targetNode.id);
                 onClose();
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              className={ITEM_CLASS}
             >
               {targetNode.data?.isCollapsed ? (
-                <ChevronRight className="w-4 h-4 text-neutral-300" />
+                <ChevronRight className={ICON_CLASS} />
               ) : (
-                <ChevronDown className="w-4 h-4 text-neutral-300" />
+                <ChevronDown className={ICON_CLASS} />
               )}
               <span>{targetNode.data?.isCollapsed ? '展开画框' : '折叠画框'}</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 generateFrameNodes(targetNode.id);
                 toast('已触发画框内所有待出图节点的生成任务', 'success');
                 onClose();
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              className={ITEM_CLASS}
             >
-              <Play className="w-4 h-4 text-neutral-300 fill-current" />
+              <Play className={`${ICON_CLASS} fill-current`} />
               <span>一键生成画框内节点</span>
             </button>
 
             <button
+              type="button"
               onClick={async () => {
                 const res = await downloadFrameImages(targetNode.id);
                 toast(`已批量触发 ${res.count} 张图像下载`, 'success');
                 onClose();
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              className={ITEM_CLASS}
             >
-              <Download className="w-4 h-4 text-neutral-300" />
+              <Download className={ICON_CLASS} />
               <span>一键下载画框内图片</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 ungroupFrame(targetNode.id);
-                toast('📦 已解散画框编组（保留内部所有节点）', 'info');
+                toast('已解散画框编组（保留内部所有节点）', 'info');
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              className={ITEM_WITH_SHORTCUT_CLASS}
             >
-              <div className="flex items-center gap-2.5">
-                <Ungroup className="w-4 h-4 text-slate-300" />
+              <span className="flex items-center gap-2.5">
+                <Ungroup className={ICON_CLASS} />
                 <span>解散画框编组</span>
-              </div>
-              <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'ungroup')}</span>
+              </span>
+              <span className={SHORTCUT_CLASS}>{shortcutLabel(bindings, 'ungroup')}</span>
             </button>
 
-            <div className="my-1 border-t border-white/5" />
+            <div className={DIVIDER_CLASS} />
 
             <button
+              type="button"
               onClick={() => {
                 deleteFrame(targetNode.id, true);
-                toast('🗑️ 已删除画框及其内部全部节点', 'info');
+                toast('已删除画框及其内部全部节点', 'info');
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-rose-500/10 text-rose-300 hover:text-rose-200 text-left transition-colors"
+              className={DANGER_CLASS}
             >
-              <div className="flex items-center gap-2.5">
-                <Trash2 className="w-4 h-4 text-rose-400" />
+              <span className="flex items-center gap-2.5">
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 <span>删除画框与节点</span>
-              </div>
-              <span className="text-[10px] text-rose-400/60 font-mono">Del</span>
+              </span>
+              <span className="text-[11px] font-mono opacity-75">Del</span>
             </button>
           </div>
         ) : (
-          // Node Context Menu Options
           <div className="space-y-0.5">
-          <div className="px-3 py-1 text-[10px] text-slate-500 font-medium border-b border-white/5 truncate">
-            {targetNode.data.title}
-          </div>
+            <div className="px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--color-muted)] border-b border-[var(--rule0)] truncate">
+              {targetNode.data.title}
+            </div>
 
-          {selectedNodeIds.length === 2 && (
+            {selectedNodeIds.length === 2 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const compareId = createCompareNode(selectedNodeIds[0], selectedNodeIds[1]);
+                  if (compareId) {
+                    toast('已在两节点间生成对比节点（支持卷帘门 / 不透明度）', 'success');
+                  } else {
+                    toast('请确保两个节点均包含可对比的图像', 'info');
+                  }
+                  onClose();
+                }}
+                className={`${ITEM_CLASS} is-selected`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span>生成对比节点</span>
+              </button>
+            )}
+
+            {selectedNodeIds.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    onClose();
+                    toast(`正在为选中的 ${selectedNodeIds.length} 个节点打包 ZIP 资产包...`, 'info');
+                    const res = await useCanvasStore.getState().batchExportZip();
+                    if (res) {
+                      toast(`成功导出 ZIP 资产包：${res.filename} (共 ${res.totalAssets} 张)`, 'success');
+                    }
+                  }}
+                  className={ITEM_CLASS}
+                >
+                  <Archive className={ICON_CLASS} />
+                  <span>打包导出为 ZIP 资产包</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    onClose();
+                    toast('正在批量 2x 超清放大选中的节点...', 'info');
+                    const childIds = await useCanvasStore.getState().batchUpscale(2);
+                    toast(`已生成 ${childIds.length} 个 2x 超清放大子节点`, 'success');
+                  }}
+                  className={ITEM_CLASS}
+                >
+                  <Zap className={ICON_CLASS} />
+                  <span>批量 2x 超清放大</span>
+                </button>
+              </>
+            )}
+
             <button
+              type="button"
               onClick={() => {
-                const compareId = createCompareNode(selectedNodeIds[0], selectedNodeIds[1]);
-                if (compareId) {
-                  toast('已在两节点间生成对比节点（支持卷帘门 / 不透明度）', 'success');
-                } else {
-                  toast('请确保两个节点均包含可对比的图像', 'info');
-                }
+                evolveFromNode(targetNode.id);
+                toast('已拉出演化子分支', 'success');
                 onClose();
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-left transition-colors font-semibold"
+              className={ITEM_CLASS}
             >
-              <SlidersHorizontal className="w-4 h-4 text-white" />
-              <span>生成对比节点</span>
+              <GitBranch className={ICON_CLASS} />
+              <span>拉出演化分支</span>
             </button>
-          )}
 
-          {selectedNodeIds.length > 1 && (
-            <>
-              <button
-                onClick={async () => {
-                  onClose();
-                  toast(`正在为选中的 ${selectedNodeIds.length} 个节点打包 ZIP 资产包...`, 'info');
-                  const res = await useCanvasStore.getState().batchExportZip();
-                  if (res) {
-                    toast(`成功导出 ZIP 资产包：${res.filename} (共 ${res.totalAssets} 张)`, 'success');
-                  }
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-left transition-colors font-semibold"
-              >
-                <Archive className="w-4 h-4 text-neutral-300" />
-                <span>打包导出为 ZIP 资产包</span>
-              </button>
-              <button
-                onClick={async () => {
-                  onClose();
-                  toast(`正在批量 2x 超清放大选中的节点...`, 'info');
-                  const childIds = await useCanvasStore.getState().batchUpscale(2);
-                  toast(`已生成 ${childIds.length} 个 2x 超清放大子节点`, 'success');
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-              >
-                <Zap className="w-4 h-4 text-neutral-300" />
-                <span>批量 2x 超清放大</span>
-              </button>
-            </>
-          )}
+            <button
+              type="button"
+              onClick={() => {
+                copyNode(targetNode.id);
+                toast('节点数据已复制', 'info');
+                onClose();
+              }}
+              className={ITEM_WITH_SHORTCUT_CLASS}
+            >
+              <span className="flex items-center gap-2.5">
+                <Copy className={ICON_CLASS} />
+                <span>复制节点</span>
+              </span>
+              <span className={SHORTCUT_CLASS}>{shortcutLabel(bindings, 'copy')}</span>
+            </button>
 
-          <button
-            onClick={() => {
-              evolveFromNode(targetNode.id);
-              toast('已拉出演化子分支', 'success');
-              onClose();
-            }}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-          >
-            <GitBranch className="w-4 h-4 text-neutral-300" />
-            <span>拉出演化分支</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                duplicateNode(targetNode.id);
+                toast('已生成节点副本', 'success');
+                onClose();
+              }}
+              className={ITEM_WITH_SHORTCUT_CLASS}
+            >
+              <span className="flex items-center gap-2.5">
+                <CopyPlus className={ICON_CLASS} />
+                <span>快速创建副本</span>
+              </span>
+              <span className={SHORTCUT_CLASS}>{shortcutLabel(bindings, 'duplicate')}</span>
+            </button>
 
-          <button
-            onClick={() => {
-              copyNode(targetNode.id);
-              toast('📋 节点数据已复制', 'info');
-              onClose();
-            }}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-          >
-            <div className="flex items-center gap-2.5">
-              <Copy className="w-4 h-4 text-slate-300" />
-              <span>复制节点</span>
-            </div>
-            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'copy')}</span>
-          </button>
-
-          <button
-            onClick={() => {
-              duplicateNode(targetNode.id);
-              toast('📑 已生成节点副本', 'success');
-              onClose();
-            }}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-          >
-            <div className="flex items-center gap-2.5">
-              <CopyPlus className="w-4 h-4 text-slate-300" />
-              <span>快速创建副本</span>
-            </div>
-            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'duplicate')}</span>
-          </button>
-
-          <button
-            onClick={() => {
-              triggerGeneration(targetNode.id);
-              onClose();
-            }}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-          >
-            <div className="flex items-center gap-2.5">
-              <RefreshCw className="w-4 h-4 text-slate-300" />
+            <button
+              type="button"
+              onClick={() => {
+                triggerGeneration(targetNode.id);
+                onClose();
+              }}
+              className={ITEM_CLASS}
+            >
+              <RefreshCw className={ICON_CLASS} />
               <span>重新生成此图</span>
-            </div>
-          </button>
+            </button>
 
-          {targetNode.data.resultImageUrl && (
-            <>
-              <div className="my-1 border-t border-white/5" />
+            {targetNode.data.resultImageUrl && (
+              <>
+                <div className={DIVIDER_CLASS} />
 
-              <button
-                onClick={async () => {
-                  onClose();
-                  const res = await revealInExplorer(targetNode.id);
-                  toast(res.message, res.success ? 'success' : 'error');
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-              >
-                <FolderOpen className="w-4 h-4 text-slate-300" />
-                <span>在文件夹中显示</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    onClose();
+                    const res = await revealInExplorer(targetNode.id);
+                    toast(res.message, res.success ? 'success' : 'error');
+                  }}
+                  className={ITEM_CLASS}
+                >
+                  <FolderOpen className={ICON_CLASS} />
+                  <span>在文件夹中显示</span>
+                </button>
 
-              <button
-                onClick={() => {
-                  setShowPaletteModal(true);
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-              >
-                <Palette className="w-4 h-4 text-neutral-300" />
-                <span>提取色板与色彩和弦</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPaletteModal(true);
+                  }}
+                  className={ITEM_CLASS}
+                >
+                  <Palette className={ICON_CLASS} />
+                  <span>提取色板与色彩和弦</span>
+                </button>
 
-              <button
-                onClick={() => {
-                  setPendingImage(targetNode.data.resultImageUrl!);
-                  toast('已将图片送至 Agent 侧边栏', 'info');
-                  onClose();
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
-              >
-                <MessageSquare className="w-4 h-4 text-neutral-300" />
-                <span>发送给 Agent 助手</span>
-              </button>
-            </>
-          )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingImage(targetNode.data.resultImageUrl!);
+                    toast('已将图片送至 Agent 侧边栏', 'info');
+                    onClose();
+                  }}
+                  className={ITEM_CLASS}
+                >
+                  <MessageSquare className={ICON_CLASS} />
+                  <span>发送给 Agent 助手</span>
+                </button>
+              </>
+            )}
 
-          <div className="my-1 border-t border-white/5" />
+            <div className={DIVIDER_CLASS} />
 
-          <button
-            onClick={() => {
-              deleteNode(targetNode.id);
-              toast('已删除节点', 'info');
-              onClose();
-            }}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-rose-500/10 text-rose-300 hover:text-rose-200 text-left transition-colors"
-          >
-            <div className="flex items-center gap-2.5">
-              <Trash2 className="w-4 h-4 text-rose-400" />
-              <span>删除节点</span>
-            </div>
-            <span className="text-[10px] text-rose-400/60 font-mono">Del</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => {
+                deleteNode(targetNode.id);
+                toast('已删除节点', 'info');
+                onClose();
+              }}
+              className={DANGER_CLASS}
+            >
+              <span className="flex items-center gap-2.5">
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>删除节点</span>
+              </span>
+              <span className="text-[11px] font-mono opacity-75">Del</span>
+            </button>
+          </div>
         )
       ) : (
-        // Canvas Pane Context Menu Options
         <div className="space-y-0.5">
           <button
+            type="button"
             onClick={() => {
               addNode({ x: canvasX - 210, y: canvasY - 100, prompt: '' });
               onClose();
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            className={ITEM_CLASS}
           >
-            <Plus className="w-4 h-4 text-white" />
+            <Plus className={ICON_CLASS} />
             <span>在此处新建图片节点</span>
           </button>
 
           <button
+            type="button"
             onClick={() => {
               addTextNode({ x: canvasX - 160, y: canvasY - 80 });
               onClose();
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            className={ITEM_CLASS}
           >
-            <FileText className="w-4 h-4 text-neutral-300" />
+            <FileText className={ICON_CLASS} />
             <span>在此处新建文本节点</span>
           </button>
 
           <button
+            type="button"
             onClick={() => {
               addSketchNode({ x: canvasX - 190, y: canvasY - 160 });
               toast('已在此处创建手绘草图板', 'success');
               onClose();
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            className={ITEM_CLASS}
           >
-            <Paintbrush className="w-4 h-4 text-neutral-300" />
+            <Paintbrush className={ICON_CLASS} />
             <span>在此处新建手绘草图板</span>
           </button>
 
           <button
+            type="button"
             onClick={() => {
               addStickyNote({ x: canvasX - 140, y: canvasY - 110 });
               toast('已在此处创建灵感便签', 'success');
               onClose();
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            className={ITEM_CLASS}
           >
-            <StickyNote className="w-4 h-4 text-neutral-300" />
+            <StickyNote className={ICON_CLASS} />
             <span>在此处新建灵感便签</span>
           </button>
 
           {selectedNodeIds.length > 0 ? (
             <button
+              type="button"
               onClick={() => {
                 const fId = createFrameFromSelection();
                 if (fId) {
@@ -448,16 +478,17 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
                 }
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors text-white"
+              className={ITEM_WITH_SHORTCUT_CLASS}
             >
-              <div className="flex items-center gap-2.5">
-                <FolderPlus className="w-4 h-4 text-neutral-300" />
+              <span className="flex items-center gap-2.5">
+                <FolderPlus className={ICON_CLASS} />
                 <span>编组选中节点为画框</span>
-              </div>
-              <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'group')}</span>
+              </span>
+              <span className={SHORTCUT_CLASS}>{shortcutLabel(bindings, 'group')}</span>
             </button>
           ) : (
             <button
+              type="button"
               onClick={() => {
                 const fId = createFrameFromSelection();
                 if (fId) {
@@ -465,14 +496,15 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
                 }
                 onClose();
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+              className={ITEM_CLASS}
             >
-              <FolderPlus className="w-4 h-4 text-neutral-300" />
+              <FolderPlus className={ICON_CLASS} />
               <span>新建画框容器 (Frame)</span>
             </button>
           )}
 
           <button
+            type="button"
             onClick={() => {
               if (copiedNodeData) {
                 pasteNode({ x: canvasX, y: canvasY });
@@ -483,84 +515,89 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               onClose();
             }}
             disabled={!copiedNodeData}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 disabled:opacity-40 text-left transition-colors"
+            className={ITEM_WITH_SHORTCUT_CLASS}
           >
-            <div className="flex items-center gap-2.5">
-              <ClipboardPaste className="w-4 h-4 text-slate-300" />
+            <span className="flex items-center gap-2.5">
+              <ClipboardPaste className={ICON_CLASS} />
               <span>粘贴节点</span>
-            </div>
-            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'paste')}</span>
+            </span>
+            <span className={SHORTCUT_CLASS}>{shortcutLabel(bindings, 'paste')}</span>
           </button>
 
           <button
+            type="button"
             onClick={() => {
               undo();
               toast('已撤销操作', 'info');
               onClose();
             }}
             disabled={!canUndo}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 disabled:opacity-40 text-left transition-colors"
+            className={ITEM_WITH_SHORTCUT_CLASS}
           >
-            <div className="flex items-center gap-2.5">
-              <Undo2 className="w-4 h-4 text-slate-300" />
+            <span className="flex items-center gap-2.5">
+              <Undo2 className={ICON_CLASS} />
               <span>撤销</span>
-            </div>
-            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'undo')}</span>
+            </span>
+            <span className={SHORTCUT_CLASS}>{shortcutLabel(bindings, 'undo')}</span>
           </button>
 
           <button
+            type="button"
             onClick={() => {
               redo();
               toast('已重做操作', 'info');
               onClose();
             }}
             disabled={!canRedo}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 disabled:opacity-40 text-left transition-colors"
+            className={ITEM_WITH_SHORTCUT_CLASS}
           >
-            <div className="flex items-center gap-2.5">
-              <Redo2 className="w-4 h-4 text-slate-300" />
+            <span className="flex items-center gap-2.5">
+              <Redo2 className={ICON_CLASS} />
               <span>重做</span>
-            </div>
-            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'redo')}</span>
+            </span>
+            <span className={SHORTCUT_CLASS}>{shortcutLabel(bindings, 'redo')}</span>
           </button>
 
-          <div className="my-1 border-t border-white/5" />
+          <div className={DIVIDER_CLASS} />
 
           <button
+            type="button"
             onClick={() => {
               tidyUpLayout();
               toast('已自动整理演化拓扑布局', 'success');
               onClose();
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            className={ITEM_CLASS}
           >
-            <LayoutGrid className="w-4 h-4 text-neutral-300" />
+            <LayoutGrid className={ICON_CLASS} />
             <span>一键对齐演化拓扑</span>
           </button>
 
           <button
+            type="button"
             onClick={() => {
               fitView({ duration: 400, padding: 0.2 });
               onClose();
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            className={ITEM_CLASS}
           >
-            <Maximize2 className="w-4 h-4 text-emerald-400" />
+            <Maximize2 className={ICON_CLASS} />
             <span>自适应全景视野</span>
           </button>
 
           <button
+            type="button"
             onClick={() => {
               zoomTo(1.0, { duration: 300 });
               onClose();
             }}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl hover:bg-white/10 text-left transition-colors"
+            className={ITEM_WITH_SHORTCUT_CLASS}
           >
-            <div className="flex items-center gap-2.5">
-              <RefreshCw className="w-4 h-4 text-slate-400" />
+            <span className="flex items-center gap-2.5">
+              <RefreshCw className={ICON_CLASS} />
               <span>重置缩放为 100%</span>
-            </div>
-            <span className="text-[10px] text-slate-500 font-mono">{shortcutLabel(bindings, 'resetZoom')}</span>
+            </span>
+            <span className={SHORTCUT_CLASS}>{shortcutLabel(bindings, 'resetZoom')}</span>
           </button>
         </div>
       )}

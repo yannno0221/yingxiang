@@ -191,18 +191,18 @@ function squircleDistance(nx, ny, halfSize, radius) {
 function renderIconRgba(size) {
   const supersample = size <= 48 ? 6 : 4;
   const rgba = Buffer.alloc(size * size * 4);
-  // Keep ~10% transparent safe padding on every side so Windows Desktop
-  // shortcuts (48px + shortcut badge) and small shell views never clip edges.
-  const bgMargin = size * 0.1;
+  // Match standard Windows desktop app icon footprint (~95% fill) while preserving
+  // clean anti-aliased corner clearance across 16px-256px frames.
+  const bgMargin = size * 0.025;
   const halfTile = size * 0.5 - bgMargin;
-  const cornerRadius = halfTile * 2 * 0.23;
+  const cornerRadius = halfTile * 2 * 0.22;
 
   const contentWidth = maxX - minX;
   const contentHeight = maxY - minY;
   const contentSpan = Math.max(contentWidth, contentHeight);
   const contentCx = (minX + maxX) * 0.5;
   const contentCy = (minY + maxY) * 0.5;
-  const markTargetSpan = halfTile * 2 * 0.64;
+  const markTargetSpan = halfTile * 2 * 0.65;
   const invScale = contentSpan / markTargetSpan;
   const centerPx = size * 0.5;
 

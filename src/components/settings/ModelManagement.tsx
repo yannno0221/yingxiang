@@ -230,7 +230,7 @@ export function ModelManagement({ imageRuntime, agentRuntime }: {
       <nav aria-label="模型分类" className="flex flex-wrap gap-1 border-b border-[var(--color-rule)] pb-2">
         {categories.map((item) => (
           <button key={item} type="button" aria-pressed={category === item} onClick={() => { setEditor(null); setCategory(item); }}
-            className={'rounded-md px-3 py-2 text-xs font-medium ' + (category === item ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)]' : 'text-[var(--color-ink-2)] hover:bg-[var(--color-paper-3)]')}>
+            className={`studio-seg-option border-transparent rounded-md px-3 py-2 text-xs font-medium ${category === item ? 'is-selected' : 'bg-transparent'}`}>
             {MODEL_CATEGORY_LABELS[item]}
           </button>
         ))}
