@@ -270,15 +270,65 @@ export class AIService {
     const isSameOrigin = isBrowser && window?.location?.origin && targetUrl.startsWith(window.location.origin);
 
     if (isBrowser && isExternal && !isSameOrigin) {
+      const desktopNetFetch = (window as any)?.desktopNetFetch as
+        | ((payload: { url: string; method: string; headers: Record<string, string>; body?: Uint8Array; timeoutMs?: number }) => Promise<{ status: number; statusText: string; headers: [string, string][]; body: Uint8Array }>)
+        | undefined;
+      if (typeof desktopNetFetch === 'function') {
+        try {
+          if (init?.signal?.aborted) {
+            throw init.signal.reason || new DOMException('The operation was aborted', 'AbortError');
+          }
+          const method = (init?.method || 'GET').toUpperCase();
+          const headerMap: Record<string, string> = {};
+          let bodyBytes: Uint8Array | undefined;
+          if (init?.body != null && !['GET', 'HEAD'].includes(method)) {
+            const serialized = new Request(targetUrl, {
+              method,
+              headers: init.headers,
+              body: init.body,
+            });
+            serialized.headers.forEach((value, key) => { headerMap[key] = value; });
+            bodyBytes = new Uint8Array(await serialized.arrayBuffer());
+          } else {
+            new Headers(init?.headers).forEach((value, key) => { headerMap[key] = value; });
+          }
+          const ipcPromise = desktopNetFetch({ url: targetUrl, method, headers: headerMap, body: bodyBytes });
+          const result = init?.signal
+            ? await new Promise<Awaited<typeof ipcPromise>>((resolve, reject) => {
+                const onAbort = () => reject(init.signal?.reason || new DOMException('The operation was aborted', 'AbortError'));
+                init.signal!.addEventListener('abort', onAbort, { once: true });
+                ipcPromise.then(
+                  (val) => { init.signal?.removeEventListener('abort', onAbort); resolve(val); },
+                  (err) => { init.signal?.removeEventListener('abort', onAbort); reject(err); }
+                );
+              })
+            : await ipcPromise;
+          const nullBody = [101, 204, 205, 304].includes(result.status);
+          return new Response(nullBody ? null : new Uint8Array(result.body), {
+            status: result.status,
+            statusText: result.statusText,
+            headers: result.headers,
+          });
+        } catch (ipcError) {
+          if (init?.signal?.aborted) throw ipcError;
+          console.warn('Desktop netFetch failed, falling back to /api/proxy:', ipcError);
+        }
+      }
+
       try {
         const headers = new Headers(init?.headers);
         headers.set('x-target-url', targetUrl);
 
-        const proxyResp = await fetch('/api/proxy', {
+        let proxyResp = await fetch('/api/proxy', {
           ...init,
           headers,
         });
-
+        if (proxyResp.status === 502 && !init?.signal?.aborted) {
+          proxyResp = await fetch('/api/proxy', {
+            ...init,
+            headers,
+          });
+        }
         if (proxyResp.status === 404) {
           return fetch(targetUrl, init);
         }
@@ -808,6 +858,9 @@ export class AIService {
           };
         }
         let response = await this.robustFetch(requestUrl, requestInit);
+        if ((response.status === 502 || response.status === 503 || response.status === 504) && !signal?.aborted) {
+          response = await this.robustFetch(requestUrl, rebuildEditInit ? rebuildEditInit() : requestInit);
+        }
         if (shouldUseImageEdit && rebuildEditInit) {
           let activeSize = size;
           let fieldIdx = 0;

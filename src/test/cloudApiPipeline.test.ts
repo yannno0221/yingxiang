@@ -192,6 +192,33 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     expect(finalBody.getAll('image[]')).toHaveLength(0);
   });
 
+  it('retries once when proxy returns transient 502 socket hang up error', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        statusText: 'Bad Gateway',
+        text: async () => JSON.stringify({ error: { message: 'socket hang up' } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [{ url: 'https://example.test/recovered-502.png' }] }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await AIService.generateImage({
+      prompt: 'Studio light study',
+      aspectRatio: '3:4',
+      quality: 'high',
+      outputFormat: 'auto',
+      model: 'gpt-image-2.6-sunburst',
+    }, { apiKey: 'key', baseUrl: 'https://relay.example.test/v1' });
+
+    expect(result.imageUrl).toBe('https://example.test/recovered-502.png');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   describe('testImageApiConnection', () => {
     it('should return error when apiKey is empty', async () => {
       const res = await AIService.testImageApiConnection({ apiKey: '' });

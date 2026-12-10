@@ -139,4 +139,50 @@ describe('request and native endpoint security', () => {
       ]);
     }
   });
+
+  it('strips browser sec-fetch metadata and recovers from transient upstream socket hang up', async () => {
+    let attempts = 0;
+    let receivedSecFetch: string | undefined;
+    const upstream = http.createServer((req, res) => {
+      attempts += 1;
+      receivedSecFetch = req.headers['sec-fetch-site'] as string | undefined;
+      if (attempts === 1) {
+        req.socket.destroy();
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    const upstreamAddress = upstream.address();
+    if (!upstreamAddress || typeof upstreamAddress === 'string') throw new Error('No upstream test port');
+
+    const proxy = http.createServer((req, res) => {
+      void proxyRequest(req, res, String(req.headers['x-target-url']), { allowLocalTargets: true });
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const proxyAddress = proxy.address();
+    if (!proxyAddress || typeof proxyAddress === 'string') throw new Error('No proxy test port');
+
+    try {
+      const response = await fetch('http://127.0.0.1:' + proxyAddress.port + '/v1/images/generations', {
+        method: 'POST',
+        headers: {
+          'x-target-url': 'http://127.0.0.1:' + upstreamAddress.port + '/v1/images/generations',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ prompt: 'test' }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+      expect(attempts).toBe(2);
+      expect(receivedSecFetch).toBeUndefined();
+    } finally {
+      await Promise.all([
+        new Promise<void>((resolve) => proxy.close(() => resolve())),
+        new Promise<void>((resolve) => upstream.close(() => resolve())),
+      ]);
+    }
+  });
 });

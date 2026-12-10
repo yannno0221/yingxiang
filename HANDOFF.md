@@ -1162,3 +1162,13 @@ d:\image agent\
 - **点阵动效调整为大点格蒙版铺满与柔和波浪**（`src/components/canvas/GeneratingDotMatrix.tsx`）：将点阵步长放宽至 `13px` 并从中心向四周无限网格采样（取消内边距留白，由生图卡片圆角自然裁剪成蒙版透出效果）；波浪位移收敛至柔和克制的 `~1.4px` 起伏与中心微胀，保持从左下向右上循流的同时以扩大占空比与 `±2` 邻域采样保持中心 `BrandMark` 轮廓清晰完整。
 - **测试与构建**：Vitest 串行全量 **87 文件 / 560 项全部通过**（新增 [cardDropConnect.test.tsx](file:///d:/image%20agent/src/test/cardDropConnect.test.tsx)，扩充 [generatingDotMatrix.test.tsx](file:///d:/image%20agent/src/test/generatingDotMatrix.test.tsx) 与 [multiReferenceBlender.test.ts](file:///d:/image%20agent/src/test/multiReferenceBlender.test.ts)）；`tsc --noEmit`、`vite build`（1763 modules）与 `desktop/build.mjs` 全部 0 报错通过。
 - **安装包**：1.7.7 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.7-x64-Setup.exe`，125,513,869 字节，SHA-256 `0DE0CAE0A9CEBABCBE1AA37B56E96F4BED6D0614F348B39AA48CCA3AC382F2CE`；未签名，运行安装前注意手动放行 SmartScreen。
+
+### 2026-12-10 补充：根治代理 `socket hang up` 与接入 Electron `net.fetch` 系统代理通道（1.7.8）
+
+- **定位并修复 `socket hang up` 根因**（`server/requestSecurity.js`）：
+  1. Node 22 `https.globalAgent` 默认开启 `keepAlive: true`，代理复用云端/CDN 半关闭的空闲 TLS socket 时会直接抛出 `ECONNRESET / socket hang up`；现为每次代理请求强制 `agent: false` + `Connection: close`，并排除浏览器专有的 `sec-fetch-*` / `sec-ch-ua*` / hop-by-hop 请求头，同时在 DNS `lookup` 返回多 IP（IPv4/IPv6）供 Happy Eyeballs 备选，并在上游首包前遇到 `socket hang up / ECONNRESET / EPIPE / ETIMEDOUT` 时自动重试一次。
+- **桌面端升级至 Electron 原生 `net.fetch` 通道**（`desktop/main.cjs`、`desktop/preload.cjs`、`src/services/api.ts`）：
+  - 在桌面主进程新增 `net:fetch` IPC（通过 `electron.net.fetch` 走 Chromium 原生网络栈，自动继承 Windows 系统代理 / Clash / VPN 路由、TLS 1.3 与 HTTP/2，彻底绕开 Node 代理的 `socket hang up` 限制，同时保留 `http:`/`https:` 无凭据 URL 校验与取消/超时控制），并在 `preload.cjs` 暴露 `window.desktopNetFetch`。
+  - `AIService.robustFetch` 在桌面端优先通过 `desktopNetFetch` 转发外部请求，失败自动降级 `/api/proxy`；在 `/api/proxy` 返回 `502` 或 `generateImage` 收到 `502`/`503`/`504` 时自动重试一次。
+- **测试与构建**：Vitest 串行全量 **87 文件 / 562 项全部通过**（新增 [requestSecurity.test.ts](file:///d:/image%20agent/src/test/requestSecurity.test.ts) `socket hang up` 重试与去头用例、[cloudApiPipeline.test.ts](file:///d:/image%20agent/src/test/cloudApiPipeline.test.ts) 502 重试恢复用例）；`tsc --noEmit`、`vite build`（1763 modules）与 `desktop/build.mjs` 均 0 报错通过。
+- **安装包**：1.7.8 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.8-x64-Setup.exe`，125,514,839 字节，SHA-256 `467A8BD3093D72461A28BFA6D9FC43C80C40DAF772DBD0D03F329797A4BCBFDD`；未签名，运行安装前注意手动放行 SmartScreen。

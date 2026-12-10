@@ -1,6 +1,6 @@
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain, net } = require('electron');
 const { registerSkillPicker } = require('./skill-picker.cjs');
 const { createBackendServer } = require('./backend.cjs');
 const { PRODUCT_NAME, resolveUserDataDirectory } = require('./identity.cjs');
@@ -64,6 +64,62 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('window:is-maximized', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     return mainWindow.isMaximized();
+  });
+
+  ipcMain.handle('net:fetch', async (_event, payload) => {
+    const rawUrl = String(payload?.url || '');
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(rawUrl);
+    } catch {
+      throw new Error('Target must be an absolute URL');
+    }
+    if (!['http:', 'https:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password) {
+      throw new Error('Target URL protocol or credentials are not allowed');
+    }
+    const method = String(payload?.method || 'GET').toUpperCase();
+    if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      throw new Error(`Unsupported HTTP method: ${method}`);
+    }
+    const reqHeaders = new Headers();
+    const blockedReqHeaders = new Set([
+      'host', 'connection', 'content-length', 'origin', 'referer', 'cookie',
+      'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'sec-fetch-user',
+      'sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform', 'x-target-url',
+    ]);
+    for (const [key, value] of Object.entries(payload?.headers || {})) {
+      if (!blockedReqHeaders.has(key.toLowerCase()) && typeof value === 'string') {
+        reqHeaders.set(key, value);
+      }
+    }
+    const bodyAllowed = !['GET', 'HEAD'].includes(method);
+    const bodyBytes = bodyAllowed && payload?.body ? Buffer.from(payload.body) : undefined;
+    const controller = new AbortController();
+    const timeoutMs = Number(payload?.timeoutMs) > 0 ? Number(payload.timeoutMs) : 180000;
+    const timer = setTimeout(() => controller.abort(new Error('Upstream timed out')), timeoutMs);
+    try {
+      const response = await net.fetch(parsedUrl.toString(), {
+        method,
+        headers: reqHeaders,
+        body: bodyBytes,
+        signal: controller.signal,
+      });
+      const responseHeaders = [];
+      response.headers.forEach((value, key) => {
+        if (!['content-encoding', 'content-length', 'transfer-encoding', 'connection'].includes(key.toLowerCase())) {
+          responseHeaders.push([key, value]);
+        }
+      });
+      const buf = new Uint8Array(await response.arrayBuffer());
+      return {
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders,
+        body: buf,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   ipcMain.handle('window:close', () => {

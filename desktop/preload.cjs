@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('__IS_DESKTOP__', true);
 contextBridge.exposeInMainWorld('openAgentSkillSelection', (mode) => ipcRenderer.invoke('skills:open', mode));
+contextBridge.exposeInMainWorld('desktopNetFetch', (payload) => ipcRenderer.invoke('net:fetch', payload));
 contextBridge.exposeInMainWorld('desktopWindow', {
   setTheme: (themeMode) => ipcRenderer.invoke('window:set-theme', themeMode),
   minimize: () => ipcRenderer.invoke('window:minimize'),

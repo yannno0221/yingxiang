@@ -88,7 +88,7 @@ async function resolveTarget(rawUrl, allowLocalTargets, allowlist) {
   if (family) addresses = [{ address: host, family }];
   else { try { addresses = await dns.lookup(host, { all: true, verbatim: true }); } catch { throw Object.assign(new Error('Target hostname could not be resolved'), { statusCode: 400 }); } }
   if (!addresses.length || (!allowLocalTargets && addresses.some((item) => !isPublicIp(item.address)))) throw Object.assign(new Error('Target must resolve only to public IP addresses'), { statusCode: 403 });
-  return { url, host, address: addresses[0].address, family: addresses[0].family };
+  return { url, host, address: addresses[0].address, family: addresses[0].family, addresses };
 }
 
 export async function proxyRequest(req, res, rawUrl, options = {}) {
@@ -126,23 +126,53 @@ export async function proxyRequest(req, res, rawUrl, options = {}) {
     const target = await resolveTarget(rawUrl, !!options.allowLocalTargets, allowlist);
     const transport = target.url.protocol === 'https:' ? https : http;
     const headers = {};
-    const excluded = new Set(['host','connection','content-length','origin','referer','cookie','accept-encoding','x-target-url']);
+    const excluded = new Set([
+      'host', 'connection', 'content-length', 'origin', 'referer', 'cookie', 'accept-encoding', 'x-target-url',
+      'transfer-encoding', 'keep-alive', 'proxy-connection', 'te', 'upgrade', 'expect',
+      'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'sec-fetch-user',
+      'sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform',
+    ]);
     for (const [key,value] of Object.entries(req.headers)) if (!excluded.has(key.toLowerCase()) && value !== undefined) headers[key] = value;
+    headers['connection'] = 'close';
     const bodyAllowed = !['GET','HEAD'].includes((req.method || 'GET').toUpperCase());
     if (bodyAllowed && body.length) headers['content-length'] = String(body.length);
     let cancelUpstream = () => {};
-    const upstream = await new Promise((resolve,reject) => {
-      const upstreamRequest = transport.request({protocol:target.url.protocol,hostname:target.host,port:target.url.port || undefined,method:req.method || 'GET',path:target.url.pathname + target.url.search,headers,servername:target.url.protocol === 'https:' && !net.isIP(target.host) ? target.host : undefined,lookup:(_host,opts,cb) => opts?.all ? cb(null,[target]) : cb(null,target.address,target.family)},resolve);
+    let clientClosed = false;
+    const sendAttempt = () => new Promise((resolve, reject) => {
+      const upstreamRequest = transport.request({
+        protocol: target.url.protocol,
+        hostname: target.host,
+        port: target.url.port || undefined,
+        method: req.method || 'GET',
+        path: target.url.pathname + target.url.search,
+        headers,
+        agent: false,
+        servername: target.url.protocol === 'https:' && !net.isIP(target.host) ? target.host : undefined,
+        lookup: (_host, opts, cb) => opts?.all ? cb(null, target.addresses) : cb(null, target.address, target.family),
+      }, resolve);
       cancelUpstream = () => {
+        clientClosed = true;
         if (!res.writableEnded && !upstreamRequest.destroyed) upstreamRequest.destroy(new Error('Client cancelled the proxy request'));
       };
       req.once('aborted', cancelUpstream);
       res.once('close', cancelUpstream);
       if (req.aborted || res.destroyed) cancelUpstream();
-      upstreamRequest.setTimeout(options.timeoutMs || 180000,() => upstreamRequest.destroy(new Error('Upstream timed out')));
-      upstreamRequest.on('error',reject);
+      upstreamRequest.setTimeout(options.timeoutMs || 180000, () => upstreamRequest.destroy(new Error('Upstream timed out')));
+      upstreamRequest.on('error', reject);
       upstreamRequest.end(bodyAllowed ? body : undefined);
     });
+    let upstream;
+    try {
+      upstream = await sendAttempt();
+    } catch (firstErr) {
+      req.off('aborted', cancelUpstream);
+      res.off('close', cancelUpstream);
+      const code = firstErr?.code || '';
+      const msg = String(firstErr?.message || '');
+      const isTransientSocketReset = !clientClosed && (/socket hang up|ECONNRESET|EPIPE|ETIMEDOUT/i.test(msg) || ['ECONNRESET', 'EPIPE', 'ETIMEDOUT'].includes(code));
+      if (!isTransientSocketReset) throw firstErr;
+      upstream = await sendAttempt();
+    }
     const responseChunks = [];
     let responseSize = 0;
     for await (const chunk of upstream) { responseSize += chunk.length; if (responseSize > MAX_RESPONSE_BYTES) { upstream.destroy(); res.writeHead(502,{'Content-Type':'application/json'}); res.end(JSON.stringify({error:{message:'Upstream response exceeds 128 MiB'}})); return; } responseChunks.push(chunk); }
