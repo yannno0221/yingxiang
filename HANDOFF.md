@@ -1199,3 +1199,16 @@ d:\image agent\
 - **拖拽拆出独立节点与资产同步**（`src/components/canvas/InfiniteCanvas.tsx`、`src/services/historyGallery.ts`、`src/services/imageCache.ts`、`src/store/projectStore.ts`）：
   - 展开网格中的每张图均支持 `nodrag` 隔离与原生拖拽，拖至画布空白处通过 `extractBatchImageToNode` 原地生成独立新图片节点，便于继续连线衍生；`ImageCacheService` 与 `collectHistoryGalleryAssets` 同步覆盖 `batchImages` 持久化、恢复与历史图库聚合。
 - **测试与构建**：新增 [batchImageStack.test.tsx](file:///d:/image%20agent/src/test/batchImageStack.test.tsx)（4 项），Vitest 串行全量 **89 文件 / 573 项全部通过**；`tsc --noEmit`、`vite build`（1764 modules）与 `desktop/build.mjs` 均 0 报错通过。
+
+### 2026-12-11 发布记录：Windows 安装包 v1.7.10（包含单节点 1~4 张并发生图、扇形叠层卡片、网格展开与拖拽拆出节点）
+
+- **版本号升级与产物发布**（[package.json](file:///d:/image%20agent/package.json)）：
+  - `version` 从 `1.7.9` 升级至 `1.7.10`。
+  - 通过 `desktop/build.mjs` 与 `desktop/build-installer.mjs` 打包并发布未签名 Windows NSIS 安装包：
+    - 产物路径：`D:\Apps\应象-安装包\应象-1.7.10-x64-Setup.exe`
+    - 文件大小：`125,519,725` 字节（约 119.71 MB）
+    - SHA-256：`8C0DA852E32ED72B6E697E977E717CCED88A85E173897061686A0690B4DCCDE7`
+- **发布校验**：
+  - `tsc --noEmit`、`vite build`（1764 modules）与 `desktop/build.mjs` 均 0 报错通过。
+  - `desktop/smoke-test.mjs` 针对解包目录 `win-unpacked` 实跑通过（`http://127.0.0.1:50687`）。
+  - Vitest 串行全量回归（`--maxWorkers=1 --minWorkers=1`）：**89 文件 / 573 项全部通过**。
