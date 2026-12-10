@@ -551,7 +551,10 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const toggleNodeFavorite = useCanvasStore((s) => s.toggleNodeFavorite);
   const branchFromVariation = useCanvasStore((s) => s.branchFromVariation);
   const removeReferenceImage = useCanvasStore((s) => s.removeReferenceImage);
+  const reorderReferenceImages = useCanvasStore((s) => s.reorderReferenceImages);
   const isMultiSelected = useCanvasStore((s) => s.selectedNodeIds.length > 1);
+  const [draggedRefIndex, setDraggedRefIndex] = useState<number | null>(null);
+  const [dropTargetRefIndex, setDropTargetRefIndex] = useState<number | null>(null);
 
   const activeVarIndex = nodeData.activeVariationIndex ?? (nodeData.variations ? nodeData.variations.length - 1 : 0);
 
@@ -1061,19 +1064,66 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               style={{ visibility: 'hidden' }}
               className="node-composer fixed z-40"
             >
-              {/* 参考图：仅渲染紧凑小图缩略与角标序号，无文字 */}
+              {/* 参考图：仅渲染紧凑小图缩略与角标序号，支持拖拽排序 */}
               {orderedReferenceImages.length > 0 && !nodeData.params.isOutpaint ? (
                 <div className="mb-2.5 flex flex-wrap items-center gap-2" aria-label="参考图">
                   {orderedReferenceImages.map((ref, idx) => (
                     <div
                       key={ref.id || `ref_${idx}`}
-                      title={ref.title || `参考图 ${idx + 1}`}
-                      className="group/ref relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[var(--rule0)] bg-[var(--color-paper-3)]"
+                      draggable={orderedReferenceImages.length > 1}
+                      data-testid={`ref-chip-${idx}`}
+                      title={
+                        orderedReferenceImages.length > 1
+                          ? `${ref.title || `参考图 ${idx + 1}`}（拖拽调整顺序）`
+                          : ref.title || `参考图 ${idx + 1}`
+                      }
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDragStart={(e) => {
+                        if (orderedReferenceImages.length < 2) return;
+                        setDraggedRefIndex(idx);
+                        e.dataTransfer.effectAllowed = 'move';
+                        try {
+                          e.dataTransfer.setData('text/plain', String(idx));
+                        } catch {}
+                      }}
+                      onDragOver={(e) => {
+                        if (orderedReferenceImages.length < 2) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dropTargetRefIndex !== idx) setDropTargetRefIndex(idx);
+                      }}
+                      onDragLeave={() => {
+                        if (dropTargetRefIndex === idx) setDropTargetRefIndex(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const transferRaw = e.dataTransfer?.getData?.('text/plain');
+                        const parsed = transferRaw !== '' ? Number(transferRaw) : NaN;
+                        const fromIndex = draggedRefIndex !== null ? draggedRefIndex : Number.isInteger(parsed) ? parsed : -1;
+                        if (fromIndex >= 0 && fromIndex !== idx) {
+                          reorderReferenceImages(id, fromIndex, idx);
+                        }
+                        setDraggedRefIndex(null);
+                        setDropTargetRefIndex(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedRefIndex(null);
+                        setDropTargetRefIndex(null);
+                      }}
+                      className={`group/ref relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border bg-[var(--color-paper-3)] transition-all ${
+                        orderedReferenceImages.length > 1 ? 'cursor-grab active:cursor-grabbing' : ''
+                      } ${
+                        dropTargetRefIndex === idx && draggedRefIndex !== idx
+                          ? 'border-[var(--ink0)] ring-2 ring-[var(--ink0)] scale-105'
+                          : 'border-[var(--rule0)]'
+                      } ${draggedRefIndex === idx ? 'opacity-50 scale-95' : ''}`}
                     >
                       <CanvasImage
                         src={ref.imageUrl}
                         alt={ref.title || `参考图 ${idx + 1}`}
-                        className="h-full w-full object-cover"
+                        draggable={false}
+                        className="h-full w-full object-cover pointer-events-none select-none"
                         loading="lazy"
                         decoding="async"
                       />

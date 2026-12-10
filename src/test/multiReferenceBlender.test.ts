@@ -284,6 +284,21 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
       useCanvasStore.getState().deleteNode(downstreamB);
       const mergeAfterDelete = useCanvasStore.getState().nodes.find((n) => n.id === mergeId)!;
       expect(mergeAfterDelete.data.params.referenceImages).toHaveLength(2);
+
+      // Reordering reference images updates order and preserves sequence during generation
+      const mergeNodeBefore = useCanvasStore.getState().nodes.find((n) => n.id === mergeId)!;
+      const firstIdBefore = mergeNodeBefore.data.params.referenceImages![0].sourceNodeId;
+      const secondIdBefore = mergeNodeBefore.data.params.referenceImages![1].sourceNodeId;
+      useCanvasStore.getState().reorderReferenceImages(mergeId, 0, 1);
+      await useCanvasStore.getState().triggerGeneration(mergeId);
+      const mergeAfterReorder = useCanvasStore.getState().nodes.find((n) => n.id === mergeId)!;
+      expect(mergeAfterReorder.data.params.referenceImages![0].sourceNodeId).toBe(secondIdBefore);
+      expect(mergeAfterReorder.data.params.referenceImages![1].sourceNodeId).toBe(firstIdBefore);
+
+      // Upstream node retains its own image untouched after generating multiple children
+      const upstreamCheck = useCanvasStore.getState().nodes.find((n) => n.id === upstreamId)!;
+      expect(upstreamCheck.data.resultImageUrl).toBe(upstreamUrl);
+      expect(upstreamCheck.data.params.sourceImageUrl).toBeUndefined();
     } finally {
       genSpy.mockRestore();
       cacheSpy.mockRestore();

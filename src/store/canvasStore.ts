@@ -188,6 +188,7 @@ export interface CanvasState {
     }
   ) => { createdNodeIds: string[]; frameId?: string | null };
   removeReferenceImage: (targetNodeId: string, refId: string) => void;
+  reorderReferenceImages: (targetNodeId: string, fromIndex: number, toIndex: number) => void;
   removeTextInputImage: (targetNodeId: string, refId: string) => void;
 
   createPaletteStickyNote: (
@@ -246,7 +247,9 @@ const resolveLiveNodeInputs = (nodes: Node<any>[], edges: Edge[], targetNode: No
     return true;
   });
   const existingRefs: ReferenceImageItem[] = Array.isArray(targetNode.data?.params?.referenceImages)
-    ? targetNode.data.params.referenceImages.map((ref: ReferenceImageItem) => ({ ...ref }))
+    ? [...targetNode.data.params.referenceImages]
+        .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+        .map((ref: ReferenceImageItem) => ({ ...ref }))
     : (targetNode.data?.params?.sourceImageUrl ? [{
         id: `ref_${targetNode.data.parentId || 'upstream'}`,
         sourceNodeId: targetNode.data.parentId || '',
@@ -258,6 +261,7 @@ const resolveLiveNodeInputs = (nodes: Node<any>[], edges: Edge[], targetNode: No
       }] : []);
 
   let resolvedPrompt = String(targetNode.data?.params?.prompt || '');
+  const imageEdges: Array<{ edge: Edge; sourceNode: Node<any>; liveUrl: string }> = [];
 
   for (const edge of incomingEdges) {
     const sourceNode = nodes.find((n) => n.id === edge.source);
@@ -271,37 +275,60 @@ const resolveLiveNodeInputs = (nodes: Node<any>[], edges: Edge[], targetNode: No
       continue;
     }
 
-    const liveUrl = resolveSourceNodeImage(sourceNode);
-    const existingIndex = existingRefs.findIndex(
-      (ref) => ref.sourceNodeId === sourceNode.id || ref.id === `ref_${sourceNode.id}`
-    );
-    if (existingIndex >= 0) {
-      existingRefs[existingIndex] = {
-        ...existingRefs[existingIndex],
-        imageUrl: liveUrl || existingRefs[existingIndex].imageUrl,
-        title: sourceNode.data?.title || existingRefs[existingIndex].title,
-      };
-    } else if (liveUrl) {
-      existingRefs.push({
+    imageEdges.push({
+      edge,
+      sourceNode,
+      liveUrl: resolveSourceNodeImage(sourceNode),
+    });
+  }
+
+  let resolvedRefs: ReferenceImageItem[];
+  if (imageEdges.length > 0) {
+    const edgeBySource = new Map(imageEdges.map((item) => [item.sourceNode.id, item]));
+    const wiredList: ReferenceImageItem[] = [];
+    const includedSources = new Set<string>();
+
+    // Preserve user-reordered sequence & role/weight for connected upstream sources.
+    for (const ref of existingRefs) {
+      const sourceId = ref.sourceNodeId || String(ref.id || '').replace(/^ref_/, '');
+      const match = edgeBySource.get(sourceId);
+      if (!match || includedSources.has(sourceId)) continue;
+      includedSources.add(sourceId);
+      const imageUrl = match.liveUrl || ref.imageUrl;
+      if (!imageUrl) continue;
+      wiredList.push({
+        ...ref,
+        sourceNodeId: sourceId,
+        imageUrl,
+        title: match.sourceNode.data?.title || ref.title,
+      });
+    }
+
+    for (const { sourceNode, liveUrl } of imageEdges) {
+      if (includedSources.has(sourceNode.id) || !liveUrl) continue;
+      includedSources.add(sourceNode.id);
+      wiredList.push({
         id: `ref_${sourceNode.id}`,
         sourceNodeId: sourceNode.id,
         imageUrl: liveUrl,
         role: sourceNode.type === 'sketchNode' ? 'composition' : 'style',
         weight: 1,
-        order: existingRefs.length + 1,
-        title: sourceNode.data?.title || `参考源 #${existingRefs.length + 1}`,
+        order: wiredList.length + 1,
+        title: sourceNode.data?.title || `参考源 #${wiredList.length + 1}`,
       });
     }
-  }
 
-  const normalizedRefs = existingRefs
-    .filter((ref) => Boolean(ref.imageUrl))
-    .map((ref, index) => ({ ...ref, order: index + 1 }));
+    resolvedRefs = wiredList.map((ref, index) => ({ ...ref, order: index + 1 }));
+  } else {
+    resolvedRefs = existingRefs
+      .filter((ref) => Boolean(ref.imageUrl))
+      .map((ref, index) => ({ ...ref, order: index + 1 }));
+  }
 
   return {
     prompt: resolvedPrompt,
-    referenceImages: normalizedRefs.length > 0 ? normalizedRefs : existingRefs,
-    sourceImageUrl: targetNode.data?.annotationSourceImageUrl || normalizedRefs[0]?.imageUrl || targetNode.data?.params?.sourceImageUrl,
+    referenceImages: resolvedRefs,
+    sourceImageUrl: targetNode.data?.annotationSourceImageUrl || resolvedRefs[0]?.imageUrl || targetNode.data?.params?.sourceImageUrl,
   };
 };
 
@@ -1312,8 +1339,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (!snapshot) return;
     void ImageCacheService.persistNodeImages(snapshot).then((persisted) => {
       let changed = false;
-      set((state) => ({
-        nodes: state.nodes.map((node) => {
+      set((state) => {
+        const mappedNodes = state.nodes.map((node) => {
           if (node.id !== id) return node;
           const data: any = { ...node.data };
           const sameVersion = node.data.resultImageUrl === snapshot.data.resultImageUrl;
@@ -1351,8 +1378,15 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             if (sourceChanged || refsChanged) { data.params = durableParams; changed = true; }
           }
           return changed ? { ...node, data } : node;
-        }),
-      }));
+        });
+        const refreshed = changed ? mappedNodes.find((n) => n.id === id) : undefined;
+        return {
+          nodes:
+            changed && refreshed && refreshed.data?.status !== 'generating'
+              ? syncDownstreamConnectedNodes(mappedNodes, state.edges, id)
+              : mappedNodes,
+        };
+      });
       if (changed) get().triggerAutoSave();
     }).catch((error) => {
       console.warn('Failed to persist node image assets:', error);
@@ -2880,6 +2914,37 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
 
     set({ edges: nextEdges });
+    get().triggerAutoSave();
+  },
+
+  reorderReferenceImages: (targetNodeId, fromIndex, toIndex) => {
+    const node = get().nodes.find((n) => n.id === targetNodeId);
+    const rawRefs = node?.data?.params?.referenceImages as ReferenceImageItem[] | undefined;
+    if (!node || !Array.isArray(rawRefs) || rawRefs.length < 2) return;
+
+    const ordered = [...rawRefs]
+      .map((ref, index) => ({ ref: { ...ref }, index }))
+      .sort((a, b) => (a.ref.order ?? a.index + 1) - (b.ref.order ?? b.index + 1))
+      .map((item) => item.ref);
+
+    if (fromIndex < 0 || fromIndex >= ordered.length || toIndex < 0 || toIndex >= ordered.length || fromIndex === toIndex) {
+      return;
+    }
+
+    get().takeSnapshot();
+    const [moved] = ordered.splice(fromIndex, 1);
+    ordered.splice(toIndex, 0, moved);
+    const normalized = ordered.map((ref, index) => ({ ...ref, order: index + 1 }));
+    const firstRef = normalized[0];
+
+    get().updateNodeData(targetNodeId, {
+      parentId: firstRef?.sourceNodeId || node.data.parentId,
+      params: {
+        ...node.data.params,
+        sourceImageUrl: firstRef?.imageUrl || node.data.params.sourceImageUrl,
+        referenceImages: normalized,
+      },
+    });
     get().triggerAutoSave();
   },
 

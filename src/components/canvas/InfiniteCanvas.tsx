@@ -80,6 +80,7 @@ const CanvasInner: React.FC = () => {
   const [spawnMenu, setSpawnMenu] = useState<{ clientX: number; clientY: number; flowX: number; flowY: number; sourceId?: string } | null>(null);
   const spawnMenuRef = useRef<HTMLDivElement>(null);
   const hoveredConnectNodeRef = useRef<HTMLElement | null>(null);
+  const lastHoveredConnectTargetRef = useRef<string | null>(null);
   const cleanupConnectDragRef = useRef<(() => void) | null>(null);
   const connectFlowRafRef = useRef<number | null>(null);
   const connectFlowAngleRef = useRef<number>(0);
@@ -352,9 +353,48 @@ const CanvasInner: React.FC = () => {
   }, [clearSelection, openSpawnMenu]);
 
   // Connection Start: record which node & handle initiated the drag, and highlight hovered target nodes
+  const findConnectTargetNode = useCallback((clientX: number, clientY: number, sourceNodeId: string): { nodeEl: HTMLElement; targetId: string } | null => {
+    const candidates = document.elementsFromPoint
+      ? document.elementsFromPoint(clientX, clientY)
+      : [];
+    let nodeEl =
+      candidates
+        .map((el) => (el instanceof HTMLElement ? el.closest('.react-flow__node') : null))
+        .find((el): el is HTMLElement => el instanceof HTMLElement) || null;
+
+    if (!nodeEl) {
+      const allNodes = document.querySelectorAll('.react-flow__node[data-id]');
+      for (const candidate of Array.from(allNodes)) {
+        if (!(candidate instanceof HTMLElement)) continue;
+        const rect = candidate.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const pad = 18;
+        if (
+          clientX >= rect.left - pad &&
+          clientX <= rect.right + pad &&
+          clientY >= rect.top - pad &&
+          clientY <= rect.bottom + pad
+        ) {
+          nodeEl = candidate;
+          break;
+        }
+      }
+    }
+
+    const targetId = nodeEl?.getAttribute('data-id');
+    const targetType = targetId
+      ? useCanvasStore.getState().nodes.find((node) => node.id === targetId)?.type
+      : undefined;
+    if (!nodeEl || !targetId || targetId === sourceNodeId || targetType === 'stickyNoteNode' || targetType === 'groupFrameNode') {
+      return null;
+    }
+    return { nodeEl, targetId };
+  }, []);
+
   const handleConnectStart = useCallback((_: any, params: any) => {
     cleanupConnectDragRef.current?.();
     clearConnectHover();
+    lastHoveredConnectTargetRef.current = null;
     connectingNodeRef.current = params;
     didConnectToHandleRef.current = false;
 
@@ -362,45 +402,18 @@ const CanvasInner: React.FC = () => {
     const sourceNodeType = sourceNodeId
       ? useCanvasStore.getState().nodes.find((node) => node.id === sourceNodeId)?.type
       : undefined;
-    if (!sourceNodeId || sourceNodeType === 'stickyNoteNode') return;
+    if (!sourceNodeId || sourceNodeType === 'stickyNoteNode' || sourceNodeType === 'groupFrameNode') return;
 
     const onPointerMove = (moveEvent: PointerEvent) => {
-      const candidates = document.elementsFromPoint
-        ? document.elementsFromPoint(moveEvent.clientX, moveEvent.clientY)
-        : [];
-      let nodeEl =
-        candidates
-          .map((el) => (el instanceof HTMLElement ? el.closest('.react-flow__node') : null))
-          .find((el): el is HTMLElement => el instanceof HTMLElement) || null;
-
-      if (!nodeEl) {
-        const allNodes = document.querySelectorAll('.react-flow__node[data-id]');
-        for (const candidate of Array.from(allNodes)) {
-          if (!(candidate instanceof HTMLElement)) continue;
-          const rect = candidate.getBoundingClientRect();
-          const pad = 18;
-          if (
-            moveEvent.clientX >= rect.left - pad &&
-            moveEvent.clientX <= rect.right + pad &&
-            moveEvent.clientY >= rect.top - pad &&
-            moveEvent.clientY <= rect.bottom + pad
-          ) {
-            nodeEl = candidate;
-            break;
-          }
-        }
-      }
-
-      const targetId = nodeEl?.getAttribute('data-id');
-      const targetType = targetId
-        ? useCanvasStore.getState().nodes.find((node) => node.id === targetId)?.type
-        : undefined;
-
-      if (!nodeEl || !targetId || targetId === sourceNodeId || targetType === 'stickyNoteNode') {
+      const hit = findConnectTargetNode(moveEvent.clientX, moveEvent.clientY, sourceNodeId);
+      if (!hit) {
+        lastHoveredConnectTargetRef.current = null;
         clearConnectHover();
         return;
       }
 
+      const { nodeEl, targetId } = hit;
+      lastHoveredConnectTargetRef.current = targetId;
       const isNewHoverTarget = hoveredConnectNodeRef.current !== nodeEl;
       if (hoveredConnectNodeRef.current && isNewHoverTarget) {
         clearConnectHover();
@@ -460,7 +473,7 @@ const CanvasInner: React.FC = () => {
     window.addEventListener('pointerup', stopListening, true);
     window.addEventListener('pointercancel', stopListening, true);
     cleanupConnectDragRef.current = stopListening;
-  }, [clearConnectHover]);
+  }, [clearConnectHover, findConnectTargetNode]);
 
   // Connection Success: user successfully hooked up to an existing node's handle
   const handleConnect = useCallback(
@@ -477,11 +490,13 @@ const CanvasInner: React.FC = () => {
     [onConnect]
   );
 
-  // Connection End: user released connection line. If dropped on empty space, spawn an evolved node!
+  // Connection End: connect automatically if dropped over a highlighted card, otherwise spawn on empty pane
   const handleConnectEnd = useCallback(
     (event: any) => {
       cleanupConnectDragRef.current?.();
       clearConnectHover();
+      const hoveredTargetId = lastHoveredConnectTargetRef.current;
+      lastHoveredConnectTargetRef.current = null;
       const connecting = connectingNodeRef.current;
       connectingNodeRef.current = null;
 
@@ -491,8 +506,38 @@ const CanvasInner: React.FC = () => {
         return;
       }
 
-      const target = event.target as HTMLElement;
-      // If dropped onto an existing handle or node, do not create
+      const clientX = 'clientX' in event ? event.clientX : event.changedTouches?.[0]?.clientX;
+      const clientY = 'clientY' in event ? event.clientY : event.changedTouches?.[0]?.clientY;
+      const target = event.target as HTMLElement | null;
+      const domNodeId = target?.closest?.('.react-flow__node[data-id]')?.getAttribute?.('data-id') || null;
+      const hitTarget = hoveredTargetId
+        || (clientX !== undefined && clientY !== undefined ? findConnectTargetNode(clientX, clientY, connecting.nodeId)?.targetId : null)
+        || (domNodeId && domNodeId !== connecting.nodeId ? domNodeId : null);
+
+      if (hitTarget && hitTarget !== connecting.nodeId) {
+        const hitNode = useCanvasStore.getState().nodes.find((n) => n.id === hitTarget);
+        if (hitNode && hitNode.type !== 'stickyNoteNode' && hitNode.type !== 'groupFrameNode') {
+          if (connecting.handleType === 'target') {
+            handleConnect({
+              source: hitTarget,
+              sourceHandle: 'source',
+              target: connecting.nodeId,
+              targetHandle: connecting.handleId || 'target',
+            });
+          } else {
+            handleConnect({
+              source: connecting.nodeId,
+              sourceHandle: connecting.handleId || 'source',
+              target: hitTarget,
+              targetHandle: 'target',
+            });
+          }
+          didConnectToHandleRef.current = false;
+          return;
+        }
+      }
+
+      // If dropped onto an existing handle/header/button without a valid card target, do not spawn
       if (
         target &&
         (target.closest('.react-flow__handle') ||
@@ -502,10 +547,6 @@ const CanvasInner: React.FC = () => {
       ) {
         return;
       }
-
-      // Extract client position
-      const clientX = 'clientX' in event ? event.clientX : event.changedTouches?.[0]?.clientX;
-      const clientY = 'clientY' in event ? event.clientY : event.changedTouches?.[0]?.clientY;
 
       if (clientX === undefined || clientY === undefined) {
         return;
@@ -530,7 +571,7 @@ const CanvasInner: React.FC = () => {
       // 不直接建节点：先让用户选择新建文本节点还是图片节点
       openSpawnMenu(clientX, clientY, sourceNode.id);
     },
-    [flow, openSpawnMenu]
+    [flow, openSpawnMenu, clearConnectHover, findConnectTargetNode, handleConnect]
   );
 
   // Handle Context Menu on Pane

@@ -72,4 +72,54 @@ describe('GeneratingDotMatrix & ImageNode Generating Visual Effect', () => {
     expect(getByTestId('generating-dot-matrix')).toBeTruthy();
     expect(getByText('正在渲染画面...')).toBeTruthy();
   });
+
+  it('allows dragging reference image thumbnails inside node composer to reorder them', () => {
+    const srcA = useCanvasStore.getState().addNode({ title: '参考A', resultImageUrl: 'data:image/png;base64,QQ==' });
+    const srcB = useCanvasStore.getState().addNode({ title: '参考B', resultImageUrl: 'data:image/png;base64,Qg==' });
+    const targetId = useCanvasStore.getState().addNode({ title: '目标节点', prompt: 'Combine both' });
+    useCanvasStore.getState().onConnect({ source: srcA, target: targetId, sourceHandle: 'source', targetHandle: 'target' });
+    useCanvasStore.getState().onConnect({ source: srcB, target: targetId, sourceHandle: 'source', targetHandle: 'target' });
+
+    const targetNode = useCanvasStore.getState().nodes.find((n) => n.id === targetId)!;
+    const { getByTestId } = render(
+      <ReactFlowProvider>
+        <ImageNode
+          id={targetId}
+          data={targetNode.data as any}
+          selected
+          type="imageNode"
+          dragging={false}
+          zIndex={1}
+          selectable
+          deletable
+          draggable
+          isConnectable
+          positionAbsoluteX={0}
+          positionAbsoluteY={0}
+        />
+      </ReactFlowProvider>
+    );
+
+    const chip0 = getByTestId('ref-chip-0');
+    const chip1 = getByTestId('ref-chip-1');
+    const dataStore: Record<string, string> = {};
+    const dt = {
+      effectAllowed: 'move',
+      dropEffect: 'move',
+      setData: (type: string, value: string) => {
+        dataStore[type] = value;
+      },
+      getData: (type: string) => dataStore[type] ?? '',
+    };
+
+    fireEvent.dragStart(chip0, { dataTransfer: dt });
+    fireEvent.dragOver(chip1, { dataTransfer: dt });
+    fireEvent.drop(chip1, { dataTransfer: dt });
+
+    const reordered = useCanvasStore.getState().nodes.find((n) => n.id === targetId)!.data.params.referenceImages!;
+    expect(reordered[0].sourceNodeId).toBe(srcB);
+    expect(reordered[0].order).toBe(1);
+    expect(reordered[1].sourceNodeId).toBe(srcA);
+    expect(reordered[1].order).toBe(2);
+  });
 });

@@ -1152,3 +1152,13 @@ d:\image agent\
   - **完整中心 BrandMark 点阵**：将网格间距加密至 `7px`、采用 `192×192` 抗锯齿邻域采样并扩大图标占空比，完整清晰呈现外环、内环与底部圆点轮廓。
 - **测试与构建**：Vitest 串行全量 **86 文件 / 558 项全部通过**（`cloudApiPipeline.test.ts` 新增多网关重复 `image` + `size=auto` 连续重试用例、`multiReferenceBlender.test.ts` 新增 3 子节点汇聚与节点删除清理用例）；`tsc --noEmit`、`vite build`（1763 modules）与 `desktop/build.mjs` 全部 0 报错通过。
 - **安装包**：1.7.6 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.6-x64-Setup.exe`，125,512,670 字节，SHA-256 `9D19F669F5807AD3E10E165E1C6C9105E6BEE6BD036DE795668F995E2D5821A4`；未签名，运行安装前注意手动放行 SmartScreen。
+
+### 2026-12-10 补充：整卡拖拽自动连线、参考图拖拽重排、纯粹沿线读图与克制铺满式点阵动效（1.7.7）
+
+- **全卡落点自动连线**（`src/components/canvas/InfiniteCanvas.tsx`）：`handleConnectStart` 新增 `findConnectTargetNode` 与 `lastHoveredConnectTargetRef` 跟踪，`handleConnectEnd` 解除“必须精准落入左侧 16px `<Handle>` 圆点才连接”的限制——只要拖线在目标节点卡片（排除便签与画框）触发悬停高亮/倾角交互后松手，即直接完成上游 `source` → 目标 `target` 的连线与参考图同步，不再遗漏连线或误弹空白新建菜单；反方向从 `target` 端口拖至上游卡片同样自动配对。
+- **纯粹沿连线读取上游图片 & 参考图拖拽排序**（`src/store/canvasStore.ts`、`src/components/canvas/ImageNode.tsx`）：
+  - `resolveLiveNodeInputs` 在节点存在入边时严格以实时连线为准提取所有上游参考图（不保留已断开/孤立的旧参考），并按用户排定顺序保留各参考项的权重与角色；上游节点即使生成过多个子节点，自身的 `resultImageUrl`、变体与参数始终独立不变；同时 `updateNodeData` 异步持久化落盘完成时也会同步刷新下游已连线节点的参考地址。
+  - 新增 `reorderReferenceImages(targetNodeId, fromIndex, toIndex)` 并接入 `ImageNode` 底部输入框参考图缩略条，支持直接拖拽缩略图改变图一/图二/图三……顺序（同步更新 `sourceImageUrl`、`parentId` 与 `order`，生成时按新顺序上传）。
+- **点阵动效调整为大点格蒙版铺满与柔和波浪**（`src/components/canvas/GeneratingDotMatrix.tsx`）：将点阵步长放宽至 `13px` 并从中心向四周无限网格采样（取消内边距留白，由生图卡片圆角自然裁剪成蒙版透出效果）；波浪位移收敛至柔和克制的 `~1.4px` 起伏与中心微胀，保持从左下向右上循流的同时以扩大占空比与 `±2` 邻域采样保持中心 `BrandMark` 轮廓清晰完整。
+- **测试与构建**：Vitest 串行全量 **87 文件 / 560 项全部通过**（新增 [cardDropConnect.test.tsx](file:///d:/image%20agent/src/test/cardDropConnect.test.tsx)，扩充 [generatingDotMatrix.test.tsx](file:///d:/image%20agent/src/test/generatingDotMatrix.test.tsx) 与 [multiReferenceBlender.test.ts](file:///d:/image%20agent/src/test/multiReferenceBlender.test.ts)）；`tsc --noEmit`、`vite build`（1763 modules）与 `desktop/build.mjs` 全部 0 报错通过。
+- **安装包**：1.7.7 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.7-x64-Setup.exe`，125,513,869 字节，SHA-256 `0DE0CAE0A9CEBABCBE1AA37B56E96F4BED6D0614F348B39AA48CCA3AC382F2CE`；未签名，运行安装前注意手动放行 SmartScreen。
