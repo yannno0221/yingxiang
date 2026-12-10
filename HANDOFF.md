@@ -1185,3 +1185,4 @@ d:\image agent\
 - **完善终止生成图功能与跨画布指示**（`ImageNode.tsx`、`TextNode.tsx`、`CanvasContextMenu.tsx`、`BatchActionBar.tsx`、`AppWindowTopbar.tsx`）：
   - `cancelGeneration` 支持中止活任务并清理任意无活任务的孤儿 `generating` 节点；在生成中卡片底部 HUD 直接提供【终止】按钮（无需先选中节点）、在右键菜单与文本反推节点中提供【终止生成】、在多选批量栏提供【终止生成 (N)】、在顶栏后台画布标签上显示进行中的任务脉冲圆点。
 - **测试与构建**：Vitest 串行全量 **88 文件 / 569 项全部通过**（新增 [crossCanvasConcurrency.test.tsx](file:///d:/image%20agent/src/test/crossCanvasConcurrency.test.tsx) 6 项，扩充 [nativeBackendSuite.test.ts](file:///d:/image%20agent/src/test/nativeBackendSuite.test.ts) 并发落盘用例）；`tsc --noEmit`、`vite build`（1764 modules）与 `desktop/build.mjs` 均 0 报错通过。
+- **安装包（1.7.9）**：版本升至 `1.7.9`，通过 `desktop/build-installer.mjs` 发布至 `D:\Apps\应象-安装包\应象-1.7.9-x64-Setup.exe`，125,517,502 字节，SHA-256 `E29C7028319B6D7DD027B04DC2C832006EFC131A34840260F2243452EBCF62AB`；打包产物 `smoke:desktop` 与版本/安装包相关 5 文件 / 20 项单测通过；未签名，安装运行前需先关闭旧版应象并手动放行 SmartScreen。
