@@ -300,7 +300,10 @@ export class AIService {
       return blob;
     }
     const cached = await ImageCacheService.getCachedDataUrl(imageUrl);
-    const response = await fetch(cached || imageUrl, { signal });
+    const targetUrl = cached || imageUrl;
+    const response = /^https?:\/\//i.test(targetUrl)
+      ? await this.robustFetch(targetUrl, { signal })
+      : await fetch(targetUrl, { signal });
     if (!response.ok) throw new Error(`无法读取标注源图 (HTTP ${response.status})`);
     return response.blob();
   }
@@ -638,28 +641,43 @@ export class AIService {
         // 4K previously stopped at this 1024/1792px map; use the selected tier instead.
         const requestedResolution = effectiveResolution || params.resolution || '1K';
         const isDallEModel = /dall-e|dalle/i.test(model || '');
+        const isGptImageModel = /gpt-image/i.test(model || '');
+        const isClassicGptImage = /^gpt-image-1(?:\.5|-mini)?$/i.test((model || '').toLowerCase().replace(/^openai\//, ''));
+        const isMaskedEdit = Boolean(params.maskDataUrl && sourceImageUrl);
+        const orderedInputImages = params.referenceImages?.length
+          ? params.referenceImages.map((reference, index) => ({ reference, index })).sort((left, right) => (left.reference.order ?? left.index + 1) - (right.reference.order ?? right.index + 1)).map(({ reference }) => reference.imageUrl)
+          : sourceImageUrl ? [sourceImageUrl] : [];
+        const shouldUseImageEdit = isMaskedEdit || orderedInputImages.length > 0;
+        const promptRatio = params.isOutpaint ? null : this.detectPromptRatio(prompt);
+        const isAutoRatioRequest = !outpaint && !promptRatio && (!params.aspectRatio || params.aspectRatio === 'auto');
         const dimensions = dimensionsForResolution(effectiveRatio, requestedResolution);
-        const size = outpaint ? `${outpaint.geometry.width}x${outpaint.geometry.height}` : isDallEModel
+        const size = outpaint
+          ? `${outpaint.geometry.width}x${outpaint.geometry.height}`
+          : isDallEModel
           ? effectiveRatio === '16:9' || effectiveRatio === '21:9' || effectiveRatio === '3:2' ? '1792x1024' : effectiveRatio === '9:16' || effectiveRatio === '3:4' || effectiveRatio === '2:3' ? '1024x1792' : '1024x1024'
+          : isAutoRatioRequest && (isGptImageModel || shouldUseImageEdit)
+          ? 'auto'
+          : isClassicGptImage
+          ? (effectiveRatio === '16:9' || effectiveRatio === '21:9' || effectiveRatio === '4:3' || effectiveRatio === '3:2'
+            ? '1536x1024'
+            : effectiveRatio === '9:16' || effectiveRatio === '3:4' || effectiveRatio === '2:3'
+            ? '1024x1536'
+            : '1024x1024')
           : `${dimensions.width}x${dimensions.height}`;
 
         onProgress?.(50, `模型渲染中 (格式: ${effectiveFormat.toUpperCase()}, 画质: ${effectiveQuality})...`);
 
-        const isGptImageModel = /gpt-image/i.test(model || '');
         const capabilityQualities = config.modelCapabilities || knownImageModelCapabilities(model || '');
-        const qualityParam = isGptImageModel
+        const supportsQualityParam = isGptImageModel || isDallEModel || Boolean(capabilityQualities?.qualities?.length);
+        const qualityParam = !supportsQualityParam
+          ? undefined
+          : isGptImageModel
           ? (effectiveQuality === 'standard' ? 'medium' : effectiveQuality === 'auto' ? undefined : effectiveQuality)
-          : capabilityQualities?.qualities?.includes(effectiveQuality)
-          ? effectiveQuality
-          : effectiveQuality === 'high' ? 'hd' : effectiveQuality === 'standard' ? 'standard' : effectiveQuality;
+          : isDallEModel
+          ? (effectiveQuality === 'high' || effectiveQuality === 'xhigh' || effectiveQuality === 'max' ? 'hd' : effectiveQuality === 'auto' ? undefined : 'standard')
+          : effectiveQuality === 'auto' ? undefined : effectiveQuality;
 
-        let promptForApi = outpaintPrompt;
-        if (!outpaint && params.referenceImages?.length) {
-          const orderedReferences = params.referenceImages.map((_, index) => index === 0 ? 'image 1 (图一)' : index === 1 ? 'image 2 (图二)' : `image ${index + 1}`).join(', ');
-          promptForApi = `${prompt} [Use the supplied reference images in order: ${orderedReferences}. Preserve each image's identity by its image number.]`;
-        } else if (!outpaint && sourceImageUrl) {
-          promptForApi = `${prompt} [Use the supplied reference image as image 1 (图一).]`;
-        }
+        const promptForApi = outpaintPrompt;
 
         if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
         const requestBody: Record<string, any> = {
@@ -668,7 +686,7 @@ export class AIService {
           n: 1,
           size: size,
           ...(qualityParam ? { quality: qualityParam } : {}),
-          ...(!isGptImageModel ? { response_format: 'url' } : {}),
+          ...(isDallEModel ? { response_format: 'url' } : {}),
         };
 
         // Pass format to API model if format is specified
@@ -695,10 +713,6 @@ export class AIService {
           if (!reserved.has(key) && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)) requestBody[key] = value;
         }
 
-        const isMaskedEdit = Boolean(params.maskDataUrl && sourceImageUrl);
-        const orderedInputImages = params.referenceImages?.length
-          ? params.referenceImages.map((reference, index) => ({ reference, index })).sort((left, right) => (left.reference.order ?? left.index + 1) - (right.reference.order ?? right.index + 1)).map(({ reference }) => reference.imageUrl)
-          : sourceImageUrl ? [sourceImageUrl] : [];
         const capabilityParameters = config.modelCapabilities?.parameters || [];
         const normalizedImageModel = (model || '').toLowerCase().replace(/^openai\//, '');
         const isSingleImageLegacyModel = /^dall-e-[23]$/i.test(normalizedImageModel);
@@ -709,42 +723,48 @@ export class AIService {
         if (orderedInputImages.length > 1 && !supportsMultipleEditImages) {
           throw new Error('当前云端模型（DALL-E）不支持多图参考编辑，请更换支持多图参考的模型或切换到本地 ComfyUI。');
         }
-        const shouldUseImageEdit = isMaskedEdit || orderedInputImages.length > 0;
         let requestUrl = `${baseUrl}/images/generations`;
         let requestInit: RequestInit;
+        let rebuildEditInit: ((sizeOverride?: string, multiFieldOverride?: 'image[]' | 'images[]' | 'input_images[]') => RequestInit) | undefined;
+        const currentMultiImageField: 'image[]' | 'images[]' | 'input_images[]' =
+          capabilityParameters.includes('input_images')
+            ? 'input_images[]'
+            : capabilityParameters.includes('images') && !capabilityParameters.includes('image[]')
+            ? 'images[]'
+            : 'image[]';
         if (shouldUseImageEdit) {
-          onProgress?.(35, isMaskedEdit ? '正在准备原图与标注蒙版...' : `正在按图一、图二顺序准备 ${orderedInputImages.length} 张参考图...`);
+          onProgress?.(35, isMaskedEdit ? '正在准备原图与标注蒙版...' : `正在准备 ${orderedInputImages.length} 张参考图...`);
           const [sourceBlobs, maskBlob] = await Promise.all([
             Promise.all(orderedInputImages.map((imageUrl) => this.imageUrlToBlob(imageUrl, signal))),
             isMaskedEdit ? this.createOpaqueInpaintMask(params.maskDataUrl!, signal) : Promise.resolve(null),
           ]);
-          const formData = new FormData();
-          if (sourceBlobs.length === 1) {
-            formData.append('image', sourceBlobs[0], 'canvas-reference-1.png');
-          } else if (capabilityParameters.includes('input_images')) {
-            sourceBlobs.forEach((blob, index) => formData.append('input_images[]', blob, `canvas-reference-${index + 1}.png`));
-          } else if (capabilityParameters.includes('images') && !capabilityParameters.includes('image[]')) {
-            sourceBlobs.forEach((blob, index) => formData.append('images[]', blob, `canvas-reference-${index + 1}.png`));
-          } else {
-            sourceBlobs.forEach((blob, index) => formData.append('image[]', blob, `canvas-reference-${index + 1}.png`));
-          }
-          if (maskBlob) formData.append('mask', maskBlob, 'canvas-mask.png');
-          formData.append('model', model || 'dall-e-3');
-          formData.append('prompt', promptForApi);
-          formData.append('n', '1');
-          formData.append('size', size);
-          if (qualityParam) formData.append('quality', qualityParam);
-          if (!isGptImageModel) formData.append('response_format', 'url');
-          if (explicitFormat && formatCapabilities?.formats?.includes(effectiveFormat)) {
-            if (!formatCapabilities.parameters?.length || formatCapabilities.parameters.includes('output_format')) formData.append('output_format', effectiveFormat);
-            if (formatCapabilities.parameters?.includes('format')) formData.append('format', effectiveFormat);
-          }
-          if (!outpaint && resolutionCapability?.resolutionParameter && resolutionCapability.resolutions?.includes(requestedResolution)) formData.append(resolutionCapability.resolutionParameter, resolutionCapability.resolutionValues?.[requestedResolution] || requestedResolution);
-          for (const [key, value] of Object.entries(params.providerOptions || {})) {
-            if (!reserved.has(key) && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)) { formData.delete(key); formData.append(key, typeof value === 'string' ? value : JSON.stringify(value)); }
-          }
+          rebuildEditInit = (sizeOverride?: string, multiFieldOverride?: 'image[]' | 'images[]' | 'input_images[]') => {
+            const formData = new FormData();
+            const activeMultiField = multiFieldOverride || currentMultiImageField;
+            if (sourceBlobs.length === 1) {
+              formData.append('image', sourceBlobs[0], 'canvas-reference-1.png');
+            } else {
+              sourceBlobs.forEach((blob, index) => formData.append(activeMultiField, blob, `canvas-reference-${index + 1}.png`));
+            }
+            if (maskBlob) formData.append('mask', maskBlob, 'canvas-mask.png');
+            formData.append('model', model || 'dall-e-3');
+            formData.append('prompt', promptForApi);
+            formData.append('n', '1');
+            formData.append('size', sizeOverride || size);
+            if (qualityParam) formData.append('quality', qualityParam);
+            if (isDallEModel) formData.append('response_format', 'url');
+            if (explicitFormat && formatCapabilities?.formats?.includes(effectiveFormat)) {
+              if (!formatCapabilities.parameters?.length || formatCapabilities.parameters.includes('output_format')) formData.append('output_format', effectiveFormat);
+              if (formatCapabilities.parameters?.includes('format')) formData.append('format', effectiveFormat);
+            }
+            if (!outpaint && resolutionCapability?.resolutionParameter && resolutionCapability.resolutions?.includes(requestedResolution)) formData.append(resolutionCapability.resolutionParameter, resolutionCapability.resolutionValues?.[requestedResolution] || requestedResolution);
+            for (const [key, value] of Object.entries(params.providerOptions || {})) {
+              if (!reserved.has(key) && /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)) { formData.delete(key); formData.append(key, typeof value === 'string' ? value : JSON.stringify(value)); }
+            }
+            return { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: formData, signal };
+          };
           requestUrl = `${baseUrl}/images/edits`;
-          requestInit = { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: formData, signal };
+          requestInit = rebuildEditInit();
         } else {
           requestInit = {
             method: 'POST',
@@ -754,12 +774,18 @@ export class AIService {
           };
         }
         let response = await this.robustFetch(requestUrl, requestInit);
-        if (outpaint && (response.status === 400 || response.status === 422)) {
-          const detail = await this.readUpstreamError(response.clone());
-          if (/\b(size|dimensions?|resolution)\b|尺寸|分辨率/i.test(detail)) {
-            const form = requestInit.body as FormData;
-            form.set('size', 'auto');
-            response = await this.robustFetch(requestUrl, requestInit);
+        if (shouldUseImageEdit && rebuildEditInit && (response.status === 400 || response.status === 422)) {
+          const detail = typeof response.clone === 'function' ? await this.readUpstreamError(response.clone()) : await this.readUpstreamError(response);
+          let nextSize: string | undefined;
+          let nextField: 'image[]' | 'images[]' | undefined;
+          if (size !== 'auto' && /\b(size|dimensions?|resolution)\b|尺寸|分辨率/i.test(detail)) {
+            nextSize = 'auto';
+          }
+          if (/\b(image\[\]|images\[\]|input_images|unknown.*field|unexpected field)\b/i.test(detail)) {
+            nextField = currentMultiImageField === 'image[]' ? 'images[]' : 'image[]';
+          }
+          if (nextSize || nextField) {
+            response = await this.robustFetch(requestUrl, rebuildEditInit(nextSize, nextField));
           }
         }
 

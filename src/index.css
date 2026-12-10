@@ -935,6 +935,24 @@ body input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([c
   100% { -webkit-mask-size: 660px 660px; mask-size: 660px 660px; opacity: 0; }
 }
 .dashboard-create-card > :not(.dashboard-create-pulse) { position: relative; z-index: 1; }
+.generating-dot-sweep {
+  position: absolute;
+  inset: -70%;
+  background: linear-gradient(
+    135deg,
+    transparent 45%,
+    color-mix(in oklab, var(--ink0) 6%, transparent) 48.5%,
+    color-mix(in oklab, var(--ink0) 11%, transparent) 50%,
+    color-mix(in oklab, var(--ink0) 6%, transparent) 51.5%,
+    transparent 55%
+  );
+  animation: generating-diagonal-sweep 3.2s linear infinite;
+  will-change: transform;
+}
+@keyframes generating-diagonal-sweep {
+  0% { transform: translate3d(-45%, -45%, 0); }
+  100% { transform: translate3d(45%, 45%, 0); }
+}
 @media (max-width: 1080px) { .dashboard-content { padding-inline: 32px; } }
 @media (max-width: 760px) { .dashboard-shell { padding-inline: 16px; } .dashboard-content { padding-inline: 0; } .dashboard-project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .dashboard-project-grid { grid-template-columns: 1fr; } }
@@ -952,7 +970,7 @@ body input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([c
 .studio-node-frame--selected { outline: 1px solid var(--ink0); outline-offset: 2px; box-shadow: none !important; filter: none !important; }
 .studio-node--bare.studio-node--selected .node-image-body,
 .studio-node--bare.studio-node--selected .node-text-body { box-shadow: none !important; }
-@media (prefers-reduced-motion: reduce) { .dashboard-project-card { transition-duration: 1ms; } .dashboard-create-pulse { animation: none; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dashboard-project-card { transition-duration: 1ms; } .dashboard-create-pulse, .generating-dot-sweep { animation: none; opacity: 0; } }
 
 @media (hover: none) { .dashboard-project-card .project-card-action { opacity: 1; transform: none; } }
 .fixed.inset-0 > [role="dialog"],

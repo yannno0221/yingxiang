@@ -1132,3 +1132,11 @@ d:\image agent\
 - **节点右击交互与菜单视觉对齐**：`InfiniteCanvas.tsx` 的 `handleNodeContextMenu` 不再在单节点右击时选中节点（且在单选或右键新节点时清理单节点选中态，避免上方功能条与底部提示词输入框遮挡菜单）；`ImageNode.tsx` 与 `TextNode.tsx` 在多选态（`selectedNodeIds.length > 1`）不弹出单节点输入框；`CanvasContextMenu.tsx` 全面改用 `studio-popover` 令牌底色与毛玻璃，并增加基于真实尺寸的视口钳制。
 - **大厅项目卡毛玻璃与桌面图标尺寸**：`src/index.css` 为 `.dashboard-project-card` 增加包住缩略图与文字区的高模糊度毛玻璃底层（`blur(28px) saturate(1.18)` + `--r3` 24px 圆角），清晰分离文字与背景；`desktop/create-icon.mjs` 将 `bgMargin` 调整为 `size * 0.025`，与桌面其余应用图标尺寸一致并重新生成 8 帧 `icon.ico` / `public/icon.ico`。
 - **安装包**：1.7.4 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.4-x64-Setup.exe`，125,509,533 字节，SHA-256 `A5600DD694782C1860A47198773479B156306544D28DC444C15E487C50A230F9`。
+
+### 2026-12-10 补充：1→N 分发与云端生图保真修复、生成态点阵流光动效与 1.7.5 发布
+
+- **下游多节点分发生图与上游状态实时同步**：`src/store/canvasStore.ts` 新增 `resolveSourceNodeImage`、`resolveLiveNodeInputs` 与 `syncDownstreamConnectedNodes`，在 `triggerGeneration` 启动前按实时 `edges` 与上游节点最新产物重新解析并隔离克隆每个目标节点的 `referenceImages` / `sourceImageUrl` / `prompt`（避免连线时尚未出图、并发执行或反复切换变体导致的缺图与跨节点状态污染）；上游节点出图或切换变体后自动同步下游已连接节点；`evolveFromNode` 去除多余前缀污染，保留干净原始提示词。
+- **云端原生生成参数与 `/images/edits` 兼容修复**：`src/services/api.ts` 对照 GitHub 开源无限画布实践清理请求载荷——去除破坏模型原生理解力的 `[Use the supplied reference image ...]` 注入；当 `aspectRatio === 'auto'` 且无提示词覆写时在图编辑与 GPT-Image 系列下传 `size: 'auto'`，避免强压 `1:1` 裁切；不再向未声明能力的第三方/中转模型（Gemini / Seedream / FLUX 等）强行注入 `quality: 'hd'` 或 `response_format: 'url'`；支持全部 `/images/edits` 请求在 400/422 尺寸/字段拒收时重建干净 `FormData` 自动降级为 `size=auto` 或 `images[]`/`image[]` 重试；外部 HTTP 图片拉取改走 `robustFetch` 避免浏览器 CORS 阻断。
+- **生成中点阵 BrandMark 与 -45° 线性流光特效**：新增 `src/components/canvas/GeneratingDotMatrix.tsx` 并在 `src/components/canvas/ImageNode.tsx` 与 `src/index.css` 接入——节点生成态卡片中心展示由 `BrandMark` 轮廓构成的高亮单色点阵，`-45deg` 线性光束循环斜向扫过点阵并兼顾双主题对比度，鼠标悬停时周围点阵向指针方向温和磁吸聚焦，并将状态文案与进度条精简收敛至底部 HUD（同时支持 `prefers-reduced-motion: reduce`）。
+- **测试与构建**：Vitest 串行全量 **86 文件 / 557 项全部通过**（含 `cloudApiPipeline.test.ts`、`multiReferenceBlender.test.ts` 与 `generatingDotMatrix.test.tsx`）；`tsc --noEmit`、`vite build`（1763 modules）与 `desktop/build.mjs` 全部 0 报错通过。
+- **安装包**：1.7.5 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.5-x64-Setup.exe`，125,511,973 字节，SHA-256 `8B4C641AB2DE461249C826069773C8611A0721ECAAF4D9705FB86382FBB1BACC`；未签名，运行安装前注意手动放行 SmartScreen。

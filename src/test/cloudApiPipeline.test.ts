@@ -60,7 +60,9 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     const body = fetchMock.mock.calls[0][1].body as FormData;
     expect(body.getAll('input_images[]')).toHaveLength(2);
     expect(body.getAll('image')).toHaveLength(0);
-    expect(body.get('prompt')).toContain('image 1 (图一), image 2 (图二)');
+    expect(body.get('prompt')).toBe('Keep the subject from image one and the lighting from image two');
+    expect(body.get('response_format')).toBeNull();
+    expect(body.get('quality')).toBe('high');
     expect(result.imageUrl).toBe('https://example.test/blended.png');
   });
 
@@ -77,7 +79,7 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     }, { apiKey: 'key', baseUrl: 'https://api.openai.com/v1' });
     const body = fetchMock.mock.calls[0][1].body as FormData;
     expect(body.getAll('image[]')).toHaveLength(2);
-    expect(body.get('prompt')).toContain('image 1 (图一), image 2 (图二)');
+    expect(body.get('prompt')).toBe('Use image one for the object and image two for the scene');
   });
   it('sends image[] for relay multi-image models and rejects legacy dall-e multi-image edits', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: [{ url: 'https://example.test/relay-edit.png' }] }) });
@@ -104,6 +106,43 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
       ],
     }, { apiKey: 'key', baseUrl: 'https://api.example.test/v1' })).rejects.toThrow(/不支持多图参考编辑/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps prompts clean and falls back to size=auto on 400 dimension rejections during /images/edits', async () => {
+    const errPayload = JSON.stringify({ error: { message: 'Unsupported size parameter for this model' } });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        statusText: 'Bad Request',
+        text: async () => errPayload,
+        clone: () => ({ ok: false, status: 400, text: async () => errPayload }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [{ url: 'https://example.test/retry-ok.png' }] }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValue(new Blob(['img']));
+
+    const result = await AIService.generateImage({
+      prompt: 'Minimal architectural poster',
+      aspectRatio: '16:9',
+      quality: 'high',
+      outputFormat: 'auto',
+      model: 'gemini-3.1-flash-image-preview',
+      sourceImageUrl: 'data:image/png;base64,b25l',
+    }, { apiKey: 'key', baseUrl: 'https://api.example.test/v1' });
+
+    expect(result.imageUrl).toBe('https://example.test/retry-ok.png');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstBody = fetchMock.mock.calls[0][1].body as FormData;
+    const retryBody = fetchMock.mock.calls[1][1].body as FormData;
+    expect(firstBody.get('prompt')).toBe('Minimal architectural poster');
+    expect(firstBody.get('response_format')).toBeNull();
+    expect(firstBody.get('quality')).toBeNull();
+    expect(retryBody.get('size')).toBe('auto');
   });
 
   describe('testImageApiConnection', () => {

@@ -26,6 +26,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { BrandMark } from '../common/BrandMark';
+import { GeneratingDotMatrix } from './GeneratingDotMatrix';
 import { CanvasNodeData, AspectRatio, Quality, ImageFormat, ImageResolution } from '../../types';
 import { enabledModelChoices, findModelChoice } from '../../services/modelProviders';
 import { ModelOptions } from './ModelOptions';
@@ -1016,14 +1017,14 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               ) : nodeData.status === 'generating' ? (
             <div
               style={{ height: nodeHeight }}
-              className="node-image-body w-full rounded-lg bg-[var(--color-paper-3)] border border-[var(--rule0)] flex flex-col items-center justify-center p-6 gap-3"
+              className="node-image-body relative w-full rounded-lg bg-[var(--color-paper-3)] border border-[var(--rule0)] flex flex-col items-center justify-end p-4 overflow-hidden"
             >
-              <div className="w-8 h-8 rounded-full border-2 border-[var(--color-rule)] border-t-white animate-spin" />
-              <div className="text-center space-y-1 px-4">
-                <p className="text-[13px] text-[var(--color-ink-2)] font-semibold">
+              <GeneratingDotMatrix progress={nodeData.progress || 30} />
+              <div className="relative z-10 pointer-events-none w-full max-w-[240px] rounded-md px-3 py-1.5 bg-[var(--surf1)]/80 backdrop-blur-sm border border-[var(--rule0)] text-center space-y-1.5">
+                <p className="text-[12px] text-[var(--color-ink-2)] font-medium truncate">
                   {nodeData.statusText || `深度扩散渲染中... ${nodeData.progress || 30}%`}
                 </p>
-                <div className="w-40 h-1 bg-[var(--color-paper-2)] rounded-full overflow-hidden mx-auto">
+                <div className="w-full h-1 bg-[var(--color-paper-2)] rounded-full overflow-hidden">
                   <div
                     className="h-full w-full origin-left bg-[var(--color-accent)] transition-transform duration-300"
                     style={{ transform: `scaleX(${Math.max(0, Math.min(100, nodeData.progress || 30)) / 100})` }}

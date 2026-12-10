@@ -227,6 +227,132 @@ const nextNodeTitle = (nodes: Array<any>, prefix: string): string => {
   while (used.has(prefix + ' ' + index)) index += 1;
   return prefix + ' ' + index;
 };
+const resolveSourceNodeImage = (sourceNode: Node<any> | undefined): string => {
+  if (!sourceNode) return '';
+  return String(
+    sourceNode.data?.resultImageUrl ||
+    sourceNode.data?.sketchDataUrl ||
+    sourceNode.data?.annotationPreviewUrl ||
+    sourceNode.data?.params?.sourceImageUrl ||
+    ''
+  );
+};
+
+const resolveLiveNodeInputs = (nodes: Node<any>[], edges: Edge[], targetNode: Node<any>) => {
+  const incomingEdges = edges.filter((edge) => edge.target === targetNode.id);
+  const existingRefs: ReferenceImageItem[] = Array.isArray(targetNode.data?.params?.referenceImages)
+    ? targetNode.data.params.referenceImages.map((ref: ReferenceImageItem) => ({ ...ref }))
+    : (targetNode.data?.params?.sourceImageUrl ? [{
+        id: `ref_${targetNode.data.parentId || 'upstream'}`,
+        sourceNodeId: targetNode.data.parentId || '',
+        imageUrl: targetNode.data.params.sourceImageUrl,
+        role: 'style' as ReferenceConditionType,
+        weight: 1,
+        order: 1,
+        title: '主参考源',
+      }] : []);
+
+  let resolvedPrompt = String(targetNode.data?.params?.prompt || '');
+
+  for (const edge of incomingEdges) {
+    const sourceNode = nodes.find((n) => n.id === edge.source);
+    if (!sourceNode || sourceNode.type === 'stickyNoteNode') continue;
+
+    if (sourceNode.type === 'textNode') {
+      const upstreamPrompt = String((sourceNode.data as any)?.extractedPrompt || (sourceNode.data as any)?.prompt || '').trim();
+      if (!resolvedPrompt.trim() && upstreamPrompt) {
+        resolvedPrompt = upstreamPrompt;
+      }
+      continue;
+    }
+
+    const liveUrl = resolveSourceNodeImage(sourceNode);
+    const existingIndex = existingRefs.findIndex(
+      (ref) => ref.sourceNodeId === sourceNode.id || ref.id === `ref_${sourceNode.id}`
+    );
+    if (existingIndex >= 0) {
+      existingRefs[existingIndex] = {
+        ...existingRefs[existingIndex],
+        imageUrl: liveUrl || existingRefs[existingIndex].imageUrl,
+        title: sourceNode.data?.title || existingRefs[existingIndex].title,
+      };
+    } else if (liveUrl) {
+      existingRefs.push({
+        id: `ref_${sourceNode.id}`,
+        sourceNodeId: sourceNode.id,
+        imageUrl: liveUrl,
+        role: sourceNode.type === 'sketchNode' ? 'composition' : 'style',
+        weight: 1,
+        order: existingRefs.length + 1,
+        title: sourceNode.data?.title || `参考源 #${existingRefs.length + 1}`,
+      });
+    }
+  }
+
+  const normalizedRefs = existingRefs
+    .filter((ref) => Boolean(ref.imageUrl))
+    .map((ref, index) => ({ ...ref, order: index + 1 }));
+
+  return {
+    prompt: resolvedPrompt,
+    referenceImages: normalizedRefs.length > 0 ? normalizedRefs : existingRefs,
+    sourceImageUrl: targetNode.data?.annotationSourceImageUrl || normalizedRefs[0]?.imageUrl || targetNode.data?.params?.sourceImageUrl,
+  };
+};
+
+const syncDownstreamConnectedNodes = (nodes: Node<any>[], edges: Edge[], sourceNodeId: string): Node<any>[] => {
+  const sourceNode = nodes.find((n) => n.id === sourceNodeId);
+  const liveUrl = resolveSourceNodeImage(sourceNode);
+  if (!sourceNode || !liveUrl) return nodes;
+
+  const targetIds = new Set(edges.filter((edge) => edge.source === sourceNodeId).map((edge) => edge.target));
+  if (targetIds.size === 0) return nodes;
+
+  return nodes.map((node) => {
+    if (!targetIds.has(node.id) || node.data?.status === 'generating') return node;
+    if (node.type === 'textNode') {
+      const existingInputs: Array<{ id: string; sourceNodeId: string; imageUrl: string; title?: string }> = Array.isArray((node.data as any)?.inputImages)
+        ? (node.data as any).inputImages.map((item: any) => ({ ...item }))
+        : ((node.data as any)?.inputImageUrl
+          ? [{
+              id: `ref_${(node.data as any).parentId || 'upstream'}`,
+              sourceNodeId: (node.data as any).parentId || '',
+              imageUrl: (node.data as any).inputImageUrl,
+              title: '上游图片',
+            }]
+          : []);
+      const idx = existingInputs.findIndex((item) => item.sourceNodeId === sourceNodeId || item.id === `ref_${sourceNodeId}`);
+      const nextTitle = String(sourceNode.data?.title || `图片 ${existingInputs.length + 1}`);
+      if (idx >= 0) {
+        existingInputs[idx] = { ...existingInputs[idx], imageUrl: liveUrl, title: nextTitle };
+      } else {
+        existingInputs.push({ id: `ref_${sourceNodeId}`, sourceNodeId, imageUrl: liveUrl, title: nextTitle });
+      }
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          inputImages: existingInputs,
+          inputImageUrl: existingInputs[0]?.imageUrl || liveUrl,
+        },
+      };
+    }
+
+    const resolved = resolveLiveNodeInputs(nodes, edges, node);
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        params: {
+          ...node.data.params,
+          sourceImageUrl: resolved.sourceImageUrl,
+          referenceImages: resolved.referenceImages,
+        },
+      },
+    };
+  });
+};
+
 const createEntityId = (prefix: string): string => {
   entitySequence = (entitySequence + 1) % 0xffffff;
   const random = Math.random().toString(36).slice(2, 8);
@@ -549,7 +675,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         '';
 
       const existingRefs: ReferenceImageItem[] = targetNode?.data?.params?.referenceImages
-        ? [...targetNode.data.params.referenceImages]
+        ? targetNode.data.params.referenceImages.map((ref: ReferenceImageItem) => ({ ...ref }))
         : (targetNode?.data?.params?.sourceImageUrl ? [{
             id: `ref_${targetNode.data.parentId || 'upstream'}`,
             sourceNodeId: targetNode.data.parentId || '',
@@ -565,7 +691,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       if (isSketch) newRole = 'composition';
 
       if (existingIndex >= 0) {
-        if (refImgUrl) existingRefs[existingIndex].imageUrl = refImgUrl;
+        if (refImgUrl) {
+          existingRefs[existingIndex] = {
+            ...existingRefs[existingIndex],
+            imageUrl: refImgUrl,
+            title: sourceNode?.data?.title || existingRefs[existingIndex].title,
+          };
+        }
       } else if (refImgUrl) {
         existingRefs.push({
           id: `ref_${connection.source}`,
@@ -1194,15 +1326,15 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
     const isTextSource = sourceNode.type === 'textNode';
     const isSketchSource = sourceNode.type === 'sketchNode';
+    const rawSourcePrompt = String(sourceNode.data.params?.prompt || '').trim();
+    const cleanSourcePrompt = /^Imported:/i.test(rawSourcePrompt) ? '' : rawSourcePrompt;
     const childPrompt =
       prompt ||
       (isTextSource
         ? (sourceNode.data.extractedPrompt || sourceNode.data.prompt || '')
         : isSketchSource
         ? ''
-        : sourceNode.data.params?.prompt
-        ? `基于原图演化: ${sourceNode.data.params.prompt}`
-        : '');
+        : cleanSourcePrompt);
     const sourceImage = isTextSource
       ? undefined
       : isSketchSource
@@ -1630,9 +1762,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       (n) => state.selectedNodeIds.includes(n.id) && (n.data.status === 'idle' || n.data.status === 'error')
     );
 
-    for (const node of idleNodes) {
-      get().triggerGeneration(node.id);
-    }
+    await Promise.allSettled(idleNodes.map((node) => get().triggerGeneration(node.id)));
   },
 
   batchDownload: async () => {
@@ -2336,9 +2466,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   triggerGeneration: async (nodeId) => {
-    const node = get().nodes.find((n) => n.id === nodeId);
+    const initialState = get();
+    const node = initialState.nodes.find((n) => n.id === nodeId);
     if (!node || generationTasks.has(nodeId)) return;
 
+    const resolvedInputs = resolveLiveNodeInputs(initialState.nodes, initialState.edges, node);
     const controller = new AbortController();
     generationTasks.set(nodeId, { controller, previousStatus: node.data.status, previousError: node.data.error });
     const settings = useSettingsStore.getState();
@@ -2348,17 +2480,26 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       progress: 10,
       statusText: '正在解析构图与模型参数...',
       error: undefined,
+      params: {
+        ...node.data.params,
+        prompt: resolvedInputs.prompt,
+        sourceImageUrl: resolvedInputs.sourceImageUrl,
+        referenceImages: resolvedInputs.referenceImages,
+      },
     }, false);
 
     try {
-      const engineMode = node.data.params.engineMode || settings.engineMode;
+      const latestNode = get().nodes.find((n) => n.id === nodeId) || node;
+      const engineMode = latestNode.data.params.engineMode || settings.engineMode;
       const isLocalComfy = engineMode === 'local' && (settings.localEngineType || 'comfyui') === 'comfyui';
-      const route = isLocalComfy ? undefined : resolveModelRoute(settings, 'image', node.data.params.model, node.data.params.modelProviderId);
+      const route = isLocalComfy ? undefined : resolveModelRoute(settings, 'image', latestNode.data.params.model, latestNode.data.params.modelProviderId);
       const effectiveParams = {
-        ...node.data.params,
-        model: route?.model || node.data.params.model || settings.imageModel || settings.defaultModel || 'dall-e-3',
-        sourceImageUrl: node.data.annotationSourceImageUrl || node.data.params.sourceImageUrl,
-        maskDataUrl: node.data.annotationMaskDataUrl || node.data.params.maskDataUrl,
+        ...latestNode.data.params,
+        prompt: resolvedInputs.prompt,
+        model: route?.model || latestNode.data.params.model || settings.imageModel || settings.defaultModel || 'dall-e-3',
+        sourceImageUrl: latestNode.data.annotationSourceImageUrl || resolvedInputs.sourceImageUrl,
+        referenceImages: latestNode.data.annotationMaskDataUrl ? [] : resolvedInputs.referenceImages,
+        maskDataUrl: latestNode.data.annotationMaskDataUrl || latestNode.data.params.maskDataUrl,
       };
       const result = await AIService.generateImage(
         effectiveParams,
@@ -2425,6 +2566,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         activeVariationIndex: existingVariations.length - 1,
       });
       if (savedImage?.absolutePath) get().updateNodeData(nodeId, { localPath: savedImage.absolutePath });
+      set((state) => ({
+        nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
+      }));
 
       const activeProject = useProjectStore.getState().activeProject;
       if (activeProject) {
@@ -2453,6 +2597,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       resultPrompt: targetVar.prompt || node.data.resultPrompt || node.data.params.prompt,
       activeVariationIndex: index,
     });
+    set((state) => ({
+      nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
+    }));
     get().triggerAutoSave();
   },
 

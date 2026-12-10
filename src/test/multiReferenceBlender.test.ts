@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useCanvasStore } from '../store/canvasStore';
 import { ComfyUIService } from '../services/comfyuiService';
 import { AIService } from '../services/api';
+import { ImageCacheService } from '../services/imageCache';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { BUILTIN_WORKFLOW_MACROS, instantiateWorkflowMacro } from '../services/macroPresets';
 
 describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
@@ -207,5 +209,65 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
     expect(res.imageUrl).toBeDefined();
     expect(res.revisedPrompt).toContain('Blended from 2 references');
     expect(progressLogs.some((l) => l.includes('多源条件融合'))).toBe(true);
+  });
+
+  it('syncs and generates cleanly when one upstream node fans out to multiple downstream nodes', async () => {
+    const store = useCanvasStore.getState();
+    const upstreamId = store.addNode({ title: 'Upstream Source', prompt: 'Clean studio camera' });
+    const downstreamA = store.addNode({ title: 'Downstream A', prompt: 'Variant in daylight' });
+    const downstreamB = store.addNode({ title: 'Downstream B', prompt: 'Variant at dusk' });
+
+    // Wire A -> B and A -> C before upstream finishes generating
+    store.onConnect({ source: upstreamId, target: downstreamA, sourceHandle: 'source', targetHandle: 'target' });
+    store.onConnect({ source: upstreamId, target: downstreamB, sourceHandle: 'source', targetHandle: 'target' });
+
+    const cacheSpy = vi.spyOn(ImageCacheService, 'cacheImage').mockImplementation(async (_key, url) => url);
+    const nativeSpy = vi.spyOn(NativeBackendBridge, 'saveImageToDisk').mockResolvedValue(null);
+    const genSpy = vi.spyOn(AIService, 'generateImage').mockImplementation(async (params) => ({
+      imageUrl: `data:image/png;base64,${Buffer.from(params.prompt).toString('base64')}`,
+      effectiveRatio: '1:1',
+      effectiveQuality: 'high',
+      effectiveFormat: 'png',
+      effectiveResolution: '1K',
+      format: 'png',
+      promptOverrides: {},
+    }));
+
+    try {
+      // 1. Generate upstream first
+      await useCanvasStore.getState().triggerGeneration(upstreamId);
+      const finishedUpstream = useCanvasStore.getState().nodes.find((n) => n.id === upstreamId)!;
+      const upstreamUrl = finishedUpstream.data.resultImageUrl!;
+      expect(upstreamUrl).toBeTruthy();
+
+      // Downstream nodes should immediately receive the synced upstream image
+      const syncedA = useCanvasStore.getState().nodes.find((n) => n.id === downstreamA)!;
+      const syncedB = useCanvasStore.getState().nodes.find((n) => n.id === downstreamB)!;
+      expect(syncedA.data.params.sourceImageUrl).toBe(upstreamUrl);
+      expect(syncedB.data.params.sourceImageUrl).toBe(upstreamUrl);
+
+      // 2. Generate both downstream branches concurrently
+      await Promise.all([
+        useCanvasStore.getState().triggerGeneration(downstreamA),
+        useCanvasStore.getState().triggerGeneration(downstreamB),
+      ]);
+
+      const finalA = useCanvasStore.getState().nodes.find((n) => n.id === downstreamA)!;
+      const finalB = useCanvasStore.getState().nodes.find((n) => n.id === downstreamB)!;
+      expect(finalA.data.status).toBe('success');
+      expect(finalB.data.status).toBe('success');
+      expect(finalA.data.params.referenceImages?.[0]?.imageUrl).toBe(upstreamUrl);
+      expect(finalB.data.params.referenceImages?.[0]?.imageUrl).toBe(upstreamUrl);
+      expect(genSpy).toHaveBeenCalledTimes(3);
+
+      // Evolving downstream preserves clean prompt without boilerplate prefix
+      const evolvedId = useCanvasStore.getState().evolveFromNode(downstreamA);
+      const evolvedNode = useCanvasStore.getState().nodes.find((n) => n.id === evolvedId)!;
+      expect(evolvedNode.data.params.prompt).toBe('Variant in daylight');
+    } finally {
+      genSpy.mockRestore();
+      cacheSpy.mockRestore();
+      nativeSpy.mockRestore();
+    }
   });
 });
