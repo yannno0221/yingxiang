@@ -30,7 +30,7 @@ import { useCanvasStore } from '../../store/canvasStore';
 import { db } from '../../db';
 import { ImageCacheService } from '../../services/imageCache';
 import { NativeBackendBridge } from '../../services/nativeBackendBridge';
-import { HISTORY_GALLERY_DRAG_TYPE, parseHistoryGalleryDragPayload } from '../../services/historyGallery';
+import { BATCH_IMAGE_DRAG_TYPE, HISTORY_GALLERY_DRAG_TYPE, parseBatchImageDragPayload, parseHistoryGalleryDragPayload } from '../../services/historyGallery';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useToast } from '../common/Toast';
@@ -812,6 +812,23 @@ const CanvasInner: React.FC = () => {
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
+    const batchDrag = parseBatchImageDragPayload(e.dataTransfer.getData(BATCH_IMAGE_DRAG_TYPE));
+    if (batchDrag) {
+      const dropTargetEl = e.target as HTMLElement | null;
+      if (dropTargetEl?.closest?.(`.react-flow__node[data-id="${batchDrag.sourceNodeId}"]`)) {
+        return;
+      }
+      const position = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      const createdId = useCanvasStore.getState().extractBatchImageToNode(
+        batchDrag.sourceNodeId,
+        batchDrag.batchIndex,
+        { x: position.x - 190, y: position.y - 160 }
+      );
+      if (createdId) {
+        toast('已从多图节点拆出独立图片节点', 'success');
+      }
+      return;
+    }
     const historyAsset = parseHistoryGalleryDragPayload(e.dataTransfer.getData(HISTORY_GALLERY_DRAG_TYPE));
     if (historyAsset) {
       const position = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });

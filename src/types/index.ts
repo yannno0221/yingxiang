@@ -56,6 +56,7 @@ export interface ImageGenerationParams {
   outpaintMultiplier?: number;
   /** Saved projects may still contain the earlier scale field. */
   outpaintScale?: '1.25x' | '1.5x' | '2x' | '16:9' | '9:16';
+  batchSize?: 1 | 2 | 3 | 4;
 }
 
 export type FrameThemeColor = 'indigo' | 'purple' | 'emerald' | 'amber' | 'rose' | 'slate' | 'cyan';
@@ -141,6 +142,15 @@ export interface CanvasFrameData extends Record<string, unknown> {
   [key: string]: unknown;
 }
 
+export interface BatchImageItem {
+  id: string;
+  imageUrl: string;
+  prompt?: string;
+  createdAt: number;
+  aspectRatio?: AspectRatio;
+  localPath?: string;
+}
+
 export interface ImageVariation {
   id: string;
   imageUrl: string;
@@ -188,6 +198,9 @@ export interface CanvasNodeData extends Record<string, unknown> {
   frameId?: string; // Belonging frame ID
   variations?: ImageVariation[];
   activeVariationIndex?: number;
+  batchImages?: BatchImageItem[];
+  activeBatchIndex?: number;
+  isBatchExpanded?: boolean;
   isFavorite?: boolean;
   isWinner?: boolean;
   mediaType?: 'image' | 'video';

@@ -240,9 +240,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           if ((current.params?.referenceImages || []).some((reference: any, referenceIndex: number) => reference.imageUrl !== previousRefs[referenceIndex]?.imageUrl)) return true;
           const previousVariations = previous.variations || [];
           const currentVariations = current.variations || [];
-          return currentVariations.some((variation: any, variationIndex: number) =>
+          const variationsChanged = currentVariations.some((variation: any, variationIndex: number) =>
             variation.imageUrl !== previousVariations[variationIndex]?.imageUrl,
           );
+          if (variationsChanged) return true;
+          const previousBatch = previous.batchImages || [];
+          return (current.batchImages || []).some((item: any, batchIndex: number) => item.imageUrl !== previousBatch[batchIndex]?.imageUrl);
         });
         let thumbnailUrl = storedProject.thumbnailUrl;
         if (storedProject.thumbnailSource === 'auto' && (thumbnailUrl?.startsWith('data:image/') || isWebImageAssetRef(thumbnailUrl))) {

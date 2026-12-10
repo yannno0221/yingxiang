@@ -16,6 +16,7 @@ import {
   LayoutGrid,
   Trophy,
   Maximize2,
+  Minimize2,
   X,
   Square,
   Eraser,
@@ -39,6 +40,7 @@ import { translateImagePrompt, type TranslationLanguage } from '../../services/p
 import { AIService } from '../../services/api';
 import { PlaceholderGenerator } from '../../services/placeholderGenerator';
 import { ImageCacheService } from '../../services/imageCache';
+import { BATCH_IMAGE_DRAG_TYPE } from '../../services/historyGallery';
 import { MotionModal } from './MotionModal';
 import { PromptMatrixService } from '../../services/promptMatrix';
 import { MatrixModal } from './MatrixModal';
@@ -548,6 +550,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const activeAnnotationNodeId = useCanvasStore((s) => s.activeAnnotationNodeId);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const switchNodeVariation = useCanvasStore((s) => s.switchNodeVariation);
+  const toggleBatchExpanded = useCanvasStore((s) => s.toggleBatchExpanded);
+  const selectBatchImage = useCanvasStore((s) => s.selectBatchImage);
   const toggleNodeFavorite = useCanvasStore((s) => s.toggleNodeFavorite);
   const branchFromVariation = useCanvasStore((s) => s.branchFromVariation);
   const removeReferenceImage = useCanvasStore((s) => s.removeReferenceImage);
@@ -711,6 +715,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const handleQualityChange = (quality: Quality) => updateParams(id, { quality });
   const handleResolutionChange = (resolution: ImageResolution) => updateParams(id, { resolution });
   const handleFormatChange = (format: string) => updateParams(id, { outputFormat: format as ImageFormat | 'auto' });
+  const handleBatchSizeChange = (batchSize: 1 | 2 | 3 | 4) => updateParams(id, { batchSize });
 
   const handleGenerate = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -738,6 +743,32 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     () => computeImageNodeSize(displayRatio, imageSize),
     [displayRatio, imageSize]
   );
+
+  const batchSize = (nodeData.params.batchSize && [1, 2, 3, 4].includes(nodeData.params.batchSize)
+    ? nodeData.params.batchSize
+    : 1) as 1 | 2 | 3 | 4;
+  const batchImages = Array.isArray(nodeData.batchImages) && nodeData.batchImages.length > 1
+    ? nodeData.batchImages
+    : null;
+  const activeBatchIndex = batchImages
+    ? Math.max(0, Math.min(batchImages.length - 1, nodeData.activeBatchIndex ?? 0))
+    : 0;
+  const isBatchExpanded = Boolean(batchImages && nodeData.isBatchExpanded);
+  const expandedColumns = batchImages ? (batchImages.length === 3 ? 3 : 2) : 1;
+  const activeNodeWidth = isBatchExpanded && batchImages
+    ? (batchImages.length === 3
+        ? Math.max(660, Math.min(920, Math.round(nodeWidth * 1.9)))
+        : Math.max(520, Math.min(760, Math.round(nodeWidth * 1.45))))
+    : nodeWidth;
+  const expandedTileHeight = isBatchExpanded && batchImages
+    ? Math.max(
+        150,
+        Math.round(
+          ((activeNodeWidth - (expandedColumns - 1) * 10 - 20) / expandedColumns) *
+            (nodeHeight / Math.max(1, nodeWidth))
+        )
+      )
+    : nodeHeight;
 
   const ratioLabel = displayRatio === 'auto'
     ? (imageSize ? `${imageSize.width}×${imageSize.height}` : 'AUTO')
@@ -774,13 +805,22 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     if (observer && composerRef.current) observer.observe(composerRef.current);
     window.addEventListener('resize', place);
     return () => { observer?.disconnect(); window.removeEventListener('resize', place); };
-  }, [selected, viewport.x, viewport.y, viewport.zoom, nodeData.status, nodeData.resultImageUrl, nodeData.params?.outputFormat, nodeData.params?.aspectRatio]);
+  }, [selected, viewport.x, viewport.y, viewport.zoom, nodeData.status, nodeData.resultImageUrl, nodeData.params?.outputFormat, nodeData.params?.aspectRatio, isBatchExpanded, batchImages?.length]);
+
+  useEffect(() => {
+    if (!batchImages) return;
+    if (isBatchExpanded && nodeData.width !== activeNodeWidth) {
+      useCanvasStore.getState().updateNodeData(id, { width: activeNodeWidth }, false);
+    } else if (!isBatchExpanded && nodeData.width !== nodeWidth) {
+      useCanvasStore.getState().updateNodeData(id, { width: nodeWidth }, false);
+    }
+  }, [id, batchImages, isBatchExpanded, activeNodeWidth, nodeWidth, nodeData.width]);
 
   return (
     <div
       ref={nodeRootRef}
       className={`group relative select-none overflow-visible font-sans studio-node--bare ${selected ? 'studio-node--selected' : ''}`}
-      style={{ width: nodeWidth }}
+      style={{ width: activeNodeWidth }}
     >
       {/* Upstream Connector (Target Handle) */}
       <Handle
@@ -866,7 +906,141 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         <div className="order-1">
           {(nodeData.status === 'success' && (nodeData.resultImageUrl || nodeData.resultVideoUrl)) ||
           (nodeData.status === 'idle' && nodeData.annotationPreviewUrl) ? (
-            <div className="node-image-body relative rounded-lg overflow-hidden border border-[var(--color-rule)] group/img bg-[var(--color-paper-3)]">
+            batchImages && isBatchExpanded ? (
+              <div
+                data-testid="batch-expanded-grid"
+                className="node-image-body relative rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5"
+              >
+                <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+                  <span className="truncate text-[11.5px] font-medium text-[var(--color-muted)]">
+                    {batchImages.length} 张生成结果 · 点击选中，拖拽可拆出独立节点
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="batch-collapse-button"
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleBatchExpanded(id, false);
+                    }}
+                    aria-label="收起多图"
+                    title="叠起为卡片堆"
+                    className="nodrag nopan inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--r1)] border border-[var(--rule1)] bg-[var(--surf2)] px-2 text-[12px] font-semibold text-[var(--ink0)] transition-colors hover:bg-[var(--ink0)] hover:text-[var(--invert-ink)]"
+                  >
+                    <Minimize2 className="h-3.5 w-3.5" />
+                    <span>收起</span>
+                  </button>
+                </div>
+
+                <div
+                  data-columns={expandedColumns}
+                  className="grid gap-2.5"
+                  style={{ gridTemplateColumns: `repeat(${expandedColumns}, minmax(0, 1fr))` }}
+                >
+                  {batchImages.map((item, idx) => {
+                    const isTileSelected = idx === activeBatchIndex;
+                    return (
+                      <div
+                        key={item.id || idx}
+                        data-testid={`batch-grid-item-${idx}`}
+                        draggable
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          selectBatchImage(id, idx);
+                        }}
+                        onDragStart={(event) => {
+                          event.stopPropagation();
+                          event.dataTransfer.effectAllowed = 'copy';
+                          try {
+                            event.dataTransfer.setData(
+                              BATCH_IMAGE_DRAG_TYPE,
+                              JSON.stringify({
+                                sourceNodeId: id,
+                                batchIndex: idx,
+                                imageUrl: item.imageUrl,
+                                prompt: item.prompt,
+                              })
+                            );
+                          } catch {}
+                        }}
+                        title="点击选中为主图，拖拽到画布空白处可生成独立新节点"
+                        className={`nodrag group/tile relative overflow-hidden rounded-[var(--r1)] border transition-all cursor-grab active:cursor-grabbing bg-[var(--ph)] ${
+                          isTileSelected
+                            ? 'border-[var(--ink0)] ring-1 ring-[var(--ink0)]'
+                            : 'border-[var(--rule0)] hover:border-[var(--rule1)]'
+                        }`}
+                      >
+                        <CanvasImage
+                          src={item.imageUrl}
+                          alt={item.prompt || `${nodeData.title} #${idx + 1}`}
+                          draggable={false}
+                          loading="lazy"
+                          decoding="async"
+                          style={{ height: expandedTileHeight }}
+                          className={`block w-full pointer-events-none select-none ${
+                            displayRatio === 'auto' ? 'object-contain' : 'object-cover'
+                          }`}
+                        />
+                        <span
+                          className={`pointer-events-none absolute left-1.5 top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded px-1.5 text-[11px] font-semibold ${
+                            isTileSelected
+                              ? 'bg-[var(--ink0)] text-[var(--invert-ink)]'
+                              : 'bg-black/75 text-white'
+                          }`}
+                        >
+                          #{idx + 1}
+                        </span>
+                        <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[10.5px] font-medium text-white opacity-0 transition-opacity group-hover/tile:opacity-100">
+                          拖出新建节点
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+            <div className={`relative ${batchImages ? 'overflow-visible' : ''}`}>
+              {batchImages &&
+                (() => {
+                  const orderedDeckIndices = [
+                    activeBatchIndex,
+                    ...batchImages.map((_, idx) => idx).filter((idx) => idx !== activeBatchIndex),
+                  ];
+                  return orderedDeckIndices.slice(1).reverse().map((batchIdx, reverseIdx, arr) => {
+                    const stackLevel = arr.length - reverseIdx;
+                    const item = batchImages[batchIdx];
+                    const rotateDeg = stackLevel * 3;
+                    return (
+                      <div
+                        key={item.id || batchIdx}
+                        aria-hidden="true"
+                        data-testid={`batch-stack-card-${stackLevel}`}
+                        data-stack-angle={rotateDeg}
+                        style={{
+                          height: nodeHeight,
+                          zIndex: 10 - stackLevel,
+                          transformOrigin: '18% 88%',
+                          transform: `translate(${stackLevel * 5}px, ${stackLevel * 2}px) rotate(${rotateDeg}deg)`,
+                        }}
+                        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[var(--r2)] border border-[var(--rule1)] bg-[var(--color-paper-3)] shadow-[0_6px_18px_rgba(0,0,0,0.34)]"
+                      >
+                        <CanvasImage
+                          src={item.imageUrl}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          style={{ height: nodeHeight }}
+                          className={`block w-full ${displayRatio === 'auto' ? 'object-contain' : 'object-cover'}`}
+                        />
+                      </div>
+                    );
+                  });
+                })()}
+            <div
+              data-testid={batchImages ? 'batch-stack-front' : undefined}
+              className="node-image-body relative z-10 rounded-lg overflow-hidden border border-[var(--color-rule)] group/img bg-[var(--color-paper-3)]"
+            >
               {nodeData.mediaType === 'video' && nodeData.resultVideoUrl ? (
                 <div className="relative w-full overflow-hidden flex items-center justify-center">
                   <video
@@ -941,13 +1115,32 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                       setImageSize(natural);
                       const unified = computeImageNodeSize(displayRatio, natural);
                       const storedHeight = unified.height + 48;
-                      if (unified.width !== nodeData.width || storedHeight !== nodeData.height) {
+                      if (!isBatchExpanded && (unified.width !== nodeData.width || storedHeight !== nodeData.height)) {
                         useCanvasStore.getState().updateNodeData(id, { width: unified.width, height: storedHeight });
                       }
                     }
                   }}
                   onError={handleImageLoadError}
                 />
+              )}
+
+              {/* Top-Right Expand Deck Badge for Multi-Image Results */}
+              {batchImages && (
+                <button
+                  type="button"
+                  data-testid="batch-expand-button"
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleBatchExpanded(id, true);
+                  }}
+                  aria-label={`展开 ${batchImages.length} 张图片`}
+                  title={`展开查看全部 ${batchImages.length} 张图片`}
+                  className="nodrag nopan absolute right-2.5 top-2.5 z-20 inline-flex h-8 items-center gap-1.5 rounded-[var(--r1)] border border-white/15 bg-black/80 px-2.5 text-[13px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black hover:border-white/35 focus-visible:outline-2 focus-visible:outline-white"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  <span>{batchImages.length}张</span>
+                </button>
               )}
 
               {/* Favorite Star Button */}
@@ -974,8 +1167,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 </div>
               )}
 
-              {/* Variations / History Iterations Carousel */}
-              {nodeData.variations && nodeData.variations.length > 1 && (
+              {/* Variations / History Iterations Carousel (hidden in stacked multi-image deck mode) */}
+              {!batchImages && nodeData.variations && nodeData.variations.length > 1 && (
                 <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-[var(--color-paper)]/95 border border-[var(--color-rule)] text-[12px] font-semibold text-[var(--color-ink-2)] flex items-center gap-1.5 shadow-lg">
                   <button
                     disabled={activeVarIndex <= 0}
@@ -1017,6 +1210,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 </div>
               )}
             </div>
+            </div>
+            )
               ) : nodeData.status === 'generating' ? (
             <div
               style={{ height: nodeHeight }}
@@ -1321,19 +1516,19 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                       type="button"
                       aria-haspopup="dialog"
                       aria-expanded={showParamsPopover}
-                      aria-label={`图片参数：${!outpaint ? `${ratioLabel} · ` : ''}${resolutionLabel} · ${qualityLabel}${!outpaint ? ` · ${formatLabel}` : ''}`}
+                      aria-label={`图片参数：${!outpaint ? `${ratioLabel} · ` : ''}${resolutionLabel} · ${qualityLabel}${!outpaint ? ` · ${formatLabel}` : ''}${batchSize > 1 ? ` · ${batchSize}张` : ''}`}
                       data-testid="image-params-trigger"
                       onClick={() => {
                         setShowParamsPopover((open) => !open);
                         setShowTranslateMenu(false);
                       }}
-                      className={`inline-flex h-8 max-w-[260px] items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-normal text-[var(--color-ink-2)] transition-colors hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)] ${showParamsPopover ? 'bg-[var(--color-toolbar-hover)] text-[var(--color-ink)]' : ''}`}
-                      title="调整比例、分辨率、质量与格式"
+                      className={`inline-flex h-8 max-w-[280px] items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-normal text-[var(--color-ink-2)] transition-colors hover:bg-[var(--color-toolbar-hover)] hover:text-[var(--color-ink)] ${showParamsPopover ? 'bg-[var(--color-toolbar-hover)] text-[var(--color-ink)]' : ''}`}
+                      title="调整比例、分辨率、质量、格式与生成数量"
                     >
                       <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[var(--color-muted)]" />
                       <span className="shrink-0 font-normal text-[var(--color-ink)]">图片参数</span>
                       <span className="truncate text-[11.5px] font-normal text-[var(--color-muted)]">
-                        {`${!outpaint ? `${ratioLabel} · ` : ''}${resolutionLabel} · ${qualityLabel}${!outpaint ? ` · ${formatLabel}` : ''}`}
+                        {`${!outpaint ? `${ratioLabel} · ` : ''}${resolutionLabel} · ${qualityLabel}${!outpaint ? ` · ${formatLabel}` : ''}${batchSize > 1 ? ` · ${batchSize}张` : ''}`}
                       </span>
                     </button>
 
@@ -1436,6 +1631,24 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                             </div>
                           </div>
                         )}
+
+                        <div role="listbox" aria-label="生成数量">
+                          <p className="mb-1.5 text-[11.5px] font-medium text-[var(--color-muted)]">生成数量</p>
+                          <div
+                            className="node-param-grid"
+                            style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}
+                          >
+                            {([1, 2, 3, 4] as const).map((count) => (
+                              <NodeParamOption
+                                key={count}
+                                selected={batchSize === count}
+                                onClick={() => handleBatchSizeChange(count)}
+                              >
+                                {count}张
+                              </NodeParamOption>
+                            ))}
+                          </div>
+                        </div>
                       </div>
                     )}
                   </div>

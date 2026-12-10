@@ -22,6 +22,7 @@ import {
   StickyNoteColor,
   CanvasStickyNoteData,
   CanvasSketchNodeData,
+  BatchImageItem,
   ImageVariation,
   FrameLayoutMode,
   MotionParams,
@@ -197,6 +198,9 @@ export interface CanvasState {
   performCutout: (nodeId: string) => Promise<{ success: boolean; message: string }>;
   revealInExplorer: (nodeId: string) => Promise<{ success: boolean; message: string }>;
   switchNodeVariation: (nodeId: string, index: number) => void;
+  toggleBatchExpanded: (nodeId: string, expanded?: boolean) => void;
+  selectBatchImage: (nodeId: string, index: number) => void;
+  extractBatchImageToNode: (sourceNodeId: string, batchIndex: number, position: { x: number; y: number }) => string | null;
   toggleNodeFavorite: (nodeId: string) => void;
   setNodeWinner: (nodeId: string, isWinner: boolean) => void;
   branchFromVariation: (nodeId: string, variationIndex: number) => string | null;
@@ -490,6 +494,7 @@ const buildCompletedImageNodePatch = (
     generatedPrompt: string;
     effectiveRatio: AspectRatio;
     localPath?: string;
+    batchImages?: BatchImageItem[];
   }
 ) => {
   const existingVariations: ImageVariation[] = node.data?.variations ? [...node.data.variations] : [];
@@ -506,24 +511,43 @@ const buildCompletedImageNodePatch = (
       aspectRatio: node.data.params?.aspectRatio,
     });
   }
-  existingVariations.push({
-    id: createEntityId('var'),
-    imageUrl: options.durableImageUrl,
-    prompt: options.generatedPrompt,
-    createdAt: Date.now(),
-    aspectRatio: options.effectiveRatio,
-  });
+
+  const batchList = options.batchImages && options.batchImages.length > 0 ? options.batchImages : null;
+  if (batchList) {
+    for (const item of batchList) {
+      existingVariations.push({
+        id: createEntityId('var'),
+        imageUrl: item.imageUrl,
+        prompt: item.prompt || options.generatedPrompt,
+        createdAt: item.createdAt,
+        aspectRatio: item.aspectRatio || options.effectiveRatio,
+      });
+    }
+  } else {
+    existingVariations.push({
+      id: createEntityId('var'),
+      imageUrl: options.durableImageUrl,
+      prompt: options.generatedPrompt,
+      createdAt: Date.now(),
+      aspectRatio: options.effectiveRatio,
+    });
+  }
+
+  const multiBatch = batchList && batchList.length > 1 ? batchList : undefined;
 
   return {
     status: 'success' as const,
     progress: 100,
     statusText: undefined,
     error: undefined,
-    resultImageUrl: options.durableImageUrl,
+    resultImageUrl: multiBatch ? multiBatch[0].imageUrl : options.durableImageUrl,
     resultPrompt: options.generatedPrompt,
     completedAt: Date.now(),
     variations: existingVariations,
     activeVariationIndex: existingVariations.length - 1,
+    batchImages: multiBatch,
+    activeBatchIndex: multiBatch ? 0 : undefined,
+    isBatchExpanded: false,
     ...(options.localPath ? { localPath: options.localPath } : {}),
   };
 };
@@ -2843,21 +2867,149 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         referenceImages: latestNode.data.annotationMaskDataUrl ? [] : resolvedInputs.referenceImages,
         maskDataUrl: latestNode.data.annotationMaskDataUrl || latestNode.data.params.maskDataUrl,
       };
+      const batchCount = Math.max(1, Math.min(4, Math.round(Number(effectiveParams.batchSize) || 1)));
+      const providerConfig = {
+        apiKey: route?.apiKey,
+        baseUrl: route?.baseUrl,
+        engineMode,
+        localEngineType: settings.localEngineType,
+        localEndpoint: settings.localEndpoint,
+        comfyuiCheckpoint: node.data.params.comfyuiCheckpoint || settings.comfyuiCheckpoint,
+        comfyuiSteps: node.data.params.comfyuiSteps || settings.comfyuiSteps,
+        comfyuiCfg: node.data.params.comfyuiCfg || settings.comfyuiCfg,
+        comfyuiSampler: node.data.params.comfyuiSampler || settings.comfyuiSampler,
+        comfyuiScheduler: node.data.params.comfyuiScheduler || settings.comfyuiScheduler,
+        modelCapabilities: effectiveParams.modelCapabilitiesOverride || route?.modelInfo?.imageCapabilities,
+      };
+      const generatedPrompt = effectiveParams.prompt || node.data.params.prompt;
+      const commitGenerationOutcome = async (outcome: {
+        durableImageUrl: string;
+        effectiveRatio: AspectRatio;
+        localPath?: string;
+        batchImages?: BatchImageItem[];
+      }) => {
+        const isForegroundNow = projectId === null || isForegroundCanvasForProject(projectId, nodeId);
+        if (isForegroundNow) {
+          const currentNode = get().nodes.find((n) => n.id === nodeId) || node;
+          const patch = buildCompletedImageNodePatch(currentNode, {
+            durableImageUrl: outcome.durableImageUrl,
+            generatedPrompt,
+            effectiveRatio: outcome.effectiveRatio,
+            batchImages: outcome.batchImages,
+          });
+          get().updateNodeData(nodeId, patch);
+          if (outcome.localPath) get().updateNodeData(nodeId, { localPath: outcome.localPath });
+          set((state) => ({
+            nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
+          }));
+
+          const activeProject = useProjectStore.getState().activeProject;
+          if (activeProject) {
+            void useProjectStore.getState().updateAutomaticProjectThumbnail(activeProject.id, outcome.durableImageUrl);
+          }
+        } else if (projectId) {
+          await applyBackgroundProjectNodeUpdate(projectId, nodeId, (bgNode, allNodes, allEdges) => {
+            const patch = buildCompletedImageNodePatch(bgNode, {
+              durableImageUrl: outcome.durableImageUrl,
+              generatedPrompt,
+              effectiveRatio: outcome.effectiveRatio,
+              localPath: outcome.localPath,
+              batchImages: outcome.batchImages,
+            });
+            const nextNodes = allNodes.map((n) =>
+              n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n
+            );
+            return syncDownstreamConnectedNodes(nextNodes, allEdges, nodeId);
+          });
+          void useProjectStore.getState().updateAutomaticProjectThumbnail(projectId, outcome.durableImageUrl);
+        }
+      };
+
+      if (batchCount > 1) {
+        const slotProgress = new Array<number>(batchCount).fill(10);
+        let completedSlots = 0;
+
+        const slotResults = await Promise.allSettled(
+          Array.from({ length: batchCount }, async (_, slotIndex) => {
+            const slotParams =
+              effectiveParams.seed !== undefined
+                ? { ...effectiveParams, seed: effectiveParams.seed + slotIndex }
+                : { ...effectiveParams };
+            const res = await AIService.generateImage(
+              slotParams,
+              providerConfig,
+              (progress) => {
+                if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) return;
+                slotProgress[slotIndex] = progress;
+                const avg = Math.round(slotProgress.reduce((sum, val) => sum + val, 0) / batchCount);
+                const statusText = `并发生成 ${batchCount} 张 (${completedSlots}/${batchCount} 完成, ${avg}%)...`;
+                updateGenerationTaskProgress(taskKey, controller, avg, statusText);
+                if (projectId === null || isForegroundCanvasForProject(projectId, nodeId)) {
+                  get().updateNodeData(nodeId, { progress: avg, statusText }, false);
+                }
+              },
+              controller.signal
+            );
+            if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) {
+              throw new DOMException('The operation was aborted', 'AbortError');
+            }
+            const saved = DesktopAdapter.isDesktop
+              ? await NativeBackendBridge.saveImageToDisk({
+                  dataUrlOrBase64: res.imageUrl,
+                  projectId: projectId ?? undefined,
+                  nodeId: `${nodeId}_b${slotIndex + 1}`,
+                  format: (res.format as any) || 'png',
+                })
+              : null;
+            if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) {
+              throw new DOMException('The operation was aborted', 'AbortError');
+            }
+            const durableUrl =
+              saved?.url || (await ImageCacheService.cacheImage(`${nodeId}::b${slotIndex + 1}`, res.imageUrl));
+            if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) {
+              throw new DOMException('The operation was aborted', 'AbortError');
+            }
+            completedSlots += 1;
+            slotProgress[slotIndex] = 100;
+            return {
+              id: createEntityId(`batch-${slotIndex}`),
+              imageUrl: durableUrl,
+              prompt: generatedPrompt,
+              createdAt: Date.now(),
+              aspectRatio: res.effectiveRatio,
+              localPath: saved?.absolutePath,
+            } as BatchImageItem;
+          })
+        );
+
+        if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) return;
+
+        const succeededItems: BatchImageItem[] = [];
+        let firstError: unknown = null;
+        for (const entry of slotResults) {
+          if (entry.status === 'fulfilled') {
+            succeededItems.push(entry.value);
+          } else if (!firstError && entry.reason?.name !== 'AbortError') {
+            firstError = entry.reason;
+          }
+        }
+        if (succeededItems.length === 0) {
+          throw firstError || new Error('多图并发生成失败');
+        }
+
+        const primaryItem = succeededItems[0];
+        await commitGenerationOutcome({
+          durableImageUrl: primaryItem.imageUrl,
+          effectiveRatio: primaryItem.aspectRatio || node.data.params.aspectRatio,
+          localPath: primaryItem.localPath,
+          batchImages: succeededItems,
+        });
+        return;
+      }
+
       const result = await AIService.generateImage(
         effectiveParams,
-        {
-          apiKey: route?.apiKey,
-          baseUrl: route?.baseUrl,
-          engineMode,
-          localEngineType: settings.localEngineType,
-          localEndpoint: settings.localEndpoint,
-          comfyuiCheckpoint: node.data.params.comfyuiCheckpoint || settings.comfyuiCheckpoint,
-          comfyuiSteps: node.data.params.comfyuiSteps || settings.comfyuiSteps,
-          comfyuiCfg: node.data.params.comfyuiCfg || settings.comfyuiCfg,
-          comfyuiSampler: node.data.params.comfyuiSampler || settings.comfyuiSampler,
-          comfyuiScheduler: node.data.params.comfyuiScheduler || settings.comfyuiScheduler,
-          modelCapabilities: effectiveParams.modelCapabilitiesOverride || route?.modelInfo?.imageCapabilities,
-        },
+        providerConfig,
         (progress, statusText) => {
           if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) return;
           updateGenerationTaskProgress(taskKey, controller, progress, statusText);
@@ -2881,41 +3033,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       const durableImageUrl = savedImage?.url || await ImageCacheService.cacheImage(nodeId, result.imageUrl);
       if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) return;
 
-      const generatedPrompt = effectiveParams.prompt || node.data.params.prompt;
-      const isForeground = projectId === null || isForegroundCanvasForProject(projectId, nodeId);
-
-      if (isForeground) {
-        const currentNode = get().nodes.find((n) => n.id === nodeId) || node;
-        const patch = buildCompletedImageNodePatch(currentNode, {
-          durableImageUrl,
-          generatedPrompt,
-          effectiveRatio: result.effectiveRatio,
-        });
-        get().updateNodeData(nodeId, patch);
-        if (savedImage?.absolutePath) get().updateNodeData(nodeId, { localPath: savedImage.absolutePath });
-        set((state) => ({
-          nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
-        }));
-
-        const activeProject = useProjectStore.getState().activeProject;
-        if (activeProject) {
-          void useProjectStore.getState().updateAutomaticProjectThumbnail(activeProject.id, durableImageUrl);
-        }
-      } else if (projectId) {
-        await applyBackgroundProjectNodeUpdate(projectId, nodeId, (bgNode, allNodes, allEdges) => {
-          const patch = buildCompletedImageNodePatch(bgNode, {
-            durableImageUrl,
-            generatedPrompt,
-            effectiveRatio: result.effectiveRatio,
-            localPath: savedImage?.absolutePath,
-          });
-          const nextNodes = allNodes.map((n) =>
-            n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n
-          );
-          return syncDownstreamConnectedNodes(nextNodes, allEdges, nodeId);
-        });
-        void useProjectStore.getState().updateAutomaticProjectThumbnail(projectId, durableImageUrl);
-      }
+      await commitGenerationOutcome({
+        durableImageUrl,
+        effectiveRatio: result.effectiveRatio,
+        localPath: savedImage?.absolutePath,
+      });
     } catch (err: any) {
       if (!controller.signal.aborted && err?.name !== 'AbortError' && isCurrentGenerationTask(taskKey, controller)) {
         const errorMessage = err?.message || '图像生成失败，请检查网络或配置';
@@ -3073,6 +3195,62 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
     }));
     get().triggerAutoSave();
+  },
+
+  toggleBatchExpanded: (nodeId: string, expanded?: boolean) => {
+    const node = get().nodes.find((n) => n.id === nodeId);
+    if (!node || !Array.isArray(node.data?.batchImages) || node.data.batchImages.length < 2) return;
+    const nextExpanded = expanded !== undefined ? expanded : !Boolean(node.data.isBatchExpanded);
+    get().updateNodeData(nodeId, { isBatchExpanded: nextExpanded });
+  },
+
+  selectBatchImage: (nodeId: string, index: number) => {
+    const node = get().nodes.find((n) => n.id === nodeId);
+    const batch = node?.data?.batchImages as BatchImageItem[] | undefined;
+    if (!node || !batch || !batch[index]) return;
+    const picked = batch[index];
+    get().updateNodeData(nodeId, {
+      activeBatchIndex: index,
+      resultImageUrl: picked.imageUrl,
+      resultPrompt: picked.prompt || node.data.resultPrompt || node.data.params?.prompt,
+      localPath: picked.localPath,
+    });
+    set((state) => ({
+      nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
+    }));
+    get().triggerAutoSave();
+  },
+
+  extractBatchImageToNode: (sourceNodeId: string, batchIndex: number, position: { x: number; y: number }) => {
+    const sourceNode = get().nodes.find((n) => n.id === sourceNodeId);
+    const batch = sourceNode?.data?.batchImages as BatchImageItem[] | undefined;
+    const item = batch?.[batchIndex];
+    if (!sourceNode || !item) return null;
+
+    const promptText = item.prompt || sourceNode.data.resultPrompt || sourceNode.data.params?.prompt || '';
+    const newId = get().addNode({
+      x: position.x,
+      y: position.y,
+      prompt: promptText,
+      resultImageUrl: item.imageUrl,
+      resultPrompt: promptText,
+      aspectRatio: item.aspectRatio || sourceNode.data.params?.aspectRatio || '1:1',
+    });
+
+    get().updateNodeParams(newId, {
+      model: sourceNode.data.params?.model,
+      modelProviderId: sourceNode.data.params?.modelProviderId,
+      modelCapabilitiesOverride: sourceNode.data.params?.modelCapabilitiesOverride,
+      quality: sourceNode.data.params?.quality,
+      resolution: sourceNode.data.params?.resolution,
+      outputFormat: sourceNode.data.params?.outputFormat,
+      batchSize: 1,
+    });
+    if (item.localPath) {
+      get().updateNodeData(newId, { localPath: item.localPath });
+    }
+    get().setSelectedNodeId(newId);
+    return newId;
   },
 
   toggleNodeFavorite: (nodeId: string) => {

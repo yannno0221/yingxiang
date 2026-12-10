@@ -11,6 +11,7 @@ const hasInlineImageData = (data: any) => {
     data.params?.sourceImageUrl,
     ...(data.params?.referenceImages || []).map((item: any) => item.imageUrl),
     ...(data.variations || []).map((item: any) => item.imageUrl),
+    ...(data.batchImages || []).map((item: any) => item.imageUrl),
   ];
   return values.some((value) => typeof value === 'string' && value.startsWith('data:image/'));
 };
@@ -87,7 +88,13 @@ export class ImageCacheService {
           imageUrl: await persist(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
         })))
       : data.variations;
-    return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, sourceImageUrl, inputImageUrl, sketchDataUrl, params, variations } };
+    const batchImages = Array.isArray(data.batchImages)
+      ? await Promise.all(data.batchImages.map(async (item: any, index: number) => ({
+          ...item,
+          imageUrl: await persist(node.id + '::batch::' + String(item.id || index), item.imageUrl),
+        })))
+      : data.batchImages;
+    return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, sourceImageUrl, inputImageUrl, sketchDataUrl, params, variations, batchImages } };
   }
 
   static async pruneOutputBackedCaches(outputNodes: Array<{ id: string; data: any }>): Promise<void> {
@@ -100,6 +107,11 @@ export class ImageCacheService {
       (data.variations || []).forEach((variation: any, index: number) => {
         if (variation.imageUrl === data.resultImageUrl) {
           removals.add(node.id + '::variation::' + String(variation.id || index));
+        }
+      });
+      (data.batchImages || []).forEach((item: any, index: number) => {
+        if (typeof item.imageUrl === 'string' && item.imageUrl.startsWith('/outputs/')) {
+          removals.add(node.id + '::batch::' + String(item.id || index));
         }
       });
     }
@@ -184,7 +196,15 @@ export class ImageCacheService {
               : await restore(node.id + '::variation::' + String(variation.id || index), variation.imageUrl),
           })))
         : data.variations;
-      return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, sourceImageUrl, inputImageUrl, sketchDataUrl, params, variations } };
+      const batchImages = Array.isArray(data.batchImages)
+        ? await Promise.all(data.batchImages.map(async (item: any, index: number) => ({
+            ...item,
+            imageUrl: localOutputUrl && item.imageUrl === data.resultImageUrl
+              ? localOutputUrl
+              : await restore(node.id + '::batch::' + String(item.id || index), item.imageUrl),
+          })))
+        : data.batchImages;
+      return { ...node, data: { ...data, resultImageUrl, originalImageUrl, annotationMaskDataUrl, annotationSourceImageUrl, annotationPreviewUrl, sourceImageUrl, inputImageUrl, sketchDataUrl, params, variations, batchImages } };
     }));
     return restored as unknown as T;
   }
@@ -204,6 +224,9 @@ export class ImageCacheService {
       const variations = Array.isArray(data.variations)
         ? await Promise.all(data.variations.map(async (item: any) => ({ ...item, imageUrl: await materialize(item.imageUrl) })))
         : data.variations;
+      const batchImages = Array.isArray(data.batchImages)
+        ? await Promise.all(data.batchImages.map(async (item: any) => ({ ...item, imageUrl: await materialize(item.imageUrl) })))
+        : data.batchImages;
       return {
         ...node,
         data: {
@@ -218,6 +241,7 @@ export class ImageCacheService {
           annotationPreviewUrl: await materialize(data.annotationPreviewUrl),
           params,
           variations,
+          batchImages,
         },
       };
     }));

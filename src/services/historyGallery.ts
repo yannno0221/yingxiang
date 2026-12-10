@@ -1,4 +1,30 @@
 export const HISTORY_GALLERY_DRAG_TYPE = 'application/x-ai-canvas-history-asset';
+export const BATCH_IMAGE_DRAG_TYPE = 'application/x-ai-canvas-batch-image';
+
+export interface BatchImageDragPayload {
+  sourceNodeId: string;
+  batchIndex: number;
+  imageUrl: string;
+  prompt?: string;
+}
+
+export function parseBatchImageDragPayload(value: string): BatchImageDragPayload | null {
+  if (!value) return null;
+  try {
+    const payload = JSON.parse(value) as Partial<BatchImageDragPayload>;
+    if (typeof payload.sourceNodeId !== 'string' || !payload.sourceNodeId) return null;
+    if (typeof payload.batchIndex !== 'number' || !Number.isInteger(payload.batchIndex) || payload.batchIndex < 0) return null;
+    if (typeof payload.imageUrl !== 'string' || !payload.imageUrl) return null;
+    return {
+      sourceNodeId: payload.sourceNodeId,
+      batchIndex: payload.batchIndex,
+      imageUrl: payload.imageUrl,
+      prompt: typeof payload.prompt === 'string' ? payload.prompt : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export interface HistoryGalleryDragPayload {
   url: string;
@@ -90,6 +116,24 @@ export function collectHistoryGalleryAssets(nodes: GalleryNode[], project?: { id
       kind: 'result',
       localPath: data.localPath,
     });
+
+    if (Array.isArray(data.batchImages)) {
+      data.batchImages.forEach((item: any, index: number) => {
+        const variationId = String(item.id || `batch-${index}`);
+        add({
+          url: item.imageUrl,
+          prompt: item.prompt || data.params?.prompt || '',
+          nodeTitle: `${data.title || '生图节点'} (#${index + 1})`,
+          nodeId: node.id,
+          model: data.params?.model,
+          timestamp: item.createdAt || data.completedAt || 0,
+          isFavorite: Boolean(data.isFavorite),
+          kind: 'variation',
+          variationId,
+          localPath: item.localPath,
+        });
+      });
+    }
 
     if (Array.isArray(data.variations)) {
       data.variations.forEach((variation: any, index: number) => {
