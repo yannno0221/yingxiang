@@ -18,11 +18,11 @@ describe('GeneratingDotMatrix & ImageNode Generating Visual Effect', () => {
     });
   });
 
-  it('renders a -45deg dot-matrix beam overlay and tracks pointer hover attraction state', () => {
+  it('renders a bottom-left to top-right dot-matrix wave overlay and tracks pointer hover attraction state', () => {
     const { getByTestId } = render(<GeneratingDotMatrix progress={42} />);
     const matrix = getByTestId('generating-dot-matrix');
 
-    expect(matrix.getAttribute('data-beam-angle')).toBe('-45');
+    expect(matrix.getAttribute('data-beam-direction')).toBe('bottom-left-to-top-right');
     expect(matrix.getAttribute('data-progress')).toBe('42');
     expect(matrix.getAttribute('data-hovered')).toBe('false');
     expect(matrix.querySelector('canvas')).not.toBeNull();

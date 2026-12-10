@@ -145,6 +145,53 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     expect(retryBody.get('size')).toBe('auto');
   });
 
+  it('automatically retries repeated image field and size=auto for multi-reference edits across gateways', async () => {
+    const err1 = JSON.stringify({ error: { message: "Invalid value: '1080x608'. Supported values: 'auto'." } });
+    const err2 = JSON.stringify({ error: { message: "Unexpected field 'image[]'. Expected repeated 'image' field." } });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        statusText: 'Bad Request',
+        text: async () => err1,
+        clone: () => ({ ok: false, status: 400, text: async () => err1 }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        statusText: 'Bad Request',
+        text: async () => err2,
+        clone: () => ({ ok: false, status: 400, text: async () => err2 }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [{ url: 'https://example.test/multi-retry-ok.png' }] }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValue(new Blob(['img'], { type: 'image/png' }));
+
+    const result = await AIService.generateImage({
+      prompt: 'Blend three visual studies',
+      aspectRatio: '16:9',
+      quality: 'high',
+      outputFormat: 'auto',
+      model: 'gpt-image-2.6-sunburst',
+      referenceImages: [
+        { id: 'r1', sourceNodeId: 'n1', imageUrl: 'data:image/png;base64,MQ==', role: 'style', weight: 1, order: 1 },
+        { id: 'r2', sourceNodeId: 'n2', imageUrl: 'data:image/png;base64,Mg==', role: 'composition', weight: 1, order: 2 },
+        { id: 'r3', sourceNodeId: 'n3', imageUrl: 'data:image/png;base64,Mw==', role: 'style', weight: 1, order: 3 },
+      ],
+    }, { apiKey: 'key', baseUrl: 'https://relay.example.test/v1' });
+
+    expect(result.imageUrl).toBe('https://example.test/multi-retry-ok.png');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const finalBody = fetchMock.mock.calls[2][1].body as FormData;
+    expect(finalBody.get('size')).toBe('auto');
+    expect(finalBody.getAll('image')).toHaveLength(3);
+    expect(finalBody.getAll('image[]')).toHaveLength(0);
+  });
+
   describe('testImageApiConnection', () => {
     it('should return error when apiKey is empty', async () => {
       const res = await AIService.testImageApiConnection({ apiKey: '' });

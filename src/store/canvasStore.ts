@@ -239,7 +239,12 @@ const resolveSourceNodeImage = (sourceNode: Node<any> | undefined): string => {
 };
 
 const resolveLiveNodeInputs = (nodes: Node<any>[], edges: Edge[], targetNode: Node<any>) => {
-  const incomingEdges = edges.filter((edge) => edge.target === targetNode.id);
+  const seenSources = new Set<string>();
+  const incomingEdges = edges.filter((edge) => {
+    if (edge.target !== targetNode.id || !edge.source || seenSources.has(edge.source)) return false;
+    seenSources.add(edge.source);
+    return true;
+  });
   const existingRefs: ReferenceImageItem[] = Array.isArray(targetNode.data?.params?.referenceImages)
     ? targetNode.data.params.referenceImages.map((ref: ReferenceImageItem) => ({ ...ref }))
     : (targetNode.data?.params?.sourceImageUrl ? [{
@@ -347,6 +352,49 @@ const syncDownstreamConnectedNodes = (nodes: Node<any>[], edges: Edge[], sourceN
           ...node.data.params,
           sourceImageUrl: resolved.sourceImageUrl,
           referenceImages: resolved.referenceImages,
+        },
+      },
+    };
+  });
+};
+
+const pruneRemovedNodeReferences = (nodes: Node<any>[], removedNodeIds: Set<string>): Node<any>[] => {
+  if (removedNodeIds.size === 0) return nodes;
+  return nodes.map((node) => {
+    if (node.type === 'textNode') {
+      const currentInputs = Array.isArray((node.data as any)?.inputImages) ? (node.data as any).inputImages : [];
+      const nextInputs = currentInputs.filter((item: any) => !removedNodeIds.has(item.sourceNodeId) && !removedNodeIds.has(String(item.id || '').replace(/^ref_/, '')));
+      const parentRemoved = removedNodeIds.has(String((node.data as any)?.parentId || ''));
+      if (!parentRemoved && nextInputs.length === currentInputs.length) return node;
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          parentId: parentRemoved ? nextInputs[0]?.sourceNodeId : (node.data as any).parentId,
+          inputImages: nextInputs,
+          inputImageUrl: nextInputs[0]?.imageUrl || (parentRemoved ? undefined : (node.data as any).inputImageUrl),
+        },
+      };
+    }
+
+    const currentRefs = Array.isArray(node.data?.params?.referenceImages)
+      ? (node.data.params.referenceImages as ReferenceImageItem[])
+      : [];
+    const nextRefs = currentRefs.filter(
+      (ref) => !removedNodeIds.has(ref.sourceNodeId) && !removedNodeIds.has(String(ref.id || '').replace(/^ref_/, ''))
+    );
+    const parentRemoved = removedNodeIds.has(String(node.data?.parentId || ''));
+    if (!parentRemoved && nextRefs.length === currentRefs.length) return node;
+    const normalizedRefs = nextRefs.map((ref, index) => ({ ...ref, order: index + 1 }));
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        parentId: parentRemoved ? normalizedRefs[0]?.sourceNodeId : node.data?.parentId,
+        params: {
+          ...node.data.params,
+          sourceImageUrl: normalizedRefs[0]?.imageUrl || (parentRemoved ? undefined : node.data.params?.sourceImageUrl),
+          referenceImages: normalizedRefs,
         },
       },
     };
@@ -560,7 +608,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       });
 
       // 2. Apply standard React Flow node changes
+      const removedNodeIds = new Set(
+        changes.filter((c) => c.type === 'remove').map((c) => c.id)
+      );
       let updatedNodes = applyNodeChanges(changes, state.nodes as any) as Node<CanvasNodeData>[];
+      if (removedNodeIds.size > 0) {
+        updatedNodes = pruneRemovedNodeReferences(updatedNodes, removedNodeIds);
+      }
 
       // 3. Shift child nodes if their parent frame moved
       if (childDeltas.size > 0) {
@@ -1224,11 +1278,22 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   updateNodeData: (id, partial, persist = true) => {
     const deferImageAssetSave = persist && ImageCacheService.hasInlineImageData(partial);
-    set((state) => ({
-      nodes: state.nodes.map((n) =>
+    set((state) => {
+      const nextNodes = state.nodes.map((n) =>
         n.id === id ? { ...n, data: { ...n.data, ...partial } } : n
-      ),
-    }));
+      );
+      const imageUpdated =
+        Object.prototype.hasOwnProperty.call(partial, 'resultImageUrl') ||
+        Object.prototype.hasOwnProperty.call(partial, 'sketchDataUrl') ||
+        Object.prototype.hasOwnProperty.call(partial, 'annotationPreviewUrl');
+      const targetAfter = imageUpdated ? nextNodes.find((n) => n.id === id) : undefined;
+      return {
+        nodes:
+          targetAfter && targetAfter.data?.status !== 'generating'
+            ? syncDownstreamConnectedNodes(nextNodes, state.edges, id)
+            : nextNodes,
+      };
+    });
     if (persist && !deferImageAssetSave) get().triggerAutoSave();
 
     const hasImageAssets = Object.prototype.hasOwnProperty.call(partial, 'resultImageUrl') ||
@@ -2965,7 +3030,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().cancelGeneration(nodeId);
     get().takeSnapshot();
     set((state) => ({
-      nodes: state.nodes.filter((n) => n.id !== nodeId),
+      nodes: pruneRemovedNodeReferences(
+        state.nodes.filter((n) => n.id !== nodeId),
+        new Set([nodeId])
+      ),
       edges: state.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
       selectedNodeId: state.selectedNodeId === nodeId ? null : state.selectedNodeId,
     }));

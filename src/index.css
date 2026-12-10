@@ -939,19 +939,19 @@ body input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([c
   position: absolute;
   inset: -70%;
   background: linear-gradient(
-    135deg,
+    45deg,
     transparent 45%,
-    color-mix(in oklab, var(--ink0) 6%, transparent) 48.5%,
+    color-mix(in oklab, var(--ink0) 5%, transparent) 48.5%,
     color-mix(in oklab, var(--ink0) 11%, transparent) 50%,
-    color-mix(in oklab, var(--ink0) 6%, transparent) 51.5%,
+    color-mix(in oklab, var(--ink0) 5%, transparent) 51.5%,
     transparent 55%
   );
-  animation: generating-diagonal-sweep 3.2s linear infinite;
+  animation: generating-diagonal-sweep 2.8s linear infinite;
   will-change: transform;
 }
 @keyframes generating-diagonal-sweep {
-  0% { transform: translate3d(-45%, -45%, 0); }
-  100% { transform: translate3d(45%, 45%, 0); }
+  0% { transform: translate3d(-45%, 45%, 0); }
+  100% { transform: translate3d(45%, -45%, 0); }
 }
 @media (max-width: 1080px) { .dashboard-content { padding-inline: 32px; } }
 @media (max-width: 760px) { .dashboard-shell { padding-inline: 16px; } .dashboard-content { padding-inline: 0; } .dashboard-project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

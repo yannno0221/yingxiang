@@ -10,17 +10,17 @@ interface GeneratingDotMatrixProps {
   className?: string;
 }
 
-const DOT_STEP = 11;
+const DOT_STEP = 7;
 const BRAND_VIEWBOX_OFFSET = 24;
 const BRAND_VIEWBOX_SPAN = 776;
-const HOVER_PULL_RADIUS = 128;
-const HOVER_PULL_MAX = 5.5;
-const BEAM_PERIOD_MS = 3200;
+const HOVER_PULL_RADIUS = 104;
+const HOVER_PULL_MAX = 7.5;
+const BEAM_PERIOD_MS = 2800;
 
 interface DotSample {
   bx: number;
   by: number;
-  isLogo: boolean;
+  logoWeight: number;
 }
 
 function parseRgb(colorValue: string, fallback: [number, number, number]): [number, number, number] {
@@ -45,13 +45,14 @@ function buildDotLattice(width: number, height: number): DotSample[] {
   const dots: DotSample[] = [];
   if (width <= 0 || height <= 0) return dots;
 
-  const cols = Math.max(4, Math.floor((width - 16) / DOT_STEP) + 1);
-  const rows = Math.max(4, Math.floor((height - 16) / DOT_STEP) + 1);
+  const cols = Math.max(6, Math.floor((width - 14) / DOT_STEP) + 1);
+  const rows = Math.max(6, Math.floor((height - 14) / DOT_STEP) + 1);
   const offsetX = (width - (cols - 1) * DOT_STEP) / 2;
   const offsetY = (height - (rows - 1) * DOT_STEP) / 2;
 
-  const logoTargetSize = Math.min(width, height) * 0.52;
-  const maskDim = 96;
+  const reservedBottom = Math.min(44, height * 0.2);
+  const logoTargetSize = Math.max(48, Math.min(width * 0.62, (height - reservedBottom) * 0.76));
+  const maskDim = 192;
   let maskData: Uint8ClampedArray | null = null;
 
   try {
@@ -80,23 +81,33 @@ function buildDotLattice(width: number, height: number): DotSample[] {
   }
 
   const logoLeft = (width - logoTargetSize) / 2;
-  const logoTop = (height - logoTargetSize) / 2;
+  const logoTop = Math.max(8, (height - reservedBottom - logoTargetSize) / 2 + 4);
 
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const bx = offsetX + col * DOT_STEP;
       const by = offsetY + row * DOT_STEP;
-      let isLogo = false;
+      let logoWeight = 0;
       if (maskData && logoTargetSize > 8) {
         const u = (bx - logoLeft) / logoTargetSize;
         const v = (by - logoTop) / logoTargetSize;
         if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
           const px = Math.min(maskDim - 1, Math.max(0, Math.floor(u * maskDim)));
           const py = Math.min(maskDim - 1, Math.max(0, Math.floor(v * maskDim)));
-          isLogo = maskData[(py * maskDim + px) * 4 + 3] > 80;
+          let maxSample = maskData[(py * maskDim + px) * 4 + 3];
+          // Sample immediate neighbors lightly so thin BrandMark tips remain unbroken.
+          for (let oy = -1; oy <= 1; oy++) {
+            for (let ox = -1; ox <= 1; ox++) {
+              const sx = Math.min(maskDim - 1, Math.max(0, px + ox));
+              const sy = Math.min(maskDim - 1, Math.max(0, py + oy));
+              const alpha = maskData[(sy * maskDim + sx) * 4 + 3];
+              if (alpha > maxSample) maxSample = Math.round(maxSample * 0.45 + alpha * 0.55);
+            }
+          }
+          logoWeight = maxSample > 32 ? Math.min(1, maxSample / 235) : 0;
         }
       }
-      dots.push({ bx, by, isLogo });
+      dots.push({ bx, by, logoWeight });
     }
   }
 
@@ -154,12 +165,15 @@ export const GeneratingDotMatrix: React.FC<GeneratingDotMatrixProps> = ({
       : null;
     resizeObserver?.observe(container);
 
+    const nx = Math.SQRT1_2;
+    const ny = -Math.SQRT1_2;
+
     const drawFrame = (now: number) => {
       const ptr = pointerRef.current;
-      ptr.x += (ptr.targetX - ptr.x) * 0.22;
-      ptr.y += (ptr.targetY - ptr.y) * 0.22;
+      ptr.x += (ptr.targetX - ptr.x) * 0.38;
+      ptr.y += (ptr.targetY - ptr.y) * 0.38;
       const targetStrength = ptr.active ? 1 : 0;
-      ptr.strength += (targetStrength - ptr.strength) * 0.16;
+      ptr.strength += (targetStrength - ptr.strength) * 0.24;
 
       const styles = getComputedStyle(container);
       const isDark = document.documentElement.dataset.theme === 'dark';
@@ -171,14 +185,16 @@ export const GeneratingDotMatrix: React.FC<GeneratingDotMatrixProps> = ({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      // -45 degree linear sweep: constant line slope x + y = c moving across diagonal
-      const diagSpan = (width + height) * Math.SQRT1_2;
-      const beamHalfWidth = Math.max(54, diagSpan * 0.14);
+      // Flow from bottom-left (0, H) toward top-right (W, 0) along (+1/sqrt(2), -1/sqrt(2)).
+      const minProj = -height * Math.SQRT1_2;
+      const maxProj = width * Math.SQRT1_2;
+      const diagSpan = maxProj - minProj;
+      const beamHalfWidth = Math.max(62, diagSpan * 0.19);
       const phase = reducedMotion ? 0.5 : ((now - startTime) % BEAM_PERIOD_MS) / BEAM_PERIOD_MS;
-      const beamTravel = -beamHalfWidth * 1.4 + phase * (diagSpan + beamHalfWidth * 2.8);
+      const beamTravel = minProj - beamHalfWidth * 1.15 + phase * (diagSpan + beamHalfWidth * 2.3);
 
-      const baseAmbientAlpha = isDark ? 0.16 : 0.13;
-      const baseLogoAlpha = isDark ? 0.56 : 0.44;
+      const baseAmbientAlpha = isDark ? 0.13 : 0.11;
+      const baseLogoAlpha = isDark ? 0.64 : 0.5;
 
       for (let i = 0; i < dots.length; i++) {
         const dot = dots[i];
@@ -192,7 +208,7 @@ export const GeneratingDotMatrix: React.FC<GeneratingDotMatrixProps> = ({
           const dist = Math.hypot(dx, dy);
           if (dist > 0.5 && dist < HOVER_PULL_RADIUS) {
             const proximity = 1 - dist / HOVER_PULL_RADIUS;
-            const eased = Math.pow(proximity, 1.55) * ptr.strength;
+            const eased = Math.pow(proximity, 1.45) * ptr.strength;
             const pull = HOVER_PULL_MAX * eased;
             x += (dx / dist) * pull;
             y += (dy / dist) * pull;
@@ -200,23 +216,34 @@ export const GeneratingDotMatrix: React.FC<GeneratingDotMatrixProps> = ({
           }
         }
 
-        // Perpendicular distance to -45deg line: (x + y) / sqrt(2)
-        const diagCoord = (x + y) * Math.SQRT1_2;
-        const beamDist = Math.abs(diagCoord - beamTravel);
-        const beamGlow = reducedMotion || beamDist >= beamHalfWidth
-          ? 0
-          : Math.pow(Math.cos((beamDist / beamHalfWidth) * (Math.PI / 2)), 1.7);
+        // Wave crest intensity: largest at wave center, tapering cleanly on both wings.
+        const proj = dot.bx * nx + dot.by * ny;
+        const signedDist = proj - beamTravel;
+        const absDist = Math.abs(signedDist);
+        let waveCrest = 0;
 
+        if (!reducedMotion && absDist < beamHalfWidth) {
+          const u = signedDist / beamHalfWidth;
+          waveCrest = Math.pow(0.5 * (1 + Math.cos(Math.PI * u)), 1.5);
+          // Kinetic wave ripple displacement (vertical lift + wavefront compression).
+          const waveCompress = Math.sin(u * Math.PI) * 3.1;
+          x += nx * waveCompress - 1.6 * waveCrest;
+          y += ny * waveCompress - 4.8 * waveCrest;
+        }
+
+        const lw = dot.logoWeight;
+        const baseAlpha = baseAmbientAlpha + (baseLogoAlpha - baseAmbientAlpha) * lw;
         const alpha = Math.min(
-          0.95,
-          (dot.isLogo ? baseLogoAlpha : baseAmbientAlpha) +
-            beamGlow * (dot.isLogo ? 0.42 : 0.48) +
-            pointerBoost * (dot.isLogo ? 0.25 : 0.32)
+          0.98,
+          baseAlpha +
+            waveCrest * (0.58 - 0.18 * lw) +
+            pointerBoost * 0.34
         );
+        const baseRadius = 1.0 + 0.78 * lw;
         const radius =
-          (dot.isLogo ? 1.85 : 1.35) +
-          beamGlow * (dot.isLogo ? 0.72 : 0.65) +
-          pointerBoost * 0.55;
+          baseRadius +
+          Math.pow(waveCrest, 1.2) * (1.85 - 0.3 * lw) +
+          pointerBoost * 0.72;
 
         ctx.fillStyle = `rgba(${inkRgb[0]}, ${inkRgb[1]}, ${inkRgb[2]}, ${alpha.toFixed(3)})`;
         ctx.beginPath();
@@ -242,10 +269,18 @@ export const GeneratingDotMatrix: React.FC<GeneratingDotMatrixProps> = ({
   }, []);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const container = containerRef.current;
+    const rect = container?.getBoundingClientRect();
+    if (!container || !rect) return;
+
+    // Normalize screen coords against visual rect so hover stays dead-on under ReactFlow zoom.
+    const localWidth = container.clientWidth || rect.width || 320;
+    const localHeight = container.clientHeight || rect.height || 240;
+    const rectWidth = rect.width > 0 ? rect.width : localWidth;
+    const rectHeight = rect.height > 0 ? rect.height : localHeight;
+    const x = ((e.clientX - rect.left) / rectWidth) * localWidth;
+    const y = ((e.clientY - rect.top) / rectHeight) * localHeight;
+
     const ptr = pointerRef.current;
     if (!ptr.active) {
       ptr.x = x;
@@ -266,7 +301,7 @@ export const GeneratingDotMatrix: React.FC<GeneratingDotMatrixProps> = ({
     <div
       ref={containerRef}
       data-testid="generating-dot-matrix"
-      data-beam-angle="-45"
+      data-beam-direction="bottom-left-to-top-right"
       data-hovered={hovered ? 'true' : 'false'}
       data-progress={Math.round(progress)}
       onPointerMove={handlePointerMove}

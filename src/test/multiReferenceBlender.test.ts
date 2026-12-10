@@ -264,6 +264,26 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
       const evolvedId = useCanvasStore.getState().evolveFromNode(downstreamA);
       const evolvedNode = useCanvasStore.getState().nodes.find((n) => n.id === evolvedId)!;
       expect(evolvedNode.data.params.prompt).toBe('Variant in daylight');
+
+      // 3. Fan-in from 3 generated children into a composite node, then delete one child cleanly
+      const downstreamC = useCanvasStore.getState().addNode({ title: 'Downstream C', prompt: 'Variant at midnight' });
+      useCanvasStore.getState().onConnect({ source: upstreamId, target: downstreamC, sourceHandle: 'source', targetHandle: 'target' });
+      await useCanvasStore.getState().triggerGeneration(downstreamC);
+
+      const mergeId = useCanvasStore.getState().addNode({ title: 'Merge Composite', prompt: 'Combine all three' });
+      useCanvasStore.getState().onConnect({ source: downstreamA, target: mergeId, sourceHandle: 'source', targetHandle: 'target' });
+      useCanvasStore.getState().onConnect({ source: downstreamB, target: mergeId, sourceHandle: 'source', targetHandle: 'target' });
+      useCanvasStore.getState().onConnect({ source: downstreamC, target: mergeId, sourceHandle: 'source', targetHandle: 'target' });
+
+      await useCanvasStore.getState().triggerGeneration(mergeId);
+      const mergeNode = useCanvasStore.getState().nodes.find((n) => n.id === mergeId)!;
+      expect(mergeNode.data.status).toBe('success');
+      expect(mergeNode.data.params.referenceImages).toHaveLength(3);
+
+      // Deleting one upstream node prunes its stale reference from mergeNode
+      useCanvasStore.getState().deleteNode(downstreamB);
+      const mergeAfterDelete = useCanvasStore.getState().nodes.find((n) => n.id === mergeId)!;
+      expect(mergeAfterDelete.data.params.referenceImages).toHaveLength(2);
     } finally {
       genSpy.mockRestore();
       cacheSpy.mockRestore();

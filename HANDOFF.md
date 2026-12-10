@@ -1140,3 +1140,15 @@ d:\image agent\
 - **生成中点阵 BrandMark 与 -45° 线性流光特效**：新增 `src/components/canvas/GeneratingDotMatrix.tsx` 并在 `src/components/canvas/ImageNode.tsx` 与 `src/index.css` 接入——节点生成态卡片中心展示由 `BrandMark` 轮廓构成的高亮单色点阵，`-45deg` 线性光束循环斜向扫过点阵并兼顾双主题对比度，鼠标悬停时周围点阵向指针方向温和磁吸聚焦，并将状态文案与进度条精简收敛至底部 HUD（同时支持 `prefers-reduced-motion: reduce`）。
 - **测试与构建**：Vitest 串行全量 **86 文件 / 557 项全部通过**（含 `cloudApiPipeline.test.ts`、`multiReferenceBlender.test.ts` 与 `generatingDotMatrix.test.tsx`）；`tsc --noEmit`、`vite build`（1763 modules）与 `desktop/build.mjs` 全部 0 报错通过。
 - **安装包**：1.7.5 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.5-x64-Setup.exe`，125,511,973 字节，SHA-256 `8B4C641AB2DE461249C826069773C8611A0721ECAAF4D9705FB86382FBB1BACC`；未签名，运行安装前注意手动放行 SmartScreen。
+
+### 2026-12-10 补充：多节点图编辑彻底加固、点阵左下→右上波浪与缩放指针校准（1.7.6）
+
+- **彻查多子节点/多引用生图报错根因与加固**：
+  1. `src/services/api.ts` 修复上一轮遗漏的严重正则缺陷（`\bimage\[\]\b` 因 `]` 属非词字符永远匹配失败导致 `/images/edits` 多图字段从未回退）；重建干净的有序回退循环，按能力依次自动兼容 `image[]` / 重复 `image` / `images[]` / `images` / `input_images[]`，同步支持对 `size`（含 OpenAI 直接报错回显尺寸字符串如 `Invalid value: '1080x608'`）、`output_format`、`quality` 拒收时的多步逐项降级重试，并放开纯文本网关错误透传与 `normalizeEditBlob`（将空 MIME/SVG/非光栅资产转为标准 PNG + 匹配后缀，解决网关 MIME 报错）。
+  2. `src/store/canvasStore.ts` 修复 `deleteNode` 与 `onNodesChange` 移除节点后未清理下游节点 `referenceImages` / `sourceImageUrl` / `parentId` 的悬空残留，在 `resolveLiveNodeInputs` 中按源节点 ID 去重入边，并在 `updateNodeData` 图片更新后实时触发 `syncDownstreamConnectedNodes`，支持 `1 → N → Merge` 及任意多子节点并行/汇聚链路。
+- **生成卡片点阵特效全面重做**（`src/components/canvas/GeneratingDotMatrix.tsx`、`src/index.css`）：
+  - **悬浮磁吸精确对齐**：按 `((clientX - rect.left) / rect.width) * clientWidth` 反算 ReactFlow 画布任意缩放比例下的局部坐标，彻底解决画布缩放后光标与吸附中心错位的问题。
+  - **左下 → 右上滚动波浪**：波阵传播轴改为 `(+1/√2, -1/√2)`（对应 `.generating-dot-sweep` `45deg` 对角循环），波峰中心圆点放至最大并向两侧平滑递减，叠加垂直抬升与波前压缩的动态位移，呈现液态波浪起伏质感。
+  - **完整中心 BrandMark 点阵**：将网格间距加密至 `7px`、采用 `192×192` 抗锯齿邻域采样并扩大图标占空比，完整清晰呈现外环、内环与底部圆点轮廓。
+- **测试与构建**：Vitest 串行全量 **86 文件 / 558 项全部通过**（`cloudApiPipeline.test.ts` 新增多网关重复 `image` + `size=auto` 连续重试用例、`multiReferenceBlender.test.ts` 新增 3 子节点汇聚与节点删除清理用例）；`tsc --noEmit`、`vite build`（1763 modules）与 `desktop/build.mjs` 全部 0 报错通过。
+- **安装包**：1.7.6 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.6-x64-Setup.exe`，125,512,670 字节，SHA-256 `9D19F669F5807AD3E10E165E1C6C9105E6BEE6BD036DE795668F995E2D5821A4`；未签名，运行安装前注意手动放行 SmartScreen。

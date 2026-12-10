@@ -308,6 +308,33 @@ export class AIService {
     return response.blob();
   }
 
+  private static async normalizeEditBlob(blob: Blob): Promise<{ blob: Blob; ext: string }> {
+    const mime = (blob.type || '').toLowerCase();
+    if (mime === 'image/jpeg' || mime === 'image/jpg') return { blob, ext: 'jpg' };
+    if (mime === 'image/webp') return { blob, ext: 'webp' };
+    if (mime === 'image/png') return { blob, ext: 'png' };
+    if (typeof document !== 'undefined' && typeof createImageBitmap === 'function') {
+      try {
+        const bitmap = await createImageBitmap(blob);
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          const converted = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
+          if (converted) return { blob: converted, ext: 'png' };
+        } else {
+          bitmap.close();
+        }
+      } catch {
+        // Fall back to explicit image/png wrapper when decoding fails or runs in jsdom.
+      }
+    }
+    return { blob: blob.type ? blob : new Blob([blob], { type: 'image/png' }), ext: 'png' };
+  }
+
   private static async createOpaqueInpaintMask(maskDataUrl: string, signal?: AbortSignal): Promise<Blob> {
     if (typeof document === 'undefined') throw new Error('当前环境无法创建图像蒙版');
     const sourceBlob = isWebImageAssetRef(maskDataUrl) ? await WebImageAssetService.getBlob(maskDataUrl, 'original') : null;
@@ -725,35 +752,42 @@ export class AIService {
         }
         let requestUrl = `${baseUrl}/images/generations`;
         let requestInit: RequestInit;
-        let rebuildEditInit: ((sizeOverride?: string, multiFieldOverride?: 'image[]' | 'images[]' | 'input_images[]') => RequestInit) | undefined;
-        const currentMultiImageField: 'image[]' | 'images[]' | 'input_images[]' =
+        type MultiImageField = 'image[]' | 'image' | 'images[]' | 'images' | 'input_images[]';
+        let rebuildEditInit: ((sizeOverride?: string, multiFieldOverride?: MultiImageField, opts?: { includeQuality?: boolean; includeFormat?: boolean }) => RequestInit) | undefined;
+        const currentMultiImageField: MultiImageField =
           capabilityParameters.includes('input_images')
             ? 'input_images[]'
             : capabilityParameters.includes('images') && !capabilityParameters.includes('image[]')
             ? 'images[]'
             : 'image[]';
+        const multiFieldCandidates: MultiImageField[] = Array.from(
+          new Set<MultiImageField>([currentMultiImageField, 'image', 'images[]', 'images', 'input_images[]'])
+        );
+        let multiSourceCount = 0;
         if (shouldUseImageEdit) {
           onProgress?.(35, isMaskedEdit ? '正在准备原图与标注蒙版...' : `正在准备 ${orderedInputImages.length} 张参考图...`);
-          const [sourceBlobs, maskBlob] = await Promise.all([
+          const [rawBlobs, maskBlob] = await Promise.all([
             Promise.all(orderedInputImages.map((imageUrl) => this.imageUrlToBlob(imageUrl, signal))),
             isMaskedEdit ? this.createOpaqueInpaintMask(params.maskDataUrl!, signal) : Promise.resolve(null),
           ]);
-          rebuildEditInit = (sizeOverride?: string, multiFieldOverride?: 'image[]' | 'images[]' | 'input_images[]') => {
+          const sourceParts = await Promise.all(rawBlobs.map((blob) => this.normalizeEditBlob(blob)));
+          multiSourceCount = sourceParts.length;
+          rebuildEditInit = (sizeOverride?: string, multiFieldOverride?: MultiImageField, opts?: { includeQuality?: boolean; includeFormat?: boolean }) => {
             const formData = new FormData();
             const activeMultiField = multiFieldOverride || currentMultiImageField;
-            if (sourceBlobs.length === 1) {
-              formData.append('image', sourceBlobs[0], 'canvas-reference-1.png');
+            if (sourceParts.length === 1) {
+              formData.append('image', sourceParts[0].blob, `canvas-reference-1.${sourceParts[0].ext}`);
             } else {
-              sourceBlobs.forEach((blob, index) => formData.append(activeMultiField, blob, `canvas-reference-${index + 1}.png`));
+              sourceParts.forEach((part, index) => formData.append(activeMultiField, part.blob, `canvas-reference-${index + 1}.${part.ext}`));
             }
             if (maskBlob) formData.append('mask', maskBlob, 'canvas-mask.png');
             formData.append('model', model || 'dall-e-3');
             formData.append('prompt', promptForApi);
             formData.append('n', '1');
             formData.append('size', sizeOverride || size);
-            if (qualityParam) formData.append('quality', qualityParam);
+            if (qualityParam && opts?.includeQuality !== false) formData.append('quality', qualityParam);
             if (isDallEModel) formData.append('response_format', 'url');
-            if (explicitFormat && formatCapabilities?.formats?.includes(effectiveFormat)) {
+            if (explicitFormat && opts?.includeFormat !== false && formatCapabilities?.formats?.includes(effectiveFormat)) {
               if (!formatCapabilities.parameters?.length || formatCapabilities.parameters.includes('output_format')) formData.append('output_format', effectiveFormat);
               if (formatCapabilities.parameters?.includes('format')) formData.append('format', effectiveFormat);
             }
@@ -774,26 +808,53 @@ export class AIService {
           };
         }
         let response = await this.robustFetch(requestUrl, requestInit);
-        if (shouldUseImageEdit && rebuildEditInit && (response.status === 400 || response.status === 422)) {
-          const detail = typeof response.clone === 'function' ? await this.readUpstreamError(response.clone()) : await this.readUpstreamError(response);
-          let nextSize: string | undefined;
-          let nextField: 'image[]' | 'images[]' | undefined;
-          if (size !== 'auto' && /\b(size|dimensions?|resolution)\b|尺寸|分辨率/i.test(detail)) {
-            nextSize = 'auto';
-          }
-          if (/\b(image\[\]|images\[\]|input_images|unknown.*field|unexpected field)\b/i.test(detail)) {
-            nextField = currentMultiImageField === 'image[]' ? 'images[]' : 'image[]';
-          }
-          if (nextSize || nextField) {
-            response = await this.robustFetch(requestUrl, rebuildEditInit(nextSize, nextField));
+        if (shouldUseImageEdit && rebuildEditInit) {
+          let activeSize = size;
+          let fieldIdx = 0;
+          let includeQuality = true;
+          let includeFormat = true;
+          for (let attempt = 0; attempt < 5 && (response.status === 400 || response.status === 422 || response.status === 500); attempt++) {
+            const detail = typeof response.clone === 'function' ? await this.readUpstreamError(response.clone()) : await this.readUpstreamError(response);
+            const isFatalPolicyOrQuota = /billing|hard limit|quota|insufficient|balance|unauthorized|api[_ ]key|forbidden|moderation|safety|rate[_ ]limit|model.*not found/i.test(detail);
+            if (isFatalPolicyOrQuota) break;
+            let changed = false;
+            if (activeSize !== 'auto' && (/\b(size|dimensions?|resolution|aspect)\b|尺寸|分辨率|supported values.*(?:auto|\d{3,4}x\d{3,4})/i.test(detail) || detail.includes(activeSize))) {
+              activeSize = 'auto';
+              changed = true;
+            } else if (includeFormat && /\b(output_format|format)\b/i.test(detail)) {
+              includeFormat = false;
+              changed = true;
+            } else if (includeQuality && /\bquality\b/i.test(detail)) {
+              includeQuality = false;
+              changed = true;
+            } else if (
+              multiSourceCount > 1 &&
+              fieldIdx + 1 < multiFieldCandidates.length &&
+              (response.status === 400 || response.status === 422 || /(?:image|images|input_images|file|multipart|field|parameter|unexpected|unknown|missing|required|invalid)/i.test(detail))
+            ) {
+              fieldIdx += 1;
+              changed = true;
+            }
+            if (!changed) break;
+            response = await this.robustFetch(
+              requestUrl,
+              rebuildEditInit(activeSize, multiFieldCandidates[fieldIdx], { includeQuality, includeFormat })
+            );
           }
         }
 
         if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
+          const rawErr = typeof response.text === 'function' ? await response.text().catch(() => '') : '';
+          let errData: any = {};
+          if (rawErr) {
+            try { errData = JSON.parse(rawErr); } catch {}
+          } else if (typeof response.json === 'function') {
+            errData = await response.json().catch(() => ({}));
+          }
           const errorMsg =
             errData?.error?.message ||
             errData?.message ||
+            (rawErr ? rawErr.replace(/\s+/g, ' ').trim().slice(0, 240) : '') ||
             `API 请求错误: HTTP ${response.status} ${response.statusText}`;
           throw new Error(this.formatProxyAllowlistError(baseUrl, errorMsg));
         }
