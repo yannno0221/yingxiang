@@ -1023,11 +1023,28 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
               className="node-image-body relative w-full rounded-lg bg-[var(--color-paper-3)] border border-[var(--rule0)] flex flex-col items-center justify-end p-4 overflow-hidden"
             >
               <GeneratingDotMatrix progress={nodeData.progress || 30} />
-              <div className="relative z-10 pointer-events-none w-full max-w-[240px] rounded-md px-3 py-1.5 bg-[var(--surf1)]/80 backdrop-blur-sm border border-[var(--rule0)] text-center space-y-1.5">
-                <p className="text-[12px] text-[var(--color-ink-2)] font-medium truncate">
-                  {nodeData.statusText || `深度扩散渲染中... ${nodeData.progress || 30}%`}
-                </p>
-                <div className="w-full h-1 bg-[var(--color-paper-2)] rounded-full overflow-hidden">
+              <div className="relative z-10 w-full max-w-[260px] rounded-md px-3 py-2 bg-[var(--surf1)]/90 backdrop-blur-sm border border-[var(--rule0)] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 flex-1 text-[12px] text-[var(--color-ink-2)] font-medium truncate">
+                    {nodeData.statusText || `深度扩散渲染中... ${nodeData.progress || 30}%`}
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="node-card-cancel-generation"
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      cancelGeneration(id);
+                    }}
+                    aria-label="终止生成"
+                    title="终止当前生成任务"
+                    className="nodrag nopan inline-flex h-5 shrink-0 items-center gap-1 rounded border border-[var(--rule1)] bg-[var(--surf2)] px-1.5 text-[11px] font-medium text-[var(--ink0)] transition-colors hover:bg-[var(--ink0)] hover:text-[var(--invert-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                  >
+                    <Square className="h-2.5 w-2.5 fill-current" />
+                    <span>终止</span>
+                  </button>
+                </div>
+                <div className="pointer-events-none w-full h-1 bg-[var(--color-paper-2)] rounded-full overflow-hidden">
                   <div
                     className="h-full w-full origin-left bg-[var(--color-accent)] transition-transform duration-300"
                     style={{ transform: `scaleX(${Math.max(0, Math.min(100, nodeData.progress || 30)) / 100})` }}

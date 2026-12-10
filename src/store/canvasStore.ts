@@ -34,6 +34,24 @@ import {
 import { db } from '../db';
 import { useProjectStore } from './projectStore';
 import { useSettingsStore } from './settingsStore';
+import {
+  cancelAllGenerationTasks,
+  cancelGenerationTasksForProject,
+  deleteGenerationTaskIfMatch,
+  enqueueProjectMutation,
+  getActiveGenerationCountsByProject,
+  getGenerationTask,
+  isCurrentGenerationTask,
+  makeGenerationTaskKey,
+  reconcileLoadedNodesWithTasks,
+  registerCanvasCloseHandler,
+  registerCanvasFlushHandler,
+  registerGenerationTask,
+  resolveNonGeneratingFallbackStatus,
+  sanitizeNodesForPersistence,
+  takeGenerationTask,
+  updateGenerationTaskProgress,
+} from './generationRegistry';
 import { AIService } from '../services/api';
 import { resolveModelRoute } from '../services/modelProviders';
 import { ImageProcessor } from '../services/imageProcessor';
@@ -63,6 +81,8 @@ export interface CanvasState {
   activeGuideLines: SmartGuideLine[];
   activeAnnotationNodeId: string | null;
   annotationDrafts: Record<string, { maskDataUrl: string; previewImageUrl: string }>;
+  loadedProjectId: string | null;
+  activeGenerationCounts: Record<string, number>;
   setActiveGuideLines: (guides: SmartGuideLine[]) => void;
   setAnnotationDraft: (nodeId: string, draft: { maskDataUrl: string; previewImageUrl: string }) => void;
   clearAnnotationDraft: (nodeId: string) => void;
@@ -73,7 +93,7 @@ export interface CanvasState {
   setEdgeType: (type: CanvasEdgeType) => void;
   setEdgeAnimated: (animated: boolean) => void;
 
-  initCanvas: (nodes: Node<any>[], edges: Edge[], viewport?: Viewport) => void;
+  initCanvas: (nodes: Node<any>[], edges: Edge[], viewport?: Viewport, projectId?: string | null) => void;
   undo: () => void;
   redo: () => void;
   takeSnapshot: () => void;
@@ -168,7 +188,10 @@ export interface CanvasState {
   downloadFrameImages: (frameId: string) => Promise<{ count: number }>;
 
   triggerGeneration: (nodeId: string) => Promise<void>;
-  cancelGeneration: (nodeId: string) => boolean;
+  triggerTextGeneration: (nodeId: string) => Promise<void>;
+  cancelGeneration: (nodeId: string, projectId?: string | null) => boolean;
+  batchCancelGeneration: (nodeIds?: string[]) => number;
+  flushAutoSave: (expectedProjectId?: string | null) => Promise<void>;
   triggerUpscale: (sourceNodeId: string, scale?: 2 | 4) => Promise<string | null>;
   triggerOutpaint: (sourceNodeId: string, direction: 'left' | 'right' | 'top' | 'bottom' | 'all', prompt?: string) => Promise<string | null>;
   performCutout: (nodeId: string) => Promise<{ success: boolean; message: string }>;
@@ -207,8 +230,8 @@ export interface CanvasState {
 }
 
 let saveDebounceTimer: any = null;
+let pendingSaveProjectId: string | null = null;
 let viewportSaveDebounceTimer: any = null;
-const generationTasks = new Map<string, { controller: AbortController; previousStatus: CanvasNodeData['status']; previousError?: string }>();
 let historyPast: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 let historyFuture: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 
@@ -444,6 +467,153 @@ const sameGuideLines = (left: SmartGuideLine[], right: SmartGuideLine[]) =>
       line.label === candidate.label && line.start === candidate.start && line.end === candidate.end;
   });
 
+const isForegroundCanvasForProject = (
+  projectId: string | null,
+  nodeId?: string
+): boolean => {
+  const activeId = useProjectStore.getState().activeProject?.id ?? null;
+  if (projectId !== activeId) return false;
+  const state = useCanvasStore.getState();
+  if (state.loadedProjectId !== null && state.loadedProjectId !== projectId) return false;
+  if (nodeId && !state.nodes.some((n) => n.id === nodeId)) return false;
+  return true;
+};
+
+const syncGenerationCountState = () => {
+  useCanvasStore.setState({ activeGenerationCounts: getActiveGenerationCountsByProject() });
+};
+
+const buildCompletedImageNodePatch = (
+  node: Node<any>,
+  options: {
+    durableImageUrl: string;
+    generatedPrompt: string;
+    effectiveRatio: AspectRatio;
+    localPath?: string;
+  }
+) => {
+  const existingVariations: ImageVariation[] = node.data?.variations ? [...node.data.variations] : [];
+  if (
+    node.data?.resultImageUrl &&
+    !node.data?.annotationMaskDataUrl &&
+    !existingVariations.some((v) => v.imageUrl === node.data.resultImageUrl)
+  ) {
+    existingVariations.push({
+      id: createEntityId('var-prev'),
+      imageUrl: node.data.resultImageUrl,
+      prompt: node.data.resultPrompt || node.data.params?.prompt,
+      createdAt: node.data.completedAt || node.data.createdAt,
+      aspectRatio: node.data.params?.aspectRatio,
+    });
+  }
+  existingVariations.push({
+    id: createEntityId('var'),
+    imageUrl: options.durableImageUrl,
+    prompt: options.generatedPrompt,
+    createdAt: Date.now(),
+    aspectRatio: options.effectiveRatio,
+  });
+
+  return {
+    status: 'success' as const,
+    progress: 100,
+    statusText: undefined,
+    error: undefined,
+    resultImageUrl: options.durableImageUrl,
+    resultPrompt: options.generatedPrompt,
+    completedAt: Date.now(),
+    variations: existingVariations,
+    activeVariationIndex: existingVariations.length - 1,
+    ...(options.localPath ? { localPath: options.localPath } : {}),
+  };
+};
+
+const persistProjectSnapshotToStorage = async (
+  projectId: string,
+  nodes: Node<any>[],
+  edges: Edge[],
+  viewport: Viewport
+): Promise<boolean> => {
+  const persistedNodes = sanitizeNodesForPersistence(nodes, projectId);
+  const projectRecord =
+    (useProjectStore.getState().activeProject?.id === projectId
+      ? useProjectStore.getState().activeProject
+      : null) || (await db.projects.get(projectId));
+  if (!projectRecord) return false;
+
+  if (
+    persistedNodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) ||
+    projectRecord.thumbnailUrl?.startsWith('data:image/')
+  ) {
+    return false;
+  }
+
+  const updatedAt = Date.now();
+  await db.projects.update(projectId, {
+    nodes: persistedNodes,
+    edges,
+    viewport,
+    nodeCount: persistedNodes.length,
+    updatedAt,
+  });
+  if (db.projectCards) {
+    await db.projectCards.update(projectId, {
+      nodeCount: persistedNodes.length,
+      updatedAt,
+    });
+  }
+  NativeBackendBridge.syncToSqlite({
+    project: {
+      id: projectId,
+      title: projectRecord.name,
+      description: projectRecord.description,
+      viewport,
+      createdAt: projectRecord.createdAt,
+      updatedAt,
+    },
+    nodes: persistedNodes,
+    edges,
+  }).catch(() => {});
+
+  return true;
+};
+
+const applyBackgroundProjectNodeUpdate = async (
+  projectId: string,
+  nodeId: string,
+  updater: (node: Node<any>, allNodes: Node<any>[], allEdges: Edge[]) => Node<any>[]
+): Promise<void> => {
+  await enqueueProjectMutation(projectId, async () => {
+    const stored = await db.projects.get(projectId);
+    if (!stored) return;
+    const baseNodes = stored.nodes || [];
+    const baseEdges = stored.edges || [];
+    const target = baseNodes.find((n: any) => n.id === nodeId);
+    if (!target) return;
+
+    const updatedNodes = updater(target, baseNodes, baseEdges);
+    const saved = await persistProjectSnapshotToStorage(
+      projectId,
+      updatedNodes,
+      baseEdges,
+      stored.viewport || { x: 0, y: 0, zoom: 1 }
+    );
+    if (!saved) return;
+
+    const reconciled = reconcileLoadedNodesWithTasks(updatedNodes, projectId);
+    useProjectStore.setState((state) => ({
+      activeProject:
+        state.activeProject?.id === projectId
+          ? { ...state.activeProject, nodes: reconciled, nodeCount: reconciled.length, updatedAt: Date.now() }
+          : state.activeProject,
+    }));
+
+    if (useCanvasStore.getState().loadedProjectId === projectId && useProjectStore.getState().activeProjectId === projectId) {
+      useCanvasStore.setState({ nodes: reconciled });
+    }
+  });
+};
+
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   nodes: [],
   edges: [],
@@ -461,6 +631,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   activeGuideLines: [],
   activeAnnotationNodeId: null,
   annotationDrafts: {},
+  loadedProjectId: null,
+  activeGenerationCounts: {},
 
   setActiveGuideLines: (guides) => set((state) =>
     sameGuideLines(state.activeGuideLines, guides) ? state : { activeGuideLines: guides }
@@ -530,7 +702,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().triggerAutoSave();
   },
 
-  initCanvas: (nodes, edges, viewport) => {
+  initCanvas: (nodes, edges, viewport, projectId) => {
     historyPast = [];
     historyFuture = [];
     const settings = useSettingsStore.getState();
@@ -541,12 +713,21 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       animated: activeAnimated,
       type: e.type || activeType,
     }));
-    generationTasks.forEach((task) => task.controller.abort());
-    generationTasks.clear();
+    const targetProjectId = projectId !== undefined
+      ? projectId
+      : (useProjectStore.getState().activeProject?.id ?? null);
+    // Preserve cross-canvas background generation tasks when switching tabs;
+    // only reset local memory-only tasks when unit tests reset an empty unattached canvas.
+    if (targetProjectId === null && (!nodes || nodes.length === 0)) {
+      cancelGenerationTasksForProject(null);
+      syncGenerationCountState();
+    }
+    const reconciledNodes = reconcileLoadedNodesWithTasks(nodes || [], targetProjectId);
     set({
       activeAnnotationNodeId: null,
       annotationDrafts: {},
-      nodes: nodes || [],
+      loadedProjectId: targetProjectId,
+      nodes: reconciledNodes,
       edges: normalizedEdges,
       viewport: viewport || { x: 0, y: 0, zoom: 1 },
       selectedNodeId: null,
@@ -1305,6 +1486,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   updateNodeData: (id, partial, persist = true) => {
     const deferImageAssetSave = persist && ImageCacheService.hasInlineImageData(partial);
+    const scheduledProjectId = useProjectStore.getState().activeProject?.id ?? null;
     set((state) => {
       const nextNodes = state.nodes.map((n) =>
         n.id === id ? { ...n, data: { ...n.data, ...partial } } : n
@@ -1338,6 +1520,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const snapshot = get().nodes.find((node) => node.id === id);
     if (!snapshot) return;
     void ImageCacheService.persistNodeImages(snapshot).then((persisted) => {
+      if (!isForegroundCanvasForProject(scheduledProjectId, id)) return;
       let changed = false;
       set((state) => {
         const mappedNodes = state.nodes.map((node) => {
@@ -1392,7 +1575,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       console.warn('Failed to persist node image assets:', error);
       // Keep an oversized image only in transient UI state after a storage failure;
       // do not serialize it into project IndexedDB or SQLite as an emergency fallback.
-      if (deferImageAssetSave && get().nodes.some((node) => node.id === id && ImageCacheService.hasInlineImageData(node.data))) {
+      if (deferImageAssetSave && isForegroundCanvasForProject(scheduledProjectId, id) && get().nodes.some((node) => node.id === id && ImageCacheService.hasInlineImageData(node.data))) {
         set({ isSaving: false, saveStatusText: '图片存储失败，画布工程暂未保存' });
       }
     });
@@ -2546,32 +2729,92 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     return { count };
   },
 
-  cancelGeneration: (nodeId) => {
-    const task = generationTasks.get(nodeId);
-    if (!task) return false;
-    task.controller.abort();
-    generationTasks.delete(nodeId);
+  cancelGeneration: (nodeId, explicitProjectId) => {
+    const targetProjectId = explicitProjectId !== undefined
+      ? explicitProjectId
+      : (get().loadedProjectId ?? useProjectStore.getState().activeProject?.id ?? null);
+    const task = takeGenerationTask(targetProjectId, nodeId);
+    if (task) {
+      task.controller.abort();
+      syncGenerationCountState();
+    }
     const current = get().nodes.find((item) => item.id === nodeId);
-    if (current?.data.status === 'generating') {
+    const inForeground =
+      isForegroundCanvasForProject(targetProjectId, nodeId) ||
+      (explicitProjectId === undefined && Boolean(current));
+
+    if (inForeground && current?.data?.status === 'generating') {
+      const fallbackStatus = resolveNonGeneratingFallbackStatus(current, task?.previousStatus);
       get().updateNodeData(nodeId, {
-        status: task.previousStatus,
+        status: fallbackStatus,
         progress: undefined,
         statusText: undefined,
-        error: task.previousError,
+        error: task?.previousError ?? (fallbackStatus === 'error' ? current.data.error : undefined),
       });
+      return true;
     }
-    get().triggerAutoSave();
-    return true;
+
+    if (task) {
+      if (targetProjectId) {
+        void applyBackgroundProjectNodeUpdate(targetProjectId, nodeId, (bgNode, allNodes) => {
+          if (bgNode.data?.status !== 'generating') return allNodes;
+          const fallbackStatus = resolveNonGeneratingFallbackStatus(bgNode, task.previousStatus);
+          return allNodes.map((n) =>
+            n.id === nodeId
+              ? {
+                  ...n,
+                  data: {
+                    ...n.data,
+                    status: fallbackStatus,
+                    progress: undefined,
+                    statusText: undefined,
+                    error: task.previousError ?? (fallbackStatus === 'error' ? bgNode.data.error : undefined),
+                  },
+                }
+              : n
+          );
+        });
+      }
+      return true;
+    }
+
+    return false;
+  },
+
+  batchCancelGeneration: (nodeIds) => {
+    const state = get();
+    const targetIds = nodeIds?.length
+      ? nodeIds
+      : state.nodes.filter((n) => n.data?.status === 'generating').map((n) => n.id);
+    let count = 0;
+    for (const nodeId of targetIds) {
+      if (get().cancelGeneration(nodeId)) count += 1;
+    }
+    return count;
   },
 
   triggerGeneration: async (nodeId) => {
     const initialState = get();
     const node = initialState.nodes.find((n) => n.id === nodeId);
-    if (!node || generationTasks.has(nodeId)) return;
+    const projectId = useProjectStore.getState().activeProject?.id ?? null;
+    const taskKey = makeGenerationTaskKey(projectId, nodeId);
+    if (!node || getGenerationTask(projectId, nodeId)) return;
 
     const resolvedInputs = resolveLiveNodeInputs(initialState.nodes, initialState.edges, node);
     const controller = new AbortController();
-    generationTasks.set(nodeId, { controller, previousStatus: node.data.status, previousError: node.data.error });
+    registerGenerationTask({
+      taskKey,
+      projectId,
+      nodeId,
+      kind: 'image',
+      controller,
+      previousStatus: node.data.status,
+      previousError: node.data.error,
+      progress: 10,
+      statusText: '正在解析构图与模型参数...',
+    });
+    syncGenerationCountState();
+
     const settings = useSettingsStore.getState();
     // Keep transient generation state in memory; persist once when the task finishes.
     get().updateNodeData(nodeId, {
@@ -2616,73 +2859,203 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           modelCapabilities: effectiveParams.modelCapabilitiesOverride || route?.modelInfo?.imageCapabilities,
         },
         (progress, statusText) => {
-          if (!controller.signal.aborted && generationTasks.get(nodeId)?.controller === controller) {
+          if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) return;
+          updateGenerationTaskProgress(taskKey, controller, progress, statusText);
+          if (projectId === null || isForegroundCanvasForProject(projectId, nodeId)) {
             get().updateNodeData(nodeId, { progress, statusText }, false);
           }
         },
         controller.signal
       );
-      if (controller.signal.aborted || generationTasks.get(nodeId)?.controller !== controller) return;
+      if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) return;
 
       const savedImage = DesktopAdapter.isDesktop ? await NativeBackendBridge.saveImageToDisk({
         dataUrlOrBase64: result.imageUrl,
-        projectId: useProjectStore.getState().activeProject?.id,
+        projectId: projectId ?? undefined,
         nodeId,
         format: (result.format as any) || 'png',
       }) : null;
-      if (controller.signal.aborted || generationTasks.get(nodeId)?.controller !== controller) return;
+      if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) return;
       // Prefer the local file URL. Persisting another Base64 copy in IndexedDB
       // duplicates the already durable output and inflates renderer memory.
       const durableImageUrl = savedImage?.url || await ImageCacheService.cacheImage(nodeId, result.imageUrl);
+      if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) return;
 
-      const existingVariations: ImageVariation[] = node.data.variations ? [...node.data.variations] : [];
-      if (node.data.resultImageUrl && !node.data.annotationMaskDataUrl && !existingVariations.some((v) => v.imageUrl === node.data.resultImageUrl)) {
-        existingVariations.push({
-          id: createEntityId('var-prev'),
-          imageUrl: node.data.resultImageUrl,
-          prompt: node.data.resultPrompt || node.data.params.prompt,
-          createdAt: node.data.completedAt || node.data.createdAt,
-          aspectRatio: node.data.params.aspectRatio,
-        });
-      }
       const generatedPrompt = effectiveParams.prompt || node.data.params.prompt;
-      existingVariations.push({
-        id: createEntityId('var'),
-        imageUrl: durableImageUrl,
-        prompt: generatedPrompt,
-        createdAt: Date.now(),
-        aspectRatio: result.effectiveRatio,
-      });
+      const isForeground = projectId === null || isForegroundCanvasForProject(projectId, nodeId);
 
-      get().updateNodeData(nodeId, {
-        status: 'success',
-        progress: 100,
-        statusText: undefined,
-        resultImageUrl: durableImageUrl,
-        resultPrompt: generatedPrompt,
-        completedAt: Date.now(),
-        variations: existingVariations,
-        activeVariationIndex: existingVariations.length - 1,
-      });
-      if (savedImage?.absolutePath) get().updateNodeData(nodeId, { localPath: savedImage.absolutePath });
-      set((state) => ({
-        nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
-      }));
+      if (isForeground) {
+        const currentNode = get().nodes.find((n) => n.id === nodeId) || node;
+        const patch = buildCompletedImageNodePatch(currentNode, {
+          durableImageUrl,
+          generatedPrompt,
+          effectiveRatio: result.effectiveRatio,
+        });
+        get().updateNodeData(nodeId, patch);
+        if (savedImage?.absolutePath) get().updateNodeData(nodeId, { localPath: savedImage.absolutePath });
+        set((state) => ({
+          nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
+        }));
 
-      const activeProject = useProjectStore.getState().activeProject;
-      if (activeProject) {
-        void useProjectStore.getState().updateAutomaticProjectThumbnail(activeProject.id, durableImageUrl);
+        const activeProject = useProjectStore.getState().activeProject;
+        if (activeProject) {
+          void useProjectStore.getState().updateAutomaticProjectThumbnail(activeProject.id, durableImageUrl);
+        }
+      } else if (projectId) {
+        await applyBackgroundProjectNodeUpdate(projectId, nodeId, (bgNode, allNodes, allEdges) => {
+          const patch = buildCompletedImageNodePatch(bgNode, {
+            durableImageUrl,
+            generatedPrompt,
+            effectiveRatio: result.effectiveRatio,
+            localPath: savedImage?.absolutePath,
+          });
+          const nextNodes = allNodes.map((n) =>
+            n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n
+          );
+          return syncDownstreamConnectedNodes(nextNodes, allEdges, nodeId);
+        });
+        void useProjectStore.getState().updateAutomaticProjectThumbnail(projectId, durableImageUrl);
       }
     } catch (err: any) {
-      if (!controller.signal.aborted && err?.name !== 'AbortError') {
-        get().updateNodeData(nodeId, {
-          status: 'error',
-          error: err?.message || '图像生成失败，请检查网络或配置',
-        });
+      if (!controller.signal.aborted && err?.name !== 'AbortError' && isCurrentGenerationTask(taskKey, controller)) {
+        const errorMessage = err?.message || '图像生成失败，请检查网络或配置';
+        if (projectId === null || isForegroundCanvasForProject(projectId, nodeId)) {
+          get().updateNodeData(nodeId, {
+            status: 'error',
+            progress: undefined,
+            statusText: undefined,
+            error: errorMessage,
+          });
+        } else if (projectId) {
+          await applyBackgroundProjectNodeUpdate(projectId, nodeId, (_bgNode, allNodes) =>
+            allNodes.map((n) =>
+              n.id === nodeId
+                ? {
+                    ...n,
+                    data: {
+                      ...n.data,
+                      status: 'error',
+                      progress: undefined,
+                      statusText: undefined,
+                      error: errorMessage,
+                    },
+                  }
+                : n
+            )
+          );
+        }
       }
     } finally {
-      if (generationTasks.get(nodeId)?.controller === controller) generationTasks.delete(nodeId);
-      get().triggerAutoSave();
+      if (deleteGenerationTaskIfMatch(taskKey, controller)) {
+        syncGenerationCountState();
+      }
+      if (projectId === null || isForegroundCanvasForProject(projectId, nodeId)) {
+        get().triggerAutoSave();
+      }
+    }
+  },
+
+  triggerTextGeneration: async (nodeId) => {
+    const initialState = get();
+    const node = initialState.nodes.find((n) => n.id === nodeId);
+    if (!node || node.type !== 'textNode') return;
+
+    const projectId = useProjectStore.getState().activeProject?.id ?? null;
+    const taskKey = makeGenerationTaskKey(projectId, nodeId);
+    if (getGenerationTask(projectId, nodeId)) return;
+
+    const liveData = node.data as any;
+    const instruction = String(liveData.prompt || '').trim();
+    const liveInputs: string[] = Array.isArray(liveData.inputImages) && liveData.inputImages.length > 0
+      ? liveData.inputImages.map((item: any) => item.imageUrl).filter(Boolean)
+      : (liveData.inputImageUrl ? [liveData.inputImageUrl] : []);
+
+    if (!liveInputs.length) {
+      if (!instruction) return;
+      get().updateNodeData(nodeId, {
+        status: 'success',
+        statusText: undefined,
+        error: undefined,
+        extractedPrompt: instruction,
+        hasRun: true,
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    registerGenerationTask({
+      taskKey,
+      projectId,
+      nodeId,
+      kind: 'text',
+      controller,
+      previousStatus: node.data.status || 'idle',
+      previousError: node.data.error,
+      progress: 20,
+      statusText: '正在根据参考图反推提示词…',
+    });
+    syncGenerationCountState();
+
+    get().updateNodeData(nodeId, {
+      status: 'generating',
+      statusText: '正在根据参考图反推提示词…',
+      error: undefined,
+    }, false);
+
+    try {
+      const settings = useSettingsStore.getState();
+      const route = resolveModelRoute(settings, 'text', liveData.model || settings.textModel, liveData.modelProviderId);
+      const imageInputArg = liveInputs.length === 1 ? liveInputs[0] : liveInputs;
+      const result = await AIService.reversePromptFromImage(imageInputArg, {
+        apiKey: route.apiKey,
+        baseUrl: route.baseUrl,
+        model: route.model,
+        protocol: route.protocol,
+        instruction: instruction || TEXT_REVERSE_DEFAULT_PROMPT,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || !isCurrentGenerationTask(taskKey, controller)) return;
+
+      const patch = {
+        status: 'success' as const,
+        statusText: undefined,
+        error: undefined,
+        extractedPrompt: result.prompt,
+        extractedPromptZh: result.promptZh || '',
+        analysis: result.analysis,
+        hasRun: true,
+      };
+      if (projectId === null || isForegroundCanvasForProject(projectId, nodeId)) {
+        get().updateNodeData(nodeId, patch);
+      } else if (projectId) {
+        await applyBackgroundProjectNodeUpdate(projectId, nodeId, (_bgNode, allNodes) =>
+          allNodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n))
+        );
+      }
+    } catch (err: any) {
+      if (!controller.signal.aborted && err?.name !== 'AbortError' && isCurrentGenerationTask(taskKey, controller)) {
+        const errorMessage = `反推失败: ${err?.message || err}`;
+        const patch = {
+          status: 'error' as const,
+          statusText: undefined,
+          error: errorMessage,
+          hasRun: true,
+        };
+        if (projectId === null || isForegroundCanvasForProject(projectId, nodeId)) {
+          get().updateNodeData(nodeId, patch);
+        } else if (projectId) {
+          await applyBackgroundProjectNodeUpdate(projectId, nodeId, (_bgNode, allNodes) =>
+            allNodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n))
+          );
+        }
+      }
+    } finally {
+      if (deleteGenerationTaskIfMatch(taskKey, controller)) {
+        syncGenerationCountState();
+      }
+      if (projectId === null || isForegroundCanvasForProject(projectId, nodeId)) {
+        get().triggerAutoSave();
+      }
     }
   },
 
@@ -3105,46 +3478,70 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().triggerAutoSave();
   },
 
+  flushAutoSave: async (expectedProjectId) => {
+    if (!saveDebounceTimer) return;
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = null;
+    const targetProjectId = pendingSaveProjectId;
+    pendingSaveProjectId = null;
+
+    if (!targetProjectId) return;
+    if (expectedProjectId !== undefined && expectedProjectId !== targetProjectId) return;
+
+    const activeProject = useProjectStore.getState().activeProject;
+    if (!activeProject || activeProject.id !== targetProjectId) return;
+
+    const state = get();
+    if (state.loadedProjectId !== null && state.loadedProjectId !== activeProject.id) return;
+    if (state.nodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || activeProject.thumbnailUrl?.startsWith('data:image/')) {
+      set({ isSaving: false, saveStatusText: '图片仍未安全存储，已暂停工程同步' });
+      return;
+    }
+
+    try {
+      const saved = await persistProjectSnapshotToStorage(
+        activeProject.id,
+        state.nodes,
+        state.edges,
+        state.viewport
+      );
+      if (saved) {
+        set({ isSaving: false, saveStatusText: '已保存到本地' });
+      }
+    } catch (error) {
+      console.error('Auto save error:', error);
+      set({ isSaving: false, saveStatusText: '本地保存异常' });
+    }
+  },
+
   triggerAutoSave: () => {
     if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
 
+    const scheduledProjectId = useProjectStore.getState().activeProject?.id ?? null;
+    pendingSaveProjectId = scheduledProjectId;
     if (!get().isSaving) set({ isSaving: true, saveStatusText: '正在同步...' });
 
     saveDebounceTimer = setTimeout(async () => {
+      saveDebounceTimer = null;
+      const targetProjectId = pendingSaveProjectId;
+      pendingSaveProjectId = null;
+
       const activeProject = useProjectStore.getState().activeProject;
-      if (!activeProject) return;
+      if (!activeProject || (targetProjectId && activeProject.id !== targetProjectId)) return;
 
       const state = get();
+      if (state.loadedProjectId !== null && state.loadedProjectId !== activeProject.id) return;
       if (state.nodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || activeProject.thumbnailUrl?.startsWith('data:image/')) {
         set({ isSaving: false, saveStatusText: '图片仍未安全存储，已暂停工程同步' });
         return;
       }
       try {
-        const updatedAt = Date.now();
-        await db.projects.update(activeProject.id, {
-          nodes: state.nodes,
-          edges: state.edges,
-          viewport: state.viewport,
-          nodeCount: state.nodes.length,
-          updatedAt,
-        });
-        if (db.projectCards) {
-          await db.projectCards.update(activeProject.id, { nodeCount: state.nodes.length, updatedAt });
-        }
-
-        NativeBackendBridge.syncToSqlite({
-          project: {
-            id: activeProject.id,
-            title: activeProject.name,
-            description: activeProject.description,
-            viewport: state.viewport,
-            createdAt: activeProject.createdAt,
-            updatedAt: Date.now(),
-          },
-          nodes: state.nodes,
-          edges: state.edges,
-        }).catch(() => {});
-
+        await persistProjectSnapshotToStorage(
+          activeProject.id,
+          state.nodes,
+          state.edges,
+          state.viewport
+        );
         set({ isSaving: false, saveStatusText: '已保存到本地' });
       } catch (error) {
         console.error('Auto save error:', error);
@@ -3153,3 +3550,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }, 650);
   },
 }));
+
+registerCanvasFlushHandler((expectedProjectId) =>
+  useCanvasStore.getState().flushAutoSave(expectedProjectId)
+);
+registerCanvasCloseHandler(() => {
+  useCanvasStore.setState({ loadedProjectId: null });
+});
+
+// Keep exported symbol references reachable for explicit lifecycle callers.
+export { cancelAllGenerationTasks, cancelGenerationTasksForProject };

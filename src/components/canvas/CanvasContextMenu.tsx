@@ -27,6 +27,7 @@ import {
   Archive,
   Zap,
   FileText,
+  Square,
 } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
@@ -76,6 +77,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
   const duplicateNode = useCanvasStore((s) => s.duplicateNode);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const triggerGeneration = useCanvasStore((s) => s.triggerGeneration);
+  const cancelGeneration = useCanvasStore((s) => s.cancelGeneration);
   const revealInExplorer = useCanvasStore((s) => s.revealInExplorer);
   const tidyUpLayout = useCanvasStore((s) => s.tidyUpLayout);
   const copiedNodeData = useCanvasStore((s) => s.copiedNodeData);
@@ -342,17 +344,32 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
               <span className={SHORTCUT_CLASS}>{shortcutLabel(bindings, 'duplicate')}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                triggerGeneration(targetNode.id);
-                onClose();
-              }}
-              className={ITEM_CLASS}
-            >
-              <RefreshCw className={ICON_CLASS} />
-              <span>重新生成此图</span>
-            </button>
+            {targetNode.data?.status === 'generating' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  cancelGeneration(targetNode.id);
+                  toast('已终止该节点生成任务', 'info');
+                  onClose();
+                }}
+                className={ITEM_CLASS}
+              >
+                <Square className={ICON_CLASS} />
+                <span>终止生成</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerGeneration(targetNode.id);
+                  onClose();
+                }}
+                className={ITEM_CLASS}
+              >
+                <RefreshCw className={ICON_CLASS} />
+                <span>重新生成此图</span>
+              </button>
+            )}
 
             {targetNode.data.resultImageUrl && (
               <>

@@ -34,6 +34,8 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
   const removeTextInputImage = useCanvasStore((s) => s.removeTextInputImage);
+  const triggerTextGeneration = useCanvasStore((s) => s.triggerTextGeneration);
+  const cancelGeneration = useCanvasStore((s) => s.cancelGeneration);
   const isMultiSelected = useCanvasStore((s) => s.selectedNodeIds.length > 1);
   const setPendingTextReference = useAgentStore((s) => s.setPendingTextReference);
 
@@ -82,7 +84,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
 
   const runNode = async () => {
     if (isGenerating) {
-      updateNodeData(id, { status: 'idle', statusText: undefined });
+      cancelGeneration(id);
       return;
     }
 
@@ -95,55 +97,15 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
       : (liveData.inputImageUrl ? [liveData.inputImageUrl] : []);
 
     // 没有上游图片：这就是一段纯文本，运行即把提示词落到框里。
-    if (!liveInputs.length) {
-      if (!instruction) {
-        toast('先写下要放进文本节点的内容', 'info');
-        return;
-      }
-      updateNodeData(id, {
-        status: 'success',
-        statusText: undefined,
-        error: undefined,
-        extractedPrompt: instruction,
-        hasRun: true,
-      });
+    if (!liveInputs.length && !instruction) {
+      toast('先写下要放进文本节点的内容', 'info');
       return;
     }
 
-    updateNodeData(id, {
-      status: 'generating',
-      statusText: '正在根据参考图反推提示词…',
-      error: undefined,
-    });
-
-    try {
-      const settings = useSettingsStore.getState();
-      const route = resolveModelRoute(settings, 'text', liveData.model || settings.textModel, liveData.modelProviderId);
-      const imageInputArg = liveInputs.length === 1 ? liveInputs[0] : liveInputs;
-      const result = await AIService.reversePromptFromImage(imageInputArg, {
-        apiKey: route.apiKey,
-        baseUrl: route.baseUrl,
-        model: route.model,
-        protocol: route.protocol,
-        instruction: instruction || TEXT_REVERSE_DEFAULT_PROMPT,
-      });
-
-      updateNodeData(id, {
-        status: 'success',
-        statusText: undefined,
-        extractedPrompt: result.prompt,
-        extractedPromptZh: result.promptZh || '',
-        analysis: result.analysis,
-        hasRun: true,
-      });
-    } catch (err: any) {
-      updateNodeData(id, {
-        status: 'error',
-        statusText: undefined,
-        error: `反推失败: ${err?.message || err}`,
-        hasRun: true,
-      });
-      toast(`反推异常: ${err?.message || err}`, 'error');
+    await triggerTextGeneration(id);
+    const updated = useCanvasStore.getState().nodes.find((node) => node.id === id)?.data as CanvasTextNodeData | undefined;
+    if (updated?.status === 'error' && updated.error) {
+      toast(updated.error, 'error');
     }
   };
 
@@ -274,9 +236,24 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
         className="node-text-body relative w-full overflow-hidden rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-3"
       >
         {isGenerating ? (
-          <div className="flex min-h-[108px] items-center justify-center gap-2 text-xs text-[var(--color-ink-2)]">
-            <span className="h-3 w-3 shrink-0 animate-spin rounded-full border border-[var(--color-rule)] border-t-[var(--color-ink)]" />
-            <span className="truncate">{nodeData.statusText || '生成中…'}</span>
+          <div className="flex min-h-[108px] flex-col items-center justify-center gap-2 text-xs text-[var(--color-ink-2)]">
+            <div className="flex max-w-full items-center gap-2">
+              <span className="h-3 w-3 shrink-0 animate-spin rounded-full border border-[var(--color-rule)] border-t-[var(--color-ink)]" />
+              <span className="truncate">{nodeData.statusText || '生成中…'}</span>
+            </div>
+            <button
+              type="button"
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                cancelGeneration(id);
+              }}
+              aria-label="终止生成"
+              className="nodrag nopan inline-flex h-6 items-center gap-1 rounded border border-[var(--rule1)] bg-[var(--surf2)] px-2 text-[11px] font-medium text-[var(--ink0)] transition-colors hover:bg-[var(--ink0)] hover:text-[var(--invert-ink)]"
+            >
+              <Square className="h-2.5 w-2.5 fill-current" />
+              <span>终止</span>
+            </button>
           </div>
         ) : nodeData.status === 'error' && !displayText ? (
           <div className="flex min-h-[108px] items-start gap-1.5 text-[11px] leading-relaxed text-[var(--color-bad)]">

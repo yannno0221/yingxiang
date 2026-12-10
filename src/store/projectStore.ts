@@ -6,6 +6,14 @@ import { isWebImageAssetRef } from '../services/webImageAssets';
 import { getLatestProjectCover, inferProjectThumbnailSource } from '../services/projectCovers';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { DesktopAdapter } from '../services/desktopAdapter';
+import {
+  cancelGenerationTasksForProject,
+  flushActiveCanvasSave,
+  notifyActiveCanvasClosed,
+  reconcileLoadedNodesWithTasks,
+  sanitizeNodesForPersistence,
+  waitForProjectMutations,
+} from './generationRegistry';
 
 interface ProjectState {
   projects: ProjectMetadata[];
@@ -172,6 +180,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   createProject: async (name: string, description?: string) => {
+    const previousActiveId = get().activeProjectId;
+    if (previousActiveId) {
+      await flushActiveCanvasSave(previousActiveId);
+    }
     const newId = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newProject: ProjectData = {
       id: newId,
@@ -203,13 +215,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   openProject: async (id: string) => {
+    const previousActiveId = get().activeProjectId;
+    if (previousActiveId && previousActiveId !== id) {
+      await flushActiveCanvasSave(previousActiveId);
+    }
     set({ isLoading: true });
     try {
+      await waitForProjectMutations(id);
       const storedProject = await db.projects.get(id);
       if (storedProject) {
         const sourceNodes = storedProject.nodes || [];
         // Prefer validated local output files over large inline Base64 payloads.
-        const nodes = await ImageCacheService.restoreProjectNodes(sourceNodes);
+        const restoredNodes = await ImageCacheService.restoreProjectNodes(sourceNodes);
+        const nodes = reconcileLoadedNodesWithTasks(restoredNodes, id);
+        const staleGeneratingCleaned = restoredNodes.some(
+          (node, index) => node?.data?.status === 'generating' && nodes[index]?.data?.status !== 'generating'
+        );
         const imageUrlsChanged = nodes.some((node, index) => {
           const previous = sourceNodes[index]?.data || {};
           const current = node.data || {};
@@ -234,16 +255,17 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         }
         const proj = { ...storedProject, nodes, thumbnailUrl };
         const hasUnstoredImages = nodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || Boolean(thumbnailUrl?.startsWith('data:image/'));
-        if ((imageUrlsChanged || thumbnailUrl !== storedProject.thumbnailUrl) && !hasUnstoredImages) {
+        if ((imageUrlsChanged || staleGeneratingCleaned || thumbnailUrl !== storedProject.thumbnailUrl) && !hasUnstoredImages) {
           const updatedAt = Date.now();
+          const persistedNodes = sanitizeNodesForPersistence(nodes, id);
           await db.transaction('rw', db.projects, db.projectCards, async () => {
             await db.projects.update(id, {
-              nodes,
+              nodes: persistedNodes,
               thumbnailUrl,
-              nodeCount: nodes.length,
+              nodeCount: persistedNodes.length,
               updatedAt,
             });
-            await db.projectCards.update(id, { thumbnailUrl, nodeCount: nodes.length, updatedAt });
+            await db.projectCards.update(id, { thumbnailUrl, nodeCount: persistedNodes.length, updatedAt });
           });
           if (DesktopAdapter.isDesktop) {
             void NativeBackendBridge.syncToSqlite({
@@ -255,14 +277,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
                 createdAt: proj.createdAt,
                 updatedAt: Date.now(),
               },
-              nodes,
+              nodes: persistedNodes,
               edges: proj.edges || [],
             });
           }
-          await ImageCacheService.pruneOutputBackedCaches(nodes);
+          await ImageCacheService.pruneOutputBackedCaches(persistedNodes);
           set((state) => ({
             projects: state.projects.map((project) => project.id === id
-              ? { ...project, thumbnailUrl, nodeCount: nodes.length, updatedAt: Date.now() }
+              ? { ...project, thumbnailUrl, nodeCount: persistedNodes.length, updatedAt: Date.now() }
               : project),
           }));
         }
@@ -307,13 +329,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   closeProject: () => {
+    const previousActiveId = get().activeProjectId;
+    if (previousActiveId) {
+      void flushActiveCanvasSave(previousActiveId);
+    }
     try {
       localStorage.removeItem('last_active_project_id');
     } catch {}
+    notifyActiveCanvasClosed();
     set({ activeProjectId: null, activeProject: null });
   },
 
   deleteProject: async (id: string) => {
+    cancelGenerationTasksForProject(id);
+    await waitForProjectMutations(id);
     try {
       if (get().activeProjectId === id) {
         localStorage.removeItem('last_active_project_id');

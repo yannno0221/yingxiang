@@ -49,6 +49,7 @@ export class FileService {
   private static defaultOutputDir = '';
   private static outputHashCache = new Map<string, { size: number; modifiedAt: number; changedAt: number; sha256: string }>();
   private static outputHashPending = new Map<string, Promise<string>>();
+  private static saveSequence = 0;
 
   static async getOutputFileSha256(filePath: string): Promise<string> {
     const outputRoot = path.resolve(this.getOutputDir());
@@ -197,7 +198,8 @@ export class FileService {
 
     const timestamp = Date.now();
     const safeNodeId = (options.nodeId || 'gen').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16);
-    let filename = `canvas_${timestamp}_${safeNodeId}.${ext}`;
+    const seq = (++this.saveSequence) % 100000;
+    let filename = `canvas_${timestamp}_${safeNodeId}_${seq}.${ext}`;
     if (options.filename !== undefined) {
       const requestedName = options.filename.trim();
       if (!requestedName || requestedName !== path.basename(requestedName) ||

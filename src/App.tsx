@@ -14,6 +14,7 @@ import { ToastProvider } from './components/common/Toast';
 import { useProjectStore } from './store/projectStore';
 import { useSettingsStore } from './store/settingsStore';
 import { useAgentStore } from './store/agentStore';
+import { flushActiveCanvasSave } from './store/generationRegistry';
 import { applyThemeMode } from './services/themeMode';
 import { DesktopAdapter } from './services/desktopAdapter';
 import { WallpaperField } from './components/common/WallpaperField';
@@ -34,6 +35,18 @@ export const AppContent: React.FC = () => {
 
   useEffect(() => {
     loadSettings();
+  }, []);
+
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      void flushActiveCanvasSave();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleBeforeUnload);
+    };
   }, []);
 
   useEffect(() => {

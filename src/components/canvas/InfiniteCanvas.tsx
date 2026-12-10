@@ -36,6 +36,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { useToast } from '../common/Toast';
 import { DesktopAdapter } from '../../services/desktopAdapter';
 import { WebImageAssetService } from '../../services/webImageAssets';
+import { sanitizeNodesForPersistence } from '../../store/generationRegistry';
 
 const nodeTypes: NodeTypes = {
   imageNode: ImageNode as any,
@@ -247,16 +248,22 @@ const CanvasInner: React.FC = () => {
     const projectId = activeProject.id;
     void ImageCacheService.restoreProjectNodes(activeProject.nodes || []).then((nodes) => {
       if (cancelled) return;
-      initCanvas(nodes, activeProject.edges || [], activeProject.viewport);
-      if (nodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || activeProject.thumbnailUrl?.startsWith('data:image/')) {
+      const latestActive = useProjectStore.getState().activeProject;
+      const effectiveNodes = latestActive?.id === projectId && latestActive.updatedAt > activeProject.updatedAt
+        ? (latestActive.nodes || nodes)
+        : nodes;
+      const effectiveEdges = latestActive?.id === projectId ? (latestActive.edges || []) : (activeProject.edges || []);
+      const effectiveViewport = latestActive?.id === projectId ? latestActive.viewport : activeProject.viewport;
+      initCanvas(effectiveNodes, effectiveEdges, effectiveViewport, projectId);
+      if (effectiveNodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || activeProject.thumbnailUrl?.startsWith('data:image/')) {
         useCanvasStore.setState({ isSaving: false, saveStatusText: '图片仍未安全存储，已暂停工程同步' });
       }
-      if (activeProject.viewport) flow.setViewport(activeProject.viewport);
+      if (effectiveViewport) flow.setViewport(effectiveViewport);
       // Only legacy HTTP image assets need an offline-cache warm-up. Local
       // output URLs are already durable and should not trigger a full-project
       // database rewrite each time a canvas is opened.
       const isRemoteImage = (value: unknown) => typeof value === 'string' && /^https?:\/\//i.test(value);
-      const warmUpNodes = nodes.filter((node) => {
+      const warmUpNodes = effectiveNodes.filter((node) => {
         const data = node.data || {};
         return [
           data.resultImageUrl,
@@ -275,9 +282,10 @@ const CanvasInner: React.FC = () => {
           .then(async (durableNodes) => {
             if (cancelled || useProjectStore.getState().activeProjectId !== projectId) return;
             const durableById = new Map(durableNodes.map((node) => [node.id, node]));
-            const mergedNodes = nodes.map((node) => durableById.get(node.id) || node);
-            await db.projects.update(projectId, { nodes: mergedNodes, nodeCount: mergedNodes.length });
-            if (db.projectCards) await db.projectCards.update(projectId, { nodeCount: mergedNodes.length });
+            const mergedNodes = effectiveNodes.map((node) => durableById.get(node.id) || node);
+            const persistedNodes = sanitizeNodesForPersistence(mergedNodes, projectId);
+            await db.projects.update(projectId, { nodes: persistedNodes, nodeCount: persistedNodes.length });
+            if (db.projectCards) await db.projectCards.update(projectId, { nodeCount: persistedNodes.length });
             const currentProject = useProjectStore.getState().activeProject;
             if (currentProject?.id === projectId) {
               void NativeBackendBridge.syncToSqlite({
@@ -289,11 +297,11 @@ const CanvasInner: React.FC = () => {
                   createdAt: currentProject.createdAt,
                   updatedAt: Date.now(),
                 },
-                nodes: mergedNodes,
+                nodes: persistedNodes,
                 edges: useCanvasStore.getState().edges,
               });
             }
-            await ImageCacheService.pruneOutputBackedCaches(mergedNodes);
+            await ImageCacheService.pruneOutputBackedCaches(persistedNodes);
             useCanvasStore.setState((state) => ({
               nodes: state.nodes.map((node) => durableById.get(node.id) || node),
             }));
@@ -322,7 +330,7 @@ const CanvasInner: React.FC = () => {
       };
     }).catch((error) => {
       console.warn('Canvas image restoration failed:', error);
-      if (!cancelled) initCanvas(activeProject.nodes || [], activeProject.edges || [], activeProject.viewport);
+      if (!cancelled) initCanvas(activeProject.nodes || [], activeProject.edges || [], activeProject.viewport, projectId);
     });
     return () => {
       cancelled = true;

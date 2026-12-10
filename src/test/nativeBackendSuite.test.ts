@@ -98,6 +98,21 @@ describe('Native Backend Suite & Full-Stack Engine', () => {
       expect(list.some((item) => item.filename.includes('node-list-2'))).toBe(true);
     });
 
+    it('saves multiple concurrent images with identical node prefixes without filename collisions', async () => {
+      const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const results = await Promise.all(
+        Array.from({ length: 6 }, () =>
+          FileService.saveImage({
+            dataUrlOrBase64: samplePng,
+            nodeId: 'node-1765380180123-abc',
+            format: 'png',
+          })
+        )
+      );
+      expect(results).toHaveLength(6);
+      expect(new Set(results.map((r) => r.filename)).size).toBe(6);
+    });
+
     it('lists nested output images with URLs and safely deletes only requested image files', () => {
       const nestedDir = path.join(testOutputDir, 'nested');
       fs.mkdirSync(nestedDir, { recursive: true });

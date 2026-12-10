@@ -5,6 +5,7 @@ import { ThemeToggleButton } from './ThemeToggleButton';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useAgentStore } from '../../store/agentStore';
+import { useCanvasStore } from '../../store/canvasStore';
 
 export const AppWindowTopbar: React.FC = () => {
   const projects = useProjectStore((s) => s.projects);
@@ -14,6 +15,7 @@ export const AppWindowTopbar: React.FC = () => {
   const switchProjectTab = useProjectStore((s) => s.switchProjectTab);
   const closeProjectTab = useProjectStore((s) => s.closeProjectTab);
   const closeProject = useProjectStore((s) => s.closeProject);
+  const activeGenerationCounts = useCanvasStore((s) => s.activeGenerationCounts);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
   const [isMaximized, setIsMaximized] = useState(false);
 
@@ -104,6 +106,7 @@ export const AppWindowTopbar: React.FC = () => {
             const meta = projects.find((project) => project.id === projectId);
             const title = meta?.name || (activeProject?.id === projectId ? activeProject.name : '画布工程');
             const isActive = activeProjectId === projectId;
+            const activeGenCount = activeGenerationCounts[projectId] || 0;
             return (
               <div
                 key={projectId}
@@ -118,11 +121,17 @@ export const AppWindowTopbar: React.FC = () => {
                   type="button"
                   onClick={() => void switchProjectTab(projectId)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex h-full min-w-0 flex-1 items-center truncate pl-3.5 pr-1.5 text-left text-[12.5px] ${
+                  className={`flex h-full min-w-0 flex-1 items-center gap-1.5 truncate pl-3.5 pr-1.5 text-left text-[12.5px] ${
                     isActive ? 'font-medium' : 'font-normal'
                   }`}
-                  title={title}
+                  title={activeGenCount > 0 ? `${title} · ${activeGenCount} 个生成任务进行中` : title}
                 >
+                  {activeGenCount > 0 && (
+                    <span
+                      aria-label={`正在生成 ${activeGenCount} 项`}
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ink0)] animate-pulse"
+                    />
+                  )}
                   <span className="truncate">{title}</span>
                 </button>
                 <button

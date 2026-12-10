@@ -1172,3 +1172,16 @@ d:\image agent\
   - `AIService.robustFetch` 在桌面端优先通过 `desktopNetFetch` 转发外部请求，失败自动降级 `/api/proxy`；在 `/api/proxy` 返回 `502` 或 `generateImage` 收到 `502`/`503`/`504` 时自动重试一次。
 - **测试与构建**：Vitest 串行全量 **87 文件 / 562 项全部通过**（新增 [requestSecurity.test.ts](file:///d:/image%20agent/src/test/requestSecurity.test.ts) `socket hang up` 重试与去头用例、[cloudApiPipeline.test.ts](file:///d:/image%20agent/src/test/cloudApiPipeline.test.ts) 502 重试恢复用例）；`tsc --noEmit`、`vite build`（1763 modules）与 `desktop/build.mjs` 均 0 报错通过。
 - **安装包**：1.7.8 x64 安装包已发布至 `D:\Apps\应象-安装包\应象-1.7.8-x64-Setup.exe`，125,514,839 字节，SHA-256 `467A8BD3093D72461A28BFA6D9FC43C80C40DAF772DBD0D03F329797A4BCBFDD`；未签名，运行安装前注意手动放行 SmartScreen。
+
+### 2026-12-10 补充：跨画布多任务并发生成、重启卡死自愈与终止生成全面完善
+
+- **跨画布并发任务调度与状态隔离**（`src/store/generationRegistry.ts`、`src/store/canvasStore.ts`、`src/store/projectStore.ts`、`src/components/canvas/InfiniteCanvas.tsx`）：
+  1. 彻底移除 `initCanvas` 切换画布时强行中止并清空全局 `generationTasks` 的缺陷；任务按 `(projectId, nodeId)` 隔离键注册（防止克隆工程同 `nodeId` 相互覆盖或误杀），并由 `loadedProjectId` 与项目级串行写队列 `enqueueProjectMutation` 保证后台画布并发完成时各自安全落盘与同步下游节点、互不串扰或覆写。
+  2. 切换标签页/返回大厅/页面卸载前主动冲洗（`flushAutoSave`）当前画布待保存变更并绑定 `scheduledProjectId`，避免防抖定时器跨画布写错工程。
+- **持久化清洗与重启卡死自愈**（`sanitizeNodesForPersistence`、`reconcileLoadedNodesWithTasks`）：
+  - 写入 IndexedDB / SQLite 时自动剥离瞬时 `generating` 状态（退回 `previousStatus` / `idle` / `success`），关闭或重启应用后不再出现永久卡在“生成中”的僵尸节点；打开历史工程时同步自愈遗留的 `generating` 节点，并对仍在后台运行中的任务实时还原进度与文案。
+- **真实网络层中止与并发落盘防冲突**（`desktop/main.cjs`、`desktop/preload.cjs`、`src/services/api.ts`、`src/server/fileService.ts`）：
+  - Electron 主进程新增 `net:abort` IPC 与 `activeNetFetchControllers` 映射，`AIService.robustFetch` 在 `AbortSignal` 触发时立即同步中止主进程 `net.fetch`（且中止后不再错误降级重试 `/api/proxy`）；`AIService.reversePromptFromImage` 接入 `AbortSignal`；`FileService.saveImage` 引入单调递增序号避免同毫秒高并发落盘触发 `EEXIST`。
+- **完善终止生成图功能与跨画布指示**（`ImageNode.tsx`、`TextNode.tsx`、`CanvasContextMenu.tsx`、`BatchActionBar.tsx`、`AppWindowTopbar.tsx`）：
+  - `cancelGeneration` 支持中止活任务并清理任意无活任务的孤儿 `generating` 节点；在生成中卡片底部 HUD 直接提供【终止】按钮（无需先选中节点）、在右键菜单与文本反推节点中提供【终止生成】、在多选批量栏提供【终止生成 (N)】、在顶栏后台画布标签上显示进行中的任务脉冲圆点。
+- **测试与构建**：Vitest 串行全量 **88 文件 / 569 项全部通过**（新增 [crossCanvasConcurrency.test.tsx](file:///d:/image%20agent/src/test/crossCanvasConcurrency.test.tsx) 6 项，扩充 [nativeBackendSuite.test.ts](file:///d:/image%20agent/src/test/nativeBackendSuite.test.ts) 并发落盘用例）；`tsc --noEmit`、`vite build`（1764 modules）与 `desktop/build.mjs` 均 0 报错通过。

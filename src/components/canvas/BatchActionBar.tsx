@@ -4,6 +4,7 @@ import {
   AlignHorizontalDistributeCenter,
   AlignVerticalDistributeCenter,
   Play,
+  Square,
   Trash2,
   X,
   BookmarkPlus,
@@ -50,6 +51,7 @@ const BatchActionBarComponent: React.FC = () => {
   const alignSelectedNodes = useCanvasStore((s) => s.alignSelectedNodes);
   const deleteSelectedNodes = useCanvasStore((s) => s.deleteSelectedNodes);
   const batchGenerate = useCanvasStore((s) => s.batchGenerate);
+  const batchCancelGeneration = useCanvasStore((s) => s.batchCancelGeneration);
   const batchUpscale = useCanvasStore((s) => s.batchUpscale);
   const batchCutout = useCanvasStore((s) => s.batchCutout);
   const batchStyleTransfer = useCanvasStore((s) => s.batchStyleTransfer);
@@ -92,6 +94,7 @@ const BatchActionBarComponent: React.FC = () => {
   const idleCount = selectedNodeData.filter(
     (data) => data.status === 'idle' || data.status === 'error'
   ).length;
+  const generatingCount = selectedNodeData.filter((data) => data.status === 'generating').length;
   const readyCount = selectedNodeData.filter((data) => Boolean(data.resultImageUrl)).length;
 
   const handleAlignHorizontal = () => {
@@ -265,6 +268,21 @@ const BatchActionBarComponent: React.FC = () => {
           )}
           <span>批量出图 {idleCount > 0 ? `(${idleCount})` : ''}</span>
         </button>
+
+        {generatingCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              const stopped = batchCancelGeneration(selectedNodeIds);
+              if (stopped > 0) toast(`已终止 ${stopped} 个生成任务`, 'info');
+            }}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-paper-3,#11141c)] hover:bg-white hover:text-black text-white border border-[var(--color-rule,rgba(255,255,255,0.18))] font-semibold transition-colors duration-150"
+            title="终止选中节点的生成任务"
+          >
+            <Square className="w-3 h-3 fill-current" />
+            <span>终止生成 ({generatingCount})</span>
+          </button>
+        )}
 
         {/* Batch Pipeline Popover Trigger */}
         <div className="relative">

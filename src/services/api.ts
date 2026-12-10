@@ -256,6 +256,8 @@ export class AIService {
     return `公网 Web 代理未放行 API 域名 ${host}。请在站点部署环境的 AI_PROXY_ALLOWED_HOSTS 中加入该主机名（逗号分隔）并重新部署。白名单按主机名匹配，不限制端口；网页不能自行放宽服务器代理。`;
   }
 
+  private static desktopNetRequestSeq = 0;
+
   /**
    * Resilient fetcher that automatically routes remote API requests through local Vite
    * proxy middleware in browser mode to completely bypass CORS preflight restrictions.
@@ -271,13 +273,15 @@ export class AIService {
 
     if (isBrowser && isExternal && !isSameOrigin) {
       const desktopNetFetch = (window as any)?.desktopNetFetch as
-        | ((payload: { url: string; method: string; headers: Record<string, string>; body?: Uint8Array; timeoutMs?: number }) => Promise<{ status: number; statusText: string; headers: [string, string][]; body: Uint8Array }>)
+        | ((payload: { requestId?: string; url: string; method: string; headers: Record<string, string>; body?: Uint8Array; timeoutMs?: number }) => Promise<{ status: number; statusText: string; headers: [string, string][]; body: Uint8Array }>)
         | undefined;
+      const desktopNetAbort = (window as any)?.desktopNetAbort as ((requestId: string) => Promise<boolean>) | undefined;
       if (typeof desktopNetFetch === 'function') {
         try {
           if (init?.signal?.aborted) {
             throw init.signal.reason || new DOMException('The operation was aborted', 'AbortError');
           }
+          const requestId = `net-${++this.desktopNetRequestSeq}-${Date.now()}`;
           const method = (init?.method || 'GET').toUpperCase();
           const headerMap: Record<string, string> = {};
           let bodyBytes: Uint8Array | undefined;
@@ -292,10 +296,18 @@ export class AIService {
           } else {
             new Headers(init?.headers).forEach((value, key) => { headerMap[key] = value; });
           }
-          const ipcPromise = desktopNetFetch({ url: targetUrl, method, headers: headerMap, body: bodyBytes });
+          if (init?.signal?.aborted) {
+            throw init.signal.reason || new DOMException('The operation was aborted', 'AbortError');
+          }
+          const ipcPromise = desktopNetFetch({ requestId, url: targetUrl, method, headers: headerMap, body: bodyBytes });
           const result = init?.signal
             ? await new Promise<Awaited<typeof ipcPromise>>((resolve, reject) => {
-                const onAbort = () => reject(init.signal?.reason || new DOMException('The operation was aborted', 'AbortError'));
+                const onAbort = () => {
+                  if (typeof desktopNetAbort === 'function') {
+                    void desktopNetAbort(requestId).catch(() => {});
+                  }
+                  reject(init.signal?.reason || new DOMException('The operation was aborted', 'AbortError'));
+                };
                 init.signal!.addEventListener('abort', onAbort, { once: true });
                 ipcPromise.then(
                   (val) => { init.signal?.removeEventListener('abort', onAbort); resolve(val); },
@@ -309,8 +321,8 @@ export class AIService {
             statusText: result.statusText,
             headers: result.headers,
           });
-        } catch (ipcError) {
-          if (init?.signal?.aborted) throw ipcError;
+        } catch (ipcError: any) {
+          if (init?.signal?.aborted || ipcError?.name === 'AbortError') throw ipcError;
           console.warn('Desktop netFetch failed, falling back to /api/proxy:', ipcError);
         }
       }
@@ -1671,6 +1683,7 @@ export class AIService {
       protocol?: 'openai-compatible' | 'anthropic-claude';
       /** 用户在文本节点里写的指令；为空时使用默认反推指令 */
       instruction?: string;
+      signal?: AbortSignal;
     } = {}
   ): Promise<{
     prompt: string;
@@ -1678,10 +1691,17 @@ export class AIService {
     analysis?: string;
     suggestedPrompts: string[];
   }> {
+    const signal = config.signal;
+    if (signal?.aborted) {
+      throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
+    }
     const rawInputs = (Array.isArray(imageUrlOrUrls) ? imageUrlOrUrls : [imageUrlOrUrls]).filter(Boolean);
     const resolvedImages = await Promise.all(rawInputs.map(async (url) => (
       url.startsWith('web-image://') ? (await ImageCacheService.getCachedDataUrl(url)) || url : url
     )));
+    if (signal?.aborted) {
+      throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
+    }
     const imageUrl = resolvedImages[0] || '';
     const apiKey = config.apiKey?.trim();
     const baseUrl = this.normalizeBaseUrl(config.baseUrl);
@@ -1691,7 +1711,22 @@ export class AIService {
 
     if (!apiKey) {
       // High quality simulated vision reverse prompt if no remote API key provided
-      await new Promise((r) => setTimeout(r, 600));
+      await new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) {
+          reject(signal.reason || new DOMException('The operation was aborted', 'AbortError'));
+          return;
+        }
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, 600);
+        const onAbort = () => {
+          clearTimeout(timer);
+          signal?.removeEventListener('abort', onAbort);
+          reject(signal?.reason || new DOMException('The operation was aborted', 'AbortError'));
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
       return {
         prompt: 'masterpiece, 8k resolution, cinematic lighting, dramatic perspective, detailed texture, ultra-high definition, volumetric lighting, photorealistic',
         promptZh: '杰作，8K 分辨率，电影级布光，戏剧性透视，细腻纹理，超高清，体积光，写实质感',
@@ -1721,6 +1756,7 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
 
       const res = await this.robustFetch(endpoint, {
         method: 'POST',
+        signal,
         headers: {
           'Content-Type': 'application/json',
           'x-api-key': apiKey,
@@ -1791,6 +1827,7 @@ Return only valid JSON with this exact shape: {"prompt_en":"...","prompt_zh":"..
 
     const res = await this.robustFetch(endpoint, {
       method: 'POST',
+      signal,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,

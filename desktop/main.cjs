@@ -10,6 +10,7 @@ let mainWindow = null;
 let backendServer = null;
 let backendUrl = null;
 let isQuitting = false;
+const activeNetFetchControllers = new Map();
 
 app.setName(PRODUCT_NAME);
 app.setAppUserModelId('com.ai.infinitecanvas.desktop');
@@ -66,6 +67,16 @@ if (!app.requestSingleInstanceLock()) {
     return mainWindow.isMaximized();
   });
 
+  ipcMain.handle('net:abort', (_event, requestId) => {
+    const key = typeof requestId === 'string' ? requestId : '';
+    if (!key) return false;
+    const controller = activeNetFetchControllers.get(key);
+    if (!controller) return false;
+    activeNetFetchControllers.delete(key);
+    controller.abort(new DOMException('The operation was aborted', 'AbortError'));
+    return true;
+  });
+
   ipcMain.handle('net:fetch', async (_event, payload) => {
     const rawUrl = String(payload?.url || '');
     let parsedUrl;
@@ -94,7 +105,9 @@ if (!app.requestSingleInstanceLock()) {
     }
     const bodyAllowed = !['GET', 'HEAD'].includes(method);
     const bodyBytes = bodyAllowed && payload?.body ? Buffer.from(payload.body) : undefined;
+    const requestId = typeof payload?.requestId === 'string' && payload.requestId ? payload.requestId : '';
     const controller = new AbortController();
+    if (requestId) activeNetFetchControllers.set(requestId, controller);
     const timeoutMs = Number(payload?.timeoutMs) > 0 ? Number(payload.timeoutMs) : 180000;
     const timer = setTimeout(() => controller.abort(new Error('Upstream timed out')), timeoutMs);
     try {
@@ -118,6 +131,7 @@ if (!app.requestSingleInstanceLock()) {
         body: buf,
       };
     } finally {
+      if (requestId) activeNetFetchControllers.delete(requestId);
       clearTimeout(timer);
     }
   });
@@ -160,6 +174,10 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    for (const controller of activeNetFetchControllers.values()) {
+      controller.abort(new DOMException('Application quitting', 'AbortError'));
+    }
+    activeNetFetchControllers.clear();
     if (backendServer?.listening) backendServer.close();
   });
 
