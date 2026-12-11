@@ -192,6 +192,26 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     expect(finalBody.getAll('image[]')).toHaveLength(0);
   });
 
+  it('surfaces relay-side failures from the reference-edit endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: { message: 'Upstream service temporarily unavailable' } }),
+      { status: 502, statusText: 'Bad Gateway' }
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValue(new Blob(['synthetic-reference'], { type: 'image/png' }));
+
+    await expect(AIService.generateImage({
+      prompt: 'Use both references',
+      aspectRatio: '1:1', quality: 'low', outputFormat: 'auto', model: 'gpt-image-2.6',
+      referenceImages: [
+        { id: 'r1', sourceNodeId: 'n1', imageUrl: 'data:image/png;base64,MQ==', role: 'style', weight: 1, order: 1 },
+        { id: 'r2', sourceNodeId: 'n2', imageUrl: 'data:image/png;base64,Mg==', role: 'composition', weight: 1, order: 2 },
+      ],
+    }, { apiKey: 'key', baseUrl: 'https://relay.example.test/v1' })).rejects.toThrow(
+      /参考图编辑请求失败：目标端点 \/images\/edits 返回 HTTP 502.*请求包含 2 张参考图.*模型为 \[gpt-image-2\.6\].*上游错误：Upstream service temporarily unavailable/
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
   it('retries once when proxy returns transient 502 socket hang up error', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({
@@ -238,7 +258,7 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
       } finally { robustFetch.mockRestore(); }
     });
 
-    it('should probe /models successfully and verify model availability', async () => {
+    it('should probe /models and state that image endpoints are not verified', async () => {
       const fetchMock = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
@@ -260,7 +280,8 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
       expect(res.ok).toBe(true);
       expect(res.status).toBe(200);
       expect(res.modelFound).toBe(true);
-      expect(res.message).toContain('模型 [dall-e-3] 已确认就绪');
+      expect(res.message).toContain('模型列表连通');
+      expect(res.message).toContain('此检查未验证生图或参考图编辑端点');
     });
 
     it('preserves a custom HTTP port in the image API probe URL', async () => {

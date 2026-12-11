@@ -921,7 +921,17 @@ export class AIService {
             errData?.message ||
             (rawErr ? rawErr.replace(/\s+/g, ' ').trim().slice(0, 240) : '') ||
             `API 请求错误: HTTP ${response.status} ${response.statusText}`;
-          throw new Error(this.formatProxyAllowlistError(baseUrl, errorMsg));
+          const formattedError = this.formatProxyAllowlistError(baseUrl, errorMsg);
+          if (shouldUseImageEdit && response.status >= 500 && response.status < 600) {
+            const referenceCount = orderedInputImages.length;
+            throw new Error(
+              `参考图编辑请求失败：目标端点 /images/edits 返回 HTTP ${response.status}。` +
+              `请求包含 ${referenceCount} 张参考图，模型为 [${model || '未指定'}]。` +
+              `此端点与无参考生图使用的 /images/generations 分开；请检查中转服务对此模型的图像编辑支持与上游状态。` +
+              `上游错误：${formattedError}`
+            );
+          }
+          throw new Error(formattedError);
         }
 
         onProgress?.(85, `正在转换与封装输出格式 (${effectiveFormat.toUpperCase()})...`);
@@ -1393,8 +1403,8 @@ export class AIService {
           status: response.status,
           modelFound,
           message: modelFound
-            ? `连通正常 (${latencyMs}ms) · 模型 [${model}] 已确认就绪`
-            : `连通正常 (${latencyMs}ms) · 凭据鉴权通过，服务在线`,
+            ? `模型列表连通 (${latencyMs}ms) · [${model}] 存在于 /models；此检查未验证生图或参考图编辑端点`
+            : `模型列表连通 (${latencyMs}ms) · 凭据鉴权通过；此检查未验证生图或参考图编辑端点`,
         };
       }
 
