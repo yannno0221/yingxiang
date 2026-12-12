@@ -1,9 +1,10 @@
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, Menu, shell, dialog, ipcMain, net } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain, net, powerMonitor, session } = require('electron');
 const { registerSkillPicker } = require('./skill-picker.cjs');
 const { createBackendServer } = require('./backend.cjs');
 const { PRODUCT_NAME, resolveUserDataDirectory } = require('./identity.cjs');
+const { fetchWithFreshConnectionOnRevocation, installIdleNetworkRecovery } = require('./network-recovery.cjs');
 const DESKTOP_PORT = Number(process.env.AI_CANVAS_DESKTOP_PORT || 17351);
 const isSmokeTest = app.commandLine.hasSwitch('smoke-test');
 let mainWindow = null;
@@ -111,11 +112,15 @@ if (!app.requestSingleInstanceLock()) {
     const timeoutMs = Number(payload?.timeoutMs) > 0 ? Number(payload.timeoutMs) : 180000;
     const timer = setTimeout(() => controller.abort(new Error('Upstream timed out')), timeoutMs);
     try {
-      const response = await net.fetch(parsedUrl.toString(), {
+      const fetchRequest = () => net.fetch(parsedUrl.toString(), {
         method,
         headers: reqHeaders,
         body: bodyBytes,
         signal: controller.signal,
+      });
+      const response = await fetchWithFreshConnectionOnRevocation(fetchRequest, {
+        closeAllConnections: () => session.defaultSession.closeAllConnections(),
+        canReset: () => activeNetFetchControllers.size <= (requestId ? 1 : 0),
       });
       const responseHeaders = [];
       response.headers.forEach((value, key) => {
@@ -144,6 +149,12 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     try {
+      installIdleNetworkRecovery({
+        app,
+        powerMonitor,
+        session,
+        hasActiveRequests: () => activeNetFetchControllers.size > 0,
+      });
       const userDataDirectory = app.getPath('userData');
       backendServer = createBackendServer({
         staticDir: path.join(app.getAppPath(), 'dist'),

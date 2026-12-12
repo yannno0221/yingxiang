@@ -81,7 +81,7 @@ describe('GeneratingDotMatrix & ImageNode Generating Visual Effect', () => {
     useCanvasStore.getState().onConnect({ source: srcB, target: targetId, sourceHandle: 'source', targetHandle: 'target' });
 
     const targetNode = useCanvasStore.getState().nodes.find((n) => n.id === targetId)!;
-    const { getByTestId } = render(
+    const view = render(
       <ReactFlowProvider>
         <ImageNode
           id={targetId}
@@ -100,8 +100,8 @@ describe('GeneratingDotMatrix & ImageNode Generating Visual Effect', () => {
       </ReactFlowProvider>
     );
 
-    const chip0 = getByTestId('ref-chip-0');
-    const chip1 = getByTestId('ref-chip-1');
+    const chip0 = view.getByTestId('ref-chip-0');
+    const chip1 = view.getByTestId('ref-chip-1');
     const dataStore: Record<string, string> = {};
     const dt = {
       effectAllowed: 'move',
@@ -121,5 +121,27 @@ describe('GeneratingDotMatrix & ImageNode Generating Visual Effect', () => {
     expect(reordered[0].order).toBe(1);
     expect(reordered[1].sourceNodeId).toBe(srcA);
     expect(reordered[1].order).toBe(2);
+
+    const reorderedNode = useCanvasStore.getState().nodes.find((n) => n.id === targetId)!;
+    view.rerender(
+      <ReactFlowProvider>
+        <ImageNode
+          id={targetId}
+          data={reorderedNode.data as any}
+          selected
+          type="imageNode"
+          dragging={false}
+          zIndex={1}
+          selectable
+          deletable
+          draggable
+          isConnectable
+          positionAbsoluteX={0}
+          positionAbsoluteY={0}
+        />
+      </ReactFlowProvider>
+    );
+    expect(view.getByTestId('ref-chip-0').querySelector('img')?.getAttribute('alt')).toBe('参考B');
+    expect(view.getByTestId('ref-chip-1').querySelector('img')?.getAttribute('alt')).toBe('参考A');
   });
 });

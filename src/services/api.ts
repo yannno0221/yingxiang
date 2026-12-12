@@ -922,16 +922,20 @@ export class AIService {
             (rawErr ? rawErr.replace(/\s+/g, ' ').trim().slice(0, 240) : '') ||
             `API 请求错误: HTTP ${response.status} ${response.statusText}`;
           const formattedError = this.formatProxyAllowlistError(baseUrl, errorMsg);
+          const isRevokedCertificate = /\bCERT_REVOKED\b|certificate (?:has been )?revoked/i.test(formattedError);
+          const endpointFailure = response.status >= 500 && isRevokedCertificate
+            ? this.formatEndpointFailure('生图端点异常', response, formattedError)
+            : formattedError;
           if (shouldUseImageEdit && response.status >= 500 && response.status < 600) {
             const referenceCount = orderedInputImages.length;
             throw new Error(
               `参考图编辑请求失败：目标端点 /images/edits 返回 HTTP ${response.status}。` +
               `请求包含 ${referenceCount} 张参考图，模型为 [${model || '未指定'}]。` +
               `此端点与无参考生图使用的 /images/generations 分开；请检查中转服务对此模型的图像编辑支持与上游状态。` +
-              `上游错误：${formattedError}`
+              `上游错误：${endpointFailure}`
             );
           }
-          throw new Error(formattedError);
+          throw new Error(endpointFailure);
         }
 
         onProgress?.(85, `正在转换与封装输出格式 (${effectiveFormat.toUpperCase()})...`);

@@ -212,6 +212,22 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('explains upstream TLS certificate revocation for image generation errors', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'certificate revoked' } }), { status: 502, statusText: 'Bad Gateway' }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'certificate revoked' } }), { status: 502, statusText: 'Bad Gateway' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(AIService.generateImage({
+      prompt: 'Test generation failure detail',
+      aspectRatio: '1:1', quality: 'low', outputFormat: 'auto', model: 'gpt-image-2.6',
+    }, { apiKey: 'key', baseUrl: 'https://relay.example.test/v1' })).rejects.toThrow(
+      /上游 TLS 证书已吊销（CERT_REVOKED）.*应用不会绕过证书校验/
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('retries once when proxy returns transient 502 socket hang up error', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({

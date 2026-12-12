@@ -29,7 +29,12 @@ interface SplashScreenProps {
  */
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete, disabled = false }) => {
   const [isLeaving, setIsLeaving] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const topHalfRef = useRef<HTMLDivElement>(null);
+  const bottomHalfRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef(false);
+  const leavingRef = useRef(false);
+  const completedHalvesRef = useRef(new Set<'top' | 'bottom'>());
   // 宿主每次渲染都会传入新的回调，用 ref 固定引用，避免 effect 重启把开屏时长拉长
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
@@ -41,10 +46,37 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete, disabled
   }, []);
 
   const skip = useCallback(() => {
-    if (doneRef.current) return;
+    if (doneRef.current || leavingRef.current) return;
+    leavingRef.current = true;
     setIsLeaving(true);
     window.setTimeout(finish, SPLASH_LEAVE_MS);
   }, [finish]);
+
+  const handleHalfAnimationEnd = useCallback((half: 'top' | 'bottom') => {
+    if (doneRef.current || leavingRef.current) return;
+    completedHalvesRef.current.add(half);
+    // The opening is complete only when both paper halves finish their CSS
+    // animation. A timer started at mount can run ahead of a throttled or
+    // backgrounded renderer and cut the visual timeline short.
+    if (completedHalvesRef.current.size === 2) skip();
+  }, [skip]);
+
+  useEffect(() => {
+    const topHalf = topHalfRef.current;
+    const bottomHalf = bottomHalfRef.current;
+    const onTopAnimationEnd = (event: AnimationEvent) => {
+      if (event.target === topHalf) handleHalfAnimationEnd('top');
+    };
+    const onBottomAnimationEnd = (event: AnimationEvent) => {
+      if (event.target === bottomHalf) handleHalfAnimationEnd('bottom');
+    };
+    topHalf?.addEventListener('animationend', onTopAnimationEnd);
+    bottomHalf?.addEventListener('animationend', onBottomAnimationEnd);
+    return () => {
+      topHalf?.removeEventListener('animationend', onTopAnimationEnd);
+      bottomHalf?.removeEventListener('animationend', onBottomAnimationEnd);
+    };
+  }, [handleHalfAnimationEnd]);
 
   useEffect(() => {
     if (disabled || prefersReducedMotion()) {
@@ -52,16 +84,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete, disabled
       return;
     }
 
-    const timer = window.setTimeout(skip, SPLASH_TOTAL_MS);
+    const handleVisibilityChange = () => {
+      setIsPaused(document.visibilityState === 'hidden');
+    };
     const handleKey = () => skip();
-    const handlePointer = () => skip();
 
+    handleVisibilityChange();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('keydown', handleKey);
-    window.addEventListener('pointerdown', handlePointer);
     return () => {
-      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('keydown', handleKey);
-      window.removeEventListener('pointerdown', handlePointer);
     };
   }, [disabled, finish, skip]);
 
@@ -103,13 +136,20 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete, disabled
 
   return (
     <div
-      className={`splash${isLeaving ? ' splash--leaving' : ''}`}
+      className={`splash${isLeaving ? ' splash--leaving' : ''}${isPaused ? ' splash--paused' : ''}`}
       data-testid="app-splash"
       role="status"
       aria-label="应象正在启动，按任意键跳过"
+      onPointerDown={skip}
     >
-      <div className="splash__half splash__half--top">{stage}</div>
-      <div className="splash__half splash__half--bottom">{stage}</div>
+      <div
+        ref={topHalfRef}
+        className="splash__half splash__half--top"
+      >{stage}</div>
+      <div
+        ref={bottomHalfRef}
+        className="splash__half splash__half--bottom"
+      >{stage}</div>
     </div>
   );
 };

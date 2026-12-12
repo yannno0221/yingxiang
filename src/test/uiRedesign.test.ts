@@ -30,7 +30,7 @@ describe('terminal-canvas redesign fidelity', () => {
     expect(css).toContain('filter: none');
     expect(css).toContain('var(--shadow-float-mid)');
     expect(css).toContain('border-radius: var(--r3) !important');
-    expect(css).toContain('dashboard-theme-wipe 480ms');
+    expect(css).toContain('dashboard-theme-wipe 700ms');
     expect(fs.readFileSync('src/components/common/ThemeToggleButton.tsx', 'utf8')).toContain('flushSync');
     expect(mainCjs).toContain('frame: false');
     expect(mainCjs).not.toContain('titleBarOverlay');

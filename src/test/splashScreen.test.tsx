@@ -23,7 +23,7 @@ describe('Splash screen', () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it('completes automatically after the full timeline', () => {
+  it('waits for both halves of the CSS timeline before completing', () => {
     vi.useFakeTimers();
     const onComplete = vi.fn();
     render(<SplashScreen onComplete={onComplete} />);
@@ -34,7 +34,19 @@ describe('Splash screen', () => {
     expect(onComplete).not.toHaveBeenCalled();
 
     act(() => {
-      vi.advanceTimersByTime(400);
+      vi.advanceTimersByTime(4000);
+    });
+    // A JS timeout must not cut short an animation that is still rendering.
+    expect(onComplete).not.toHaveBeenCalled();
+
+    const halves = screen.getByTestId('app-splash').querySelectorAll('.splash__half');
+    fireEvent(halves[0], new Event('animationend', { bubbles: true }));
+    expect(onComplete).not.toHaveBeenCalled();
+    fireEvent(halves[1], new Event('animationend', { bubbles: true }));
+    expect(onComplete).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(220);
     });
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
@@ -56,6 +68,20 @@ describe('Splash screen', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
+  it('does not skip on pointer events outside the splash overlay', () => {
+    vi.useFakeTimers();
+    const onComplete = vi.fn();
+    render(<SplashScreen onComplete={onComplete} />);
+
+    fireEvent.pointerDown(window);
+    act(() => vi.advanceTimersByTime(SPLASH_TOTAL_MS + 500));
+    expect(onComplete).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(screen.getByTestId('app-splash'));
+    act(() => vi.advanceTimersByTime(220));
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
   it('renders nothing and completes when disabled', () => {
     const onComplete = vi.fn();
     render(<SplashScreen onComplete={onComplete} disabled />);
@@ -74,16 +100,16 @@ describe('Splash screen', () => {
       vi.advanceTimersByTime(2000);
     });
     rerender(<SplashScreen onComplete={second} />);
-    act(() => {
-      vi.advanceTimersByTime(SPLASH_TOTAL_MS - 2100);
-    });
 
-    // 重渲染不应重启计时器，也使用最新的回调
+    // 重渲染不应卸载动画或锁定旧回调。
     expect(first).not.toHaveBeenCalled();
     expect(second).not.toHaveBeenCalled();
 
+    const halves = screen.getByTestId('app-splash').querySelectorAll('.splash__half');
+    fireEvent(halves[0], new Event('animationend', { bubbles: true }));
+    fireEvent(halves[1], new Event('animationend', { bubbles: true }));
     act(() => {
-      vi.advanceTimersByTime(400);
+      vi.advanceTimersByTime(220);
     });
     expect(second).toHaveBeenCalledTimes(1);
   });

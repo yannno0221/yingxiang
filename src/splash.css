@@ -40,6 +40,12 @@
   animation: splashFadeOut 220ms ease-out both;
 }
 
+/* Keep the visual timeline aligned with SplashScreen's visibility-aware clock. */
+.splash--paused,
+.splash--paused * {
+  animation-play-state: paused !important;
+}
+
 /* 上下两块纸面：各占 50%，内部承载一张全屏舞台，靠裁切组成完整画面 */
 .splash__half {
   position: absolute;

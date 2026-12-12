@@ -1212,3 +1212,11 @@ d:\image agent\
   - `tsc --noEmit`、`vite build`（1764 modules）与 `desktop/build.mjs` 均 0 报错通过。
   - `desktop/smoke-test.mjs` 针对解包目录 `win-unpacked` 实跑通过（`http://127.0.0.1:50687`）。
   - Vitest 串行全量回归（`--maxWorkers=1 --minWorkers=1`）：**89 文件 / 573 项全部通过**。
+
+### 2026-12-13 补充：开屏时间轴、主题切换、多参考图排序与桌面网络恢复
+
+- **开屏动画完整性**（`SplashScreen.tsx`、`splash.css`）：不再用组件挂载后的 JavaScript 定时器提前卸载；改为等待上下两块纸面动画都实际结束后再淡出。应用隐藏时暂停 CSS 动画，任意点击仅在开屏覆盖层内跳过，避免背景点击误跳过。
+- **深浅主题过渡稳定性**（`ThemeToggleButton.tsx`、`index.css`）：统一主题圆形扩散动画时长为 700ms，切换过程中忽略重复点击，减少重入造成的快闪；尊重系统减少动态效果选项。
+- **参考图缩略图拖动排序**：保留提示词编辑器现有拖放排序逻辑；扩充 `generatingDotMatrix.test.tsx`，验证拖放后存储顺序及编辑器显示顺序一致。
+- **长时间闲置后的云端连接恢复**（`desktop/network-recovery.cjs`、`desktop/main.cjs`、`desktop/build.mjs`）：系统唤醒或窗口闲置至少 60 秒后重新获得焦点时，在没有活动请求的情况下关闭 Electron Session 空闲连接；网络层仅对 TLS 证书吊销握手错误清理连接并重试一次，不绕过证书校验，繁忙请求不受影响。生图节点现也会把上游证书吊销错误解释为 TLS 证书问题，避免与 API Key 凭证混淆。
+- **测试与验证**：Vitest 串行全量 **90 个测试文件 / 579 项通过**；`tsc --noEmit`、`vite build`（1764 modules）、`desktop/build.mjs` 通过；以临时目录构建 Windows 解包版并运行 `desktop/smoke-test.mjs` 成功（`http://127.0.0.1:62970`）。此记录不表示已生成或发布新的 NSIS 安装包。
