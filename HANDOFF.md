@@ -1220,3 +1220,9 @@ d:\image agent\
 - **参考图缩略图拖动排序**：保留提示词编辑器现有拖放排序逻辑；扩充 `generatingDotMatrix.test.tsx`，验证拖放后存储顺序及编辑器显示顺序一致。
 - **长时间闲置后的云端连接恢复**（`desktop/network-recovery.cjs`、`desktop/main.cjs`、`desktop/build.mjs`）：系统唤醒或窗口闲置至少 60 秒后重新获得焦点时，在没有活动请求的情况下关闭 Electron Session 空闲连接；网络层仅对 TLS 证书吊销握手错误清理连接并重试一次，不绕过证书校验，繁忙请求不受影响。生图节点现也会把上游证书吊销错误解释为 TLS 证书问题，避免与 API Key 凭证混淆。
 - **测试与验证**：Vitest 串行全量 **90 个测试文件 / 579 项通过**；`tsc --noEmit`、`vite build`（1764 modules）、`desktop/build.mjs` 通过；以临时目录构建 Windows 解包版并运行 `desktop/smoke-test.mjs` 成功（`http://127.0.0.1:62970`）。此记录不表示已生成或发布新的 NSIS 安装包。
+
+### 2026-12-13 发布记录：Windows 安装包 v1.7.11（开屏、主题过渡与闲置后生图连接恢复修复）
+
+- **版本与安装包**：版本号从 `1.7.10` 升至 `1.7.11`，并同步更新 `package-lock.json` 根包版本。安装包发布到 `D:\Apps\应象-安装包\应象-1.7.11-x64-Setup.exe`，文件大小 **125,520,546 字节**；SHA-256：`A4D6A1FC216E06E4F847F77B08B1FD381198C15237AC1B66F598D4B69097AE0F`；Blockmap **132,594 字节**。
+- **验证**：Vitest 串行全量 **90 个测试文件 / 579 项通过**；`tsc --noEmit`、`vite build`（1764 modules）、`desktop/build.mjs` 均通过；针对本次 NSIS 对应的 `win-unpacked` 目录运行桌面冒烟测试成功（`http://127.0.0.1:65157`）。
+- **签名状态**：安装包未进行代码签名，首次启动如遇 SmartScreen 需要手动放行。
