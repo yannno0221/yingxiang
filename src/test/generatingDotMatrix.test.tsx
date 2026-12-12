@@ -73,6 +73,36 @@ describe('GeneratingDotMatrix & ImageNode Generating Visual Effect', () => {
     expect(getByText('正在渲染画面...')).toBeTruthy();
   });
 
+  it('labels a local offline sample result as simulation output', () => {
+    const view = render(
+      <ReactFlowProvider>
+        <ImageNode
+          id="simulation-node"
+          data={{
+            title: '仿真节点',
+            status: 'success',
+            isSimulation: true,
+            resultImageUrl: 'data:image/png;base64,QQ==',
+            createdAt: Date.now(),
+            params: { prompt: 'simulation', aspectRatio: '1:1', quality: 'standard', outputFormat: 'png' },
+          } as any}
+          selected={false}
+          type="imageNode"
+          dragging={false}
+          zIndex={1}
+          selectable
+          deletable
+          draggable
+          isConnectable
+          positionAbsoluteX={0}
+          positionAbsoluteY={0}
+        />
+      </ReactFlowProvider>
+    );
+
+    expect(view.getByTestId('simulation-result-badge').textContent).toContain('仿真样图');
+  });
+
   it('allows dragging reference image thumbnails inside node composer to reorder them', () => {
     const srcA = useCanvasStore.getState().addNode({ title: '参考A', resultImageUrl: 'data:image/png;base64,QQ==' });
     const srcB = useCanvasStore.getState().addNode({ title: '参考B', resultImageUrl: 'data:image/png;base64,Qg==' });

@@ -149,6 +149,7 @@ export interface BatchImageItem {
   createdAt: number;
   aspectRatio?: AspectRatio;
   localPath?: string;
+  isSimulation?: boolean;
 }
 
 export interface ImageVariation {
@@ -157,6 +158,7 @@ export interface ImageVariation {
   prompt: string;
   createdAt: number;
   aspectRatio?: AspectRatio;
+  isSimulation?: boolean;
 }
 
 export interface CanvasCompareNodeData extends Record<string, unknown> {
@@ -185,6 +187,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   progress?: number;
   statusText?: string;
   resultImageUrl?: string;
+  isSimulation?: boolean;
   resultPrompt?: string; // Prompt snapshot associated with the currently displayed generated result
   originalImageUrl?: string; // Backup before cutout
   hasCutout?: boolean;

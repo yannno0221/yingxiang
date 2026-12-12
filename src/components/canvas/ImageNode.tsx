@@ -1124,6 +1124,16 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                 />
               )}
 
+              {nodeData.isSimulation && (
+                <span
+                  data-testid="simulation-result-badge"
+                  title="当前为仿真测试图，不是模型推理结果"
+                  className="pointer-events-none absolute bottom-2 left-2 z-10 rounded border border-white/20 bg-black/80 px-2 py-1 text-[11px] font-medium text-white"
+                >
+                  仿真样图
+                </span>
+              )}
+
               {/* Top-Right Expand Deck Badge for Multi-Image Results */}
               {batchImages && (
                 <button

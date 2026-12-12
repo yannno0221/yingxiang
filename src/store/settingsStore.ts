@@ -5,6 +5,7 @@ import { AIService, ConnectionTestResult } from '../services/api';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { migrateLegacyModelProviders } from '../services/modelProviders';
 import { applyThemeMode, getStoredThemeMode, normalizeThemeMode } from '../services/themeMode';
+import { SDWebUIService } from '../services/sdWebUiService';
 
 interface SettingsState extends AppSettings {
   isSettingsOpen: boolean;
@@ -233,23 +234,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   testLocalConnection: async () => {
     const endpoint = get().localEndpoint || 'http://127.0.0.1:8188';
     try {
-      // Attempt to probe local endpoints (ComfyUI /system_stats or SD-WebUI /docs)
+      if (get().localEngineType === 'sd-webui') {
+        await SDWebUIService.testConnection(endpoint);
+        return { ok: true, message: `SD-WebUI / Forge API 已连通 (${endpoint})` };
+      }
+
       const res = await fetch(`${endpoint.replace(/\/$/, '')}/system_stats`, {
         method: 'GET',
         signal: AbortSignal.timeout(2500),
-      }).catch(() => null);
+      });
 
-      if (res && res.ok) {
-        return { ok: true, message: `✅ 成功连通本地算力服务 (${endpoint})，ComfyUI 引擎已在线！` };
+      if (res.ok) {
+        return { ok: true, message: `ComfyUI API 已连通 (${endpoint})` };
       }
-      
-      const ping = await fetch(endpoint, { method: 'HEAD', signal: AbortSignal.timeout(2000) }).catch(() => null);
-      if (ping) {
-        return { ok: true, message: `✅ 成功探测到本地服务端点 (${endpoint}) 正常在线！` };
-      }
-      return { ok: false, message: `⚠️ 未探测到本地运行服务 (${endpoint})，请确认 ComfyUI / WebUI 已启动` };
+      return { ok: false, message: `ComfyUI API 探测失败: HTTP ${res.status} ${res.statusText}`.trim() };
     } catch (err: any) {
-      return { ok: false, message: `连接异常: ${err?.message || err}` };
+      return { ok: false, message: `本地生图服务未连通 (${endpoint}): ${err?.message || err}` };
     }
   },
 

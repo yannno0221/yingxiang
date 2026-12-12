@@ -1226,3 +1226,12 @@ d:\image agent\
 - **版本与安装包**：版本号从 `1.7.10` 升至 `1.7.11`，并同步更新 `package-lock.json` 根包版本。安装包发布到 `D:\Apps\应象-安装包\应象-1.7.11-x64-Setup.exe`，文件大小 **125,520,546 字节**；SHA-256：`A4D6A1FC216E06E4F847F77B08B1FD381198C15237AC1B66F598D4B69097AE0F`；Blockmap **132,594 字节**。
 - **验证**：Vitest 串行全量 **90 个测试文件 / 579 项通过**；`tsc --noEmit`、`vite build`（1764 modules）、`desktop/build.mjs` 均通过；针对本次 NSIS 对应的 `win-unpacked` 目录运行桌面冒烟测试成功（`http://127.0.0.1:65157`）。
 - **签名状态**：安装包未进行代码签名，首次启动如遇 SmartScreen 需要手动放行。
+
+### 2026-12-13 补充：本地 AI 功能审计与无模型模拟服务
+
+- **专项审计报告**：新增 `LOCAL_AI_TESTING.md`，列出 ComfyUI、SD-WebUI / Forge、参考图、蒙版编辑、仿真与本地 CLI / ACP 功能的验证边界、已发现问题和真实环境限制。
+- **ComfyUI 修复与模拟器**（`src/services/comfyuiService.ts`、`tools/mock-comfyui.cjs`）：多参考工作流现会把全部参考图按顺序编码并逐级等权融合；上传文件名唯一，图片上传失败直接终止工作流；离线测试结果改为本地 SVG 并写入仿真标记，画布显示“仿真样图”。新增仅监听 loopback 的 ComfyUI HTTP / WebSocket 模拟服务，覆盖文生图、参考图上传、蒙版工作流、进度、取消、历史轮询与结果读取。
+- **SD-WebUI / Forge 接入**（`src/services/sdWebUiService.ts`、`tools/mock-sd-webui.cjs`）：设置界面已有此引擎选项，但统一生成服务以前没有连接对应 API。现已接入 txt2img、单图 img2img 和蒙版参数；多参考图请求明确提示改用 ComfyUI；连接探测会检查 `/sdapi/v1/options`。新增无模型 HTTP 模拟器。
+- **真实状态标识**：模拟器响应会贯穿生图结果、历史变体、批次选择和分支节点，节点显示仿真标签，避免把测试图当成真实模型结果。
+- **验证**：Vitest 串行全量 **92 个测试文件 / 593 项通过**；`tsc --noEmit`、`vite build`（1765 个模块）、`desktop/build.mjs` 通过；两个本地模拟服务的真实 HTTP 集成测试、WebSocket/历史轮询、三参考融合、蒙版上传和画布结果回填均已覆盖。
+- **未验证范围**：当前电脑未部署真实 ComfyUI / SD-WebUI 模型，无法确认 checkpoint/扩展兼容、显存/性能与实际生成质量。真实服务还需允许桌面来源跨域请求。CodeBuddy / Claude / Codex 等 Agent 的 fixture 测试不代替安装与登录后的真实账号调用。

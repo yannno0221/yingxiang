@@ -1,7 +1,7 @@
 import { AspectRatio, ImageGenerationParams, ImageResolution } from '../types';
 import { dimensionsForResolution } from './imageCapabilities';
 import { WebImageAssetService, isWebImageAssetRef } from './webImageAssets';
-import { SAMPLE_ARTWORKS } from '../assets/presets';
+import { PlaceholderGenerator } from './placeholderGenerator';
 
 export interface ComfyUIWorkflowNode {
   inputs: Record<string, any>;
@@ -27,9 +27,11 @@ export interface ComfyUIResult {
   effectiveRatio: AspectRatio;
   format: string;
   engine: 'comfyui';
+  simulated?: boolean;
 }
 
 export class ComfyUIService {
+  private static uploadSequence = 0;
   /**
    * Maps aspect ratio to ComfyUI empty latent pixel resolution.
    */
@@ -181,8 +183,11 @@ export class ComfyUIService {
       params.negativePrompt ||
       'text, watermark, blurry, low quality, artifacts, distorted, disfigured';
 
-    const orderedItems = [...params.referenceItems].sort((a, b) => (a.order || 0) - (b.order || 0));
-    const promptText = `${params.prompt} [Ordered inputs: ${orderedItems.map((_, index) => index === 0 ? 'image 1 (图一)' : 'image 2 (图二)').join(', ')}]`;
+    const orderedItems = params.referenceItems
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => (a.item.order ?? a.index + 1) - (b.item.order ?? b.index + 1))
+      .map(({ item }) => item);
+    const promptText = `${params.prompt} [Ordered inputs: ${orderedItems.map((_, index) => `image ${index + 1} (图${index + 1})`).join(', ')}]`;
 
     const workflow: ComfyUIWorkflowPrompt = {
       '4': {
@@ -214,41 +219,40 @@ export class ComfyUIService {
 
     const refItems = orderedItems;
     if (refItems.length >= 2) {
-      // First reference
-      workflow['10'] = {
-        class_type: 'LoadImage',
-        inputs: { image: refItems[0].fileName },
-        _meta: { title: `Load Reference 1 (图一)` },
-      };
-      workflow['11'] = {
-        class_type: 'VAEEncode',
-        inputs: { pixels: ['10', 0], vae: ['4', 2] },
-        _meta: { title: 'VAE Encode 1' },
-      };
+      const encodedNodeIds: number[] = [];
+      for (const [index, reference] of refItems.entries()) {
+        const loadNodeId = 10 + index * 2;
+        const encodeNodeId = loadNodeId + 1;
+        workflow[String(loadNodeId)] = {
+          class_type: 'LoadImage',
+          inputs: { image: reference.fileName },
+          _meta: { title: `Load Reference ${index + 1} (图${index + 1})` },
+        };
+        workflow[String(encodeNodeId)] = {
+          class_type: 'VAEEncode',
+          inputs: { pixels: [String(loadNodeId), 0], vae: ['4', 2] },
+          _meta: { title: `VAE Encode Reference ${index + 1}` },
+        };
+        encodedNodeIds.push(encodeNodeId);
+      }
 
-      // Second reference
-      workflow['12'] = {
-        class_type: 'LoadImage',
-        inputs: { image: refItems[1].fileName },
-        _meta: { title: `Load Reference 2 (图二)` },
-      };
-      workflow['13'] = {
-        class_type: 'VAEEncode',
-        inputs: { pixels: ['12', 0], vae: ['4', 2] },
-        _meta: { title: 'VAE Encode 2' },
-      };
-
-      const blendFactor = 0.5;
-
-      workflow['14'] = {
-        class_type: 'LatentBlend',
-        inputs: {
-          samples1: ['11', 0],
-          samples2: ['13', 0],
-          blend_factor: blendFactor,
-        },
-        _meta: { title: 'Latent Blend Multi-Reference' },
-      };
+      // Blend each additional reference into the running average. The
+      // 1/(index+1) factor gives each connected input equal influence.
+      const firstBlendNodeId = 10 + refItems.length * 2;
+      let latentNodeId = firstBlendNodeId;
+      for (let index = 1; index < encodedNodeIds.length; index += 1) {
+        const blendNodeId = firstBlendNodeId + index - 1;
+        workflow[String(blendNodeId)] = {
+          class_type: 'LatentBlend',
+          inputs: {
+            samples1: [String(index === 1 ? encodedNodeIds[0] : latentNodeId), 0],
+            samples2: [String(encodedNodeIds[index]), 0],
+            blend_factor: 1 / (index + 1),
+          },
+          _meta: { title: `Latent Blend References 1-${index + 1}` },
+        };
+        latentNodeId = blendNodeId;
+      }
 
       workflow['3'] = {
         class_type: 'KSampler',
@@ -262,7 +266,7 @@ export class ComfyUIService {
           model: ['4', 0],
           positive: ['6', 0],
           negative: ['7', 0],
-          latent_image: ['14', 0],
+          latent_image: [String(latentNodeId), 0],
         },
         _meta: { title: 'KSampler' },
       };
@@ -440,32 +444,28 @@ export class ComfyUIService {
   /**
    * Uploads reference image to ComfyUI /upload/image.
    */
-  static async uploadImage(endpoint: string, sourceImageUrl: string, signal?: AbortSignal, strict = false): Promise<string> {
-    try {
-      if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
-      const blob = isWebImageAssetRef(sourceImageUrl)
-        ? await WebImageAssetService.getBlob(sourceImageUrl, 'original')
-        : await fetch(sourceImageUrl, { signal }).then((r) => { if (!r.ok) throw new Error('Source image fetch failed'); return r.blob(); });
-      if (!blob) throw new Error('Source image asset is missing');
-      const formData = new FormData();
-      formData.append('image', blob, `canvas_ref_${Date.now()}.png`);
-      formData.append('overwrite', 'true');
+  static async uploadImage(endpoint: string, sourceImageUrl: string, signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
+    const blob = isWebImageAssetRef(sourceImageUrl)
+      ? await WebImageAssetService.getBlob(sourceImageUrl, 'original')
+      : await fetch(sourceImageUrl, { signal }).then((r) => { if (!r.ok) throw new Error('Source image fetch failed'); return r.blob(); });
+    if (!blob) throw new Error('Source image asset is missing');
+    const formData = new FormData();
+    const extension = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png';
+    const filename = `canvas_ref_${Date.now()}_${++this.uploadSequence}_${Math.random().toString(36).slice(2, 8)}.${extension}`;
+    formData.append('image', blob, filename);
+    formData.append('overwrite', 'true');
 
-      const res = await fetch(`${endpoint.replace(/\/+$/, '')}/upload/image`, {
-        method: 'POST',
-        body: formData,
-        signal: signal || AbortSignal.timeout(5000),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        return data.name || data.filename || 'input.png';
-      }
-    } catch (e) {
-      if (signal?.aborted || strict) throw e;
-      console.warn('[ComfyUIService] Upload image failed, using fallback filename:', e);
-    }
-    return 'input.png';
+    const res = await fetch(`${endpoint.replace(/\/+$/, '')}/upload/image`, {
+      method: 'POST',
+      body: formData,
+      signal: signal || AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`ComfyUI image upload failed (HTTP ${res.status})`);
+    const data = await res.json();
+    const uploadedName = data.name || data.filename;
+    if (typeof uploadedName !== 'string' || !uploadedName.trim()) throw new Error('ComfyUI upload response did not include an image filename');
+    return uploadedName;
   }
 
   /**
@@ -482,6 +482,7 @@ export class ComfyUIService {
 
     // 1. Probe if local ComfyUI service is truly reachable
     let isLive = false;
+    let isMockService = false;
     try {
       const probe = await fetch(`${endpoint}/system_stats`, {
         method: 'GET',
@@ -489,6 +490,8 @@ export class ComfyUIService {
       }).catch(() => null);
       if (probe && probe.ok) {
         isLive = true;
+        const info = typeof probe.json === 'function' ? await probe.json().catch(() => null) : null;
+        isMockService = info?.canvas_mock === true;
       }
     } catch {
       isLive = false;
@@ -498,7 +501,8 @@ export class ComfyUIService {
     if (isLive) {
       // A reachable local engine must report its real error. Returning a simulated
       // image after a live failure would falsely mark a failed generation as success.
-      return await this.executeLiveComfyUI(endpoint, params, options, onProgress);
+      const result = await this.executeLiveComfyUI(endpoint, params, options, onProgress);
+      return isMockService ? { ...result, simulated: true } : result;
     }
 
     if (params.isOutpaint) throw new Error('本地 ComfyUI 暂不可用，无法扩图。');
@@ -522,8 +526,8 @@ export class ComfyUIService {
     let workflow: ComfyUIWorkflowPrompt;
     if (params.maskDataUrl && params.sourceImageUrl) {
       onProgress?.(10, '[ComfyUI] 正在上传原图与区域标注蒙版...');
-      const sourceImageName = await this.uploadImage(endpoint, params.sourceImageUrl, options.signal, true);
-      const maskImageName = await this.uploadImage(endpoint, params.maskDataUrl, options.signal, true);
+      const sourceImageName = await this.uploadImage(endpoint, params.sourceImageUrl, options.signal);
+      const maskImageName = await this.uploadImage(endpoint, params.maskDataUrl, options.signal);
       workflow = this.buildImageInpaintWorkflow({
         prompt: params.prompt,
         negativePrompt: params.negativePrompt,
@@ -658,6 +662,7 @@ export class ComfyUIService {
                     effectiveRatio: ratio,
                     format: 'png',
                     engine: 'comfyui',
+                    simulated: false,
                   });
                 }
               }
@@ -712,6 +717,7 @@ export class ComfyUIService {
                       effectiveRatio: ratio,
                       format: 'png',
                       engine: 'comfyui',
+                      simulated: false,
                     });
                     return;
                   }
@@ -773,16 +779,13 @@ export class ComfyUIService {
       });
     }
 
-    const matched =
-      SAMPLE_ARTWORKS.find((a) => a.ratio === ratio) ||
-      SAMPLE_ARTWORKS[Math.floor(Math.random() * SAMPLE_ARTWORKS.length)];
-
     return {
-      imageUrl: matched.url,
+      imageUrl: PlaceholderGenerator.createSvg(params.prompt || 'ComfyUI simulation result', ratio),
       promptId: `comfy_sim_${Date.now()}`,
       effectiveRatio: ratio,
-      format: 'png',
+      format: 'svg',
       engine: 'comfyui',
+      simulated: true,
     };
   }
 }

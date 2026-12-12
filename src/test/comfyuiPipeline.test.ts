@@ -1,10 +1,32 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { ComfyUIService } from '../services/comfyuiService';
 import { AIService } from '../services/api';
 import { useCanvasStore } from '../store/canvasStore';
+import { useProjectStore } from '../store/projectStore';
 import { useSettingsStore } from '../store/settingsStore';
+import { ImageCacheService } from '../services/imageCache';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { createMockComfyUIServer } = require('../../tools/mock-comfyui.cjs') as {
+  createMockComfyUIServer: () => {
+    state: { workflows: Array<Record<string, any>> };
+    listen: (port?: number) => Promise<string>;
+    close: () => Promise<void>;
+  };
+};
+const mockServers: Array<ReturnType<typeof createMockComfyUIServer>> = [];
 
 describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(async () => {
+    await Promise.all(mockServers.splice(0).map((server) => server.close()));
+  });
+
   beforeEach(() => {
     useCanvasStore.setState({
       nodes: [],
@@ -126,7 +148,8 @@ describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
     vi.unstubAllGlobals();
   });
 
-  it('should report realistic progress stages and return generated image via ComfyUIService.execute', async () => {
+  it('marks the built-in offline sample as a simulation result', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('mock ComfyUI offline')));
     const progressLog: Array<{ progress: number; text: string }> = [];
 
     const result = await ComfyUIService.execute(
@@ -150,10 +173,24 @@ describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
     expect(result).toBeDefined();
     expect(result.imageUrl).toBeDefined();
     expect(result.engine).toBe('comfyui');
+    expect(result.simulated).toBe(true);
+    expect(result.imageUrl).toMatch(/^data:image\/svg\+xml/);
     expect(result.effectiveRatio).toBe('16:9');
     expect(progressLog.length).toBeGreaterThanOrEqual(4);
     expect(progressLog.some((p) => p.text.includes('KSampler'))).toBe(true);
     expect(progressLog[progressLog.length - 1].progress).toBe(100);
+  });
+
+  it('does not report a reachable non-Comfy endpoint as a successful connection', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('not comfy', { status: 404 }));
+    vi.stubGlobal('fetch', fetchMock);
+    useSettingsStore.setState({ localEngineType: 'comfyui', localEndpoint: 'http://127.0.0.1:8188' });
+
+    const result = await useSettingsStore.getState().testLocalConnection();
+
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('HTTP 404');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('should surface live ComfyUI failures instead of returning a simulated success', async () => {
@@ -169,6 +206,7 @@ describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
   });
 
   it('should route AIService.generateImage to ComfyUI when engineMode is local', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('mock ComfyUI offline')));
     const progressLog: Array<{ progress: number; statusText: string }> = [];
 
     const res = await AIService.generateImage(
@@ -193,7 +231,8 @@ describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
     expect(res).toBeDefined();
     expect(res.imageUrl).toBeDefined();
     expect(res.effectiveRatio).toBe('4:3');
-    expect(res.revisedPrompt).toContain('[ComfyUI 本地算力]');
+    expect(res.isSimulation).toBe(true);
+    expect(res.revisedPrompt).toContain('[ComfyUI 仿真测试结果]');
     expect(progressLog.length).toBeGreaterThan(0);
   });
 
@@ -225,5 +264,36 @@ describe('ComfyUI Local Workflow WebSocket & Execution Pipeline', () => {
     expect(nodeAfter.data.status).toBe('success');
     expect(nodeAfter.data.resultImageUrl).toBeDefined();
     expect(nodeAfter.data.variations?.length).toBe(1);
+  }, 20000);
+
+  it('runs the canvas generation and result persistence path against the no-model mock service', async () => {
+    // Exercise the REST history polling fallback in jsdom. WebSocket's native
+    // Node event target is intentionally disabled here because jsdom uses a
+    // different Event constructor. The protocol WebSocket flow has a separate
+    // Node-environment integration test.
+    vi.stubGlobal('WebSocket', undefined);
+    const mock = createMockComfyUIServer();
+    mockServers.push(mock);
+    const endpoint = await mock.listen();
+    const cacheImage = vi.spyOn(ImageCacheService, 'cacheImage').mockImplementation(async (key, imageUrl) => `mock-image://${key}`);
+    useProjectStore.setState({ activeProject: null, activeProjectId: null });
+    useSettingsStore.setState({
+      engineMode: 'local',
+      localEngineType: 'comfyui',
+      localEndpoint: endpoint,
+      comfyuiCheckpoint: 'mock.safetensors',
+    });
+    const nodeId = useCanvasStore.getState().addNode({ title: '模拟端到端节点', prompt: 'A paper kite in the sky' });
+    await useCanvasStore.getState().triggerGeneration(nodeId);
+
+    const node = useCanvasStore.getState().nodes.find((item) => item.id === nodeId)!;
+    expect(node.data.status).toBe('success');
+    expect(node.data.isSimulation).toBe(true);
+    expect(node.data.resultImageUrl).toBe(`mock-image://${nodeId}`);
+    expect(node.data.resultPrompt).toBe('A paper kite in the sky');
+    expect(node.data.variations).toHaveLength(1);
+    expect(node.data.variations?.[0].isSimulation).toBe(true);
+    expect(cacheImage).toHaveBeenCalledWith(nodeId, `${endpoint}/view?filename=mock-generated.png&subfolder=&type=output`);
+    expect(mock.state.workflows).toHaveLength(1);
   }, 20000);
 });

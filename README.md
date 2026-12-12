@@ -43,7 +43,7 @@
   - 背景模糊度调节（Blur: 0px ~ 40px）
   - 暗色半透明蒙版浓度调节（Overlay Opacity: 20% ~ 95%）
 - **本地密钥保险箱**：OpenAI、Claude、DeepSeek、第三方中转聚合 Base URL 与 API Key 本地安全加密存储。
-- **开箱即用仿真**：未配置 Key 时自动启用离线高保真仿真模式，保证随时可演示与体验。
+- **本地服务仿真**：ComfyUI 不在线时可用内置样图检查画布流程，结果会明确标记为仿真。ComfyUI 和 SD-WebUI / Forge 也可使用不加载模型的本地 HTTP 模拟器测试请求与回填。参见 [本地 AI 功能审计与无模型测试指南](./LOCAL_AI_TESTING.md)。
 
 ---
 

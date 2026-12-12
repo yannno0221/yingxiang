@@ -495,6 +495,7 @@ const buildCompletedImageNodePatch = (
     effectiveRatio: AspectRatio;
     localPath?: string;
     batchImages?: BatchImageItem[];
+    isSimulation?: boolean;
   }
 ) => {
   const existingVariations: ImageVariation[] = node.data?.variations ? [...node.data.variations] : [];
@@ -509,6 +510,7 @@ const buildCompletedImageNodePatch = (
       prompt: node.data.resultPrompt || node.data.params?.prompt,
       createdAt: node.data.completedAt || node.data.createdAt,
       aspectRatio: node.data.params?.aspectRatio,
+      isSimulation: Boolean(node.data.isSimulation),
     });
   }
 
@@ -521,6 +523,7 @@ const buildCompletedImageNodePatch = (
         prompt: item.prompt || options.generatedPrompt,
         createdAt: item.createdAt,
         aspectRatio: item.aspectRatio || options.effectiveRatio,
+        isSimulation: Boolean(item.isSimulation),
       });
     }
   } else {
@@ -530,6 +533,7 @@ const buildCompletedImageNodePatch = (
       prompt: options.generatedPrompt,
       createdAt: Date.now(),
       aspectRatio: options.effectiveRatio,
+      isSimulation: Boolean(options.isSimulation),
     });
   }
 
@@ -542,6 +546,7 @@ const buildCompletedImageNodePatch = (
     error: undefined,
     resultImageUrl: multiBatch ? multiBatch[0].imageUrl : options.durableImageUrl,
     resultPrompt: options.generatedPrompt,
+    isSimulation: Boolean(options.isSimulation ?? batchList?.[0]?.isSimulation),
     completedAt: Date.now(),
     variations: existingVariations,
     activeVariationIndex: existingVariations.length - 1,
@@ -2857,8 +2862,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     try {
       const latestNode = get().nodes.find((n) => n.id === nodeId) || node;
       const engineMode = latestNode.data.params.engineMode || settings.engineMode;
-      const isLocalComfy = engineMode === 'local' && (settings.localEngineType || 'comfyui') === 'comfyui';
-      const route = isLocalComfy ? undefined : resolveModelRoute(settings, 'image', latestNode.data.params.model, latestNode.data.params.modelProviderId);
+      const route = engineMode === 'local' ? undefined : resolveModelRoute(settings, 'image', latestNode.data.params.model, latestNode.data.params.modelProviderId);
       const effectiveParams = {
         ...latestNode.data.params,
         prompt: resolvedInputs.prompt,
@@ -2887,6 +2891,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         effectiveRatio: AspectRatio;
         localPath?: string;
         batchImages?: BatchImageItem[];
+        isSimulation?: boolean;
       }) => {
         const isForegroundNow = projectId === null || isForegroundCanvasForProject(projectId, nodeId);
         if (isForegroundNow) {
@@ -2896,6 +2901,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             generatedPrompt,
             effectiveRatio: outcome.effectiveRatio,
             batchImages: outcome.batchImages,
+            isSimulation: outcome.isSimulation,
           });
           get().updateNodeData(nodeId, patch);
           if (outcome.localPath) get().updateNodeData(nodeId, { localPath: outcome.localPath });
@@ -2915,6 +2921,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
               effectiveRatio: outcome.effectiveRatio,
               localPath: outcome.localPath,
               batchImages: outcome.batchImages,
+              isSimulation: outcome.isSimulation,
             });
             const nextNodes = allNodes.map((n) =>
               n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n
@@ -2978,6 +2985,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
               createdAt: Date.now(),
               aspectRatio: res.effectiveRatio,
               localPath: saved?.absolutePath,
+              isSimulation: res.isSimulation,
             } as BatchImageItem;
           })
         );
@@ -3003,6 +3011,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           effectiveRatio: primaryItem.aspectRatio || node.data.params.aspectRatio,
           localPath: primaryItem.localPath,
           batchImages: succeededItems,
+          isSimulation: primaryItem.isSimulation,
         });
         return;
       }
@@ -3037,6 +3046,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         durableImageUrl,
         effectiveRatio: result.effectiveRatio,
         localPath: savedImage?.absolutePath,
+        isSimulation: result.isSimulation,
       });
     } catch (err: any) {
       if (!controller.signal.aborted && err?.name !== 'AbortError' && isCurrentGenerationTask(taskKey, controller)) {
@@ -3190,6 +3200,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       resultImageUrl: targetVar.imageUrl,
       resultPrompt: targetVar.prompt || node.data.resultPrompt || node.data.params.prompt,
       activeVariationIndex: index,
+      isSimulation: Boolean(targetVar.isSimulation),
     });
     set((state) => ({
       nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
@@ -3214,6 +3225,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       resultImageUrl: picked.imageUrl,
       resultPrompt: picked.prompt || node.data.resultPrompt || node.data.params?.prompt,
       localPath: picked.localPath,
+      isSimulation: Boolean(picked.isSimulation),
     });
     set((state) => ({
       nodes: syncDownstreamConnectedNodes(state.nodes, state.edges, nodeId),
@@ -3249,6 +3261,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (item.localPath) {
       get().updateNodeData(newId, { localPath: item.localPath });
     }
+    if (item.isSimulation) get().updateNodeData(newId, { isSimulation: true });
     get().setSelectedNodeId(newId);
     return newId;
   },
@@ -3290,6 +3303,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       resultImageUrl: targetVar.imageUrl,
       resultPrompt: targetVar.prompt,
     });
+    if (targetVar.isSimulation) get().updateNodeData(childId, { isSimulation: true });
 
     return childId;
   },

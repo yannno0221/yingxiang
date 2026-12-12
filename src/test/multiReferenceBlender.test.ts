@@ -153,6 +153,33 @@ describe('Multi-Reference Condition Node & Image Blender Pipeline', () => {
     expect(workflow['3'].inputs.latent_image).toEqual(['14', 0]);
   });
 
+  it('connects every reference in a three-image ComfyUI latent blend', () => {
+    const workflow = ComfyUIService.buildMultiReferenceWorkflow({
+      prompt: 'Blend all reference inputs',
+      referenceItems: [
+        { fileName: 'first.png', order: 1 },
+        { fileName: 'second.png', order: 2 },
+        { fileName: 'third.png', order: 3 },
+      ],
+      ratio: '1:1',
+      seed: 42,
+    });
+
+    expect(workflow['10']).toMatchObject({ class_type: 'LoadImage', inputs: { image: 'first.png' } });
+    expect(workflow['12']).toMatchObject({ class_type: 'LoadImage', inputs: { image: 'second.png' } });
+    expect(workflow['14']).toMatchObject({ class_type: 'LoadImage', inputs: { image: 'third.png' } });
+    expect(workflow['16']).toMatchObject({
+      class_type: 'LatentBlend',
+      inputs: { samples1: ['11', 0], samples2: ['13', 0], blend_factor: 0.5 },
+    });
+    expect(workflow['17']).toMatchObject({
+      class_type: 'LatentBlend',
+      inputs: { samples1: ['16', 0], samples2: ['15', 0], blend_factor: 1 / 3 },
+    });
+    expect(workflow['3'].inputs.latent_image).toEqual(['17', 0]);
+    expect(workflow['6'].inputs.text).toContain('image 3 (图3)');
+  });
+
   it('should instantiate multi-reference blender macro preset with properly linked reference IDs', () => {
     const blenderMacro = BUILTIN_WORKFLOW_MACROS.find((m) => m.id === 'macro-multi-reference-blender')!;
     expect(blenderMacro).toBeDefined();

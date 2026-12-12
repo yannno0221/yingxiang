@@ -14,6 +14,7 @@ import {
 } from '../types';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
+import { SDWebUIService } from './sdWebUiService';
 import { PlaceholderGenerator } from './placeholderGenerator';
 import { ImageCacheService } from './imageCache';
 import { ImageProcessor } from './imageProcessor';
@@ -27,6 +28,7 @@ import { dimensionsForResolution, knownImageModelCapabilities, parseAvailableIma
 export interface GenerateImageResponse {
   imageUrl: string;
   revisedPrompt?: string;
+  isSimulation?: boolean;
   effectiveRatio: AspectRatio;
   effectiveQuality: Quality;
   effectiveFormat: ImageFormat;
@@ -651,15 +653,17 @@ export class AIService {
     signal = signal || config.signal;
     const { prompt, model } = params;
     const apiKey = config.apiKey?.trim();
-    const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     const effectiveEngineMode = params.engineMode || config.engineMode || 'cloud';
-    const localComfy = effectiveEngineMode === 'local' && (config.localEngineType || 'comfyui') === 'comfyui';
+    const localEngineType = config.localEngineType || 'comfyui';
+    const isLocalEngine = effectiveEngineMode === 'local';
+    const localComfy = isLocalEngine && localEngineType === 'comfyui';
+    const localSDWebUI = isLocalEngine && localEngineType === 'sd-webui';
     let outpaint: Awaited<ReturnType<typeof ImageProcessor.prepareOutpaint>> | undefined;
     if (params.isOutpaint) {
       if (!params.sourceImageUrl) throw new Error('扩图需要接入原图。');
-      if (!localComfy && !apiKey) throw new Error('请先在模型管理中启用支持图片编辑的生图模型。');
+      if (!isLocalEngine && !apiKey) throw new Error('请先在模型管理中启用支持图片编辑的生图模型。');
       onProgress?.(20, '正在按方向和像素准备扩图蒙版…');
-      outpaint = await ImageProcessor.prepareOutpaint(params.sourceImageUrl, params, localComfy ? 8 : 1, signal);
+      outpaint = await ImageProcessor.prepareOutpaint(params.sourceImageUrl, params, isLocalEngine ? 8 : 1, signal);
       params = {
         ...params,
         sourceImageUrl: outpaint.sourceImageUrl,
@@ -708,12 +712,15 @@ export class AIService {
 
         return {
           imageUrl: outpaint ? await ImageProcessor.finishOutpaint(comfyRes.imageUrl, outpaint, signal) : comfyRes.imageUrl,
-          revisedPrompt: `[ComfyUI 本地算力] 步数: ${params.comfyuiSteps || config.comfyuiSteps || 20}, 采样器: ${params.comfyuiSampler || config.comfyuiSampler || 'euler'}, 构图: ${effectiveRatio}. ${prompt}`,
+          revisedPrompt: comfyRes.simulated
+            ? '[ComfyUI 仿真测试结果] 本地服务未在线，使用本地 SVG 测试图验证画布流程。'
+            : `[ComfyUI 本地算力] 步数: ${params.comfyuiSteps || config.comfyuiSteps || 20}, 采样器: ${params.comfyuiSampler || config.comfyuiSampler || 'euler'}, 构图: ${effectiveRatio}. ${prompt}`,
+          isSimulation: Boolean(comfyRes.simulated),
           effectiveRatio,
           effectiveQuality,
-          effectiveFormat,
+          effectiveFormat: comfyRes.format as ImageFormat,
           effectiveResolution,
-          format: effectiveFormat,
+          format: comfyRes.format as ImageFormat,
           promptOverrides,
         };
       } catch (err: any) {
@@ -722,7 +729,45 @@ export class AIService {
       }
     }
 
+    if (localSDWebUI) {
+      const localResult = await SDWebUIService.execute(
+        {
+          ...params,
+          prompt: outpaintPrompt,
+          aspectRatio: effectiveRatio,
+          resolution: effectiveResolution,
+          outputFormat: effectiveFormat,
+          quality: effectiveQuality,
+        },
+        {
+          endpoint: config.localEndpoint || 'http://127.0.0.1:7860',
+          checkpoint: params.comfyuiCheckpoint || config.comfyuiCheckpoint,
+          steps: params.comfyuiSteps || config.comfyuiSteps,
+          cfg: params.comfyuiCfg || config.comfyuiCfg,
+          sampler: params.comfyuiSampler || config.comfyuiSampler,
+          signal,
+        },
+        onProgress
+      );
+      return {
+        imageUrl: outpaint ? await ImageProcessor.finishOutpaint(localResult.imageUrl, outpaint, signal) : localResult.imageUrl,
+        revisedPrompt: `[SD-WebUI 本地算力] 步数: ${params.comfyuiSteps || config.comfyuiSteps || 20}, 采样器: ${params.comfyuiSampler || config.comfyuiSampler || 'Euler'}, 构图: ${effectiveRatio}. ${prompt}`,
+        effectiveRatio,
+        effectiveQuality,
+        effectiveFormat: 'png',
+        effectiveResolution: localResult.effectiveResolution,
+        format: 'png',
+        promptOverrides,
+        isSimulation: localResult.simulated,
+      };
+    }
+
+    if (isLocalEngine && !localComfy) {
+      throw new Error(`不支持的本地生图引擎: ${localEngineType}`);
+    }
+
     // If API Key is configured, make real API call
+    const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     if (apiKey) {
       try {
         onProgress?.(20, '正在连接 GPT-Image / 模型服务...');
