@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Check,
   ChevronDown,
   ChevronRight,
-  Copy,
   FileCode,
   Globe,
   Pencil,
@@ -14,7 +12,6 @@ import {
   Terminal,
   Trash2,
   Unplug,
-  Wrench,
   X,
 } from 'lucide-react';
 import { MCPServerConfig, MCPToolInfo } from '../../types';
@@ -23,8 +20,6 @@ import { NativeBackendBridge } from '../../services/nativeBackendBridge';
 import { db } from '../../db';
 import { useToast } from '../common/Toast';
 import { useAgentStore } from '../../store/agentStore';
-
-type CanvasMcpInfo = NonNullable<Awaited<ReturnType<typeof NativeBackendBridge.getCanvasMcpInfo>>>;
 
 const EMPTY_FORM = {
   id: '',
@@ -47,38 +42,35 @@ function parseKeyValueJson(raw: string): Record<string, string> | undefined {
   );
 }
 
+/**
+ * Assistant MCP Tools Manager (launched from the '+' menu inside AgentSidecar).
+ * Strictly manages MCP servers that the canvas intelligent assistant can invoke.
+ */
 export const MCPManagerModal: React.FC = () => {
   const isOpen = useAgentStore((s) => s.isMcpModalOpen);
-  const activeTab = useAgentStore((s) => s.mcpModalTab);
-  const openMcpModal = useAgentStore((s) => s.openMcpModal);
   const closeMcpModal = useAgentStore((s) => s.closeMcpModal);
 
   const [servers, setServers] = useState<MCPServerConfig[]>([]);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
   const [expandedToolsIds, setExpandedToolsIds] = useState<Record<string, boolean>>({});
+  const [nativeAvailable, setNativeAvailable] = useState<boolean>(true);
 
-  // Add/Edit Form
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
 
-  // Batch JSON import
   const [showJsonImport, setShowJsonImport] = useState(false);
   const [jsonText, setJsonText] = useState('');
-
-  // External Agent -> Canvas MCP info
-  const [canvasInfo, setCanvasInfo] = useState<CanvasMcpInfo | null>(null);
-  const [loadingCanvasInfo, setLoadingCanvasInfo] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [nativeAvailable, setNativeAvailable] = useState<boolean>(true);
 
   const { toast } = useToast();
 
   const loadServers = async () => {
-    const [list, running] = await Promise.all([
+    const [health, list, running] = await Promise.all([
+      NativeBackendBridge.checkHealth(),
       MCPHostManager.listServers(),
       NativeBackendBridge.getMcpStatus(),
     ]);
+    setNativeAvailable(health.available);
     const runningMap = new Map(running.map((item) => [item.id, item]));
     const synced = list.map((srv) => {
       const live = runningMap.get(srv.id);
@@ -94,26 +86,9 @@ export const MCPManagerModal: React.FC = () => {
     setServers(synced);
   };
 
-  const loadCanvasInfo = async () => {
-    setLoadingCanvasInfo(true);
-    try {
-      const health = await NativeBackendBridge.checkHealth();
-      setNativeAvailable(health.available);
-      if (health.available) {
-        const info = await NativeBackendBridge.getCanvasMcpInfo();
-        setCanvasInfo(info);
-      } else {
-        setCanvasInfo(null);
-      }
-    } finally {
-      setLoadingCanvasInfo(false);
-    }
-  };
-
   useEffect(() => {
     if (!isOpen) return;
     void loadServers();
-    void loadCanvasInfo();
   }, [isOpen]);
 
   useEffect(() => {
@@ -278,67 +253,6 @@ export const MCPManagerModal: React.FC = () => {
     }
   };
 
-  const handleToggleCanvasMcp = async () => {
-    if (!canvasInfo) return;
-    const next = !canvasInfo.enabled;
-    const ok = await NativeBackendBridge.setCanvasMcpEnabled(next);
-    if (ok) {
-      await loadCanvasInfo();
-      toast(next ? '已启用外部 Agent 画布 MCP 接入' : '已暂停外部 Agent 画布 MCP 接入', 'info');
-    } else {
-      toast('无法切换画布 MCP 状态，请确认本地服务已运行', 'error');
-    }
-  };
-
-  const copyValue = async (key: string, value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
-      setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800);
-      toast(`已复制${label}`, 'success');
-    } catch {
-      toast('复制失败，请手动复制', 'error');
-    }
-  };
-
-  const buildStdioMcpJson = () => {
-    if (!canvasInfo) return '';
-    const scriptPath = canvasInfo.stdioScriptPath || 'canvas-mcp-server.cjs';
-    if (canvasInfo.desktopExecutablePath) {
-      return JSON.stringify(
-        {
-          mcpServers: {
-            'yingxiang-canvas': {
-              command: canvasInfo.desktopExecutablePath,
-              args: [scriptPath],
-              env: {
-                ELECTRON_RUN_AS_NODE: '1',
-                YINGXIANG_BRIDGE_URL: canvasInfo.bridgeUrl,
-              },
-            },
-          },
-        },
-        null,
-        2
-      );
-    }
-    return JSON.stringify(
-      {
-        mcpServers: {
-          'yingxiang-canvas': {
-            command: 'node',
-            args: [scriptPath],
-            env: {
-              YINGXIANG_BRIDGE_URL: canvasInfo.bridgeUrl,
-            },
-          },
-        },
-      },
-      null,
-      2
-    );
-  };
-
   const enabledToolCount = servers
     .filter((s) => s.enabled && s.status === 'connected')
     .reduce((acc, s) => acc + (s.tools?.length || 0), 0);
@@ -353,21 +267,25 @@ export const MCPManagerModal: React.FC = () => {
       <section
         role="dialog"
         aria-modal="true"
-        aria-label="MCP 服务管理"
-        className="flex h-[min(760px,90vh)] w-full max-w-3xl flex-col overflow-hidden rounded-[var(--r3)] border border-[var(--color-rule)] bg-[var(--color-paper-2)] text-[var(--color-ink)]"
+        aria-label="智能助手 MCP 工具"
+        className="flex h-[min(720px,88vh)] w-full max-w-2xl flex-col overflow-hidden rounded-[var(--r3)] border border-[var(--color-rule)] bg-[var(--color-paper-2)] text-[var(--color-ink)]"
       >
-        {/* Header */}
         <header className="flex items-center justify-between border-b border-[var(--color-rule)] px-5 py-4 shrink-0">
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] text-[var(--color-ink)]">
               <Plug className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold tracking-tight text-[var(--color-ink)]">
-                MCP 双向协议工作台
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold tracking-tight text-[var(--color-ink)]">
+                  智能助手 MCP 工具
+                </h2>
+                <span className="rounded border border-[var(--color-rule)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--color-muted)]">
+                  {enabledToolCount} 个可用工具
+                </span>
+              </div>
               <p className="mt-0.5 text-[11.5px] text-[var(--color-muted)]">
-                既可为画布智能助手挂载外部 MCP 工具，也可将当前画布作为 MCP 服务暴露给外部 Agent
+                为画布智能助手挂载外部 stdio / HTTP / SSE MCP 工具，对话时将自动发现并调用
               </p>
             </div>
           </div>
@@ -381,446 +299,198 @@ export const MCPManagerModal: React.FC = () => {
           </button>
         </header>
 
-        {/* Tabs */}
-        <div className="flex items-center gap-2 border-b border-[var(--color-rule)] px-5 py-2.5 shrink-0 bg-[var(--color-paper-3)]/40">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'assistant'}
-            onClick={() => openMcpModal('assistant')}
-            className={`studio-seg-option flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-              activeTab === 'assistant' ? 'is-selected' : 'text-[var(--color-muted)]'
-            }`}
-          >
-            <Wrench className="h-3.5 w-3.5" />
-            <span>智能助手 MCP 工具</span>
-            <span className="rounded px-1.5 py-0.5 font-mono text-[10.5px] opacity-80 border border-current/20">
-              {enabledToolCount}
-            </span>
-          </button>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+          {!nativeAvailable && (
+            <div className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-3 text-[11.5px] text-[var(--color-muted)]">
+              当前未检测到本地原生网关（可能运行在公网纯静态模式）。添加并调用 MCP 服务需要在桌面客户端或本机服务环境下使用。
+            </div>
+          )}
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'canvas'}
-            onClick={() => openMcpModal('canvas')}
-            className={`studio-seg-option flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-              activeTab === 'canvas' ? 'is-selected' : 'text-[var(--color-muted)]'
-            }`}
-          >
-            <Server className="h-3.5 w-3.5" />
-            <span>外部 Agent 接入画布</span>
-            {canvasInfo?.canvasConnected && (
-              <span className="h-1.5 w-1.5 rounded-full bg-current" title="画布桥接已在线" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={openCreateForm}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-3 py-2 text-xs font-semibold text-[var(--color-accent-ink)] hover:opacity-90"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>添加 MCP 服务</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowJsonImport(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-2 text-xs font-medium text-[var(--color-ink-2)] hover:border-[var(--color-rule-2)] hover:text-[var(--color-ink)]"
+              >
+                <FileCode className="h-3.5 w-3.5" />
+                <span>粘贴 mcp.json</span>
+              </button>
+            </div>
+
+            {servers.length > 0 && (
+              <button
+                type="button"
+                disabled={isSyncingAll || !nativeAvailable}
+                onClick={() => void handleSyncAllEnabled()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-rule)] px-3 py-2 text-xs font-medium text-[var(--color-ink-2)] hover:bg-[var(--color-paper-3)] disabled:opacity-45"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSyncingAll ? 'animate-spin' : ''}`} />
+                <span>{isSyncingAll ? '同步连接中…' : '同步全部启用服务'}</span>
+              </button>
             )}
-          </button>
-        </div>
+          </div>
 
-        {/* Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          {activeTab === 'assistant' ? (
-            <div className="space-y-4 text-xs">
-              {!nativeAvailable && (
-                <div className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-3 text-[11.5px] text-[var(--color-muted)]">
-                  当前未检测到本地原生网关（可能运行在公网纯静态模式）。添加、启动本地 stdio 或代理连接外部 MCP 需要在桌面端或本机服务环境下使用。
-                </div>
-              )}
-
-              {/* Action bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={openCreateForm}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-3 py-2 text-xs font-semibold text-[var(--color-accent-ink)] hover:opacity-90"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>添加 MCP 服务</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowJsonImport(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-2 text-xs font-medium text-[var(--color-ink-2)] hover:border-[var(--color-rule-2)] hover:text-[var(--color-ink)]"
-                  >
-                    <FileCode className="h-3.5 w-3.5" />
-                    <span>粘贴 mcp.json</span>
-                  </button>
-                </div>
-
-                {servers.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={isSyncingAll || !nativeAvailable}
-                    onClick={() => void handleSyncAllEnabled()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-rule)] px-3 py-2 text-xs font-medium text-[var(--color-ink-2)] hover:bg-[var(--color-paper-3)] disabled:opacity-45"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${isSyncingAll ? 'animate-spin' : ''}`} />
-                    <span>{isSyncingAll ? '同步连接中…' : '同步全部启用服务'}</span>
-                  </button>
-                )}
-              </div>
-
-              {/* Server list */}
-              {servers.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[var(--color-rule)] p-8 text-center space-y-2">
-                  <Server className="mx-auto h-7 w-7 text-[var(--color-muted)] opacity-70" />
-                  <p className="text-sm font-semibold text-[var(--color-ink)]">尚未添加智能助手 MCP 服务</p>
-                  <p className="mx-auto max-w-md text-[11.5px] leading-relaxed text-[var(--color-muted)]">
-                    支持添加标准 stdio 本地命令（如 npx / uvx / python / exe）以及 HTTP / SSE 远程 MCP 端点。启用并连接后，智能助手将在对话中自动发现并调用这些工具。
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {servers.map((srv) => {
-                    const tools: MCPToolInfo[] = srv.tools || [];
-                    const isExpanded = Boolean(expandedToolsIds[srv.id]);
-                    const isConnected = srv.status === 'connected';
-                    const isError = srv.status === 'error';
-
-                    return (
-                      <div
-                        key={srv.id}
-                        className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)]/50 p-3.5 space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            {srv.type === 'stdio' ? (
-                              <Terminal className="h-4 w-4 shrink-0 text-[var(--color-ink-2)]" />
-                            ) : (
-                              <Globe className="h-4 w-4 shrink-0 text-[var(--color-ink-2)]" />
-                            )}
-                            <span className="truncate text-[13px] font-semibold text-[var(--color-ink)]">
-                              {srv.name}
-                            </span>
-                            <span className="shrink-0 rounded border border-[var(--color-rule)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--color-muted)]">
-                              {srv.type}
-                            </span>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => void handleTestConnection(srv)}
-                              disabled={testingId === srv.id || !nativeAvailable}
-                              title="连接并刷新工具列表"
-                              className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)] disabled:opacity-40"
-                            >
-                              <RefreshCw className={`h-3.5 w-3.5 ${testingId === srv.id ? 'animate-spin' : ''}`} />
-                            </button>
-                            {isConnected && (
-                              <button
-                                type="button"
-                                onClick={() => void handleDisconnect(srv)}
-                                title="断开连接"
-                                className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
-                              >
-                                <Unplug className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => openEditForm(srv)}
-                              title="编辑配置"
-                              className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleDelete(srv)}
-                              title="删除"
-                              className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)]/60 px-2.5 py-1.5 font-mono text-[11px] text-[var(--color-muted)] truncate">
-                          {srv.endpoint} {srv.args?.join(' ')}
-                        </div>
-
-                        {isError && srv.lastError && (
-                          <p className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)] px-2.5 py-1.5 text-[11px] text-[var(--color-ink-2)] break-words">
-                            {srv.lastError}
-                          </p>
-                        )}
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-                          <div className="flex items-center gap-3">
-                            <span className="inline-flex items-center gap-1.5 text-[var(--color-ink-2)]">
-                              <span
-                                className={`h-2 w-2 rounded-full ${
-                                  isConnected
-                                    ? 'bg-[var(--color-ink)]'
-                                    : isError
-                                    ? 'border border-[var(--color-ink)] bg-transparent'
-                                    : 'bg-[var(--color-muted)]/50'
-                                }`}
-                              />
-                              <span>
-                                {isConnected
-                                  ? `已连接 · ${tools.length} 个工具`
-                                  : isError
-                                  ? '连接异常'
-                                  : '未连接'}
-                              </span>
-                            </span>
-
-                            {tools.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedToolsIds((prev) => ({ ...prev, [srv.id]: !prev[srv.id] }))
-                                }
-                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
-                              >
-                                {isExpanded ? (
-                                  <ChevronDown className="h-3 w-3" />
-                                ) : (
-                                  <ChevronRight className="h-3 w-3" />
-                                )}
-                                <span>查看工具 ({tools.length})</span>
-                              </button>
-                            )}
-                          </div>
-
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--color-ink-2)]">
-                            <input
-                              type="checkbox"
-                              checked={srv.enabled}
-                              onChange={() => void handleToggleEnabled(srv)}
-                              className="h-3.5 w-3.5 accent-[var(--color-accent)]"
-                            />
-                            <span>在助手对话中启用</span>
-                          </label>
-                        </div>
-
-                        {isExpanded && tools.length > 0 && (
-                          <div className="mt-2 space-y-1.5 border-t border-[var(--color-rule)] pt-2">
-                            {tools.map((tool) => (
-                              <div
-                                key={tool.name}
-                                className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)]/50 px-2.5 py-1.5"
-                              >
-                                <div className="font-mono text-[11.5px] font-semibold text-[var(--color-ink)]">
-                                  {tool.name}
-                                </div>
-                                {tool.description && (
-                                  <div className="mt-0.5 text-[11px] text-[var(--color-muted)]">
-                                    {tool.description}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+          {servers.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[var(--color-rule)] p-8 text-center space-y-2">
+              <Server className="mx-auto h-7 w-7 text-[var(--color-muted)] opacity-70" />
+              <p className="text-sm font-semibold text-[var(--color-ink)]">尚未添加智能助手 MCP 服务</p>
+              <p className="mx-auto max-w-md text-[11.5px] leading-relaxed text-[var(--color-muted)]">
+                支持添加标准 stdio 本地命令（如 npx / uvx / python / exe）以及 HTTP / SSE 远程 MCP 端点。启用并连接后，智能助手将在对话中自动发现并调用这些工具。
+              </p>
             </div>
           ) : (
-            /* Tab 2: External Agent -> 应象 Canvas MCP Server */
-            <div className="space-y-4 text-xs">
-              <div className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)]/60 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-[13px] font-bold text-[var(--color-ink)]">
-                      应象画布 MCP 服务端 (Canvas MCP Server)
-                    </h3>
-                    <p className="mt-0.5 text-[11.5px] text-[var(--color-muted)]">
-                      让 Claude Desktop、Cursor、CodeBuddy、Codex 等外部 Agent 直接读取当前画布、创建节点、连线并触发出图。
-                    </p>
-                  </div>
+            <div className="space-y-2.5">
+              {servers.map((srv) => {
+                const tools: MCPToolInfo[] = srv.tools || [];
+                const isExpanded = Boolean(expandedToolsIds[srv.id]);
+                const isConnected = srv.status === 'connected';
+                const isError = srv.status === 'error';
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void loadCanvasInfo()}
-                      disabled={loadingCanvasInfo}
-                      className="rounded-lg border border-[var(--color-rule)] px-2.5 py-1.5 text-[11px] text-[var(--color-ink-2)] hover:bg-[var(--color-paper-3)]"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 ${loadingCanvasInfo ? 'animate-spin' : ''}`} />
-                    </button>
-                    {canvasInfo && (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={canvasInfo.enabled}
-                        onClick={() => void handleToggleCanvasMcp()}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                          canvasInfo.enabled
-                            ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)]'
-                            : 'border border-[var(--color-rule)] text-[var(--color-muted)]'
-                        }`}
-                      >
-                        {canvasInfo.enabled ? '已开启接入' : '已暂停接入'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {canvasInfo ? (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <div className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)]/60 p-2.5">
-                      <div className="text-[10.5px] font-mono text-[var(--color-muted)]">画布实时桥接</div>
-                      <div className="mt-1 flex items-center gap-1.5 font-semibold text-[var(--color-ink)]">
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            canvasInfo.canvasConnected ? 'bg-[var(--color-ink)]' : 'bg-[var(--color-muted)]/40'
-                          }`}
-                        />
-                        <span>{canvasInfo.canvasConnected ? '已挂载在线' : '未连接'}</span>
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)]/60 p-2.5">
-                      <div className="text-[10.5px] font-mono text-[var(--color-muted)]">当前活动画布</div>
-                      <div className="mt-1 truncate font-semibold text-[var(--color-ink)]">
-                        {canvasInfo.activeProjectName || '项目大厅（未打开画布）'}
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)]/60 p-2.5">
-                      <div className="text-[10.5px] font-mono text-[var(--color-muted)]">暴露工具数量</div>
-                      <div className="mt-1 font-mono font-semibold text-[var(--color-ink)]">
-                        {canvasInfo.tools.length} 个画布工具
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-[11.5px] text-[var(--color-muted)]">
-                    仅在桌面客户端或本机服务模式下提供本地环回 MCP 接入端点。
-                  </p>
-                )}
-              </div>
-
-              {canvasInfo && (
-                <>
-                  {/* Option 1: mcp.json stdio */}
-                  <div className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)]/40 p-4 space-y-2.5">
+                return (
+                  <div
+                    key={srv.id}
+                    className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)]/50 p-3.5 space-y-2.5"
+                  >
                     <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h4 className="text-xs font-bold text-[var(--color-ink)]">
-                          方式一：标准 Stdio 配置 (mcp.json)
-                        </h4>
-                        <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
-                          适用于 Claude Desktop、CodeBuddy、Cursor、Codex CLI 等支持标准 stdio 的 Agent 客户端。
-                        </p>
+                      <div className="flex min-w-0 items-center gap-2">
+                        {srv.type === 'stdio' ? (
+                          <Terminal className="h-4 w-4 shrink-0 text-[var(--color-ink-2)]" />
+                        ) : (
+                          <Globe className="h-4 w-4 shrink-0 text-[var(--color-ink-2)]" />
+                        )}
+                        <span className="truncate text-[13px] font-semibold text-[var(--color-ink)]">
+                          {srv.name}
+                        </span>
+                        <span className="shrink-0 rounded border border-[var(--color-rule)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--color-muted)]">
+                          {srv.type}
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void copyValue('stdio', buildStdioMcpJson(), ' mcp.json 配置')}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--color-accent-ink)]"
-                      >
-                        {copiedKey === 'stdio' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        <span>{copiedKey === 'stdio' ? '已复制' : '复制配置'}</span>
-                      </button>
-                    </div>
-                    <pre className="overflow-x-auto rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)] p-3 font-mono text-[11px] leading-relaxed text-[var(--color-ink-2)] select-text">
-                      {buildStdioMcpJson()}
-                    </pre>
-                  </div>
 
-                  {/* Option 2: HTTP / SSE */}
-                  <div className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)]/40 p-4 space-y-2.5">
-                    <h4 className="text-xs font-bold text-[var(--color-ink)]">
-                      方式二：本地 HTTP / SSE 端点直连
-                    </h4>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)] px-3 py-2">
-                        <div className="min-w-0">
-                          <div className="text-[10.5px] font-mono text-[var(--color-muted)]">Streamable HTTP</div>
-                          <div className="truncate font-mono text-[11.5px] text-[var(--color-ink)] select-text">
-                            {canvasInfo.httpUrl}
-                          </div>
-                        </div>
+                      <div className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => void copyValue('http', canvasInfo.httpUrl, ' HTTP 地址')}
-                          className="shrink-0 rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
-                          title="复制 Streamable HTTP URL"
+                          onClick={() => void handleTestConnection(srv)}
+                          disabled={testingId === srv.id || !nativeAvailable}
+                          title="连接并刷新工具列表"
+                          className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)] disabled:opacity-40"
                         >
-                          {copiedKey === 'http' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                          <RefreshCw className={`h-3.5 w-3.5 ${testingId === srv.id ? 'animate-spin' : ''}`} />
                         </button>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)] px-3 py-2">
-                        <div className="min-w-0">
-                          <div className="text-[10.5px] font-mono text-[var(--color-muted)]">SSE 端点</div>
-                          <div className="truncate font-mono text-[11.5px] text-[var(--color-ink)] select-text">
-                            {canvasInfo.sseUrl}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => void copyValue('sse', canvasInfo.sseUrl, ' SSE 地址')}
-                          className="shrink-0 rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
-                          title="复制 SSE URL"
-                        >
-                          {copiedKey === 'sse' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Exposed tools */}
-                  <div className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)]/40 p-4 space-y-2.5">
-                    <h4 className="text-xs font-bold text-[var(--color-ink)]">
-                      已开放的画布 MCP 工具 ({canvasInfo.tools.length})
-                    </h4>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {canvasInfo.tools.map((tool) => (
-                        <div
-                          key={tool.name}
-                          className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)]/60 p-2.5"
-                        >
-                          <div className="font-mono text-[11.5px] font-semibold text-[var(--color-ink)]">
-                            {tool.name}
-                          </div>
-                          <div className="mt-0.5 text-[11px] leading-relaxed text-[var(--color-muted)]">
-                            {tool.description}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Recent call logs */}
-                  {canvasInfo.logs.length > 0 && (
-                    <div className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-3)]/40 p-4 space-y-2">
-                      <h4 className="text-xs font-bold text-[var(--color-ink)]">最近外部调用记录</h4>
-                      <div className="max-h-40 space-y-1.5 overflow-y-auto">
-                        {canvasInfo.logs.map((log) => (
-                          <div
-                            key={log.id}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)] px-2.5 py-1.5 text-[11px]"
+                        {isConnected && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDisconnect(srv)}
+                            title="断开连接"
+                            className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
                           >
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span
-                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                                  log.success ? 'bg-[var(--color-ink)]' : 'border border-[var(--color-ink)]'
-                                }`}
-                              />
-                              <span className="font-mono font-semibold text-[var(--color-ink)]">{log.toolName}</span>
-                              <span className="truncate text-[var(--color-muted)]">{log.summary}</span>
+                            <Unplug className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(srv)}
+                          title="编辑配置"
+                          className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(srv)}
+                          title="删除"
+                          className="rounded-md p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)]/60 px-2.5 py-1.5 font-mono text-[11px] text-[var(--color-muted)] truncate">
+                      {srv.endpoint} {srv.args?.join(' ')}
+                    </div>
+
+                    {isError && srv.lastError && (
+                      <p className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)] px-2.5 py-1.5 text-[11px] text-[var(--color-ink-2)] break-words">
+                        {srv.lastError}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                      <div className="flex items-center gap-3">
+                        <span className="inline-flex items-center gap-1.5 text-[var(--color-ink-2)]">
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              isConnected
+                                ? 'bg-[var(--color-ink)]'
+                                : isError
+                                ? 'border border-[var(--color-ink)] bg-transparent'
+                                : 'bg-[var(--color-muted)]/50'
+                            }`}
+                          />
+                          <span>
+                            {isConnected ? `已连接 · ${tools.length} 个工具` : isError ? '连接异常' : '未连接'}
+                          </span>
+                        </span>
+
+                        {tools.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedToolsIds((prev) => ({ ...prev, [srv.id]: !prev[srv.id] }))
+                            }
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[var(--color-muted)] hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)]"
+                          >
+                            {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                            <span>查看工具 ({tools.length})</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--color-ink-2)]">
+                        <input
+                          type="checkbox"
+                          checked={srv.enabled}
+                          onChange={() => void handleToggleEnabled(srv)}
+                          className="h-3.5 w-3.5 accent-[var(--color-accent)]"
+                        />
+                        <span>在助手对话中启用</span>
+                      </label>
+                    </div>
+
+                    {isExpanded && tools.length > 0 && (
+                      <div className="mt-2 space-y-1.5 border-t border-[var(--color-rule)] pt-2">
+                        {tools.map((tool) => (
+                          <div
+                            key={tool.name}
+                            className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)]/50 px-2.5 py-1.5"
+                          >
+                            <div className="font-mono text-[11.5px] font-semibold text-[var(--color-ink)]">
+                              {tool.name}
                             </div>
-                            <span className="shrink-0 font-mono text-[10.5px] text-[var(--color-muted)]">
-                              {log.durationMs}ms
-                            </span>
+                            {tool.description && (
+                              <div className="mt-0.5 text-[11px] text-[var(--color-muted)]">{tool.description}</div>
+                            )}
                           </div>
                         ))}
                       </div>
-                    </div>
-                  )}
-                </>
-              )}
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       </section>
 
-      {/* Add / Edit MCP Form Sub-Modal */}
       {showForm && (
         <div
           className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4"
@@ -917,9 +587,7 @@ export const MCPManagerModal: React.FC = () => {
                 value={form.extraJson}
                 onChange={(e) => setForm((f) => ({ ...f, extraJson: e.target.value }))}
                 placeholder={
-                  form.type === 'stdio'
-                    ? '{"API_KEY": "..."}'
-                    : '{"Authorization": "Bearer ..."}'
+                  form.type === 'stdio' ? '{"API_KEY": "..."}' : '{"Authorization": "Bearer ..."}'
                 }
                 className="w-full rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-2.5 font-mono text-[11px] text-[var(--color-ink)] outline-none focus:border-[var(--color-ink)] resize-none"
               />
@@ -944,7 +612,6 @@ export const MCPManagerModal: React.FC = () => {
         </div>
       )}
 
-      {/* Batch JSON Import Sub-Modal */}
       {showJsonImport && (
         <div
           className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4"

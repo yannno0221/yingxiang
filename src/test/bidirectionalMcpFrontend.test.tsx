@@ -13,6 +13,8 @@ import { useSettingsStore } from '../store/settingsStore';
 import { ToastProvider } from '../components/common/Toast';
 import { MCPManagerModal } from '../components/sidecar/MCPManagerModal';
 import { ChatMessageList } from '../components/sidecar/ChatMessageList';
+import { AgentSidecar } from '../components/sidecar/AgentSidecar';
+import { SettingsModal } from '../components/settings/SettingsModal';
 
 describe('Bidirectional MCP Frontend (Canvas Executor, Agent Tool Loop & UI)', () => {
   beforeEach(async () => {
@@ -47,6 +49,8 @@ describe('Bidirectional MCP Frontend (Canvas Executor, Agent Tool Loop & UI)', (
 
   afterEach(() => {
     useAgentStore.getState().closeMcpModal();
+    useAgentStore.getState().setSidecarOpen(false);
+    useSettingsStore.getState().setSettingsOpen(false);
     vi.restoreAllMocks();
   });
 
@@ -299,8 +303,8 @@ describe('Bidirectional MCP Frontend (Canvas Executor, Agent Tool Loop & UI)', (
     });
   });
 
-  describe('MCP UI (MCPManagerModal & ChatMessageList)', () => {
-    it('allows adding assistant MCP servers and inspecting external Agent canvas MCP config', async () => {
+  describe('MCP UI (AgentSidecar + Menu, MCPManagerModal & Settings Canvas MCP Module)', () => {
+    it('launches Assistant MCP Manager strictly from AgentSidecar plus menu and adds a server', async () => {
       vi.spyOn(NativeBackendBridge, 'checkHealth').mockResolvedValue({ available: true } as any);
       vi.spyOn(NativeBackendBridge, 'getMcpStatus').mockResolvedValue([]);
       vi.spyOn(NativeBackendBridge, 'connectMcp').mockResolvedValue({
@@ -308,6 +312,41 @@ describe('Bidirectional MCP Frontend (Canvas Executor, Agent Tool Loop & UI)', (
         message: 'connected',
         tools: [{ name: 'fetch_url', description: 'Fetch web content' }],
       });
+
+      useAgentStore.getState().setSidecarOpen(true);
+
+      render(
+        <ToastProvider>
+          <AgentSidecar />
+          <MCPManagerModal />
+        </ToastProvider>
+      );
+
+      // No standalone MCP button on bottom bar; must open via '+' menu
+      expect(screen.queryByRole('button', { name: 'MCP 工具管理' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '添加参考图或技能' }));
+      fireEvent.click(screen.getByRole('button', { name: '管理 MCP 工具' }));
+
+      await waitFor(() => expect(screen.getByRole('dialog', { name: '智能助手 MCP 工具' })).toBeInTheDocument());
+      expect(screen.queryByRole('tab', { name: /外部 Agent 接入画布/ })).toBeNull();
+
+      // Add a new HTTP MCP server via modal form
+      fireEvent.click(screen.getByRole('button', { name: '添加 MCP 服务' }));
+      fireEvent.change(screen.getByPlaceholderText(/例如：filesystem/), { target: { value: 'Web Fetcher' } });
+      fireEvent.click(screen.getByRole('button', { name: 'http' }));
+      fireEvent.change(screen.getByPlaceholderText('https://example.com/mcp'), {
+        target: { value: 'https://mcp.example.com/mcp' },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '保存并连接' }));
+      });
+
+      await waitFor(() => expect(screen.getByText('Web Fetcher')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText('fetch_url')).toBeInTheDocument());
+    });
+
+    it('provides a dedicated Canvas MCP tab in SettingsModal with a customizable copyable Agent prompt', async () => {
+      vi.spyOn(NativeBackendBridge, 'checkHealth').mockResolvedValue({ available: true } as any);
       vi.spyOn(NativeBackendBridge, 'getCanvasMcpInfo').mockResolvedValue({
         success: true,
         enabled: true,
@@ -323,35 +362,42 @@ describe('Bidirectional MCP Frontend (Canvas Executor, Agent Tool Loop & UI)', (
         tools: [{ name: 'canvas_create_image_node', description: '创建生图节点', inputSchema: {} }],
         logs: [],
       });
+      const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+      Object.assign(navigator, { clipboard: { writeText: writeTextSpy } });
 
-      useAgentStore.getState().openMcpModal('assistant');
+      useSettingsStore.setState({ isSettingsOpen: true, settingsTab: 'appearance' });
 
       render(
         <ToastProvider>
-          <MCPManagerModal />
+          <SettingsModal />
         </ToastProvider>
       );
 
-      await waitFor(() => expect(screen.getByText('MCP 双向协议工作台')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: '画布 MCP' }));
 
-      // Add a new HTTP MCP server via modal form
-      fireEvent.click(screen.getByRole('button', { name: '添加 MCP 服务' }));
-      fireEvent.change(screen.getByPlaceholderText(/例如：filesystem/), { target: { value: 'Web Fetcher' } });
-      fireEvent.click(screen.getByRole('button', { name: 'http' }));
-      fireEvent.change(screen.getByPlaceholderText('https://example.com/mcp'), {
-        target: { value: 'https://mcp.example.com/mcp' },
+      await waitFor(() => expect(screen.getByText('画布 MCP 服务（外部 Agent 接入画布）')).toBeInTheDocument());
+      const promptBox = await screen.findByTestId('canvas-mcp-agent-prompt');
+      expect(promptBox.textContent).toContain('yingxiang-canvas');
+      expect(promptBox.textContent).toContain('http://127.0.0.1:17351/api/mcp');
+      expect(promptBox.textContent).toContain('canvas_get_state');
+
+      // Append a custom task to the prompt
+      fireEvent.change(screen.getByPlaceholderText(/创建 3 个赛博朋克角色生图节点/), {
+        target: { value: '帮我新建一个极简建筑生图节点' },
       });
+      expect(screen.getByTestId('canvas-mcp-agent-prompt').textContent).toContain('帮我新建一个极简建筑生图节点');
+
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: '保存并连接' }));
+        fireEvent.click(screen.getByRole('button', { name: '复制接入提示词' }));
       });
+      expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining('帮我新建一个极简建筑生图节点'));
 
-      await waitFor(() => expect(screen.getByText('Web Fetcher')).toBeInTheDocument());
-      await waitFor(() => expect(screen.getByText('fetch_url')).toBeInTheDocument());
-
-      // Switch to Tab 2: External Agent -> Canvas MCP Server
-      fireEvent.click(screen.getByRole('tab', { name: /外部 Agent 接入画布/ }));
-      expect(await screen.findByText('http://127.0.0.1:17351/api/mcp')).toBeInTheDocument();
+      // Expand manual config and tools
+      fireEvent.click(screen.getByRole('button', { name: /手动配置/ }));
+      expect(screen.getByText('http://127.0.0.1:17351/api/mcp')).toBeInTheDocument();
       expect(screen.getByText('http://127.0.0.1:17351/api/mcp/sse')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /已开放的画布 MCP 工具/ }));
       expect(screen.getByText('canvas_create_image_node')).toBeInTheDocument();
     });
 

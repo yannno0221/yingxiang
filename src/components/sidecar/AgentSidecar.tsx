@@ -833,21 +833,6 @@ export const AgentSidecar: React.FC = () => {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    aria-label="MCP 工具管理"
-                    title={enabledMcpCount > 0 ? `已启用 ${enabledMcpCount} 个 MCP 服务，点击管理` : '添加或管理 MCP 工具'}
-                    onClick={() => openMcpModal('assistant')}
-                    className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 font-mono text-[11px] transition-colors ${
-                      enabledMcpCount > 0
-                        ? 'border-[var(--color-rule-2)] bg-[var(--color-paper-3)] text-[var(--color-ink)]'
-                        : 'border-transparent bg-transparent text-[var(--color-muted)] hover:bg-[color-mix(in_oklab,var(--ink0)_10%,var(--surf2))] hover:text-[var(--ink0)]'
-                    }`}
-                  >
-                    <Plug className="h-3.5 w-3.5" />
-                    <span>MCP</span>
-                    {enabledMcpCount > 0 && <span>{enabledMcpCount}</span>}
-                  </button>
                   <ContextUsageRing messages={activeSession?.messages} />
                   <button
                     type="button"

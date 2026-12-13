@@ -9,11 +9,11 @@ import { SDWebUIService } from '../services/sdWebUiService';
 
 interface SettingsState extends AppSettings {
   isSettingsOpen: boolean;
-  settingsTab: 'appearance' | 'api' | 'system' | 'updates';
+  settingsTab: 'appearance' | 'api' | 'canvas-mcp' | 'system' | 'updates';
   modelSettingsCategory: ModelCategory;
   setModelSettingsCategory: (category: ModelCategory) => void;
-  setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'system' | 'updates', category?: ModelCategory) => void;
-  setSettingsTab: (tab: 'appearance' | 'api' | 'system' | 'updates') => void;
+  setSettingsOpen: (open: boolean, tab?: 'appearance' | 'api' | 'canvas-mcp' | 'system' | 'updates', category?: ModelCategory) => void;
+  setSettingsTab: (tab: 'appearance' | 'api' | 'canvas-mcp' | 'system' | 'updates') => void;
   updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
   toggleThemeMode: () => void;
   loadSettings: () => Promise<void>;
