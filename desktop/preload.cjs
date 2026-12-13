@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('desktopWindow', {
   toggleMaximize: () => ipcRenderer.invoke('window:toggle-maximize'),
   isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
   close: () => ipcRenderer.invoke('window:close'),
+  downloadAndInstallUpdate: (payload) => ipcRenderer.invoke('update:download-and-install', payload),
   onMaximizeChange: (listener) => {
     const wrapped = (_event, maximized) => listener(Boolean(maximized));
     ipcRenderer.on('window:maximized-changed', wrapped);

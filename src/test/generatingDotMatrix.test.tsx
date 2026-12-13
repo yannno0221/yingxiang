@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -103,7 +103,7 @@ describe('GeneratingDotMatrix & ImageNode Generating Visual Effect', () => {
     expect(view.getByTestId('simulation-result-badge').textContent).toContain('仿真样图');
   });
 
-  it('allows dragging reference image thumbnails inside node composer to reorder them', () => {
+  it('reorders the reference array and thumbnail sequence after a pointer drag', () => {
     const srcA = useCanvasStore.getState().addNode({ title: '参考A', resultImageUrl: 'data:image/png;base64,QQ==' });
     const srcB = useCanvasStore.getState().addNode({ title: '参考B', resultImageUrl: 'data:image/png;base64,Qg==' });
     const targetId = useCanvasStore.getState().addNode({ title: '目标节点', prompt: 'Combine both' });
@@ -132,19 +132,8 @@ describe('GeneratingDotMatrix & ImageNode Generating Visual Effect', () => {
 
     const chip0 = view.getByTestId('ref-chip-0');
     const chip1 = view.getByTestId('ref-chip-1');
-    const dataStore: Record<string, string> = {};
-    const dt = {
-      effectAllowed: 'move',
-      dropEffect: 'move',
-      setData: (type: string, value: string) => {
-        dataStore[type] = value;
-      },
-      getData: (type: string) => dataStore[type] ?? '',
-    };
-
-    fireEvent.dragStart(chip0, { dataTransfer: dt });
-    fireEvent.dragOver(chip1, { dataTransfer: dt });
-    fireEvent.drop(chip1, { dataTransfer: dt });
+    fireEvent.pointerDown(chip0, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(chip1, { button: 0, pointerId: 1 });
 
     const reordered = useCanvasStore.getState().nodes.find((n) => n.id === targetId)!.data.params.referenceImages!;
     expect(reordered[0].sourceNodeId).toBe(srcB);
@@ -173,5 +162,42 @@ describe('GeneratingDotMatrix & ImageNode Generating Visual Effect', () => {
     );
     expect(view.getByTestId('ref-chip-0').querySelector('img')?.getAttribute('alt')).toBe('参考B');
     expect(view.getByTestId('ref-chip-1').querySelector('img')?.getAttribute('alt')).toBe('参考A');
+  });
+
+  it('reorders a thumbnail when the pointer drag ends over another thumbnail', () => {
+    const firstId = useCanvasStore.getState().addNode({ title: '第一张', resultImageUrl: 'data:image/png;base64,MQ==' });
+    const secondId = useCanvasStore.getState().addNode({ title: '第二张', resultImageUrl: 'data:image/png;base64,Mg==' });
+    const thirdId = useCanvasStore.getState().addNode({ title: '第三张', resultImageUrl: 'data:image/png;base64,Mw==' });
+    const targetId = useCanvasStore.getState().addNode({ title: '排序目标' });
+    useCanvasStore.getState().onConnect({ source: firstId, target: targetId, sourceHandle: 'source', targetHandle: 'target' });
+    useCanvasStore.getState().onConnect({ source: secondId, target: targetId, sourceHandle: 'source', targetHandle: 'target' });
+    useCanvasStore.getState().onConnect({ source: thirdId, target: targetId, sourceHandle: 'source', targetHandle: 'target' });
+    const node = useCanvasStore.getState().nodes.find((item) => item.id === targetId)!;
+    const view = render(
+      <ReactFlowProvider>
+        <ImageNode id={targetId} data={node.data as any} selected type="imageNode" dragging={false} zIndex={1}
+          selectable deletable draggable isConnectable positionAbsoluteX={0} positionAbsoluteY={0} />
+      </ReactFlowProvider>
+    );
+    const firstChip = view.getByTestId('ref-chip-0');
+    const thirdChip = view.getByTestId('ref-chip-2');
+    fireEvent.pointerDown(thirdChip, { button: 0, pointerId: 7 });
+    const previousElementFromPoint = document.elementFromPoint;
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: vi.fn(() => firstChip) });
+    try {
+      // Simulate implicit pointer capture keeping pointerup targeted at the
+      // source thumbnail while coordinates land over the first thumbnail.
+      fireEvent.pointerUp(thirdChip, { button: 0, pointerId: 7, clientX: 10, clientY: 10 });
+    } finally {
+      if (previousElementFromPoint) Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: previousElementFromPoint });
+      else delete (document as Partial<Document>).elementFromPoint;
+    }
+
+    const refs = useCanvasStore.getState().nodes.find((item) => item.id === targetId)!.data.params.referenceImages!;
+    expect(refs).toMatchObject([
+      { sourceNodeId: thirdId, order: 1 },
+      { sourceNodeId: firstId, order: 2 },
+      { sourceNodeId: secondId, order: 3 },
+    ]);
   });
 });

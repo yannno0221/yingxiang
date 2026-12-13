@@ -1235,3 +1235,16 @@ d:\image agent\
 - **真实状态标识**：模拟器响应会贯穿生图结果、历史变体、批次选择和分支节点，节点显示仿真标签，避免把测试图当成真实模型结果。
 - **验证**：Vitest 串行全量 **92 个测试文件 / 593 项通过**；`tsc --noEmit`、`vite build`（1765 个模块）、`desktop/build.mjs` 通过；两个本地模拟服务的真实 HTTP 集成测试、WebSocket/历史轮询、三参考融合、蒙版上传和画布结果回填均已覆盖。
 - **未验证范围**：当前电脑未部署真实 ComfyUI / SD-WebUI 模型，无法确认 checkpoint/扩展兼容、显存/性能与实际生成质量。真实服务还需允许桌面来源跨域请求。CodeBuddy / Claude / Codex 等 Agent 的 fixture 测试不代替安装与登录后的真实账号调用。
+
+### 2026-12-13 补充：参考图指针拖动排序修复与桌面应用内更新
+
+- **提示词框参考图排序**（`ImageNode.tsx`）：把参考图排序从浏览器原生 HTML drag/drop 改为指针坐标排序，使用 `elementFromPoint` 命中放置缩略图，兼容触屏/指针捕获及跨平台拖动；释放时按目标缩略图即刻更新存储顺序。测试覆盖两张互换、三张跨位移动、pointerup 仍落在拖动源但坐标命中目标的情形。
+- **HTTPS 更新清单**（`updateChecker.ts`、`desktop/build-installer.mjs`）：要求清单附带 64 位 SHA-256；每次安装包构建自动生成 `latest.json`，包含版本、下载地址、校验值、发布时间与更新说明。可用 `YINGXIANG_UPDATE_DOWNLOAD_BASE_URL` 或 `YINGXIANG_UPDATE_DOWNLOAD_URL` 生成托管地址。
+- **应用内下载并启动安装器**（`desktop/update-installer.cjs`、`main.cjs`、`preload.cjs`、`SettingsModal.tsx`）：桌面版直接流式下载到临时目录，限定 HTTPS、大小和五分钟超时，校验 SHA-256 后启动现有 NSIS 安装器并退出应用；失败时清理临时文件。Web 版本保留浏览器打开下载地址的行为。安全更新链路覆盖校验正确/错误、HTTPS、大小上限、超时与临时目录清理。
+- **更新发布教程**：新增 `UPDATE_DISTRIBUTION.md`，说明上传安装包与 `latest.json` 到 HTTPS 静态站点的方式。当前仓库没有配置公开下载域名，发布者仍需选择托管站点并配置清单 URL。1.7.11 和更早版本需先手动升级到 1.8.0，之后才能应用内更新。
+
+### 2026-12-13 发布记录：Windows 安装包 v1.8.0
+
+- **安装包与更新清单**：产物发布到 `D:\Apps\应象-安装包\应象-1.8.0-x64-Setup.exe`，文件大小 **125,523,820 字节**；SHA-256：`6f0e800d07e36536d6de86a27834bfcb15f0ab80125208f8ebe9c9c8f3e53947`；Blockmap **132,451 字节**。同步生成 `latest.json`，版本和 SHA-256 已与安装包核对一致。
+- **验证**：Vitest 串行全量 **93 个测试文件 / 601 项通过**；`tsc --noEmit`、`vite build`（1765 模块）、`desktop/build.mjs` 通过；针对本次打包目录执行桌面冒烟测试成功（`http://127.0.0.1:64279`）。
+- **签名与更新托管**：安装器未做代码签名。当前没有配置公开 HTTPS 托管地址；`latest.json` 下载地址是安装包同目录的相对路径。发布者上传这两个文件到同一 HTTPS 目录并让用户配置其清单 URL 后，1.8.0 可应用内下载、校验并启动安装器。1.7.11 及更早版本需要首次手动运行 1.8.0 安装包。

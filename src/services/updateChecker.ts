@@ -1,6 +1,7 @@
 export interface UpdateManifest {
   version: string;
   downloadUrl: string;
+  sha256: string;
   releaseNotes?: string;
   publishedAt?: string;
 }
@@ -47,9 +48,10 @@ export async function checkForUpdates(
   });
   if (!response.ok) throw new Error(`检查更新失败：HTTP ${response.status}`);
   const body = await response.json() as Partial<UpdateManifest>;
-  if (typeof body.version !== 'string' || typeof body.downloadUrl !== 'string') {
-    throw new Error('更新清单缺少 version 或 downloadUrl。');
+  if (typeof body.version !== 'string' || typeof body.downloadUrl !== 'string' || typeof body.sha256 !== 'string') {
+    throw new Error('更新清单缺少 version、downloadUrl 或 SHA-256 校验值。');
   }
+  if (!/^[a-f0-9]{64}$/i.test(body.sha256.trim())) throw new Error('更新清单中的 SHA-256 校验值无效。');
   let downloadUrl: URL;
   try { downloadUrl = new URL(body.downloadUrl, parsedUrl); }
   catch { throw new Error('更新清单中的下载地址无效。'); }
@@ -57,6 +59,7 @@ export async function checkForUpdates(
   const manifest: UpdateManifest = {
     version: body.version,
     downloadUrl: downloadUrl.toString(),
+    sha256: body.sha256.trim().toLowerCase(),
     ...(typeof body.releaseNotes === 'string' ? { releaseNotes: body.releaseNotes } : {}),
     ...(typeof body.publishedAt === 'string' ? { publishedAt: body.publishedAt } : {}),
   };

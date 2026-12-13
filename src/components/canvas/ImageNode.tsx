@@ -559,6 +559,15 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const isMultiSelected = useCanvasStore((s) => s.selectedNodeIds.length > 1);
   const [draggedRefIndex, setDraggedRefIndex] = useState<number | null>(null);
   const [dropTargetRefIndex, setDropTargetRefIndex] = useState<number | null>(null);
+  const draggedRefIndexRef = useRef<number | null>(null);
+
+  const finishReferenceReorder = (toIndex: number) => {
+    const fromIndex = draggedRefIndexRef.current;
+    if (fromIndex !== null && fromIndex !== toIndex) reorderReferenceImages(id, fromIndex, toIndex);
+    draggedRefIndexRef.current = null;
+    setDraggedRefIndex(null);
+    setDropTargetRefIndex(null);
+  };
 
   const activeVarIndex = nodeData.activeVariationIndex ?? (nodeData.variations ? nodeData.variations.length - 1 : 0);
 
@@ -1292,7 +1301,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                   {orderedReferenceImages.map((ref, idx) => (
                     <div
                       key={ref.id || `ref_${idx}`}
-                      draggable={orderedReferenceImages.length > 1}
+                      draggable={false}
+                      data-ref-chip-index={idx}
                       data-testid={`ref-chip-${idx}`}
                       title={
                         orderedReferenceImages.length > 1
@@ -1300,40 +1310,47 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
                           : ref.title || `参考图 ${idx + 1}`
                       }
                       onMouseDown={(e) => e.stopPropagation()}
-                      onDragStart={(e) => {
-                        if (orderedReferenceImages.length < 2) return;
+                      onPointerDown={(event) => {
+                        event.stopPropagation();
+                        if (event.button !== 0 || orderedReferenceImages.length < 2) return;
+                        // Keep this synchronously in a ref. Native drag/pointer
+                        // handlers can run before React has committed state.
+                        draggedRefIndexRef.current = idx;
                         setDraggedRefIndex(idx);
-                        e.dataTransfer.effectAllowed = 'move';
-                        try {
-                          e.dataTransfer.setData('text/plain', String(idx));
-                        } catch {}
                       }}
-                      onDragOver={(e) => {
-                        if (orderedReferenceImages.length < 2) return;
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        if (dropTargetRefIndex !== idx) setDropTargetRefIndex(idx);
-                      }}
-                      onDragLeave={() => {
-                        if (dropTargetRefIndex === idx) setDropTargetRefIndex(null);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const transferRaw = e.dataTransfer?.getData?.('text/plain');
-                        const parsed = transferRaw !== '' ? Number(transferRaw) : NaN;
-                        const fromIndex = draggedRefIndex !== null ? draggedRefIndex : Number.isInteger(parsed) ? parsed : -1;
-                        if (fromIndex >= 0 && fromIndex !== idx) {
-                          reorderReferenceImages(id, fromIndex, idx);
+                      onPointerMove={(event) => {
+                        if (draggedRefIndexRef.current === null) return;
+                        const hitElement = typeof document.elementFromPoint === 'function'
+                          ? document.elementFromPoint(event.clientX, event.clientY)
+                          : event.target as Element;
+                        const target = hitElement?.closest<HTMLElement>('[data-ref-chip-index]');
+                        const targetIndex = Number(target?.dataset.refChipIndex);
+                        if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < orderedReferenceImages.length) {
+                          setDropTargetRefIndex(targetIndex);
                         }
+                      }}
+                      onPointerUp={(event) => {
+                        if (draggedRefIndexRef.current === null) return;
+                        event.stopPropagation();
+                        const hitElement = typeof document.elementFromPoint === 'function'
+                          ? document.elementFromPoint(event.clientX, event.clientY)
+                          : event.target as Element;
+                        const target = hitElement?.closest<HTMLElement>('[data-ref-chip-index]');
+                        const targetIndex = Number(target?.dataset.refChipIndex);
+                        if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < orderedReferenceImages.length) {
+                          finishReferenceReorder(targetIndex);
+                        } else {
+                          draggedRefIndexRef.current = null;
+                          setDraggedRefIndex(null);
+                          setDropTargetRefIndex(null);
+                        }
+                      }}
+                      onPointerCancel={() => {
+                        draggedRefIndexRef.current = null;
                         setDraggedRefIndex(null);
                         setDropTargetRefIndex(null);
                       }}
-                      onDragEnd={() => {
-                        setDraggedRefIndex(null);
-                        setDropTargetRefIndex(null);
-                      }}
-                      className={`group/ref relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border bg-[var(--color-paper-3)] transition-all ${
+                      className={`group/ref relative h-11 w-11 shrink-0 touch-none select-none overflow-hidden rounded-lg border bg-[var(--color-paper-3)] transition-all ${
                         orderedReferenceImages.length > 1 ? 'cursor-grab active:cursor-grabbing' : ''
                       } ${
                         dropTargetRefIndex === idx && draggedRefIndex !== idx

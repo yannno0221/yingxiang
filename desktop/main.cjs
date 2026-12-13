@@ -5,12 +5,14 @@ const { registerSkillPicker } = require('./skill-picker.cjs');
 const { createBackendServer } = require('./backend.cjs');
 const { PRODUCT_NAME, resolveUserDataDirectory } = require('./identity.cjs');
 const { fetchWithFreshConnectionOnRevocation, installIdleNetworkRecovery } = require('./network-recovery.cjs');
+const { downloadVerifiedInstaller } = require('./update-installer.cjs');
 const DESKTOP_PORT = Number(process.env.AI_CANVAS_DESKTOP_PORT || 17351);
 const isSmokeTest = app.commandLine.hasSwitch('smoke-test');
 let mainWindow = null;
 let backendServer = null;
 let backendUrl = null;
 let isQuitting = false;
+let isUpdateInstallerLaunching = false;
 const activeNetFetchControllers = new Map();
 
 app.setName(PRODUCT_NAME);
@@ -147,6 +149,35 @@ if (!app.requestSingleInstanceLock()) {
     return true;
   });
 
+  ipcMain.handle('update:download-and-install', async (event, payload) => {
+    if (isQuitting || isUpdateInstallerLaunching) throw new Error('更新安装程序正在启动。');
+    let senderOrigin;
+    try {
+      senderOrigin = new URL(event.senderFrame?.url || '').origin;
+    } catch {
+      throw new Error('Update installation request has an invalid renderer origin');
+    }
+    if (!backendUrl || senderOrigin !== new URL(backendUrl).origin) throw new Error('Update installation was requested outside the application renderer');
+    isUpdateInstallerLaunching = true;
+    let downloaded;
+    try {
+      downloaded = await downloadVerifiedInstaller(payload, {
+        temporaryRoot: app.getPath('temp'),
+        fetcher: (url, init) => net.fetch(url, init),
+      });
+      const openError = await shell.openPath(downloaded.installerPath);
+      if (openError) throw new Error(`已下载并校验安装包，但无法启动安装程序：${openError}`);
+      setTimeout(() => app.quit(), 1200);
+      return { success: true, version: downloaded.version, bytes: downloaded.bytesWritten };
+    } catch (error) {
+      isUpdateInstallerLaunching = false;
+      if (downloaded?.temporaryDirectory) {
+        await fs.promises.rm(downloaded.temporaryDirectory, { recursive: true, force: true }).catch(() => {});
+      }
+      throw error;
+    }
+  });
+
   app.whenReady().then(async () => {
     try {
       installIdleNetworkRecovery({
@@ -281,8 +312,8 @@ async function createMainWindow() {
     let rendererState;
     let rendererReady = false;
     for (let attempt = 0; attempt < 100; attempt++) {
-      rendererState = await window.webContents.executeJavaScript("({ readyState: document.readyState, rootChildren: document.getElementById('root')?.childElementCount || 0, isDesktop: window.__IS_DESKTOP__ === true, url: location.href })");
-      rendererReady = rendererState.readyState === 'complete' && rendererState.rootChildren > 0 && rendererState.isDesktop;
+      rendererState = await window.webContents.executeJavaScript("({ readyState: document.readyState, rootChildren: document.getElementById('root')?.childElementCount || 0, isDesktop: window.__IS_DESKTOP__ === true, updateBridge: typeof window.desktopWindow?.downloadAndInstallUpdate === 'function', url: location.href })");
+      rendererReady = rendererState.readyState === 'complete' && rendererState.rootChildren > 0 && rendererState.isDesktop && rendererState.updateBridge;
       if (rendererReady) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }

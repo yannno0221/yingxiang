@@ -165,6 +165,7 @@ export const SettingsModal: React.FC = () => {
   const saveDirectory = useSettingsStore((s) => s.saveDirectory);
   const updateManifestUrl = useSettingsStore((s) => s.updateManifestUrl || '');
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
   const [updateCheckResult, setUpdateCheckResult] = useState<UpdateCheckResult | null>(null);
   const [updateCheckError, setUpdateCheckError] = useState('');
   const configuredUpdateManifestUrl = updateManifestUrl || (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_UPDATE_MANIFEST_URL || '';
@@ -179,6 +180,27 @@ export const SettingsModal: React.FC = () => {
       setUpdateCheckError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsCheckingUpdate(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (updateCheckResult?.status !== 'available') return;
+    const update = updateCheckResult.manifest;
+    const installerBridge = typeof window !== 'undefined' ? window.desktopWindow?.downloadAndInstallUpdate : undefined;
+    if (!installerBridge) {
+      await DesktopAdapter.openExternal(update.downloadUrl);
+      return;
+    }
+    setIsInstallingUpdate(true);
+    setUpdateCheckError('');
+    try {
+      const result = await installerBridge({ version: update.version, downloadUrl: update.downloadUrl, sha256: update.sha256 });
+      if (!result.success) throw new Error(result.message || '更新安装程序未能启动。');
+      toast(`已校验 v${update.version} 安装包，正在启动安装器。Windows 可能会要求管理员确认。`, 'success');
+    } catch (error) {
+      setUpdateCheckError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsInstallingUpdate(false);
     }
   };
 
@@ -331,12 +353,12 @@ export const SettingsModal: React.FC = () => {
                     <span className="text-xs font-medium text-[var(--color-ink-2)]">HTTPS 更新清单地址</span>
                     <input value={updateManifestUrl} onChange={(event) => { void updateSettings({ updateManifestUrl: event.target.value }); setUpdateCheckResult(null); setUpdateCheckError(''); }} placeholder="https://updates.example.com/stable/latest.json" className="w-full rounded-md border border-[var(--color-rule-2)] bg-[var(--color-paper-3)] px-3 py-2 font-mono text-xs text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]" />
                   </label>
-                  <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-muted)]">清单只用于检查版本并取得下载地址；安装包由你确认后在浏览器中下载并手动运行，不会静默覆盖用户数据。</p>
+                  <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-muted)]">更新清单与安装包托管在你配置的 HTTPS 地址。桌面版会下载并校验 SHA-256，然后启动官方安装器。升级不会主动删除工程、设置或输出文件，Windows 可能会要求管理员确认。</p>
                   {configuredUpdateManifestUrl ? <p className="mt-2 break-all text-[10px] text-[var(--color-muted)]">当前检查源：{configuredUpdateManifestUrl}</p> : <p className="mt-2 text-[11px] text-[var(--color-muted)]">尚未配置发布清单。项目发布者需提供 HTTPS JSON 地址；个人部署也可以在此填写自己的发布清单。</p>}
                   {updateCheckError && <p role="alert" className="mt-3 rounded-md border border-[var(--color-bad)] bg-[var(--color-bad-soft)] px-3 py-2 text-xs text-[var(--color-bad)]">{updateCheckError}</p>}
                   {updateCheckResult?.status === 'unconfigured' && <p role="status" className="mt-3 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-2 text-xs text-[var(--color-ink-2)]">{updateCheckResult.message}</p>}
                   {updateCheckResult?.status === 'current' && <p role="status" className="mt-3 rounded-md border border-[var(--color-ok)] bg-[var(--color-ok-soft)] px-3 py-2 text-xs text-[var(--color-ok)]">当前已是清单中的最新版本 v{updateCheckResult.latestVersion}。</p>}
-                  {updateCheckResult?.status === 'available' && <div role="status" className="mt-3 rounded-md border border-[var(--color-cool)] bg-[var(--color-cool-soft)] p-3 text-xs text-[var(--color-ink)]"><p className="font-semibold">发现新版本 v{updateCheckResult.latestVersion}</p>{updateCheckResult.manifest.releaseNotes && <p className="mt-1 whitespace-pre-wrap text-[var(--color-ink-2)]">{updateCheckResult.manifest.releaseNotes}</p>}<button type="button" onClick={() => void DesktopAdapter.openExternal(updateCheckResult.manifest.downloadUrl)} className="studio-primary-action mt-3 inline-flex min-h-9 items-center gap-2 rounded-md border px-3 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><DownloadCloud className="h-3.5 w-3.5" />打开安装包下载</button></div>}
+                  {updateCheckResult?.status === 'available' && <div role="status" className="mt-3 rounded-md border border-[var(--color-cool)] bg-[var(--color-cool-soft)] p-3 text-xs text-[var(--color-ink)]"><p className="font-semibold">发现新版本 v{updateCheckResult.latestVersion}</p>{updateCheckResult.manifest.releaseNotes && <p className="mt-1 whitespace-pre-wrap text-[var(--color-ink-2)]">{updateCheckResult.manifest.releaseNotes}</p>}<button type="button" onClick={() => void handleInstallUpdate()} disabled={isInstallingUpdate} className="studio-primary-action mt-3 inline-flex min-h-9 items-center gap-2 rounded-md border px-3 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><DownloadCloud className={`h-3.5 w-3.5 ${isInstallingUpdate ? 'animate-pulse' : ''}`} />{isInstallingUpdate ? '正在下载并校验…' : window.desktopWindow?.downloadAndInstallUpdate ? '下载并安装更新' : '打开安装包下载'}</button><p className="mt-2 text-[10px] text-[var(--color-muted)]">SHA-256 {updateCheckResult.manifest.sha256}</p></div>}
                 </div>
 
               </section>

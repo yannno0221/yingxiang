@@ -12,6 +12,7 @@
 // 可覆盖的路径：YINGXIANG_RELEASE_DIR（默认 D:\Apps\应象-安装包）
 
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -59,5 +60,20 @@ if (fs.existsSync(blockmap)) {
 }
 
 const size = fs.statSync(published).size;
+const sha256 = crypto.createHash('sha256').update(fs.readFileSync(published)).digest('hex');
+const configuredDownloadUrl = process.env.YINGXIANG_UPDATE_DOWNLOAD_URL?.trim();
+const configuredDownloadBase = process.env.YINGXIANG_UPDATE_DOWNLOAD_BASE_URL?.trim().replace(/\/+$/, '');
+const downloadUrl = configuredDownloadUrl || (configuredDownloadBase ? `${configuredDownloadBase}/${encodeURIComponent(artifactName)}` : `./${encodeURIComponent(artifactName)}`);
+const updateManifest = {
+  version,
+  downloadUrl,
+  sha256,
+  publishedAt: new Date().toISOString(),
+  releaseNotes: process.env.YINGXIANG_RELEASE_NOTES?.trim() || `应象 v${version} 更新。`,
+};
+const manifestPath = path.join(publishDir, 'latest.json');
+fs.writeFileSync(manifestPath, JSON.stringify(updateManifest, null, 2) + '\n', 'utf8');
 console.log(`[package] 已发布 ${published}（${size.toLocaleString('en-US')} 字节）`);
+console.log(`[package] SHA-256 ${sha256}`);
+console.log(`[package] 已生成更新清单 ${manifestPath}`);
 console.log('[package] 提醒：安装包未做代码签名，首次运行会触发 SmartScreen，需要手动放行。');

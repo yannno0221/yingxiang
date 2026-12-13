@@ -7,6 +7,7 @@ interface DesktopWindowBridge {
   toggleMaximize?: () => Promise<boolean>;
   isMaximized?: () => Promise<boolean>;
   close?: () => Promise<boolean>;
+  downloadAndInstallUpdate?: (payload: { version: string; downloadUrl: string; sha256: string }) => Promise<{ success: boolean; version?: string; bytes?: number; message?: string }>;
   onMaximizeChange?: (listener: (maximized: boolean) => void) => () => void;
 }
 

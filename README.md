@@ -105,7 +105,7 @@ npm.cmd run build
 - 只构建未安装目录：`npm.cmd run desktop:dir`
 - 生成可分发的 Windows 安装程序：`npm.cmd run desktop:package`
 - 验证已打包客户端：`npm.cmd run smoke:desktop`
-- 安装包输出到 `release/应象-1.6.3-x64-Setup.exe`（未签名，实际大小与 SHA-256 以 HANDOFF.md 最新验收记录为准）。
+- 安装包和 `latest.json` 更新清单发布到 `D:\Apps\应象-安装包`。桌面版 1.8.0 起可以从设置中检查、校验并启动安装器更新。发布与托管说明见 [UPDATE_DISTRIBUTION.md](./UPDATE_DISTRIBUTION.md)。
 - 当前工作区后续重打包的 Windows x64 安装包 SHA-256 记录在 HANDOFF.md 最新补充中；安装器未签名。
 - 交付前已运行全量测试、生产构建、Electron 安装器构建及打包版 smoke；测试数据和输出路径均使用隔离临时目录。
 
