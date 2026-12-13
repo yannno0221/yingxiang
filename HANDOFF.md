@@ -1248,3 +1248,15 @@ d:\image agent\
 - **安装包与更新清单**：产物发布到 `D:\Apps\应象-安装包\应象-1.8.0-x64-Setup.exe`，文件大小 **125,523,820 字节**；SHA-256：`6f0e800d07e36536d6de86a27834bfcb15f0ab80125208f8ebe9c9c8f3e53947`；Blockmap **132,451 字节**。同步生成 `latest.json`，版本和 SHA-256 已与安装包核对一致。
 - **验证**：Vitest 串行全量 **93 个测试文件 / 601 项通过**；`tsc --noEmit`、`vite build`（1765 模块）、`desktop/build.mjs` 通过；针对本次打包目录执行桌面冒烟测试成功（`http://127.0.0.1:64279`）。
 - **签名与更新托管**：安装器未做代码签名。当前没有配置公开 HTTPS 托管地址；`latest.json` 下载地址是安装包同目录的相对路径。发布者上传这两个文件到同一 HTTPS 目录并让用户配置其清单 URL 后，1.8.0 可应用内下载、校验并启动安装器。1.7.11 及更早版本需要首次手动运行 1.8.0 安装包。
+
+### 2026-12-13 发布记录：Windows 安装包 v1.8.1（双向 MCP 功能：外部 Agent 接入画布 + 智能助手添加与调用 MCP）
+
+- **MCP #1 —— 从外部 Agent 接入应象画布（Canvas MCP Server + Canvas Bridge）**：
+  - 定义并暴露 11 个画布 MCP 工具（`src/server/canvasMcpTools.ts`、`src/services/canvasMcpBridge.ts`）：`canvas_list_projects`、`canvas_open_project`、`canvas_get_state`、`canvas_create_image_node`、`canvas_create_text_node`、`canvas_create_sticky_note`、`canvas_update_node`、`canvas_connect_nodes`、`canvas_trigger_generation`、`canvas_delete_nodes`、`canvas_tidy_layout`。
+  - 本地网关（`src/server/canvasMcpBridgeService.ts`、`src/server/index.ts`、`vite.config.ts`）提供双模标准接入：Streamable HTTP（`POST /api/mcp`）、Classic SSE（`GET /api/mcp/sse` + `POST /api/mcp/messages`），并通过 WebSocket（`/api/native/canvas-bridge/ws`）实时调度已打开的画布状态；同时构建零依赖 Stdio MCP Server（`src/server/canvasMcpStdio.ts` -> `desktop-build/canvas-mcp-server.cjs`），桌面端启动时自动导出至 `%APPDATA%\AI Infinite Canvas\bin\canvas-mcp-server.cjs` 并写入 `mcp-bridge.json` 端口发现文件。
+- **MCP #2 —— 用画布智能助手添加与调用外部 MCP 工具（Assistant MCP Host + Tool Calling Loop）**：
+  - 升级后端 `McpProcessManager`（`src/server/mcpService.ts`、`src/server/nativeGateway.ts`），支持 `stdio`（含环境变量）、`http`（Streamable HTTP + `Mcp-Session-Id` + 自定义请求头）与 `sse` 三种传输层真实握手、工具发现、调用与断开。
+  - 升级 `MCPHostManager`（`src/services/mcpHost.ts`）、`AIService.chatWithAgent`（`src/services/api.ts`）与 `agentStore.ts`：清理旧虚假预设路径，对话时自动同步并收集已启用 MCP 工具，完整打通 OpenAI 兼容协议（`tools` + `tool_calls`）与 Anthropic Claude 原生协议（`tools` + `tool_use` / `tool_result`）多轮工具调用闭环（并在不支持 `tools` 的接口下自动降级重试），同时支持将 stdio MCP 服务器透传至 ACP `session/new`；`ChatMessageList.tsx` 支持展开查看工具调用耗时与返回摘要。
+  - 新增黑白单色 `MCPManagerModal.tsx`（集成在 `AgentSidecar` `+` 菜单与输入工具栏，以及 `SettingsModal` → 模型管理 → Agent），支持分 Tab 管理「智能助手 MCP 工具」与「外部 Agent 接入画布」一键复制配置。
+- **版本与安装包**：`package.json` 与 `package-lock.json` 升至 `1.8.1`，构建发布未签名 Windows NSIS 安装包 `D:\Apps\应象-安装包\应象-1.8.1-x64-Setup.exe`（**125,540,878 字节**，SHA-256：`9c2f022ab2088332e4c3d17a26c6399360d6b94f6b756617826dbf21c759d59d`；Blockmap **132,759 字节**）及 `latest.json`。
+- **验证**：`tsc --noEmit`、`vite build`（1768 模块）、`node desktop/build.mjs` 0 报错通过；Vitest 串行全量回归（`--maxWorkers=1 --minWorkers=1`）**95 个测试文件 / 613 项全部通过**（含新增 `bidirectionalMcpBackend.test.ts` 与 `bidirectionalMcpFrontend.test.tsx` 12 项）；`desktop/smoke-test.mjs` 实跑打包产物成功（`http://127.0.0.1:60947`）。

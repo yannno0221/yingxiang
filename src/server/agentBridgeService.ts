@@ -13,6 +13,7 @@ export interface DesktopAgentCallParams {
   model?: string;
   systemPrompt?: string;
   authMethodId?: string;
+  mcpServers?: Array<{ name: string; command: string; args: string[]; env?: Array<{ name: string; value: string }> }>;
 }
 
 export interface DesktopAgentCallResult {
@@ -487,7 +488,10 @@ export class DesktopAgentBridgeService {
             if (!preferred) throw new Error('Agent requires interactive terminal authentication. Run the configured CLI interactively to sign in, then retry.');
             await sendRpc('authenticate', { methodId: preferred.id }, 120_000);
           }
-          const session = await sendRpc('session/new', { cwd: process.cwd(), mcpServers: [] }, 15_000);
+          const session = await sendRpc('session/new', {
+            cwd: process.cwd(),
+            mcpServers: Array.isArray(params.mcpServers) ? params.mcpServers : [],
+          }, 15_000);
           if (!session?.sessionId) throw new Error('Agent did not return a sessionId');
           const result = await sendRpc('session/prompt', {
             sessionId: session.sessionId,

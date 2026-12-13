@@ -187,12 +187,39 @@ if (!app.requestSingleInstanceLock()) {
         hasActiveRequests: () => activeNetFetchControllers.size > 0,
       });
       const userDataDirectory = app.getPath('userData');
+      const mcpBinDir = path.join(userDataDirectory, 'bin');
+      const bundledMcpScript = path.join(app.getAppPath(), 'desktop-build', 'canvas-mcp-server.cjs');
+      const exportedMcpScript = path.join(mcpBinDir, 'canvas-mcp-server.cjs');
+      let canvasMcpStdioScriptPath;
+      try {
+        if (fs.existsSync(bundledMcpScript)) {
+          fs.mkdirSync(mcpBinDir, { recursive: true });
+          fs.writeFileSync(exportedMcpScript, fs.readFileSync(bundledMcpScript));
+          canvasMcpStdioScriptPath = exportedMcpScript;
+        }
+      } catch (err) {
+        console.warn('Could not export canvas-mcp-server.cjs:', err);
+      }
+
       backendServer = createBackendServer({
         staticDir: path.join(app.getAppPath(), 'dist'),
         databasePath: path.join(userDataDirectory, 'data', 'workspace.sqlite'),
+        canvasMcpStdioScriptPath,
+        desktopExecutablePath: app.isPackaged ? process.execPath : undefined,
+        appVersion: app.getVersion(),
         ...(isSmokeTest && process.env.AI_CANVAS_SMOKE_OUTPUT_DIR ? { outputDir: process.env.AI_CANVAS_SMOKE_OUTPUT_DIR } : {}),
       });
       backendUrl = await listenOnLoopback(backendServer, DESKTOP_PORT);
+      try {
+        fs.mkdirSync(userDataDirectory, { recursive: true });
+        fs.writeFileSync(
+          path.join(userDataDirectory, 'mcp-bridge.json'),
+          JSON.stringify({ bridgeUrl: backendUrl, pid: process.pid, updatedAt: Date.now() }, null, 2),
+          'utf8'
+        );
+      } catch (err) {
+        console.warn('Could not write mcp-bridge.json:', err);
+      }
       if (isSmokeTest && process.env.AI_CANVAS_SMOKE_PORT_FILE) {
         fs.writeFileSync(process.env.AI_CANVAS_SMOKE_PORT_FILE, new URL(backendUrl).port, 'utf8');
       }

@@ -11,7 +11,9 @@ import {
   AgentSkill,
   ImageResolution,
   ImageModelCapabilities,
+  ChatToolCallRecord,
 } from '../types';
+import type { ResolvedMcpTool } from './mcpHost';
 import { SAMPLE_ARTWORKS } from '../assets/presets';
 import { ComfyUIService } from './comfyuiService';
 import { SDWebUIService } from './sdWebUiService';
@@ -1107,6 +1109,86 @@ export class AIService {
   /**
    * Sidecar Agent Chat Completion (Supports Multimodal Image Analysis, Multi-Protocol: OpenAI & Anthropic Claude)
    */
+  static formatMcpToolResultText(rawResult: any): { text: string; isError: boolean } {
+    if (!rawResult || typeof rawResult !== 'object') {
+      return { text: String(rawResult ?? ''), isError: false };
+    }
+    const isError = Boolean(rawResult.isError);
+    if (Array.isArray(rawResult.content)) {
+      const parts = rawResult.content.map((item: any) => {
+        if (!item || typeof item !== 'object') return String(item ?? '');
+        if (item.type === 'text') return String(item.text ?? '');
+        if (item.type === 'image') return `[image ${item.mimeType || ''}]`;
+        return JSON.stringify(item);
+      });
+      return { text: parts.join('\n').trim() || JSON.stringify(rawResult), isError };
+    }
+    return { text: typeof rawResult === 'string' ? rawResult : JSON.stringify(rawResult), isError };
+  }
+
+  private static async executeMcpToolCall(
+    toolLookup: Map<string, ResolvedMcpTool>,
+    executedToolCalls: ChatToolCallRecord[],
+    callId: string,
+    fnName: string,
+    rawArguments: unknown
+  ): Promise<{ resultText: string; isError: boolean }> {
+    const target = toolLookup.get(fnName);
+    let parsedArgs: Record<string, unknown> = {};
+    if (typeof rawArguments === 'string') {
+      try {
+        parsedArgs = rawArguments.trim() ? JSON.parse(rawArguments) : {};
+      } catch {
+        parsedArgs = { _raw: rawArguments };
+      }
+    } else if (rawArguments && typeof rawArguments === 'object') {
+      parsedArgs = rawArguments as Record<string, unknown>;
+    }
+    if (!target) {
+      const msg = `未知 MCP 工具: ${fnName}`;
+      executedToolCalls.push({
+        id: callId,
+        serverId: 'unknown',
+        serverName: '未知服务',
+        toolName: fnName,
+        arguments: parsedArgs,
+        result: msg,
+        isError: true,
+        durationMs: 0,
+      });
+      return { resultText: msg, isError: true };
+    }
+    const startedAt = Date.now();
+    try {
+      const rawRes = await NativeBackendBridge.callMcpTool(target.serverId, target.toolName, parsedArgs);
+      const formatted = this.formatMcpToolResultText(rawRes);
+      executedToolCalls.push({
+        id: callId,
+        serverId: target.serverId,
+        serverName: target.serverName,
+        toolName: target.toolName,
+        arguments: parsedArgs,
+        result: formatted.text,
+        isError: formatted.isError,
+        durationMs: Date.now() - startedAt,
+      });
+      return { resultText: formatted.text, isError: formatted.isError };
+    } catch (err: any) {
+      const errText = err?.message || 'MCP 工具执行失败';
+      executedToolCalls.push({
+        id: callId,
+        serverId: target.serverId,
+        serverName: target.serverName,
+        toolName: target.toolName,
+        arguments: parsedArgs,
+        result: errText,
+        isError: true,
+        durationMs: Date.now() - startedAt,
+      });
+      return { resultText: errText, isError: true };
+    }
+  }
+
   static async chatWithAgent(
     messages: { role: string; content: string; imageUrl?: string }[],
     config: {
@@ -1123,8 +1205,10 @@ export class AIService {
       desktopAgentEndpoint?: string;
       desktopAgentCliCommand?: string;
       skills?: AgentSkill[];
+      mcpTools?: ResolvedMcpTool[];
+      mcpServersForAcp?: Array<{ name: string; command: string; args: string[]; env?: Array<{ name: string; value: string }> }>;
     }
-  ): Promise<{ content: string; reply?: string; suggestedPrompts: string[]; usage?: MessageUsage }> {
+  ): Promise<{ content: string; reply?: string; suggestedPrompts: string[]; toolCalls?: ChatToolCallRecord[]; usage?: MessageUsage }> {
     const apiKey = config.apiKey?.trim();
     const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     const model = config.model || 'gpt-4o';
@@ -1140,7 +1224,11 @@ export class AIService {
 2. 只有当用户的提问明确涉及图像生成、视觉创作或主动要求提示词时，你才在回答中附带建议的生图提示词；在普通的问答、代码交流或日常对话中，直接纯粹地解答用户问题，不要在末尾强行塞入任何生图提示词。
 3. 若确实提供了可用于生图的高质量提示词，请使用独立的 \`\`\`prompt ... \`\`\` 代码块包裹，以便用户一键填入画布。`;
 
-    const systemPrompt = buildAgentSystemPrompt(config.systemPrompt?.trim() || defaultSystemPrompt, config.skills || []);
+    const mcpTools = Array.isArray(config.mcpTools) ? config.mcpTools : [];
+    const mcpGuidance = mcpTools.length > 0
+      ? `\n\n## 已挂载的 MCP 工具\n你当前可以使用外部 MCP 服务提供的 ${mcpTools.length} 个工具。当用户需要读取外部数据、操作画布或执行相关任务时，请直接调用对应工具，并基于真实返回的 tool result 进行回答，严禁编造未调用工具的结果。`
+      : '';
+    const systemPrompt = buildAgentSystemPrompt((config.systemPrompt?.trim() || defaultSystemPrompt) + mcpGuidance, config.skills || []);
 
     // Mode B: Local Desktop Host Agent Bridge (WorkBuddy / Claude / Codex)
     if (config.executionMode === 'desktop-agent') {
@@ -1152,6 +1240,7 @@ export class AIService {
         messages: resolvedMessages,
         model: config.desktopAgentType === 'codebuddy-cli' ? undefined : config.model,
         systemPrompt,
+        ...(config.mcpServersForAcp?.length ? { mcpServers: config.mcpServersForAcp } : {}),
       });
 
       return {
@@ -1167,6 +1256,9 @@ export class AIService {
         '未检测到已配置的 API Key。请在【系统设置】中填入 API 密钥，或切换为「电脑本地宿主 Agent」代理模式。'
       );
     }
+    const toolLookup = new Map(mcpTools.map((tool) => [tool.functionName, tool]));
+    const executedToolCalls: ChatToolCallRecord[] = [];
+    const MAX_TOOL_ROUNDS = 8;
       try {
         if (protocol === 'anthropic-claude') {
           // Anthropic Claude Protocol: /v1/messages
@@ -1174,7 +1266,7 @@ export class AIService {
             ? baseUrl
             : `${baseUrl.replace(/\/+$/, '')}/messages`;
 
-          const claudeMessages = resolvedMessages.map((m) => {
+          const claudeMessages: any[] = resolvedMessages.map((m) => {
             const role = m.role === 'assistant' ? 'assistant' : 'user';
             const contentParts: any[] = [];
 
@@ -1208,73 +1300,127 @@ export class AIService {
             };
           });
 
-          const response = await this.robustFetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-api-key': apiKey,
-              'anthropic-version': '2023-06-01',
-              'dangerously-allow-browser': 'true',
-            },
-            body: JSON.stringify({
-              model: model || 'claude-3-5-sonnet-20241022',
-              max_tokens: 2048,
-              system: systemPrompt,
-              messages: claudeMessages,
-              ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
-              temperature: 0.7,
-            }),
-          });
+          const claudeToolsPayload = mcpTools.length > 0
+            ? mcpTools.map((tool) => ({
+                name: tool.functionName,
+                description: tool.description,
+                input_schema: tool.inputSchema || { type: 'object', properties: {} },
+              }))
+            : undefined;
+          let allowClaudeTools = Boolean(claudeToolsPayload?.length);
+          let finalClaudeData: any = {};
+          let totalClaudeIn = 0;
+          let totalClaudeOut = 0;
+          let hasClaudeUsage = false;
 
-          if (!response.ok) {
-            let errText = '';
+          for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+            const response = await this.robustFetch(endpoint, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': apiKey,
+                'anthropic-version': '2023-06-01',
+                'dangerously-allow-browser': 'true',
+              },
+              body: JSON.stringify({
+                model: model || 'claude-3-5-sonnet-20241022',
+                max_tokens: 2048,
+                system: systemPrompt,
+                messages: claudeMessages,
+                ...(allowClaudeTools && claudeToolsPayload ? { tools: claudeToolsPayload } : {}),
+                ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
+                temperature: 0.7,
+              }),
+            });
+
+            if (!response.ok) {
+              let errText = '';
+              if (typeof response.text === 'function') {
+                errText = await response.text().catch(() => '');
+              } else if (typeof response.json === 'function') {
+                errText = JSON.stringify(await response.json().catch(() => ({})));
+              }
+              if (allowClaudeTools && round === 0 && (response.status === 400 || response.status === 422) && /tool/i.test(errText)) {
+                allowClaudeTools = false;
+                continue;
+              }
+              let errMsg = `Claude API 错误: ${response.status}`;
+              try {
+                const errJson = JSON.parse(errText);
+                errMsg = errJson?.error?.message || errMsg;
+              } catch {
+                errMsg = errText ? `${errMsg} (${errText.slice(0, 100)})` : errMsg;
+              }
+              throw new Error(errMsg);
+            }
+
+            let data: any;
             if (typeof response.text === 'function') {
-              errText = await response.text().catch(() => '');
+              const rawText = await response.text();
+              try {
+                data = JSON.parse(rawText);
+              } catch {
+                throw new Error(`Claude 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+              }
             } else if (typeof response.json === 'function') {
-              errText = JSON.stringify(await response.json().catch(() => ({})));
+              data = await response.json();
+            } else {
+              data = {};
             }
-            let errMsg = `Claude API 错误: ${response.status}`;
-            try {
-              const errJson = JSON.parse(errText);
-              errMsg = errJson?.error?.message || errMsg;
-            } catch {
-              errMsg = errText ? `${errMsg} (${errText.slice(0, 100)})` : errMsg;
-            }
-            throw new Error(errMsg);
-          }
 
-          let data: any;
-          if (typeof response.text === 'function') {
-            const rawText = await response.text();
-            try {
-              data = JSON.parse(rawText);
-            } catch {
-              throw new Error(`Claude 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+            finalClaudeData = data;
+            if (data.usage) {
+              hasClaudeUsage = true;
+              totalClaudeIn += Number(data.usage.input_tokens || 0);
+              totalClaudeOut += Number(data.usage.output_tokens || 0);
             }
-          } else if (typeof response.json === 'function') {
-            data = await response.json();
-          } else {
-            data = {};
+
+            const toolUseBlocks = Array.isArray(data.content)
+              ? data.content.filter((block: any) => block?.type === 'tool_use')
+              : [];
+
+            if (toolUseBlocks.length > 0 && round < MAX_TOOL_ROUNDS) {
+              claudeMessages.push({ role: 'assistant', content: data.content });
+              const toolResults: any[] = [];
+              for (const block of toolUseBlocks) {
+                const exec = await this.executeMcpToolCall(toolLookup, executedToolCalls, String(block.id || `tc-${round}`), String(block.name || ''), block.input);
+                toolResults.push({
+                  type: 'tool_result',
+                  tool_use_id: block.id,
+                  content: exec.resultText,
+                  ...(exec.isError ? { is_error: true } : {}),
+                });
+              }
+              claudeMessages.push({ role: 'user', content: toolResults });
+              continue;
+            }
+            break;
           }
 
           let content = '';
-          if (Array.isArray(data.content)) {
-            content = data.content.map((c: any) => c.text || '').join('');
-          } else if (typeof data.content === 'string') {
-            content = data.content;
+          if (Array.isArray(finalClaudeData.content)) {
+            content = finalClaudeData.content.filter((c: any) => c?.type === 'text' || typeof c?.text === 'string').map((c: any) => c.text || '').join('');
+          } else if (typeof finalClaudeData.content === 'string') {
+            content = finalClaudeData.content;
           }
 
           const suggestedPrompts = this.extractPrompts(content);
           const usage = UsageCalculator.createUsage({
             agentType: 'claude',
             model: model || 'claude-3-5-sonnet-20241022',
-            rawUsage: data.usage,
+            rawUsage: hasClaudeUsage ? { input_tokens: totalClaudeIn, output_tokens: totalClaudeOut } : finalClaudeData.usage,
             promptText: claudeMessages.map((m) => JSON.stringify(m.content)).join('\n'),
             responseText: content,
             contextWindow: config.contextWindow,
           });
 
-          return { content, reply: content, suggestedPrompts, usage };
+          return {
+            content,
+            reply: content,
+            suggestedPrompts,
+            ...(executedToolCalls.length > 0 ? { toolCalls: executedToolCalls } : {}),
+            usage,
+          };
         }
 
         // OpenAI-Compatible Protocol: /v1/chat/completions
@@ -1283,7 +1429,7 @@ export class AIService {
           : `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
 
         const isDeepSeek = model.toLowerCase().includes('deepseek');
-        const formattedMessages = [
+        const formattedMessages: any[] = [
           { role: 'system', content: systemPrompt },
           ...resolvedMessages.map((m) => {
             if (m.imageUrl && m.role === 'user') {
@@ -1309,63 +1455,124 @@ export class AIService {
           }),
         ];
 
-        const response = await this.robustFetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model: model,
-            messages: formattedMessages,
-            ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
-            temperature: 0.7,
-          }),
-        });
+        const openAiToolsPayload = mcpTools.length > 0
+          ? mcpTools.map((tool) => ({
+              type: 'function',
+              function: {
+                name: tool.functionName,
+                description: tool.description,
+                parameters: tool.inputSchema || { type: 'object', properties: {} },
+              },
+            }))
+          : undefined;
+        let allowOpenAiTools = Boolean(openAiToolsPayload?.length);
+        let finalData: any = {};
+        let totalPromptTokens = 0;
+        let totalCompletionTokens = 0;
+        let hasOpenAiUsage = false;
 
-        if (!response.ok) {
-          let errText = '';
+        for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+          const response = await this.robustFetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model: model,
+              messages: formattedMessages,
+              ...(allowOpenAiTools && openAiToolsPayload ? { tools: openAiToolsPayload, tool_choice: 'auto' } : {}),
+              ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
+              temperature: 0.7,
+            }),
+          });
+
+          if (!response.ok) {
+            let errText = '';
+            if (typeof response.text === 'function') {
+              errText = await response.text().catch(() => '');
+            } else if (typeof response.json === 'function') {
+              errText = JSON.stringify(await response.json().catch(() => ({})));
+            }
+            if (allowOpenAiTools && round === 0 && (response.status === 400 || response.status === 422) && /tool|function/i.test(errText)) {
+              allowOpenAiTools = false;
+              continue;
+            }
+            let errMsg = `Chat API 错误: ${response.status}`;
+            try {
+              const errJson = JSON.parse(errText);
+              errMsg = errJson?.error?.message || errMsg;
+            } catch {
+              errMsg = errText ? `${errMsg} (${errText.slice(0, 100)})` : errMsg;
+            }
+            throw new Error(errMsg);
+          }
+
+          let data: any;
           if (typeof response.text === 'function') {
-            errText = await response.text().catch(() => '');
+            const rawText = await response.text();
+            try {
+              data = JSON.parse(rawText);
+            } catch {
+              throw new Error(`Chat 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+            }
           } else if (typeof response.json === 'function') {
-            errText = JSON.stringify(await response.json().catch(() => ({})));
+            data = await response.json();
+          } else {
+            data = {};
           }
-          let errMsg = `Chat API 错误: ${response.status}`;
-          try {
-            const errJson = JSON.parse(errText);
-            errMsg = errJson?.error?.message || errMsg;
-          } catch {
-            errMsg = errText ? `${errMsg} (${errText.slice(0, 100)})` : errMsg;
+
+          finalData = data;
+          if (data.usage) {
+            hasOpenAiUsage = true;
+            totalPromptTokens += Number(data.usage.prompt_tokens || 0);
+            totalCompletionTokens += Number(data.usage.completion_tokens || 0);
           }
-          throw new Error(errMsg);
+
+          const messageObj = data.choices?.[0]?.message;
+          const toolCalls = Array.isArray(messageObj?.tool_calls) ? messageObj.tool_calls : [];
+
+          if (toolCalls.length > 0 && round < MAX_TOOL_ROUNDS) {
+            formattedMessages.push({
+              role: 'assistant',
+              content: messageObj.content ?? null,
+              tool_calls: toolCalls,
+            });
+            for (const tc of toolCalls) {
+              const tcId = String(tc.id || `tc-${round}-${Math.random().toString(36).slice(2, 6)}`);
+              const fnName = String(tc.function?.name || '');
+              const exec = await this.executeMcpToolCall(toolLookup, executedToolCalls, tcId, fnName, tc.function?.arguments);
+              formattedMessages.push({
+                role: 'tool',
+                tool_call_id: tcId,
+                content: exec.resultText,
+              });
+            }
+            continue;
+          }
+          break;
         }
 
-        let data: any;
-        if (typeof response.text === 'function') {
-          const rawText = await response.text();
-          try {
-            data = JSON.parse(rawText);
-          } catch {
-            throw new Error(`Chat 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
-          }
-        } else if (typeof response.json === 'function') {
-          data = await response.json();
-        } else {
-          data = {};
-        }
-
-        const content = data.choices?.[0]?.message?.content || '';
+        const content = finalData.choices?.[0]?.message?.content || '';
         const suggestedPrompts = this.extractPrompts(content);
         const usage = UsageCalculator.createUsage({
           agentType: 'direct-api',
           model: model || 'gpt-4o',
-          rawUsage: data.usage,
+          rawUsage: hasOpenAiUsage
+            ? { prompt_tokens: totalPromptTokens, completion_tokens: totalCompletionTokens, total_tokens: totalPromptTokens + totalCompletionTokens }
+            : finalData.usage,
           promptText: formattedMessages.map((m) => JSON.stringify(m.content)).join('\n'),
           responseText: content,
           contextWindow: config.contextWindow,
         });
 
-        return { content, reply: content, suggestedPrompts, usage };
+        return {
+          content,
+          reply: content,
+          suggestedPrompts,
+          ...(executedToolCalls.length > 0 ? { toolCalls: executedToolCalls } : {}),
+          usage,
+        };
       } catch (err: any) {
         console.warn('Agent Chat API failed:', err);
         throw new Error(err?.message || 'Agent API 调用失败');

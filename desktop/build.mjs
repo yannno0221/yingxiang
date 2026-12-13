@@ -19,6 +19,17 @@ await build({
   sourcemap: false,
   legalComments: 'none',
 });
+await build({
+  entryPoints: [path.join(projectRoot, 'src/server/canvasMcpStdio.ts')],
+  outfile: path.join(outputDirectory, 'canvas-mcp-server.cjs'),
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  packages: 'bundle',
+  sourcemap: false,
+  legalComments: 'none',
+});
 await fs.copyFile(path.join(scriptDirectory, 'main.cjs'), path.join(outputDirectory, 'main.cjs'));
 await fs.copyFile(path.join(scriptDirectory, 'update-installer.cjs'), path.join(outputDirectory, 'update-installer.cjs'));
 await fs.copyFile(path.join(scriptDirectory, 'preload.cjs'), path.join(outputDirectory, 'preload.cjs'));

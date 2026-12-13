@@ -22,8 +22,10 @@ import {
   Cloud,
   Terminal,
   DownloadCloud,
+  Plug,
 } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
+import { useAgentStore } from '../../store/agentStore';
 import { useCanvasStore } from '../../store/canvasStore';
 import { WALLPAPER_PRESETS } from '../../assets/presets';
 import { useToast } from '../common/Toast';
@@ -646,6 +648,7 @@ export const SettingsModal: React.FC = () => {
                 </section>
                 )}
                 agentRuntime={(
+                <div className="space-y-4">
                 <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-4">
 
                   <h3 className="border-b border-white/10 pb-3 text-xs font-semibold text-[var(--color-ink)]">Agent 运行方式</h3>
@@ -822,6 +825,36 @@ export const SettingsModal: React.FC = () => {
                     </div>
                   )}
                 </section>
+                <section className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                    <div className="flex items-center gap-2">
+                      <Plug className="h-4 w-4 text-[var(--color-ink)]" />
+                      <h3 className="text-xs font-semibold text-[var(--color-ink)]">MCP 协议扩展（画布服务 &amp; 助手工具）</h3>
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[var(--color-muted)]">
+                    支持双向 MCP 接入：一方面可将当前画布作为标准 MCP Server 暴露给外部 Agent（Claude / Cursor / CodeBuddy / Codex），另一方面可在智能助手中添加并调用外部 MCP 工具。
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => useAgentStore.getState().openMcpModal('canvas')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent-ink)]"
+                    >
+                      <Server className="h-3.5 w-3.5" />
+                      <span>外部 Agent 接入画布</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => useAgentStore.getState().openMcpModal('assistant')}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink)] hover:border-[var(--color-rule-2)]"
+                    >
+                      <Plug className="h-3.5 w-3.5" />
+                      <span>管理助手 MCP 工具</span>
+                    </button>
+                  </div>
+                </section>
+                </div>
                 )}
               />
             )}

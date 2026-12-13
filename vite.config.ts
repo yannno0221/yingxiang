@@ -5,6 +5,7 @@ import fs from 'fs';
 import { NativeGateway } from './src/server/nativeGateway';
 import { CollabService } from './src/server/collabService';
 import { FileService } from './src/server/fileService';
+import { CanvasMcpBridgeService } from './src/server/canvasMcpBridgeService';
 import { isLocalRequest, proxyRequest, resolvePathWithin } from './server/requestSecurity.js';
 
 /**
@@ -43,7 +44,13 @@ function nativeBackendPlugin(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const url = req.url || '';
 
-        // 1. Native API Routing
+        // 1. Canvas MCP HTTP/SSE Routing
+        if (url === '/api/mcp' || url.startsWith('/api/mcp/') || url.startsWith('/api/mcp?')) {
+          const handled = await CanvasMcpBridgeService.handleHttpRequest(req, res);
+          if (handled) return;
+        }
+
+        // 2. Native API Routing
         if (url.startsWith('/api/native/')) {
           if (!isLocalRequest(req)) {
             res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -89,9 +96,14 @@ function nativeBackendPlugin(): Plugin {
         next();
       });
 
-      // 3. WebSocket Upgrade for Real-time Collaboration
+      // 3. WebSocket Upgrade for Real-time Collaboration & Canvas MCP Bridge
       if (server.httpServer) {
         server.httpServer.on('upgrade', (req, socket, head) => {
+          if (req.url?.startsWith('/api/native/canvas-bridge/ws')) {
+            if (!isLocalRequest(req)) { socket.destroy(); return; }
+            CanvasMcpBridgeService.handleBridgeUpgrade(req, socket, head);
+            return;
+          }
           if (req.url?.startsWith('/api/collab/ws')) {
             if (!isLocalRequest(req)) { socket.destroy(); return; }
             CollabService.handleUpgrade(req, socket, head);

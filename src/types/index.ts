@@ -252,12 +252,24 @@ export interface MessageUsage {
   agentType?: string;
 }
 
+export interface ChatToolCallRecord {
+  id: string;
+  serverId: string;
+  serverName: string;
+  toolName: string;
+  arguments: Record<string, unknown>;
+  result?: string;
+  isError?: boolean;
+  durationMs?: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   imageUrl?: string;
   suggestedPrompts?: string[]; // Extracted prompt cards
+  toolCalls?: ChatToolCallRecord[];
   usage?: MessageUsage;
   timestamp: number;
 }
@@ -270,15 +282,25 @@ export interface ChatSession {
   updatedAt: number;
 }
 
+export interface MCPToolInfo {
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+}
+
 export interface MCPServerConfig {
   id: string;
   name: string;
-  type: 'stdio' | 'sse';
+  type: 'stdio' | 'sse' | 'http';
   endpoint: string; // command or url
   args?: string[];
+  env?: Record<string, string>;
+  headers?: Record<string, string>;
   enabled: boolean;
   status: 'connected' | 'disconnected' | 'connecting' | 'error';
   lastPing?: number;
+  lastError?: string;
+  tools?: MCPToolInfo[];
 }
 
 export type AgentExecutionMode = 'direct-api' | 'desktop-agent';

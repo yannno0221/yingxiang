@@ -350,45 +350,144 @@ export class NativeBackendBridge {
   }
 
   /**
-   * Connect to real local stdio MCP process
+   * Connect to real local or remote MCP server (stdio / http / sse)
+   */
+  static async connectMcp(config: {
+    id: string;
+    name: string;
+    type: 'stdio' | 'sse' | 'http';
+    endpoint: string;
+    args?: string[];
+    env?: Record<string, string>;
+    headers?: Record<string, string>;
+  }): Promise<{ success: boolean; message: string; tools: any[] }> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/mcp/connect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(config),
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+      const errData = await res.json().catch(() => ({}));
+      return { success: false, message: errData?.error || `HTTP ${res.status}`, tools: [] };
+    } catch (e: any) {
+      return { success: false, message: e.message || '连接 MCP 服务失败', tools: [] };
+    }
+  }
+
+  /**
+   * Connect to real local stdio MCP process (legacy alias)
    */
   static async connectMcpStdio(config: {
     id: string;
     name: string;
     endpoint: string;
     args?: string[];
+    env?: Record<string, string>;
   }): Promise<{ success: boolean; message: string; tools: any[] }> {
+    return this.connectMcp({ ...config, type: 'stdio' });
+  }
+
+  /**
+   * Disconnect an active MCP server
+   */
+  static async disconnectMcp(serverId: string): Promise<{ success: boolean; message: string }> {
     try {
-      const res = await fetch(`${this.getBaseUrl()}/api/native/mcp/connect`, {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/mcp/disconnect`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...config, type: 'stdio' }),
+        body: JSON.stringify({ serverId }),
       });
       if (res.ok) {
         return await res.json();
       }
     } catch (e: any) {
-      return { success: false, message: e.message, tools: [] };
+      return { success: false, message: e.message };
     }
-    return { success: false, message: '连接 MCP 进程失败', tools: [] };
+    return { success: false, message: '断开 MCP 服务失败' };
+  }
+
+  /**
+   * Query running MCP servers and registered tools
+   */
+  static async getMcpStatus(): Promise<Array<{
+    id: string;
+    name?: string;
+    type?: 'stdio' | 'http' | 'sse';
+    pid?: number;
+    toolsCount: number;
+    tools: string[];
+    toolDefinitions?: any[];
+  }>> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/mcp/status`);
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data.servers) ? data.servers : [];
+      }
+    } catch {
+      // ignore when backend offline
+    }
+    return [];
   }
 
   /**
    * Call a tool on an active MCP server
    */
   static async callMcpTool(serverId: string, toolName: string, args: Record<string, any>): Promise<any> {
+    const res = await fetch(`${this.getBaseUrl()}/api/native/mcp/call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ serverId, toolName, arguments: args }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.success) {
+      return data.result;
+    }
+    throw new Error(data?.error || data?.message || `MCP Tool Call Error (HTTP ${res.status})`);
+  }
+
+  /**
+   * Fetch Canvas MCP Server (External Agent -> 应象) runtime info and logs
+   */
+  static async getCanvasMcpInfo(): Promise<{
+    success: boolean;
+    enabled: boolean;
+    canvasConnected: boolean;
+    connectedClients: number;
+    activeProjectId: string | null;
+    activeProjectName: string | null;
+    httpUrl: string;
+    sseUrl: string;
+    bridgeUrl: string;
+    stdioScriptPath: string;
+    desktopExecutablePath: string;
+    tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
+    logs: Array<{ id: string; toolName: string; timestamp: number; success: boolean; durationMs: number; summary: string }>;
+  } | null> {
     try {
-      const res = await fetch(`${this.getBaseUrl()}/api/native/mcp/call`, {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/canvas-mcp/info`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  static async setCanvasMcpEnabled(enabled: boolean): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.getBaseUrl()}/api/native/canvas-mcp/config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serverId, toolName, arguments: args }),
+        body: JSON.stringify({ enabled }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        return data.result;
-      }
-    } catch (e: any) {
-      throw new Error(`MCP Tool Call Error: ${e.message}`);
+      return res.ok;
+    } catch {
+      return false;
     }
   }
 
@@ -403,6 +502,7 @@ export class NativeBackendBridge {
     messages: { role: string; content: string; imageUrl?: string }[];
     model?: string;
     systemPrompt?: string;
+    mcpServers?: Array<{ name: string; command: string; args: string[]; env?: Array<{ name: string; value: string }> }>;
   }): Promise<{ success: boolean; content: string; agentName: string; suggestedPrompts: string[]; usage?: MessageUsage; error?: string }> {
     let res: Response;
     try {

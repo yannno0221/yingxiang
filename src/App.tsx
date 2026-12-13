@@ -3,6 +3,7 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 const ProjectDashboard = lazy(() => import('./components/dashboard/ProjectDashboard').then((module) => ({ default: module.ProjectDashboard })));
 const InfiniteCanvas = lazy(() => import('./components/canvas/InfiniteCanvas').then((module) => ({ default: module.InfiniteCanvas })));
 const AgentSidecar = lazy(() => import('./components/sidecar/AgentSidecar').then((module) => ({ default: module.AgentSidecar })));
+const MCPManagerModal = lazy(() => import('./components/sidecar/MCPManagerModal').then((module) => ({ default: module.MCPManagerModal })));
 const SettingsModal = lazy(() => import('./components/settings/SettingsModal').then((module) => ({ default: module.SettingsModal })));
 
 const ViewportFallback: React.FC = () => (
@@ -17,6 +18,7 @@ import { useAgentStore } from './store/agentStore';
 import { flushActiveCanvasSave } from './store/generationRegistry';
 import { applyThemeMode } from './services/themeMode';
 import { DesktopAdapter } from './services/desktopAdapter';
+import { CanvasMcpBridgeClient } from './services/canvasMcpBridge';
 import { WallpaperField } from './components/common/WallpaperField';
 import { SplashScreen } from './components/common/SplashScreen';
 import { AppWindowTopbar } from './components/common/AppWindowTopbar';
@@ -35,6 +37,10 @@ export const AppContent: React.FC = () => {
 
   useEffect(() => {
     loadSettings();
+    void CanvasMcpBridgeClient.start();
+    return () => {
+      CanvasMcpBridgeClient.stop();
+    };
   }, []);
 
   useEffect(() => {
@@ -108,6 +114,9 @@ export const AppContent: React.FC = () => {
 
       {/* The sidecar stays mounted for session continuity, but is forcibly closed in the project hall. */}
       <AgentSidecar />
+
+      {/* Bidirectional MCP Manager Modal (Assistant MCP Tools & External Agent -> Canvas MCP Server) */}
+      <MCPManagerModal />
 
       {/* Settings & Theming Modal */}
       <SettingsModal />

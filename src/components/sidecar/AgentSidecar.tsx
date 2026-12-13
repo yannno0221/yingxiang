@@ -16,8 +16,10 @@ import {
   Laptop,
   ImageIcon,
   FileText,
+  Plug,
 } from 'lucide-react';
 import { useAgentStore } from '../../store/agentStore';
+import { MCPHostManager } from '../../services/mcpHost';
 import { useSettingsStore } from '../../store/settingsStore';
 import { ChatMessageList } from './ChatMessageList';
 import { AgentSkillsModal } from './AgentSkillsModal';
@@ -31,6 +33,17 @@ import { useCanvasStore } from '../../store/canvasStore';
 
 export const AgentSidecar: React.FC = () => {
   const isSidecarOpen = useAgentStore((s) => s.isSidecarOpen);
+  const toggleSidecar = useAgentStore((s) => s.toggleSidecar);
+  const openMcpModal = useAgentStore((s) => s.openMcpModal);
+  const isMcpModalOpen = useAgentStore((s) => s.isMcpModalOpen);
+  const [enabledMcpCount, setEnabledMcpCount] = useState(0);
+
+  useEffect(() => {
+    if (!isSidecarOpen && isMcpModalOpen) return;
+    void MCPHostManager.listServers()
+      .then((list) => setEnabledMcpCount(list.filter((item) => item.enabled).length))
+      .catch(() => {});
+  }, [isSidecarOpen, isMcpModalOpen]);
   const setSidecarOpen = useAgentStore((s) => s.setSidecarOpen);
   const sidecarWidth = useAgentStore((s) => s.sidecarWidth);
   const setSidecarWidth = useAgentStore((s) => s.setSidecarWidth);
@@ -763,6 +776,21 @@ export const AgentSidecar: React.FC = () => {
                             <span className="ml-auto font-mono text-[11.5px] font-bold text-[var(--color-muted)]">{enabledSkills.length}</span>
                           )}
                         </button>
+                        <button
+                          type="button"
+                          aria-label="管理 MCP 工具"
+                          onClick={() => {
+                            setShowPlusMenu(false);
+                            openMcpModal('assistant');
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--color-paper-3)]"
+                        >
+                          <Plug className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+                          <span>MCP 工具</span>
+                          {enabledMcpCount > 0 && (
+                            <span className="ml-auto font-mono text-[11.5px] font-bold text-[var(--color-muted)]">{enabledMcpCount}</span>
+                          )}
+                        </button>
                       </div>
                     )}
                     <input ref={referenceFileInputRef} type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
@@ -805,6 +833,21 @@ export const AgentSidecar: React.FC = () => {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="MCP 工具管理"
+                    title={enabledMcpCount > 0 ? `已启用 ${enabledMcpCount} 个 MCP 服务，点击管理` : '添加或管理 MCP 工具'}
+                    onClick={() => openMcpModal('assistant')}
+                    className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 font-mono text-[11px] transition-colors ${
+                      enabledMcpCount > 0
+                        ? 'border-[var(--color-rule-2)] bg-[var(--color-paper-3)] text-[var(--color-ink)]'
+                        : 'border-transparent bg-transparent text-[var(--color-muted)] hover:bg-[color-mix(in_oklab,var(--ink0)_10%,var(--surf2))] hover:text-[var(--ink0)]'
+                    }`}
+                  >
+                    <Plug className="h-3.5 w-3.5" />
+                    <span>MCP</span>
+                    {enabledMcpCount > 0 && <span>{enabledMcpCount}</span>}
+                  </button>
                   <ContextUsageRing messages={activeSession?.messages} />
                   <button
                     type="button"

@@ -4,6 +4,7 @@ import { SqliteService } from './sqliteService';
 import { McpProcessManager } from './mcpService';
 import { CollabService } from './collabService';
 import { DesktopAgentBridgeService } from './agentBridgeService';
+import { CanvasMcpBridgeService } from './canvasMcpBridgeService';
 import { isLocalRequest } from '../../server/requestSecurity.js';
 import { selectWindowsDirectory } from './folderPicker';
 
@@ -192,10 +193,22 @@ export class NativeGateway {
         return true;
       }
 
-      // 4. MCP Stdio / Tools operations
+      // 4. MCP Client (stdio / http / sse) operations
       if (pathname === '/api/native/mcp/connect' && req.method === 'POST') {
         const body = await parseBody();
-        const result = await McpProcessManager.connectStdio(body);
+        const result = await McpProcessManager.connect(body);
+        sendJson(200, result);
+        return true;
+      }
+
+      if (pathname === '/api/native/mcp/disconnect' && req.method === 'POST') {
+        const body = await parseBody();
+        const serverId = typeof body?.serverId === 'string' ? body.serverId : '';
+        if (!serverId) {
+          sendJson(400, { success: false, message: 'Missing serverId' });
+          return true;
+        }
+        const result = McpProcessManager.disconnect(serverId);
         sendJson(200, result);
         return true;
       }
@@ -210,6 +223,24 @@ export class NativeGateway {
       if (pathname === '/api/native/mcp/status' && req.method === 'GET') {
         const list = McpProcessManager.getRunningStatus();
         sendJson(200, { success: true, servers: list });
+        return true;
+      }
+
+      // 4.5. Canvas MCP Server (External Agent -> 应象 Canvas) status & controls
+      if (pathname === '/api/native/canvas-mcp/info' && req.method === 'GET') {
+        const hostHeader = req.headers.host || '127.0.0.1:17351';
+        const originHint = `http://${hostHeader}`;
+        sendJson(200, { success: true, ...CanvasMcpBridgeService.getStatus(originHint) });
+        return true;
+      }
+
+      if (pathname === '/api/native/canvas-mcp/config' && req.method === 'POST') {
+        const body = await parseBody();
+        if (typeof body?.enabled === 'boolean') {
+          CanvasMcpBridgeService.setEnabled(body.enabled);
+        }
+        const hostHeader = req.headers.host || '127.0.0.1:17351';
+        sendJson(200, { success: true, ...CanvasMcpBridgeService.getStatus(`http://${hostHeader}`) });
         return true;
       }
 

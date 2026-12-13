@@ -5,6 +5,7 @@ import { NativeGateway } from './nativeGateway';
 import { CollabService } from './collabService';
 import { FileService } from './fileService';
 import { SqliteService } from './sqliteService';
+import { CanvasMcpBridgeService } from './canvasMcpBridgeService';
 import { isLocalRequest, proxyRequest, resolvePathWithin } from '../../server/requestSecurity.js';
 
 const MIME_TYPES: Record<string, string> = {
@@ -32,6 +33,9 @@ export interface BackendServerOptions {
   databasePath?: string;
   outputDir?: string;
   allowLocalProxyTargets?: boolean;
+  canvasMcpStdioScriptPath?: string;
+  desktopExecutablePath?: string;
+  appVersion?: string;
 }
 
 const sendJson = (res: ServerResponse, statusCode: number, body: unknown) => {
@@ -55,6 +59,11 @@ export function createBackendServer(options: BackendServerOptions = {}) {
   const staticDir = options.staticDir ? path.resolve(options.staticDir) : null;
   if (options.databasePath) SqliteService.setDatabasePath(options.databasePath);
   if (options.outputDir) FileService.setOutputDir(options.outputDir);
+  CanvasMcpBridgeService.configureRuntime({
+    stdioScriptPath: options.canvasMcpStdioScriptPath,
+    desktopExecutablePath: options.desktopExecutablePath,
+    appVersion: options.appVersion,
+  });
 
   const server = http.createServer(async (req, res) => {
     const requestUrl = req.url || '/';
@@ -92,6 +101,11 @@ export function createBackendServer(options: BackendServerOptions = {}) {
         rateLimit: { max: 120, windowMs: 60_000 },
       });
       return;
+    }
+
+    if (requestUrl === '/api/mcp' || requestUrl.startsWith('/api/mcp/') || requestUrl.startsWith('/api/mcp?')) {
+      const handled = await CanvasMcpBridgeService.handleHttpRequest(req, res);
+      if (handled) return;
     }
 
     if (requestUrl.startsWith('/api/native/')) {
@@ -147,6 +161,10 @@ export function createBackendServer(options: BackendServerOptions = {}) {
   });
 
   server.on('upgrade', (req, socket, head) => {
+    if (req.url?.startsWith('/api/native/canvas-bridge/ws') && isLocalRequest(req)) {
+      CanvasMcpBridgeService.handleBridgeUpgrade(req, socket, head);
+      return;
+    }
     if (req.url?.startsWith('/api/collab/ws') && isLocalRequest(req)) {
       CollabService.handleUpgrade(req, socket, head);
       return;

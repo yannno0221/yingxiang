@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { ChatSession, ChatMessage } from '../types';
 import { db } from '../db';
 import { AIService } from '../services/api';
+import { MCPHostManager } from '../services/mcpHost';
 import { resolveAgentConfig, resolveModelRoute } from '../services/modelProviders';
 import { useSettingsStore } from './settingsStore';
 import { useCanvasStore } from './canvasStore';
@@ -20,6 +21,8 @@ interface AgentState {
   activeSessionId: string | null;
   activeSession: ChatSession | null;
   isStreaming: boolean;
+  isMcpModalOpen: boolean;
+  mcpModalTab: 'assistant' | 'canvas';
   pendingImage: string | null;
   pendingTextReference: { title?: string; text: string } | null;
 
@@ -33,6 +36,8 @@ interface AgentState {
   setBrainstormConcept: (concept: string) => void;
   setSidecarOpen: (open: boolean) => void;
   toggleSidecar: () => void;
+  openMcpModal: (tab?: 'assistant' | 'canvas') => void;
+  closeMcpModal: () => void;
   setSidecarWidth: (width: number) => void;
   setSidecarMode: (mode: 'docked' | 'floating') => void;
   setFloatingPosition: (pos: { x: number; y: number }) => void;
@@ -75,6 +80,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   activeSessionId: null,
   activeSession: null,
   isStreaming: false,
+  isMcpModalOpen: false,
+  mcpModalTab: 'assistant',
   pendingImage: null,
   pendingTextReference: null,
 
@@ -88,6 +95,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   setBrainstormConcept: (concept) => set({ brainstormConcept: concept }),
   setSidecarOpen: (open) => set({ isSidecarOpen: open }),
   toggleSidecar: () => set((state) => ({ isSidecarOpen: !state.isSidecarOpen })),
+  openMcpModal: (tab = 'assistant') => set({ isMcpModalOpen: true, mcpModalTab: tab }),
+  closeMcpModal: () => set({ isMcpModalOpen: false }),
   setSidecarWidth: (width) => set({ sidecarWidth: Math.max(300, Math.min(650, width)) }),
   setSidecarMode: (mode) => set({ sidecarMode: mode }),
   setFloatingPosition: (pos) => set({ floatingPosition: pos }),
@@ -225,6 +234,17 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     const settings = useSettingsStore.getState();
 
     try {
+      const mcpSync = await MCPHostManager.syncAndCollectEnabledTools().catch(() => ({ tools: [], warnings: [] }));
+      const configuredServers = await MCPHostManager.listServers().catch(() => []);
+      const mcpServersForAcp = configuredServers
+        .filter((srv) => srv.enabled && srv.type === 'stdio' && srv.endpoint.trim())
+        .map((srv) => ({
+          name: srv.name,
+          command: srv.endpoint.trim(),
+          args: srv.args || [],
+          ...(srv.env ? { env: Object.entries(srv.env).map(([name, value]) => ({ name, value })) } : {}),
+        }));
+
       const response = await AIService.chatWithAgent(
         updatedMessages.map((m) => ({
           role: m.role,
@@ -236,14 +256,21 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           skills: skillId
             ? (settings.agentSkills || []).filter((skill) => skill.id === skillId && skill.enabled)
             : settings.agentSkills || [],
+          ...(mcpSync.tools.length > 0 ? { mcpTools: mcpSync.tools } : {}),
+          ...(mcpServersForAcp.length > 0 ? { mcpServersForAcp } : {}),
         }
       );
+
+      const warningNote = mcpSync.warnings.length > 0
+        ? `\n\n> [MCP 提示] ${mcpSync.warnings.join('；')}`
+        : '';
 
       const assistantMsg: ChatMessage = {
         id: `msg-${Date.now() + 1}`,
         role: 'assistant',
-        content: response.content,
+        content: response.content + warningNote,
         suggestedPrompts: response.suggestedPrompts,
+        ...(response.toolCalls?.length ? { toolCalls: response.toolCalls } : {}),
         usage: response.usage,
         timestamp: Date.now(),
       };
