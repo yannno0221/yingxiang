@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('desktopWindow', {
   isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
   close: () => ipcRenderer.invoke('window:close'),
   downloadAndInstallUpdate: (payload) => ipcRenderer.invoke('update:download-and-install', payload),
+  onUpdateDownloadProgress: (listener) => {
+    const wrapped = (_event, progress) => listener(progress);
+    ipcRenderer.on('update:download-progress', wrapped);
+    return () => ipcRenderer.removeListener('update:download-progress', wrapped);
+  },
   onMaximizeChange: (listener) => {
     const wrapped = (_event, maximized) => listener(Boolean(maximized));
     ipcRenderer.on('window:maximized-changed', wrapped);

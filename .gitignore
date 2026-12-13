@@ -42,3 +42,12 @@ desktop-build/
 release/
 # Alternate electron-builder output (used when the sandbox blocks cleaning release/win-unpacked)
 release-build*/
+
+# Secrets & local databases (never commit to public repository)
+.env
+.env.*
+!.env.example
+db/
+*.sqlite
+*.sqlite3
+*.db

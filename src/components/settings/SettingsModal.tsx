@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useCanvasStore } from '../../store/canvasStore';
+import { useUpdateStore } from '../../store/updateStore';
 import { WALLPAPER_PRESETS } from '../../assets/presets';
 import { useToast } from '../common/Toast';
 import { DesktopAdapter } from '../../services/desktopAdapter';
@@ -35,7 +36,11 @@ import { CanvasMcpPanel } from './CanvasMcpPanel';
 import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { WallpaperField } from '../common/WallpaperField';
 import { WallpaperCropModal } from '../common/WallpaperCropModal';
-import { checkForUpdates, UpdateCheckResult } from '../../services/updateChecker';
+import {
+  DEFAULT_UPDATE_MANIFEST_URL,
+  getEffectiveUpdateManifestUrl,
+  GITHUB_RELEASES_PAGE_URL,
+} from '../../services/updateChecker';
 import { APP_VERSION } from '../../services/appVersion';
 
 const formatStorageSize = (bytes: number): string => {
@@ -165,44 +170,25 @@ export const SettingsModal: React.FC = () => {
 
   const saveDirectory = useSettingsStore((s) => s.saveDirectory);
   const updateManifestUrl = useSettingsStore((s) => s.updateManifestUrl || '');
-  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
-  const [updateCheckResult, setUpdateCheckResult] = useState<UpdateCheckResult | null>(null);
-  const [updateCheckError, setUpdateCheckError] = useState('');
-  const configuredUpdateManifestUrl = updateManifestUrl || (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_UPDATE_MANIFEST_URL || '';
+  const isCheckingUpdate = useUpdateStore((s) => s.isChecking);
+  const isInstallingUpdate = useUpdateStore((s) => s.isInstalling);
+  const updateCheckResult = useUpdateStore((s) => s.checkResult);
+  const updateCheckError = useUpdateStore((s) => s.errorMessage);
+  const downloadProgress = useUpdateStore((s) => s.downloadProgress);
+  const clearUpdateCheckState = useUpdateStore((s) => s.clearCheckState);
+  const checkUpdates = useUpdateStore((s) => s.checkUpdates);
+  const installUpdate = useUpdateStore((s) => s.installUpdate);
+  const envUpdateManifestUrl =
+    (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_UPDATE_MANIFEST_URL || '';
+  const configuredUpdateManifestUrl = getEffectiveUpdateManifestUrl(updateManifestUrl, envUpdateManifestUrl);
+  const isUsingOfficialFeed = configuredUpdateManifestUrl === DEFAULT_UPDATE_MANIFEST_URL;
 
   const handleCheckForUpdates = async () => {
-    setIsCheckingUpdate(true);
-    setUpdateCheckError('');
-    try {
-      const result = await checkForUpdates(APP_VERSION, configuredUpdateManifestUrl);
-      setUpdateCheckResult(result);
-    } catch (error) {
-      setUpdateCheckError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setIsCheckingUpdate(false);
-    }
+    await checkUpdates({ silent: false, manifestUrlOverride: updateManifestUrl });
   };
 
   const handleInstallUpdate = async () => {
-    if (updateCheckResult?.status !== 'available') return;
-    const update = updateCheckResult.manifest;
-    const installerBridge = typeof window !== 'undefined' ? window.desktopWindow?.downloadAndInstallUpdate : undefined;
-    if (!installerBridge) {
-      await DesktopAdapter.openExternal(update.downloadUrl);
-      return;
-    }
-    setIsInstallingUpdate(true);
-    setUpdateCheckError('');
-    try {
-      const result = await installerBridge({ version: update.version, downloadUrl: update.downloadUrl, sha256: update.sha256 });
-      if (!result.success) throw new Error(result.message || '更新安装程序未能启动。');
-      toast(`已校验 v${update.version} 安装包，正在启动安装器。Windows 可能会要求管理员确认。`, 'success');
-    } catch (error) {
-      setUpdateCheckError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setIsInstallingUpdate(false);
-    }
+    await installUpdate(toast);
   };
 
   const updateSettings = useSettingsStore((s) => s.updateSettings);
@@ -352,26 +338,105 @@ export const SettingsModal: React.FC = () => {
             {activeTab === 'updates' && (
               <section className="space-y-5">
                 <div className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-5">
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                       <h3 className="text-sm font-semibold text-[var(--color-ink)]">应用版本</h3>
                       <p className="mt-1 text-xs text-[var(--color-muted)]">当前版本 <span className="font-mono text-[var(--color-ink-2)]">v{APP_VERSION}</span></p>
                     </div>
-                    <button type="button" onClick={() => void handleCheckForUpdates()} disabled={isCheckingUpdate} aria-busy={isCheckingUpdate} className="studio-primary-action inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-xs disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
-                      <RefreshCw className={`h-3.5 w-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
-                      {isCheckingUpdate ? '正在检查…' : '检查更新'}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void DesktopAdapter.openExternal(GITHUB_RELEASES_PAGE_URL)}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 text-xs text-[var(--color-ink-2)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        GitHub Releases
+                      </button>
+                      <button type="button" onClick={() => void handleCheckForUpdates()} disabled={isCheckingUpdate} aria-busy={isCheckingUpdate} className="studio-primary-action inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-xs disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+                        <RefreshCw className={`h-3.5 w-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                        {isCheckingUpdate ? '正在检查…' : '检查更新'}
+                      </button>
+                    </div>
                   </div>
                   <label className="mt-5 block space-y-1.5">
-                    <span className="text-xs font-medium text-[var(--color-ink-2)]">HTTPS 更新清单地址</span>
-                    <input value={updateManifestUrl} onChange={(event) => { void updateSettings({ updateManifestUrl: event.target.value }); setUpdateCheckResult(null); setUpdateCheckError(''); }} placeholder="https://updates.example.com/stable/latest.json" className="w-full rounded-md border border-[var(--color-rule-2)] bg-[var(--color-paper-3)] px-3 py-2 font-mono text-xs text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]" />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[var(--color-ink-2)]">HTTPS 更新清单地址（留空使用官方 GitHub Releases）</span>
+                      {updateManifestUrl.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void updateSettings({ updateManifestUrl: '' });
+                            clearUpdateCheckState();
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          恢复官方默认源
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      value={updateManifestUrl}
+                      onChange={(event) => {
+                        void updateSettings({ updateManifestUrl: event.target.value });
+                        clearUpdateCheckState();
+                      }}
+                      placeholder={DEFAULT_UPDATE_MANIFEST_URL}
+                      className="w-full rounded-md border border-[var(--color-rule-2)] bg-[var(--color-paper-3)] px-3 py-2 font-mono text-xs text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    />
                   </label>
-                  <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-muted)]">更新清单与安装包托管在你配置的 HTTPS 地址。桌面版会下载并校验 SHA-256，然后启动官方安装器。升级不会主动删除工程、设置或输出文件，Windows 可能会要求管理员确认。</p>
-                  {configuredUpdateManifestUrl ? <p className="mt-2 break-all text-[10px] text-[var(--color-muted)]">当前检查源：{configuredUpdateManifestUrl}</p> : <p className="mt-2 text-[11px] text-[var(--color-muted)]">尚未配置发布清单。项目发布者需提供 HTTPS JSON 地址；个人部署也可以在此填写自己的发布清单。</p>}
+                  <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-muted)]">桌面版会通过 HTTPS 拉取清单、下载安装包并核对 SHA-256，随后退出应用并启动官方安装器（首次或未签名版本可能会触发 Windows SmartScreen 或管理员授权提示）。升级不会删除你的工程、SQLite 数据库与输出目录。</p>
+                  <p className="mt-2 break-all text-[10px] text-[var(--color-muted)]">
+                    当前检查源：{configuredUpdateManifestUrl} {isUsingOfficialFeed ? '（官方默认 GitHub Releases）' : '（自定义镜像 / 清单）'}
+                  </p>
                   {updateCheckError && <p role="alert" className="mt-3 rounded-md border border-[var(--color-bad)] bg-[var(--color-bad-soft)] px-3 py-2 text-xs text-[var(--color-bad)]">{updateCheckError}</p>}
                   {updateCheckResult?.status === 'unconfigured' && <p role="status" className="mt-3 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-3 py-2 text-xs text-[var(--color-ink-2)]">{updateCheckResult.message}</p>}
-                  {updateCheckResult?.status === 'current' && <p role="status" className="mt-3 rounded-md border border-[var(--color-ok)] bg-[var(--color-ok-soft)] px-3 py-2 text-xs text-[var(--color-ok)]">当前已是清单中的最新版本 v{updateCheckResult.latestVersion}。</p>}
-                  {updateCheckResult?.status === 'available' && <div role="status" className="mt-3 rounded-md border border-[var(--color-cool)] bg-[var(--color-cool-soft)] p-3 text-xs text-[var(--color-ink)]"><p className="font-semibold">发现新版本 v{updateCheckResult.latestVersion}</p>{updateCheckResult.manifest.releaseNotes && <p className="mt-1 whitespace-pre-wrap text-[var(--color-ink-2)]">{updateCheckResult.manifest.releaseNotes}</p>}<button type="button" onClick={() => void handleInstallUpdate()} disabled={isInstallingUpdate} className="studio-primary-action mt-3 inline-flex min-h-9 items-center gap-2 rounded-md border px-3 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"><DownloadCloud className={`h-3.5 w-3.5 ${isInstallingUpdate ? 'animate-pulse' : ''}`} />{isInstallingUpdate ? '正在下载并校验…' : window.desktopWindow?.downloadAndInstallUpdate ? '下载并安装更新' : '打开安装包下载'}</button><p className="mt-2 text-[10px] text-[var(--color-muted)]">SHA-256 {updateCheckResult.manifest.sha256}</p></div>}
+                  {updateCheckResult?.status === 'current' && <p role="status" className="mt-3 rounded-md border border-[var(--color-ok)] bg-[var(--color-ok-soft)] px-3 py-2 text-xs text-[var(--color-ok)]">当前已是最新版本 v{updateCheckResult.latestVersion}。</p>}
+                  {updateCheckResult?.status === 'available' && (
+                    <div role="status" className="mt-3 rounded-md border border-[var(--color-cool)] bg-[var(--color-cool-soft)] p-3 text-xs text-[var(--color-ink)]">
+                      <p className="font-semibold">发现新版本 v{updateCheckResult.latestVersion}</p>
+                      {updateCheckResult.manifest.releaseNotes && (
+                        <p className="mt-1 whitespace-pre-wrap text-[var(--color-ink-2)]">{updateCheckResult.manifest.releaseNotes}</p>
+                      )}
+                      {isInstallingUpdate && downloadProgress && (
+                        <div className="mt-3 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] text-[var(--color-ink-2)]">
+                            <span>
+                              {downloadProgress.phase === 'verifying'
+                                ? '正在核对 SHA-256 完整性…'
+                                : downloadProgress.phase === 'launching'
+                                  ? '校验通过，正在启动安装器…'
+                                  : '正在下载更新安装包…'}
+                            </span>
+                            <span className="font-mono">
+                              {downloadProgress.totalBytes > 0
+                                ? `${formatStorageSize(downloadProgress.bytesWritten)} / ${formatStorageSize(downloadProgress.totalBytes)}${downloadProgress.percent !== null ? ` (${downloadProgress.percent}%)` : ''}`
+                                : formatStorageSize(downloadProgress.bytesWritten)}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-paper-3)]">
+                            <div
+                              className="h-full bg-[var(--color-ink)] transition-all duration-150"
+                              style={{ width: `${downloadProgress.percent ?? 15}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      <button type="button" onClick={() => void handleInstallUpdate()} disabled={isInstallingUpdate} className="studio-primary-action mt-3 inline-flex min-h-9 items-center gap-2 rounded-md border px-3 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+                        <DownloadCloud className={`h-3.5 w-3.5 ${isInstallingUpdate ? 'animate-pulse' : ''}`} />
+                        {isInstallingUpdate
+                          ? downloadProgress?.phase === 'verifying'
+                            ? '正在校验 SHA-256…'
+                            : downloadProgress?.phase === 'launching'
+                              ? '正在启动安装器…'
+                              : `正在下载${downloadProgress?.percent !== null && downloadProgress?.percent !== undefined ? ` ${downloadProgress.percent}%` : '…'}`
+                          : window.desktopWindow?.downloadAndInstallUpdate
+                            ? '下载并安装更新'
+                            : '打开安装包下载'}
+                      </button>
+                      <p className="mt-2 break-all font-mono text-[10px] text-[var(--color-muted)]">SHA-256 {updateCheckResult.manifest.sha256}</p>
+                    </div>
+                  )}
                 </div>
 
               </section>

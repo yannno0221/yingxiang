@@ -1,6 +1,13 @@
 import React, { useEffect } from 'react';
 import { useSettingsStore } from '../../store/settingsStore';
 
+export interface UpdateDownloadProgress {
+  phase: 'downloading' | 'verifying' | 'launching';
+  bytesWritten: number;
+  totalBytes: number;
+  percent: number | null;
+}
+
 interface DesktopWindowBridge {
   setTheme: (themeMode: 'dark' | 'light') => Promise<boolean>;
   minimize?: () => Promise<boolean>;
@@ -8,6 +15,7 @@ interface DesktopWindowBridge {
   isMaximized?: () => Promise<boolean>;
   close?: () => Promise<boolean>;
   downloadAndInstallUpdate?: (payload: { version: string; downloadUrl: string; sha256: string }) => Promise<{ success: boolean; version?: string; bytes?: number; message?: string }>;
+  onUpdateDownloadProgress?: (listener: (progress: UpdateDownloadProgress) => void) => () => void;
   onMaximizeChange?: (listener: (maximized: boolean) => void) => () => void;
 }
 

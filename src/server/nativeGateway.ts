@@ -269,6 +269,46 @@ export class NativeGateway {
         return true;
       }
 
+      // 7. HTTPS Update Manifest Proxy (avoids browser CORS on GitHub Releases redirects)
+      if (pathname === '/api/native/updates/check' && req.method === 'GET') {
+        const targetRaw = (searchParams.get('url') || '').trim();
+        let targetUrl: URL;
+        try {
+          targetUrl = new URL(targetRaw);
+        } catch {
+          sendJson(400, { error: '更新清单地址不是有效 URL。' });
+          return true;
+        }
+        if (targetUrl.protocol !== 'https:' || targetUrl.username || targetUrl.password) {
+          sendJson(400, { error: '更新清单必须使用 HTTPS 且不能包含凭据。' });
+          return true;
+        }
+        const upstream = await fetch(targetUrl.toString(), {
+          method: 'GET',
+          headers: { Accept: 'application/json', 'User-Agent': 'Yingxiang-Desktop-Updater' },
+          redirect: 'follow',
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (upstream.url) {
+          const finalUrl = new URL(upstream.url);
+          if (finalUrl.protocol !== 'https:' || finalUrl.username || finalUrl.password) {
+            sendJson(502, { error: '更新服务器跳转到了不安全的地址。' });
+            return true;
+          }
+        }
+        const text = await upstream.text();
+        if (Buffer.byteLength(text, 'utf8') > 256 * 1024) {
+          sendJson(502, { error: '更新清单体积超出限制。' });
+          return true;
+        }
+        res.writeHead(upstream.status, {
+          'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(text);
+        return true;
+      }
+
       sendJson(404, { error: `Native route not found: ${pathname}` });
       return true;
     } catch (err: any) {

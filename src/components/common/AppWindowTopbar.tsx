@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, LayoutGrid, Minus, Settings, Square, X } from 'lucide-react';
+import { Copy, DownloadCloud, LayoutGrid, Minus, Settings, Square, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useCanvasStore } from '../../store/canvasStore';
+import { useUpdateStore } from '../../store/updateStore';
 
 export const AppWindowTopbar: React.FC = () => {
   const projects = useProjectStore((s) => s.projects);
@@ -17,6 +18,8 @@ export const AppWindowTopbar: React.FC = () => {
   const closeProject = useProjectStore((s) => s.closeProject);
   const activeGenerationCounts = useCanvasStore((s) => s.activeGenerationCounts);
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen);
+  const updateCheckResult = useUpdateStore((s) => s.checkResult);
+  const availableVersion = updateCheckResult?.status === 'available' ? updateCheckResult.latestVersion : null;
   const [isMaximized, setIsMaximized] = useState(false);
 
   const windowBridge = typeof window !== 'undefined' ? window.desktopWindow : undefined;
@@ -153,8 +156,20 @@ export const AppWindowTopbar: React.FC = () => {
         </nav>
       )}
 
-      {/* Right: Persistent Theme Toggle + Settings + Integrated Desktop Window Controls */}
+      {/* Right: Persistent Update Pill (when available) + Theme Toggle + Settings + Integrated Desktop Window Controls */}
       <div className="dashboard-topbar__actions flex shrink-0 items-center gap-2">
+        {availableVersion && (
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true, 'updates')}
+            data-testid="topbar-update-available"
+            className="flex h-8 items-center gap-1.5 rounded-md border border-[var(--color-ink-2)] bg-[var(--color-paper-3)] px-2.5 text-[11.5px] font-medium text-[var(--color-ink)] transition-colors duration-150 hover:bg-[var(--color-ink)] hover:text-[var(--color-paper)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+            title={`发现新版本 v${availableVersion}，点击查看更新`}
+          >
+            <DownloadCloud className="h-3.5 w-3.5" />
+            <span>v{availableVersion}</span>
+          </button>
+        )}
         <ThemeToggleButton />
         <button
           type="button"

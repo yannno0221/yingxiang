@@ -15,6 +15,7 @@ import { ToastProvider } from './components/common/Toast';
 import { useProjectStore } from './store/projectStore';
 import { useSettingsStore } from './store/settingsStore';
 import { useAgentStore } from './store/agentStore';
+import { useUpdateStore } from './store/updateStore';
 import { flushActiveCanvasSave } from './store/generationRegistry';
 import { applyThemeMode } from './services/themeMode';
 import { DesktopAdapter } from './services/desktopAdapter';
@@ -38,7 +39,11 @@ export const AppContent: React.FC = () => {
   useEffect(() => {
     loadSettings();
     void CanvasMcpBridgeClient.start();
+    const updateTimer = window.setTimeout(() => {
+      void useUpdateStore.getState().checkUpdates({ silent: true });
+    }, 2500);
     return () => {
+      window.clearTimeout(updateTimer);
       CanvasMcpBridgeClient.stop();
     };
   }, []);

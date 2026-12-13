@@ -13,6 +13,7 @@ const { downloadVerifiedInstaller, validateUpdatePayload } = require('../../desk
     temporaryRoot?: string;
     maxBytes?: number;
     timeoutMs?: number;
+    onProgress?: (progress: { phase: 'downloading' | 'verifying'; bytesWritten: number; totalBytes: number; percent: number | null }) => void;
   }) => Promise<{ installerPath: string; temporaryDirectory: string; bytesWritten: number; sha256: string; version: string }>;
   validateUpdatePayload: (payload: unknown) => { version: string; downloadUrl: string; sha256: string };
 };
@@ -110,5 +111,30 @@ describe('verified desktop installer update', () => {
       sha256: '0'.repeat(64),
     }, { fetcher: fetcher as unknown as typeof fetch, temporaryRoot: root, timeoutMs: 25 })).rejects.toThrow(/timed out|abort/i);
     expect(await fs.readdir(root)).toEqual([]);
+  });
+
+  it('reports download and SHA-256 verification progress events', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'yingxiang-update-test-'));
+    tempRoots.push(root);
+    const bytes = Buffer.from('installer-progress-payload');
+    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(bytes, { status: 200, headers: { 'content-length': String(bytes.length) } }),
+    );
+    const events: Array<{ phase: string; bytesWritten: number; totalBytes: number; percent: number | null }> = [];
+
+    const result = await downloadVerifiedInstaller(
+      { version: '1.8.3', downloadUrl: 'https://updates.example.com/releases/Yingxiang-1.8.3-x64-Setup.exe', sha256 },
+      { fetcher: fetcher as unknown as typeof fetch, temporaryRoot: root, onProgress: (event) => events.push(event) },
+    );
+
+    expect(result.bytesWritten).toBe(bytes.length);
+    expect(events.some((event) => event.phase === 'downloading')).toBe(true);
+    expect(events[events.length - 1]).toEqual({
+      phase: 'verifying',
+      bytesWritten: bytes.length,
+      totalBytes: bytes.length,
+      percent: 100,
+    });
   });
 });

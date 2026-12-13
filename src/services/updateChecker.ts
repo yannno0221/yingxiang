@@ -1,3 +1,7 @@
+export const DEFAULT_GITHUB_REPO = 'yannno0221/yingxiang';
+export const GITHUB_RELEASES_PAGE_URL = `https://github.com/${DEFAULT_GITHUB_REPO}/releases`;
+export const DEFAULT_UPDATE_MANIFEST_URL = `https://github.com/${DEFAULT_GITHUB_REPO}/releases/latest/download/latest.json`;
+
 export interface UpdateManifest {
   version: string;
   downloadUrl: string;
@@ -10,6 +14,64 @@ export type UpdateCheckResult =
   | { status: 'unconfigured'; message: string }
   | { status: 'current'; currentVersion: string; latestVersion: string; manifest: UpdateManifest }
   | { status: 'available'; currentVersion: string; latestVersion: string; manifest: UpdateManifest };
+
+export function getEffectiveUpdateManifestUrl(
+  userConfiguredUrl?: string,
+  envManifestUrl?: string,
+): string {
+  const userUrl = (userConfiguredUrl || '').trim();
+  if (userUrl) return userUrl;
+  const envUrl = (envManifestUrl || '').trim();
+  if (envUrl) return envUrl;
+  return DEFAULT_UPDATE_MANIFEST_URL;
+}
+
+export function createDefaultUpdateFetcher(): typeof fetch {
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const desktopNetFetch =
+      typeof window !== 'undefined'
+        ? (window as Window & {
+            desktopNetFetch?: (payload: {
+              url: string;
+              method?: string;
+              headers?: Record<string, string>;
+              timeoutMs?: number;
+            }) => Promise<{ status: number; statusText: string; headers: [string, string][]; body: Uint8Array }>;
+          }).desktopNetFetch
+        : undefined;
+
+    if (typeof desktopNetFetch === 'function') {
+      const result = await desktopNetFetch({
+        url: requestUrl,
+        method: init?.method || 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 12_000,
+      });
+      return new Response(new Uint8Array(result.body).buffer, {
+        status: result.status,
+        statusText: result.statusText,
+        headers: new Headers(result.headers),
+      });
+    }
+
+    try {
+      return await fetch(input, init);
+    } catch (directError) {
+      if (
+        typeof window !== 'undefined' &&
+        ['127.0.0.1', 'localhost', '::1'].includes(window.location?.hostname || '')
+      ) {
+        return fetch(`/api/native/updates/check?url=${encodeURIComponent(requestUrl)}`, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: init?.signal,
+        });
+      }
+      throw directError;
+    }
+  };
+}
 
 export function compareSemver(left: string, right: string): number {
   const parse = (value: string) => {
@@ -31,7 +93,7 @@ export function compareSemver(left: string, right: string): number {
 export async function checkForUpdates(
   currentVersion: string,
   manifestUrl: string,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = createDefaultUpdateFetcher(),
 ): Promise<UpdateCheckResult> {
   const url = manifestUrl.trim();
   if (!url) return { status: 'unconfigured', message: '发布清单地址尚未配置。' };
@@ -46,8 +108,18 @@ export async function checkForUpdates(
     cache: 'no-store',
     signal: AbortSignal.timeout(12_000),
   });
-  if (!response.ok) throw new Error(`检查更新失败：HTTP ${response.status}`);
-  const body = await response.json() as Partial<UpdateManifest>;
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error('检查更新失败：HTTP 404（当前更新源暂无已发布版本清单）');
+    }
+    throw new Error(`检查更新失败：HTTP ${response.status}`);
+  }
+  let body: Partial<UpdateManifest>;
+  try {
+    body = await response.json() as Partial<UpdateManifest>;
+  } catch {
+    throw new Error('更新清单返回的不是有效的 JSON 格式。');
+  }
   if (typeof body.version !== 'string' || typeof body.downloadUrl !== 'string' || typeof body.sha256 !== 'string') {
     throw new Error('更新清单缺少 version、downloadUrl 或 SHA-256 校验值。');
   }

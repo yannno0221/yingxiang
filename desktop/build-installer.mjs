@@ -22,6 +22,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const packageJson = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
 const version = packageJson.version;
 const artifactName = `应象-${version}-x64-Setup.exe`;
+const releaseAssetName = `Yingxiang-${version}-x64-Setup.exe`;
 const workDir = path.join(os.tmpdir(), 'yingxiang-release');
 const publishDir = process.env.YINGXIANG_RELEASE_DIR || 'D:\\Apps\\应象-安装包';
 const skipBuild = process.argv.includes('--skip-build');
@@ -53,17 +54,20 @@ if (!fs.existsSync(built)) {
 
 fs.mkdirSync(publishDir, { recursive: true });
 const published = path.join(publishDir, artifactName);
+const releaseAssetPath = path.join(publishDir, releaseAssetName);
 fs.copyFileSync(built, published);
+fs.copyFileSync(built, releaseAssetPath);
 const blockmap = `${built}.blockmap`;
 if (fs.existsSync(blockmap)) {
   fs.copyFileSync(blockmap, `${published}.blockmap`);
+  fs.copyFileSync(blockmap, `${releaseAssetPath}.blockmap`);
 }
 
-const size = fs.statSync(published).size;
-const sha256 = crypto.createHash('sha256').update(fs.readFileSync(published)).digest('hex');
+const size = fs.statSync(releaseAssetPath).size;
+const sha256 = crypto.createHash('sha256').update(fs.readFileSync(releaseAssetPath)).digest('hex');
 const configuredDownloadUrl = process.env.YINGXIANG_UPDATE_DOWNLOAD_URL?.trim();
 const configuredDownloadBase = process.env.YINGXIANG_UPDATE_DOWNLOAD_BASE_URL?.trim().replace(/\/+$/, '');
-const downloadUrl = configuredDownloadUrl || (configuredDownloadBase ? `${configuredDownloadBase}/${encodeURIComponent(artifactName)}` : `./${encodeURIComponent(artifactName)}`);
+const downloadUrl = configuredDownloadUrl || (configuredDownloadBase ? `${configuredDownloadBase}/${encodeURIComponent(releaseAssetName)}` : `./${encodeURIComponent(releaseAssetName)}`);
 const updateManifest = {
   version,
   downloadUrl,
@@ -74,6 +78,7 @@ const updateManifest = {
 const manifestPath = path.join(publishDir, 'latest.json');
 fs.writeFileSync(manifestPath, JSON.stringify(updateManifest, null, 2) + '\n', 'utf8');
 console.log(`[package] 已发布 ${published}（${size.toLocaleString('en-US')} 字节）`);
+console.log(`[package] GitHub Release 标准英文资产 ${releaseAssetPath}`);
 console.log(`[package] SHA-256 ${sha256}`);
 console.log(`[package] 已生成更新清单 ${manifestPath}`);
 console.log('[package] 提醒：安装包未做代码签名，首次运行会触发 SmartScreen，需要手动放行。');

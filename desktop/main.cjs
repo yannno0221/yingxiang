@@ -160,10 +160,22 @@ if (!app.requestSingleInstanceLock()) {
     if (!backendUrl || senderOrigin !== new URL(backendUrl).origin) throw new Error('Update installation was requested outside the application renderer');
     isUpdateInstallerLaunching = true;
     let downloaded;
+    const sendDownloadProgress = (progress) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('update:download-progress', progress);
+      }
+    };
     try {
       downloaded = await downloadVerifiedInstaller(payload, {
         temporaryRoot: app.getPath('temp'),
         fetcher: (url, init) => net.fetch(url, init),
+        onProgress: sendDownloadProgress,
+      });
+      sendDownloadProgress({
+        phase: 'launching',
+        bytesWritten: downloaded.bytesWritten,
+        totalBytes: downloaded.bytesWritten,
+        percent: 100,
       });
       const openError = await shell.openPath(downloaded.installerPath);
       if (openError) throw new Error(`已下载并校验安装包，但无法启动安装程序：${openError}`);

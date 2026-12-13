@@ -1,7 +1,13 @@
 {
   "name": "ai-infinite-canvas",
   "private": true,
-  "version": "1.8.2",
+  "version": "1.8.3",
+  "license": "MIT",
+  "homepage": "https://github.com/yannno0221/yingxiang#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yannno0221/yingxiang.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

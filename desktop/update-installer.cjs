@@ -49,11 +49,32 @@ async function downloadVerifiedInstaller(payload, options = {}) {
     if (contentLength > maxBytes) throw new Error(`Update package exceeds ${maxBytes} bytes`);
     if (!response.body) throw new Error('Update response has no download body');
 
+    const totalBytes = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : 0;
+    const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
+    let lastProgressAt = 0;
+    let lastReportedPercent = -1;
+    const emitProgress = (phase, written, force = false) => {
+      if (!onProgress) return;
+      const now = Date.now();
+      const percent = totalBytes > 0 ? Math.min(100, Math.floor((written / totalBytes) * 100)) : null;
+      if (!force && now - lastProgressAt < 120 && (percent === null || percent === lastReportedPercent)) {
+        return;
+      }
+      lastProgressAt = now;
+      if (percent !== null) lastReportedPercent = percent;
+      try {
+        onProgress({ phase, bytesWritten: written, totalBytes, percent });
+      } catch {
+        // Ignore renderer listener failures while downloading
+      }
+    };
+
     await fs.promises.mkdir(temporaryRoot, { recursive: true });
     temporaryDirectory = await fs.promises.mkdtemp(path.join(temporaryRoot, 'yingxiang-update-'));
     const installerPath = path.join(temporaryDirectory, `Yingxiang-${update.version}-Setup.exe`);
     const hash = crypto.createHash('sha256');
     let bytesWritten = 0;
+    emitProgress('downloading', 0, true);
     const limitAndHash = new Transform({
       transform(chunk, _encoding, callback) {
         bytesWritten += chunk.length;
@@ -62,6 +83,7 @@ async function downloadVerifiedInstaller(payload, options = {}) {
           return;
         }
         hash.update(chunk);
+        emitProgress('downloading', bytesWritten, false);
         callback(null, chunk);
       },
     });
@@ -73,6 +95,7 @@ async function downloadVerifiedInstaller(payload, options = {}) {
       { signal: controller.signal }
     );
     if (bytesWritten === 0) throw new Error('Update package is empty');
+    emitProgress('verifying', bytesWritten, true);
     const actualSha256 = hash.digest('hex');
     if (actualSha256 !== update.sha256) throw new Error('Update package SHA-256 verification failed');
     return { installerPath, temporaryDirectory, bytesWritten, sha256: actualSha256, version: update.version };

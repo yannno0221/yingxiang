@@ -1,0 +1,55 @@
+name: Release Windows Desktop Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Release notes for latest.json'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run full test suite
+        run: npm test
+
+      - name: Build web and desktop bundles
+        run: |
+          npm run build
+          node desktop/build.mjs
+
+      - name: Build NSIS installer and latest.json
+        shell: pwsh
+        env:
+          YINGXIANG_RELEASE_DIR: ${{ github.workspace }}\dist-release
+          YINGXIANG_RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
+        run: node desktop/build-installer.mjs
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist-release/Yingxiang-*-x64-Setup.exe
+            dist-release/latest.json
+          generate_release_notes: true
