@@ -78,6 +78,8 @@ describe('Bidirectional MCP Backend (External Agent -> Canvas & Assistant -> Ext
       });
       expect(initRes.status).toBe(200);
       expect(initRes.headers.get('mcp-session-id')).toBeTruthy();
+      expect(initRes.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+      expect(initRes.headers.get('access-control-expose-headers')).toContain('Mcp-Session-Id');
       const initJson = await initRes.json();
       expect(initJson.result.serverInfo.name).toBe('yingxiang-canvas');
       expect(initJson.result.protocolVersion).toBe('2025-03-26');

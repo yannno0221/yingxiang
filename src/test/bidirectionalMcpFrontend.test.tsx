@@ -450,29 +450,37 @@ describe('Bidirectional MCP Frontend (Canvas Executor, Agent Tool Loop & UI)', (
 
       fireEvent.click(screen.getByRole('button', { name: '画布 MCP' }));
 
-      await waitFor(() => expect(screen.getByText('画布 MCP 服务（外部 Agent 接入画布）')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId('canvas-mcp-http-url')).toHaveTextContent('http://127.0.0.1:17351/api/mcp'));
+
+      // Step 2: Client tabs (Claude Code / Codex / JSON / WorkBuddy / Auto-Install Prompt)
+      expect(screen.getByText(/claude mcp add --transport http yingxiang-canvas/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Codex' }));
+      expect(screen.getByText(/codex mcp add yingxiang-canvas --url/)).toBeInTheDocument();
+      expect(screen.getByText(/\[mcp_servers\.yingxiang-canvas\]/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'JSON 配置' }));
+      expect(screen.getByText(/"type": "http"/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: '自动安装提示词' }));
       const promptBox = await screen.findByTestId('canvas-mcp-agent-prompt');
-      expect(promptBox.textContent).toContain('yingxiang-canvas');
-      expect(promptBox.textContent).toContain('http://127.0.0.1:17351/api/mcp');
+      expect(promptBox.textContent).toContain('codex mcp add');
+      expect(promptBox.textContent).toContain('claude mcp add');
       expect(promptBox.textContent).toContain('canvas_get_state');
 
-      // Append a custom task to the prompt
-      fireEvent.change(screen.getByPlaceholderText(/创建 3 个赛博朋克角色生图节点/), {
+      // Step 3: Append a custom task to verify & auto prompts
+      fireEvent.change(screen.getByPlaceholderText(/填写你想直接下达的画布任务/), {
         target: { value: '帮我新建一个极简建筑生图节点' },
       });
-      expect(screen.getByTestId('canvas-mcp-agent-prompt').textContent).toContain('帮我新建一个极简建筑生图节点');
+      expect(screen.getByTestId('canvas-mcp-verify-prompt').textContent).toContain('帮我新建一个极简建筑生图节点');
 
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: '复制接入提示词' }));
+        fireEvent.click(screen.getByRole('button', { name: '复制提示词' }));
       });
       expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining('帮我新建一个极简建筑生图节点'));
 
-      // Expand manual config and tools
-      fireEvent.click(screen.getByRole('button', { name: /手动配置/ }));
-      expect(screen.getByText('http://127.0.0.1:17351/api/mcp')).toBeInTheDocument();
-      expect(screen.getByText('http://127.0.0.1:17351/api/mcp/sse')).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: /已开放的画布 MCP 工具/ }));
+      // Tools table accordion
+      fireEvent.click(screen.getByRole('button', { name: /全权接管工具对照表/ }));
       expect(screen.getByText('canvas_create_image_node')).toBeInTheDocument();
     });
 

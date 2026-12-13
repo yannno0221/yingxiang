@@ -504,8 +504,20 @@ export class CanvasMcpBridgeService {
       return true;
     }
 
+    const reqOrigin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    const corsHeaders: Record<string, string> = reqOrigin
+      ? {
+          'Access-Control-Allow-Origin': reqOrigin,
+          'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+          Vary: 'Origin',
+        }
+      : {
+          'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+        };
+
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
+        ...corsHeaders,
         'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Mcp-Session-Id, Accept',
       });
@@ -517,6 +529,7 @@ export class CanvasMcpBridgeService {
     if (pathname === '/api/mcp/sse' && req.method === 'GET') {
       const sessionId = `mcp-sse-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       res.writeHead(200, {
+        ...corsHeaders,
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
         Connection: 'keep-alive',
@@ -586,11 +599,12 @@ export class CanvasMcpBridgeService {
         if (Array.isArray(payload)) {
           const responses = (await Promise.all(payload.map((item) => this.handleMcpJsonRpc(item)))).filter(Boolean);
           if (responses.length === 0) {
-            res.writeHead(202, { 'Mcp-Session-Id': sessionId });
+            res.writeHead(202, { ...corsHeaders, 'Mcp-Session-Id': sessionId });
             res.end();
             return true;
           }
           res.writeHead(200, {
+            ...corsHeaders,
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'no-store',
             'Mcp-Session-Id': sessionId,
@@ -601,18 +615,19 @@ export class CanvasMcpBridgeService {
 
         const response = await this.handleMcpJsonRpc(payload);
         if (!response) {
-          res.writeHead(202, { 'Mcp-Session-Id': sessionId });
+          res.writeHead(202, { ...corsHeaders, 'Mcp-Session-Id': sessionId });
           res.end();
           return true;
         }
         res.writeHead(200, {
+          ...corsHeaders,
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
           'Mcp-Session-Id': sessionId,
         });
         res.end(JSON.stringify(response));
       } catch (err: any) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
             jsonrpc: '2.0',
@@ -625,7 +640,7 @@ export class CanvasMcpBridgeService {
     }
 
     if (pathname === '/api/mcp' && req.method === 'DELETE') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ closed: true }));
       return true;
     }
@@ -634,6 +649,7 @@ export class CanvasMcpBridgeService {
       const accept = String(req.headers.accept || '').toLowerCase();
       if (accept.includes('text/event-stream')) {
         res.writeHead(200, {
+          ...corsHeaders,
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           Connection: 'keep-alive',
@@ -645,7 +661,7 @@ export class CanvasMcpBridgeService {
         req.on('close', () => clearInterval(keepAlive));
         return true;
       }
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(
         JSON.stringify({
           name: 'yingxiang-canvas',

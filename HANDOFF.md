@@ -1272,5 +1272,5 @@ d:\image agent\
   - 全局设置、模型与内置助手接管：`app_settings`（读取/修改所有设置、连通性测试）、`app_models`（增删改启停供应商、拉取模型、切换当前模型）、`app_assistant_and_ui`（控制内置智能助手侧边栏/会话/发消息/Skills/助手 MCP/弹窗/Toast）。
 - **MCP 协议兼容性与端口健壮性加固**（`src/server/canvasMcpBridgeService.ts`、`src/server/canvasMcpStdio.ts`、`desktop/main.cjs`、`src/components/settings/CanvasMcpPanel.tsx`）：
   - 协商支持 `2025-06-18` / `2025-03-26` / `2024-11-05` 协议版本；支持 JSON-RPC 批量请求数组、返回 `Mcp-Session-Id` 响应头、`GET /api/mcp` SSE 流与 `DELETE /api/mcp`；放行本机任意 loopback 别名（`localhost` / `127.0.0.1`）Origin 访问；`desktop/main.cjs` 在默认端口被占用时自动回退可用端口并写入 `mcp-bridge.json`。
-- **版本与安装包**：`package.json` 与 `package-lock.json` 升至 `1.8.2`，发布 `D:\Apps\应象-安装包\应象-1.8.2-x64-Setup.exe`（**125,552,420 字节**，SHA-256：`94aff4b1454cb83d3a4dda3b25248b8a4d108d6dc4327d5cefee5923b2f75bb5`）及 `latest.json`。
+- **版本与安装包**：`package.json` 与 `package-lock.json` 升至 `1.8.2`，发布 `D:\Apps\应象-安装包\应象-1.8.2-x64-Setup.exe`（**125,554,084 字节**，SHA-256：`e0b0e502f0361a4b6274039772e79a02825363799e0939ccca43e5979f314488`）及 `latest.json`；`CanvasMcpPanel.tsx` 采用 3 步式客户端分标签页（`Claude Code` / `Codex` 命令行与 TOML / `JSON 配置` / `WorkBuddy / 其他客户端` / `自动安装提示词`）与 25 工具对照表，并补充回环 `Access-Control-Allow-Origin` 与 `Mcp-Session-Id` 暴露头。
 - **验证**：`tsc --noEmit`、`vite build`（1769 模块）、`node desktop/build.mjs` 0 报错；Vitest 串行全量回归 **95 个测试文件 / 615 项全部通过**；`desktop/smoke-test.mjs` 实跑打包产物成功。
