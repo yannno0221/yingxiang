@@ -1260,3 +1260,17 @@ d:\image agent\
   - 新增黑白单色 `CanvasMcpPanel.tsx`（挂在 `SettingsModal` 独立「画布 MCP」标签页，首推支持附加任务的「复制外部 Agent 接入提示词」与折叠式手动 `mcp.json` / HTTP / SSE 配置）与专注于智能助手的 `MCPManagerModal.tsx`（仅从 `AgentSidecar` 输入框左下角 `+` 号菜单的「MCP 工具」打开）；`ChatMessageList.tsx` 支持展开查看工具调用耗时与返回摘要。
 - **版本与安装包**：`package.json` 与 `package-lock.json` 升至 `1.8.1`，构建发布未签名 Windows NSIS 安装包 `D:\Apps\应象-安装包\应象-1.8.1-x64-Setup.exe`（**125,541,894 字节**，SHA-256：`f396ca01afe16f6e9491f3c62e3a67a4b2fe1fc4af764fcf621f05382e5c9923`；Blockmap **132,727 字节**）及 `latest.json`。
 - **验证**：`tsc --noEmit`、`vite build`（1769 模块）、`node desktop/build.mjs` 0 报错通过；Vitest 串行全量回归（`--maxWorkers=1 --minWorkers=1`）**95 个测试文件 / 614 项全部通过**（含新增 `bidirectionalMcpBackend.test.ts` 与 `bidirectionalMcpFrontend.test.tsx` 13 项）；`desktop/smoke-test.mjs` 实跑打包产物成功。
+
+### 2026-12-13 发布记录：Windows 安装包 v1.8.2（全软件无限制接管型 Canvas MCP）
+
+- **全软件接管 MCP 工具体系（25 个工具）**（`src/server/canvasMcpTools.ts`、`src/services/canvasMcpBridge.ts`）：
+  - 工程全权管理：`app_projects`（`list`/`create`/`open`/`close_tab`/`close_to_dashboard`/`rename`/`clone`/`delete`/`update_meta`/`export_json`/`import_json`）+ 兼容别名 `canvas_list_projects` / `canvas_open_project`。
+  - 状态与读图：`canvas_get_state`（大厅模式下自动返回工程列表，画布模式下返回完整节点参数、变体、参考图、画框及选中态）、`canvas_get_image_asset`（读取节点图片 Base64 Data URI 供多模态 Agent 看图）、`canvas_control_viewport_and_history`（视口平移缩放、节点选区、撤销/重做、连线风格、对齐、强制保存）。
+  - 全类型节点编辑：`canvas_create_image_node`（支持全部生成参数与等待完成）、`canvas_create_text_node`、`canvas_create_sticky_note`、`canvas_create_sketch_node`、`canvas_create_compare_node`、`canvas_update_node`（位置/宽高/params/dataPatch/参考图排序移除）、`canvas_duplicate_nodes`、`canvas_delete_nodes`。
+  - 连线、矩阵与智能画框：`canvas_connect_nodes`、`canvas_disconnect_edges`、`canvas_tidy_layout`、`canvas_expand_prompt_matrix`、`canvas_frame_manage`（编组/解散/删除/折叠/更新/自动排版/框内批量出图与下载）。
+  - 生图与图像管线：`canvas_trigger_generation`、`canvas_image_pipeline`（批量生成、终止、2x/4x 超分、扩图、抠图、风格迁移、草图衍生、动效视频、收藏/优胜、变体切换分叉、多图展开/选择/拆出）、`canvas_macros_and_assets`（工作流宏与本地输出目录/资源管理器定位）。
+  - 全局设置、模型与内置助手接管：`app_settings`（读取/修改所有设置、连通性测试）、`app_models`（增删改启停供应商、拉取模型、切换当前模型）、`app_assistant_and_ui`（控制内置智能助手侧边栏/会话/发消息/Skills/助手 MCP/弹窗/Toast）。
+- **MCP 协议兼容性与端口健壮性加固**（`src/server/canvasMcpBridgeService.ts`、`src/server/canvasMcpStdio.ts`、`desktop/main.cjs`、`src/components/settings/CanvasMcpPanel.tsx`）：
+  - 协商支持 `2025-06-18` / `2025-03-26` / `2024-11-05` 协议版本；支持 JSON-RPC 批量请求数组、返回 `Mcp-Session-Id` 响应头、`GET /api/mcp` SSE 流与 `DELETE /api/mcp`；放行本机任意 loopback 别名（`localhost` / `127.0.0.1`）Origin 访问；`desktop/main.cjs` 在默认端口被占用时自动回退可用端口并写入 `mcp-bridge.json`。
+- **版本与安装包**：`package.json` 与 `package-lock.json` 升至 `1.8.2`，发布 `D:\Apps\应象-安装包\应象-1.8.2-x64-Setup.exe`（**125,552,420 字节**，SHA-256：`94aff4b1454cb83d3a4dda3b25248b8a4d108d6dc4327d5cefee5923b2f75bb5`）及 `latest.json`。
+- **验证**：`tsc --noEmit`、`vite build`（1769 模块）、`node desktop/build.mjs` 0 报错；Vitest 串行全量回归 **95 个测试文件 / 615 项全部通过**；`desktop/smoke-test.mjs` 实跑打包产物成功。

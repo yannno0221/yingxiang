@@ -67,17 +67,36 @@ describe('Bidirectional MCP Backend (External Agent -> Canvas & Assistant -> Ext
         }
       });
 
-      // 1. Initialize
+      // 1. Initialize (including 2025-03-26 negotiation & Mcp-Session-Id header)
       const initRes = await fetch(`${backendUrl}/api/mcp`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } }),
       });
       expect(initRes.status).toBe(200);
+      expect(initRes.headers.get('mcp-session-id')).toBeTruthy();
       const initJson = await initRes.json();
       expect(initJson.result.serverInfo.name).toBe('yingxiang-canvas');
+      expect(initJson.result.protocolVersion).toBe('2025-03-26');
 
-      // 2. List tools
+      // 1b. Batch JSON-RPC request support
+      const batchRes = await fetch(`${backendUrl}/api/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify([
+          { jsonrpc: '2.0', id: 11, method: 'ping', params: {} },
+          { jsonrpc: '2.0', id: 12, method: 'tools/list', params: {} },
+        ]),
+      });
+      expect(batchRes.status).toBe(200);
+      const batchJson = await batchRes.json();
+      expect(Array.isArray(batchJson)).toBe(true);
+      expect(batchJson).toHaveLength(2);
+
+      // 2. List tools (full takeover suite >= 20 tools)
       const listRes = await fetch(`${backendUrl}/api/mcp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -85,9 +104,16 @@ describe('Bidirectional MCP Backend (External Agent -> Canvas & Assistant -> Ext
       });
       const listJson = await listRes.json();
       const toolNames = listJson.result.tools.map((t: any) => t.name);
+      expect(toolNames.length).toBeGreaterThanOrEqual(20);
       expect(toolNames).toContain('canvas_get_state');
       expect(toolNames).toContain('canvas_create_image_node');
       expect(toolNames).toContain('canvas_trigger_generation');
+      expect(toolNames).toContain('app_projects');
+      expect(toolNames).toContain('app_settings');
+      expect(toolNames).toContain('app_models');
+      expect(toolNames).toContain('app_assistant_and_ui');
+      expect(toolNames).toContain('canvas_frame_manage');
+      expect(toolNames).toContain('canvas_image_pipeline');
 
       // 3. Call tool over bridge
       const callRes = await fetch(`${backendUrl}/api/mcp`, {

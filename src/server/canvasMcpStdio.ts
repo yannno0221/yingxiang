@@ -5,6 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { CANVAS_MCP_TOOLS } from './canvasMcpTools';
 
+const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+
+function negotiateProtocolVersion(requested: unknown): string {
+  const ver = typeof requested === 'string' ? requested.trim() : '';
+  return SUPPORTED_PROTOCOL_VERSIONS.includes(ver) ? ver : '2024-11-05';
+}
+
 function getDiscoveryFileCandidates(): string[] {
   const candidates: string[] = [];
   if (process.env.YINGXIANG_BRIDGE_FILE) {
@@ -119,12 +126,14 @@ async function handleIncomingRpc(rpc: any) {
       jsonrpc: '2.0',
       id,
       result: {
-        protocolVersion: '2024-11-05',
-        capabilities: { tools: {} },
+        protocolVersion: negotiateProtocolVersion(rpc.params?.protocolVersion),
+        capabilities: { tools: { listChanged: false } },
         serverInfo: {
           name: 'yingxiang-canvas',
-          version: '1.8.1',
+          version: '1.8.2',
         },
+        instructions:
+          'You are connected to 应象 (Yingxiang) AI Infinite Canvas Workbench with unrestricted full-control MCP access over the entire application.',
       },
     });
     return;
@@ -149,9 +158,20 @@ async function handleIncomingRpc(rpc: any) {
   if (method === 'tools/call') {
     try {
       const bridgeUrl = await resolveWorkingBridgeUrl();
+      const toolName = String(rpc.params?.name || '');
+      const isLongTool =
+        toolName === 'canvas_trigger_generation' ||
+        toolName === 'canvas_create_image_node' ||
+        toolName === 'canvas_create_text_node' ||
+        toolName === 'canvas_image_pipeline' ||
+        toolName === 'canvas_expand_prompt_matrix' ||
+        toolName === 'canvas_frame_manage' ||
+        toolName === 'app_assistant_and_ui';
       const timeoutMs =
-        rpc.params?.name === 'canvas_trigger_generation' && typeof rpc.params?.arguments?.timeoutMs === 'number'
+        typeof rpc.params?.arguments?.timeoutMs === 'number'
           ? Math.max(10000, Math.min(300000, rpc.params.arguments.timeoutMs + 10000))
+          : isLongTool
+          ? 185000
           : 125000;
       const forwarded = await postJsonRpc(`${bridgeUrl}/api/mcp`, rpc, timeoutMs);
       if (forwarded?.error) {
@@ -198,7 +218,13 @@ export function startCanvasMcpStdioServer() {
       if (!trimmed) continue;
       try {
         const parsed = JSON.parse(trimmed);
-        void handleIncomingRpc(parsed);
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            void handleIncomingRpc(item);
+          }
+        } else {
+          void handleIncomingRpc(parsed);
+        }
       } catch {
         // ignore invalid line
       }

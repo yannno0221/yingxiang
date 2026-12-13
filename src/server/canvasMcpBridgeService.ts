@@ -45,6 +45,27 @@ export interface CanvasMcpRuntimeConfig {
 
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 const MAX_LOGS = 40;
+const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+
+function isLoopbackMcpRequest(req: IncomingMessage): boolean {
+  if (isLocalRequest(req)) return true;
+  const remote = String(req.socket?.remoteAddress || '').toLowerCase().replace(/^\[|\]$/g, '');
+  const isLocalIp = remote === '::1' || remote.startsWith('127.') || remote.startsWith('::ffff:127.');
+  if (!isLocalIp) return false;
+  if (!req.headers.origin) return true;
+  try {
+    const origin = new URL(req.headers.origin);
+    const host = origin.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    return ['localhost', '127.0.0.1', '::1'].includes(host) && ['http:', 'https:'].includes(origin.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function negotiateProtocolVersion(requested?: unknown): string {
+  const ver = typeof requested === 'string' ? requested.trim() : '';
+  return SUPPORTED_PROTOCOL_VERSIONS.includes(ver) ? ver : '2024-11-05';
+}
 
 /**
  * Hub managing:
@@ -334,9 +355,19 @@ export class CanvasMcpBridgeService {
     }
 
     const requestId = `rpc-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    const isLongTool =
+      toolName === 'canvas_trigger_generation' ||
+      toolName === 'canvas_create_image_node' ||
+      toolName === 'canvas_create_text_node' ||
+      toolName === 'canvas_image_pipeline' ||
+      toolName === 'canvas_expand_prompt_matrix' ||
+      toolName === 'canvas_frame_manage' ||
+      toolName === 'app_assistant_and_ui';
     const effectiveTimeout =
-      toolName === 'canvas_trigger_generation' && typeof args?.timeoutMs === 'number'
+      typeof args?.timeoutMs === 'number'
         ? Math.max(5000, Math.min(300000, args.timeoutMs + 5000))
+        : isLongTool
+        ? 180000
         : timeoutMs;
 
     try {
@@ -410,12 +441,14 @@ export class CanvasMcpBridgeService {
         jsonrpc: '2.0',
         id,
         result: {
-          protocolVersion: '2024-11-05',
-          capabilities: { tools: {} },
+          protocolVersion: negotiateProtocolVersion(rpc.params?.protocolVersion),
+          capabilities: { tools: { listChanged: false } },
           serverInfo: {
             name: 'yingxiang-canvas',
-            version: this.serverMeta.appVersion || '1.8.1',
+            version: this.serverMeta.appVersion || '1.8.2',
           },
+          instructions:
+            'You are connected to 应象 (Yingxiang) AI Infinite Canvas Workbench with unrestricted full-control MCP access over projects, canvas nodes, edges, generation/editing pipelines, frames, prompt matrices, macros, local assets, settings, model providers, and the built-in assistant.',
         },
       };
     }
@@ -465,7 +498,7 @@ export class CanvasMcpBridgeService {
       return false;
     }
 
-    if (!isLocalRequest(req)) {
+    if (!isLoopbackMcpRequest(req)) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Canvas MCP endpoint accepts local loopback clients only' }));
       return true;
@@ -474,7 +507,7 @@ export class CanvasMcpBridgeService {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
         'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Mcp-Session-Id',
+        'Access-Control-Allow-Headers': 'Content-Type, Mcp-Session-Id, Accept',
       });
       res.end();
       return true;
@@ -546,16 +579,36 @@ export class CanvasMcpBridgeService {
     // Streamable HTTP MCP endpoint (/api/mcp)
     if (pathname === '/api/mcp' && req.method === 'POST') {
       try {
-        const rpc = await readJsonBody();
-        const response = await this.handleMcpJsonRpc(rpc);
+        const payload = await readJsonBody();
+        const incomingSessionId = typeof req.headers['mcp-session-id'] === 'string' ? req.headers['mcp-session-id'] : '';
+        const sessionId = incomingSessionId || `mcp-http-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+        if (Array.isArray(payload)) {
+          const responses = (await Promise.all(payload.map((item) => this.handleMcpJsonRpc(item)))).filter(Boolean);
+          if (responses.length === 0) {
+            res.writeHead(202, { 'Mcp-Session-Id': sessionId });
+            res.end();
+            return true;
+          }
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Mcp-Session-Id': sessionId,
+          });
+          res.end(JSON.stringify(responses));
+          return true;
+        }
+
+        const response = await this.handleMcpJsonRpc(payload);
         if (!response) {
-          res.writeHead(202);
+          res.writeHead(202, { 'Mcp-Session-Id': sessionId });
           res.end();
           return true;
         }
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
+          'Mcp-Session-Id': sessionId,
         });
         res.end(JSON.stringify(response));
       } catch (err: any) {
@@ -571,7 +624,27 @@ export class CanvasMcpBridgeService {
       return true;
     }
 
+    if (pathname === '/api/mcp' && req.method === 'DELETE') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ closed: true }));
+      return true;
+    }
+
     if (pathname === '/api/mcp' && req.method === 'GET') {
+      const accept = String(req.headers.accept || '').toLowerCase();
+      if (accept.includes('text/event-stream')) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        });
+        res.write(': streamable-http-ready\n\n');
+        const keepAlive = setInterval(() => {
+          if (!res.writableEnded) res.write(': keepalive\n\n');
+        }, 25000);
+        req.on('close', () => clearInterval(keepAlive));
+        return true;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(
         JSON.stringify({

@@ -50,14 +50,14 @@ export function buildExternalAgentPrompt(info: CanvasMcpInfo, userTask?: string)
       );
 
   const taskLine = userTask?.trim()
-    ? `4. 连通验证成功后，立即执行我的画布任务：${userTask.trim()}`
-    : '4. 连通后向我汇报当前画布里有哪些节点，并等待我的下一步画布创作指令。';
+    ? `4. 连通验证成功后，立即全权执行我的任务：${userTask.trim()}`
+    : '4. 连通后向我汇报当前软件状态与工程/节点概况，然后由我随时向你下达任意操作指令。';
 
-  return `请你帮我接入并调用本地「应象（Yingxiang）无限画布」MCP 服务：
+  return `请你帮我接入并全权接管本地「应象（Yingxiang）AI 无限画布桌面工作台」的 MCP 服务：
 
 【连接信息】
-- 本地服务名称：yingxiang-canvas
-- 当前画布工程：${info.activeProjectName || '项目大厅（如未打开工程可先调用 canvas_list_projects 和 canvas_open_project）'}
+- 本地服务名称：yingxiang-canvas（完全控制权限 · 共 ${info.tools.length} 个 MCP 工具）
+- 当前所在状态：${info.activeProjectName ? `正在编辑画布「${info.activeProjectName}」` : '工程大厅（可通过 app_projects 新建或打开工程）'}
 - Streamable HTTP 端点（支持 HTTP MCP 的客户端可直接访问）：${info.httpUrl}
 - SSE 端点：${info.sseUrl}
 - 标准 Stdio MCP 配置（mcpServers）：
@@ -67,10 +67,15 @@ ${stdioBlock}
 
 【执行步骤】
 1. 如果你的 MCP 工具列表中尚未挂载 \`yingxiang-canvas\`：
-   - 若你有文件编辑或配置管理权限，请自动将上面的 \`yingxiang-canvas\` 配置写入你的 MCP 配置文件（或提示我完成一次 MCP 加载/重启）；
+   - 若你有文件编辑或配置管理权限，请自动将上面的 \`yingxiang-canvas\` 配置写入你的 MCP 配置文件（或提示我完成一次加载）；
    - 若你能直接向本机回环地址发起 HTTP 请求，也可以直接向 \`${info.httpUrl}\` 发送标准 JSON-RPC 2.0 MCP 请求（\`initialize\` / \`tools/list\` / \`tools/call\`）。
-2. 先调用 \`canvas_get_state\`（若返回未打开工程则先调用 \`canvas_list_projects\` 查看列表并打开目标工程），确认已真实连通应象画布。
-3. 可用的画布操作工具包括：\`canvas_get_state\`、\`canvas_create_image_node\`、\`canvas_create_text_node\`、\`canvas_create_sticky_note\`、\`canvas_update_node\`、\`canvas_connect_nodes\`、\`canvas_trigger_generation\`、\`canvas_delete_nodes\`、\`canvas_tidy_layout\`。
+2. 先调用 \`canvas_get_state\`（以及需要时调用 \`app_settings(action="get")\` 或 \`app_models(action="list")\`）确认已真实连通并掌握当前软件完整状态。
+3. 你拥有整个应象软件的完整控制权，不受限制：
+   - 工程管理：\`app_projects\`（新建、打开、关闭、重命名、克隆、删除、导入/导出 JSON）
+   - 画布与节点：\`canvas_get_state\`、\`canvas_get_image_asset\`（读图）、\`canvas_create_image_node\`、\`canvas_create_text_node\`、\`canvas_create_sticky_note\`、\`canvas_create_sketch_node\`、\`canvas_create_compare_node\`、\`canvas_update_node\`、\`canvas_duplicate_nodes\`、\`canvas_delete_nodes\`、\`canvas_control_viewport_and_history\`
+   - 连线、矩阵与画框：\`canvas_connect_nodes\`、\`canvas_disconnect_edges\`、\`canvas_tidy_layout\`、\`canvas_expand_prompt_matrix\`、\`canvas_frame_manage\`
+   - 生图与图像编辑管线：\`canvas_trigger_generation\`、\`canvas_image_pipeline\`（批量出图、终止、超分放大、扩图、抠图、动效视频、收藏/优胜、变体与多图选择）、\`canvas_macros_and_assets\`
+   - 系统设置、模型与内置助手：\`app_settings\`（主题、参数、算力、连通测试）、\`app_models\`（供应商与模型管理）、\`app_assistant_and_ui\`（控制内置助手会话、Skills、助手 MCP 与 UI 弹窗）
 ${taskLine}`;
 }
 

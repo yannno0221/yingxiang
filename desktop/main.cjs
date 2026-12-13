@@ -256,18 +256,26 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 function listenOnLoopback(server, port) {
-  return new Promise((resolve, reject) => {
-    const onError = (error) => reject(error);
-    server.once('error', onError);
-    server.listen(port, '127.0.0.1', () => {
-      server.off('error', onError);
-      const address = server.address();
-      if (!address || typeof address === 'string') {
-        reject(new Error('无法取得本地工作台服务端口'));
-        return;
-      }
-      resolve(`http://127.0.0.1:${address.port}`);
+  const tryListen = (candidatePort) =>
+    new Promise((resolve, reject) => {
+      const onError = (error) => reject(error);
+      server.once('error', onError);
+      server.listen(candidatePort, '127.0.0.1', () => {
+        server.off('error', onError);
+        const address = server.address();
+        if (!address || typeof address === 'string') {
+          reject(new Error('无法取得本地工作台服务端口'));
+          return;
+        }
+        resolve(`http://127.0.0.1:${address.port}`);
+      });
     });
+
+  return tryListen(port).catch((err) => {
+    if (port !== 0 && err && err.code === 'EADDRINUSE') {
+      return tryListen(0);
+    }
+    throw err;
   });
 }
 

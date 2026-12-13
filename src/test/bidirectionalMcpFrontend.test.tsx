@@ -118,21 +118,96 @@ describe('Bidirectional MCP Frontend (Canvas Executor, Agent Tool Loop & UI)', (
       expect(useCanvasStore.getState().nodes).toHaveLength(3);
     });
 
-    it('lists projects and opens a requested project when starting from dashboard', async () => {
+    it('returns dashboard project list in canvas_get_state and creates/opens projects seamlessly', async () => {
       useProjectStore.setState({ activeProjectId: null, activeProject: null });
-      await expect(executeCanvasMcpTool('canvas_get_state', {})).rejects.toThrow(/工程大厅/);
+      const dashState = await executeCanvasMcpTool('canvas_get_state', {});
+      expect(dashState.inDashboard).toBe(true);
+      expect(dashState.projects).toHaveLength(1);
 
       const openSpy = vi.spyOn(useProjectStore.getState(), 'openProject').mockImplementation(async (id) => {
         useProjectStore.setState({ activeProjectId: id });
       });
+      const createSpy = vi.spyOn(useProjectStore.getState(), 'createProject').mockResolvedValue('proj-created-1');
 
-      const listRes = await executeCanvasMcpTool('canvas_list_projects', {});
-      expect(listRes.projects).toHaveLength(1);
-      expect(listRes.projects[0].id).toBe('proj-mcp');
+      const createdRes = await executeCanvasMcpTool('app_projects', { action: 'create', name: 'Agent 全权工程' });
+      expect(createSpy).toHaveBeenCalledWith('Agent 全权工程', undefined);
+      expect(createdRes.projectId).toBe('proj-created-1');
+      expect(openSpy).toHaveBeenCalledWith('proj-created-1');
+    });
 
-      const openRes = await executeCanvasMcpTool('canvas_open_project', { projectId: 'proj-mcp' });
-      expect(openSpy).toHaveBeenCalledWith('proj-mcp');
-      expect(openRes.success).toBe(true);
+    it('supports full-control takeover over frames, prompt matrix, image assets, settings, models, and assistant UI', async () => {
+      const matrixNode = await executeCanvasMcpTool('canvas_create_image_node', {
+        title: '矩阵母节点',
+        prompt: 'A {minimalist | cyber} chair in {white | black}',
+        x: 50,
+        y: 50,
+      });
+      const nodeId = matrixNode.nodeId;
+
+      const expanded = await executeCanvasMcpTool('canvas_expand_prompt_matrix', {
+        sourceNodeId: nodeId,
+        columns: 2,
+        autoGroupIntoFrame: true,
+        autoGenerate: false,
+      });
+      expect(expanded.success).toBe(true);
+      expect(expanded.combinations).toBe(4);
+      expect(expanded.createdNodeIds).toHaveLength(4);
+      expect(expanded.frameId).toBeTruthy();
+
+      // Update node data + favorite/winner + read image asset
+      const firstChildId = expanded.createdNodeIds[0];
+      useCanvasStore.getState().updateNodeData(firstChildId, {
+        resultImageUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        localPath: 'D:\\outputs\\chair.png',
+      });
+      await executeCanvasMcpTool('canvas_image_pipeline', { action: 'set_favorite', nodeId: firstChildId, value: true });
+      await executeCanvasMcpTool('canvas_image_pipeline', { action: 'set_winner', nodeId: firstChildId, value: true });
+
+      const imgAsset = await executeCanvasMcpTool('canvas_get_image_asset', { nodeId: firstChildId });
+      expect(imgAsset.success).toBe(true);
+      expect(imgAsset.dataUrl).toContain('data:image/png;base64,');
+      expect(imgAsset.localPath).toBe('D:\\outputs\\chair.png');
+
+      // Settings & Models takeover
+      await executeCanvasMcpTool('app_settings', {
+        action: 'update',
+        settings: { themeMode: 'light', defaultRatio: '16:9', snapThreshold: 12 },
+      });
+      const currentSettings = await executeCanvasMcpTool('app_settings', { action: 'get' });
+      expect(currentSettings.themeMode).toBe('light');
+      expect(currentSettings.defaultRatio).toBe('16:9');
+      expect(currentSettings.snapThreshold).toBe(12);
+
+      await executeCanvasMcpTool('app_models', {
+        action: 'upsert_provider',
+        providerId: 'prov-mcp',
+        provider: {
+          category: 'image',
+          name: 'MCP Relay',
+          baseUrl: 'https://relay.example.com/v1',
+          apiKey: 'sk-secret-123',
+          protocol: 'openai-compatible',
+          enabled: true,
+          models: [{ id: 'gpt-image-2' }],
+          enabledModelIds: ['gpt-image-2'],
+        },
+      });
+      const modelsList = await executeCanvasMcpTool('app_models', { action: 'list', category: 'image' });
+      expect(modelsList.providers.some((p: any) => p.id === 'prov-mcp' && p.apiKey === '***')).toBe(true);
+
+      // UI & Assistant takeover
+      await executeCanvasMcpTool('app_assistant_and_ui', { action: 'set_sidecar', open: true, mode: 'floating' });
+      const uiState = await executeCanvasMcpTool('app_assistant_and_ui', { action: 'get_ui_state' });
+      expect(uiState.isSidecarOpen).toBe(true);
+      expect(uiState.sidecarMode).toBe('floating');
+
+      const filled = await executeCanvasMcpTool('app_assistant_and_ui', {
+        action: 'fill_prompt',
+        prompt: 'architectural concrete pavilion',
+      });
+      expect(filled.success).toBe(true);
+      expect(filled.nodeId).toBeTruthy();
     });
   });
 
