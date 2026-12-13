@@ -37,7 +37,7 @@ if (!skipBuild) {
   const cli = path.join(projectRoot, 'node_modules', 'electron-builder', 'cli.js');
   const result = spawnSync(
     process.execPath,
-    [cli, '--win', 'nsis', `--config.directories.output=${workDir}`],
+    [cli, '--win', 'nsis', '--publish', 'never', `--config.directories.output=${workDir}`],
     { cwd: projectRoot, stdio: 'inherit' },
   );
   if (result.status !== 0) {
