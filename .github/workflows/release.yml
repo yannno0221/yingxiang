@@ -30,13 +30,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run full test suite
-        run: npm test
-
       - name: Build web and desktop bundles
         run: |
           npm run build
           node desktop/build.mjs
+
+      - name: Run full test suite
+        run: npm test
 
       - name: Build NSIS installer and latest.json
         shell: pwsh
