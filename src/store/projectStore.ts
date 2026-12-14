@@ -14,6 +14,8 @@ import {
   sanitizeNodesForPersistence,
   waitForProjectMutations,
 } from './generationRegistry';
+import { useCanvasWorkspaceStore } from './canvasWorkspaceStore';
+import { useAgentStore } from './agentStore';
 
 interface ProjectState {
   projects: ProjectMetadata[];
@@ -182,6 +184,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   createProject: async (name: string, description?: string) => {
     const previousActiveId = get().activeProjectId;
     if (previousActiveId) {
+      useCanvasWorkspaceStore.getState().captureProjectWorkspace(previousActiveId);
       await flushActiveCanvasSave(previousActiveId);
     }
     const newId = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -210,6 +213,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       activeProjectId: newId,
       activeProject: newProject,
     }));
+    await useCanvasWorkspaceStore.getState().activateProjectWorkspace(newId);
 
     return newId;
   },
@@ -217,6 +221,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   openProject: async (id: string) => {
     const previousActiveId = get().activeProjectId;
     if (previousActiveId && previousActiveId !== id) {
+      useCanvasWorkspaceStore.getState().captureProjectWorkspace(previousActiveId);
       await flushActiveCanvasSave(previousActiveId);
     }
     set({ isLoading: true });
@@ -298,6 +303,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           activeProject: proj,
           isLoading: false,
         }));
+        await useCanvasWorkspaceStore.getState().activateProjectWorkspace(id);
       }
     } catch (e) {
       console.error('Failed to open project:', e);
@@ -334,6 +340,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   closeProject: () => {
     const previousActiveId = get().activeProjectId;
     if (previousActiveId) {
+      useCanvasWorkspaceStore.getState().captureProjectWorkspace(previousActiveId);
       void flushActiveCanvasSave(previousActiveId);
     }
     try {
@@ -341,6 +348,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     } catch {}
     notifyActiveCanvasClosed();
     set({ activeProjectId: null, activeProject: null });
+    void useCanvasWorkspaceStore.getState().activateProjectWorkspace(null);
   },
 
   deleteProject: async (id: string) => {
@@ -356,6 +364,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       await db.projectCards.delete(id);
     });
     if (DesktopAdapter.isDesktop) await NativeBackendBridge.deleteSqliteProject(id);
+    useCanvasWorkspaceStore.getState().deleteProjectWorkspace(id);
+    void useAgentStore.getState().deleteSessionsForProject(id);
+    const wasActive = get().activeProjectId === id;
     set((state) => {
       const remaining = state.projects.filter((p) => p.id !== id);
       return {
@@ -365,6 +376,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         activeProject: state.activeProject?.id === id ? null : state.activeProject,
       };
     });
+    if (wasActive) {
+      void useCanvasWorkspaceStore.getState().activateProjectWorkspace(null);
+    }
   },
 
   cloneProject: async (id: string) => {

@@ -20,6 +20,7 @@ import { useProjectStore } from '../../store/projectStore';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { useCanvasWorkspaceStore } from '../../store/canvasWorkspaceStore';
 import { isGlobalShortcutBlocked, matchesShortcut, shortcutLabel } from '../../services/shortcuts';
 import { CanvasSearchModal } from './CanvasSearchModal';
 import { HistoryGalleryModal } from './HistoryGalleryModal';
@@ -51,7 +52,8 @@ const CanvasHeaderComponent: React.FC = () => {
   const sidecarShortcut = useSettingsStore((state) => state.sidecarShortcut);
   const bindings = { shortcuts, sidecarShortcut };
   const [showSearchModal, setShowSearchModal] = useState(false);
-  const [showGalleryModal, setShowGalleryModal] = useState(false);
+  const showGalleryModal = useCanvasWorkspaceStore((s) => s.isGalleryOpen);
+  const setShowGalleryModal = useCanvasWorkspaceStore((s) => s.setGalleryOpen);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
@@ -162,7 +164,7 @@ const CanvasHeaderComponent: React.FC = () => {
         <div ref={primaryGroupRef} className="canvas-header__group flex w-max shrink-0 items-center gap-2 pointer-events-auto">
           {/* History Gallery Modal Toggle */}
           <button
-            onClick={() => setShowGalleryModal((open) => !open)}
+            onClick={() => setShowGalleryModal(!showGalleryModal)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--color-paper-2)] hover:bg-[var(--color-paper-3)] border border-[var(--color-rule)] text-[var(--color-ink)] transition-colors focus-visible:outline-2 focus-visible:outline-white"
             title={showGalleryModal ? '关闭历史图库侧栏' : '打开左侧历史图库侧栏'}
           >

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, Copy, Download, Images, Maximize2, PanelRight, Search, Star, Trash2, X } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useProjectStore } from '../../store/projectStore';
+import { useCanvasWorkspaceStore } from '../../store/canvasWorkspaceStore';
 import { db } from '../../db';
 import { ProjectData, ProjectMetadata } from '../../types';
 import { useToast } from '../common/Toast';
@@ -38,8 +39,10 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const addNode = useCanvasStore((state) => state.addNode);
   const deleteGalleryAssets = useCanvasStore((state) => state.deleteGalleryAssets);
   const { toast } = useToast();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const searchQuery = useCanvasWorkspaceStore((state) => state.gallerySearchQuery);
+  const setSearchQuery = useCanvasWorkspaceStore((state) => state.setGallerySearchQuery);
+  const onlyFavorites = useCanvasWorkspaceStore((state) => state.galleryOnlyFavorites);
+  const setOnlyFavorites = useCanvasWorkspaceStore((state) => state.setGalleryOnlyFavorites);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewItem, setPreviewItem] = useState<HistoryGalleryAsset | null>(null);
   const [previewZoom, setPreviewZoom] = useState(1);
@@ -55,12 +58,17 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
   const [outputImages, setOutputImages] = useState<GeneratedOutputImage[]>([]);
   const [galleryProjects, setGalleryProjects] = useState<ProjectMetadata[]>([]);
   const [galleryProjectData, setGalleryProjectData] = useState<ProjectData[]>([]);
-  const [galleryScope, setGalleryScope] = useState('current');
+  const galleryScope = useCanvasWorkspaceStore((state) => state.galleryScope);
+  const setGalleryScope = useCanvasWorkspaceStore((state) => state.setGalleryScope);
   const [isLoadingOutputs, setIsLoadingOutputs] = useState(false);
-  const [panelMode, setPanelMode] = useState<'docked' | 'floating'>('docked');
-  const [panelWidth, setPanelWidth] = useState(480);
-  const [panelHeight, setPanelHeight] = useState(680);
-  const [panelPosition, setPanelPosition] = useState({ x: 12, y: 64 });
+  const panelMode = useCanvasWorkspaceStore((state) => state.galleryMode);
+  const setPanelMode = useCanvasWorkspaceStore((state) => state.setGalleryMode);
+  const panelWidth = useCanvasWorkspaceStore((state) => state.galleryWidth);
+  const setPanelWidth = useCanvasWorkspaceStore((state) => state.setGalleryWidth);
+  const panelHeight = useCanvasWorkspaceStore((state) => state.galleryHeight);
+  const setPanelHeight = useCanvasWorkspaceStore((state) => state.setGalleryHeight);
+  const panelPosition = useCanvasWorkspaceStore((state) => state.galleryPosition);
+  const setPanelPosition = useCanvasWorkspaceStore((state) => state.setGalleryPosition);
   const [isDraggingPanel, setIsDraggingPanel] = useState(false);
   const [isResizingDocked, setIsResizingDocked] = useState(false);
   const [isResizingFloating, setIsResizingFloating] = useState(false);
@@ -86,6 +94,12 @@ export const HistoryGalleryModal: React.FC<HistoryGalleryModalProps> = ({ isOpen
       setIsLoadingOutputs(false);
     }
   }, []);
+
+  useEffect(() => {
+    setSelectedIds([]);
+    setPreviewItem(null);
+    setDeleteConfirmAssets(null);
+  }, [activeProject?.id]);
 
   useEffect(() => {
     if (isOpen) void refreshOutputImages();

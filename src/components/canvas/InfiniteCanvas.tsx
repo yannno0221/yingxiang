@@ -33,6 +33,7 @@ import { NativeBackendBridge } from '../../services/nativeBackendBridge';
 import { BATCH_IMAGE_DRAG_TYPE, HISTORY_GALLERY_DRAG_TYPE, parseBatchImageDragPayload, parseHistoryGalleryDragPayload } from '../../services/historyGallery';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { useCanvasWorkspaceStore } from '../../store/canvasWorkspaceStore';
 import { useToast } from '../common/Toast';
 import { DesktopAdapter } from '../../services/desktopAdapter';
 import { WebImageAssetService } from '../../services/webImageAssets';
@@ -255,6 +256,18 @@ const CanvasInner: React.FC = () => {
       const effectiveEdges = latestActive?.id === projectId ? (latestActive.edges || []) : (activeProject.edges || []);
       const effectiveViewport = latestActive?.id === projectId ? latestActive.viewport : activeProject.viewport;
       initCanvas(effectiveNodes, effectiveEdges, effectiveViewport, projectId);
+      const pendingSelection = useCanvasWorkspaceStore.getState().consumePendingSelection(projectId);
+      if (pendingSelection) {
+        const nodeIdSet = new Set(effectiveNodes.map((node) => node.id));
+        const validSelectedIds = pendingSelection.selectedNodeIds.filter((id) => nodeIdSet.has(id));
+        const validSelectedId =
+          pendingSelection.selectedNodeId && nodeIdSet.has(pendingSelection.selectedNodeId)
+            ? pendingSelection.selectedNodeId
+            : (validSelectedIds[0] || null);
+        if (validSelectedId || validSelectedIds.length > 0) {
+          useCanvasStore.setState({ selectedNodeId: validSelectedId, selectedNodeIds: validSelectedIds });
+        }
+      }
       if (effectiveNodes.some((node) => ImageCacheService.hasInlineImageData(node.data)) || activeProject.thumbnailUrl?.startsWith('data:image/')) {
         useCanvasStore.setState({ isSaving: false, saveStatusText: '图片仍未安全存储，已暂停工程同步' });
       }
@@ -1013,6 +1026,7 @@ const CanvasInner: React.FC = () => {
         nodes={nodes}
         onlyRenderVisibleElements
         edges={renderedEdges}
+        defaultViewport={activeProject?.viewport || { x: 0, y: 0, zoom: 1 }}
         connectionRadius={32}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}

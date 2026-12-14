@@ -4,7 +4,6 @@ import { BrandMark } from './BrandMark';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import { useProjectStore } from '../../store/projectStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { useAgentStore } from '../../store/agentStore';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useUpdateStore } from '../../store/updateStore';
 
@@ -48,7 +47,6 @@ export const AppWindowTopbar: React.FC = () => {
   }, [windowBridge]);
 
   const handleReturnDashboard = () => {
-    useAgentStore.getState().setSidecarOpen(false);
     closeProject();
   };
 

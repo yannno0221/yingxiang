@@ -6,10 +6,49 @@ import { MCPHostManager } from '../services/mcpHost';
 import { resolveAgentConfig, resolveModelRoute } from '../services/modelProviders';
 import { useSettingsStore } from './settingsStore';
 import { useCanvasStore } from './canvasStore';
+import { useProjectStore } from './projectStore';
 import {
   AgentPersonaService,
   PersonaBrainstormResult,
 } from '../services/agentPersonas';
+
+const LAST_SESSION_BY_PROJECT_KEY = 'yx_agent_last_session_by_project_v1';
+
+const loadLastSessionByProject = (): Record<string, string> => {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(LAST_SESSION_BY_PROJECT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const saveLastSessionByProject = (mapping: Record<string, string>) => {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(LAST_SESSION_BY_PROJECT_KEY, JSON.stringify(mapping));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
+
+const filterSessionsForProject = (allSessions: ChatSession[], projectId: string | null): ChatSession[] => {
+  return allSessions
+    .filter((session) => (projectId ? session.projectId === projectId : !session.projectId))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+};
+
+interface AgentWorkspaceViewConfig {
+  isSidecarOpen: boolean;
+  sidecarMode: 'docked' | 'floating';
+  sidecarWidth: number;
+  floatingPosition: { x: number; y: number };
+  floatingSize: { width: number; height: number };
+  activeSessionId: string | null;
+}
 
 interface AgentState {
   isSidecarOpen: boolean;
@@ -17,9 +56,13 @@ interface AgentState {
   sidecarMode: 'docked' | 'floating';
   floatingPosition: { x: number; y: number };
   floatingSize: { width: number; height: number };
+  scopedProjectId: string | null;
+  allSessions: ChatSession[];
   sessions: ChatSession[];
   activeSessionId: string | null;
   activeSession: ChatSession | null;
+  streamingSessionIds: Record<string, boolean>;
+  lastSessionIdByProject: Record<string, string>;
   isStreaming: boolean;
   isMcpModalOpen: boolean;
   mcpModalTab: 'assistant' | 'canvas';
@@ -45,7 +88,10 @@ interface AgentState {
   setPendingImage: (imgUrl: string | null) => void;
   setPendingTextReference: (ref: { title?: string; text: string } | null) => void;
 
-  loadSessions: () => Promise<void>;
+  loadSessions: (projectIdOverride?: string | null) => Promise<void>;
+  syncProjectSessions: (projectId: string | null, preferredSessionId?: string | null) => Promise<void>;
+  applyProjectWorkspace: (projectId: string | null, workspace: AgentWorkspaceViewConfig) => Promise<void>;
+  deleteSessionsForProject: (projectId: string) => Promise<void>;
   createSession: (title?: string) => Promise<string>;
   selectSession: (id: string) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
@@ -76,9 +122,13 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     y: 72,
   },
   floatingSize: { width: 420, height: 620 },
+  scopedProjectId: null,
+  allSessions: [],
   sessions: [],
   activeSessionId: null,
   activeSession: null,
+  streamingSessionIds: {},
+  lastSessionIdByProject: loadLastSessionByProject(),
   isStreaming: false,
   isMcpModalOpen: false,
   mcpModalTab: 'assistant',
@@ -110,95 +160,183 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   setPendingImage: (imgUrl) => set({ pendingImage: imgUrl, isSidecarOpen: true }),
   setPendingTextReference: (ref) => set({ pendingTextReference: ref, isSidecarOpen: true }),
 
-  loadSessions: async () => {
+  loadSessions: async (projectIdOverride) => {
     try {
-      let sessions = await db.chatSessions.toArray();
-      if (sessions.length === 0) {
-        const initialSession: ChatSession = {
-          id: `sess-${Date.now()}`,
-          title: '智能体 (Agent)',
-          messages: [
-            {
-              id: `msg-welcome`,
-              role: 'assistant',
-              content: `你好！我是纯粹智能体（Agent）。
-已就绪，随时为你提供严谨的逻辑推理、常识解答、代码编程、多模态图文分析以及视觉创意辅助。
-
-你可以直接向我提问任何问题，或将画布中的图片发送给我进行深度分析。`,
-              timestamp: Date.now(),
-            },
-          ],
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-        await db.chatSessions.add(initialSession);
-        sessions = [initialSession];
-      }
-
-      const sorted = sessions.sort((a, b) => b.updatedAt - a.updatedAt);
-      set({
-        sessions: sorted,
-        activeSessionId: sorted[0]?.id || null,
-        activeSession: sorted[0] || null,
+      const dbSessions = (await db.chatSessions.toArray()) || [];
+      const targetProjectId =
+        projectIdOverride !== undefined
+          ? projectIdOverride
+          : (useProjectStore.getState().activeProjectId ?? get().scopedProjectId ?? null);
+      const mergedById = new Map<string, ChatSession>();
+      dbSessions.forEach((session) => mergedById.set(session.id, session));
+      get().allSessions.forEach((session) => {
+        const existing = mergedById.get(session.id);
+        if (!existing || session.updatedAt >= existing.updatedAt) {
+          mergedById.set(session.id, session);
+        }
       });
+      const allSessions = [...mergedById.values()];
+      set({ allSessions });
+      await get().syncProjectSessions(targetProjectId);
     } catch (e) {
       console.error('Failed to load chat sessions:', e);
     }
   },
 
+  syncProjectSessions: async (projectId, preferredSessionId) => {
+    try {
+      const dbSessions = (await db.chatSessions.toArray()) || [];
+      const state = get();
+      const mergedById = new Map<string, ChatSession>();
+      dbSessions.forEach((session) => mergedById.set(session.id, session));
+      state.allSessions.forEach((session) => {
+        const existing = mergedById.get(session.id);
+        if (!existing || session.updatedAt >= existing.updatedAt) {
+          mergedById.set(session.id, session);
+        }
+      });
+      const allSessions = [...mergedById.values()];
+      const projectSessions = filterSessionsForProject(allSessions, projectId);
+      const rememberedId = preferredSessionId ?? (projectId ? state.lastSessionIdByProject[projectId] : null);
+      const targetSession =
+        (rememberedId ? projectSessions.find((session) => session.id === rememberedId) : undefined) ||
+        projectSessions[0] ||
+        null;
+
+      set({
+        scopedProjectId: projectId,
+        allSessions,
+        sessions: projectSessions,
+        activeSessionId: targetSession?.id || null,
+        activeSession: targetSession,
+        isStreaming: Boolean(targetSession && state.streamingSessionIds[targetSession.id]),
+      });
+    } catch (e) {
+      console.error('Failed to sync project chat sessions:', e);
+    }
+  },
+
+  applyProjectWorkspace: async (projectId, workspace) => {
+    set({
+      isSidecarOpen: projectId ? workspace.isSidecarOpen : false,
+      sidecarMode: workspace.sidecarMode,
+      sidecarWidth: workspace.sidecarWidth,
+      floatingPosition: { ...workspace.floatingPosition },
+      floatingSize: { ...workspace.floatingSize },
+      pendingImage: null,
+      pendingTextReference: null,
+    });
+    if (projectId) {
+      await get().syncProjectSessions(projectId, workspace.activeSessionId);
+    } else {
+      set({ scopedProjectId: null });
+    }
+  },
+
+  deleteSessionsForProject: async (projectId) => {
+    if (!projectId) return;
+    const state = get();
+    const toDelete = state.allSessions.filter((session) => session.projectId === projectId).map((session) => session.id);
+    if (toDelete.length) {
+      await Promise.all(toDelete.map((id) => db.chatSessions.delete(id).catch(() => {})));
+    }
+    const nextMap = { ...state.lastSessionIdByProject };
+    delete nextMap[projectId];
+    saveLastSessionByProject(nextMap);
+    const remainingAll = state.allSessions.filter((session) => session.projectId !== projectId);
+    const isCurrent = state.scopedProjectId === projectId;
+    set({
+      allSessions: remainingAll,
+      lastSessionIdByProject: nextMap,
+      ...(isCurrent ? { sessions: [], activeSessionId: null, activeSession: null } : {}),
+    });
+  },
+
   createSession: async (title = '新对话') => {
+    const projectId = useProjectStore.getState().activeProjectId ?? get().scopedProjectId ?? null;
     const newSession: ChatSession = {
       id: `sess-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      ...(projectId ? { projectId } : {}),
       title,
-      messages: [
-        {
-          id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          role: 'assistant',
-          content: '新会话已开启。请描述你的生图需求，或者发送画布图片让我解析。',
-          timestamp: Date.now(),
-        },
-      ],
+      messages: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
 
     await db.chatSessions.add(newSession);
-    set((state) => ({
-      sessions: [newSession, ...state.sessions],
-      activeSessionId: newSession.id,
-      activeSession: newSession,
-    }));
+    set((state) => {
+      const nextMap = projectId
+        ? { ...state.lastSessionIdByProject, [projectId]: newSession.id }
+        : state.lastSessionIdByProject;
+      if (projectId) saveLastSessionByProject(nextMap);
+      return {
+        scopedProjectId: projectId,
+        allSessions: [newSession, ...state.allSessions.filter((session) => session.id !== newSession.id)],
+        sessions: [newSession, ...state.sessions.filter((session) => session.id !== newSession.id)],
+        activeSessionId: newSession.id,
+        activeSession: newSession,
+        lastSessionIdByProject: nextMap,
+        isStreaming: false,
+      };
+    });
     return newSession.id;
   },
 
   selectSession: async (id) => {
-    const sess = await db.chatSessions.get(id);
+    const fromStore = get().allSessions.find((s) => s.id === id) || get().sessions.find((s) => s.id === id);
+    const sess = fromStore || (await db.chatSessions.get(id));
     if (sess) {
-      set({ activeSessionId: id, activeSession: sess });
+      const projectId = sess.projectId ?? get().scopedProjectId ?? useProjectStore.getState().activeProjectId ?? null;
+      set((state) => {
+        const nextMap = projectId
+          ? { ...state.lastSessionIdByProject, [projectId]: sess.id }
+          : state.lastSessionIdByProject;
+        if (projectId) saveLastSessionByProject(nextMap);
+        return {
+          activeSessionId: sess.id,
+          activeSession: sess,
+          lastSessionIdByProject: nextMap,
+          isStreaming: Boolean(state.streamingSessionIds[sess.id]),
+        };
+      });
     }
   },
 
   deleteSession: async (id) => {
     await db.chatSessions.delete(id);
-    const remaining = get().sessions.filter((session) => session.id !== id);
+    const state = get();
+    const remaining = state.sessions.filter((session) => session.id !== id);
+    const remainingAll = state.allSessions.filter((session) => session.id !== id);
     if (!remaining.length) {
-      set({ sessions: [], activeSessionId: null, activeSession: null });
+      set({ allSessions: remainingAll, sessions: [], activeSessionId: null, activeSession: null });
       await get().createSession();
       return;
     }
-    const activeStillExists = remaining.some((session) => session.id === get().activeSessionId);
-    const nextActive = activeStillExists ? get().activeSession : remaining[0];
+    const activeStillExists = remaining.some((session) => session.id === state.activeSessionId);
+    const nextActive = activeStillExists ? state.activeSession : remaining[0];
+    const projectId = state.scopedProjectId;
+    const nextMap = projectId && nextActive
+      ? { ...state.lastSessionIdByProject, [projectId]: nextActive.id }
+      : state.lastSessionIdByProject;
+    if (projectId && nextActive) saveLastSessionByProject(nextMap);
     set({
+      allSessions: remainingAll,
       sessions: remaining,
       activeSessionId: nextActive?.id || null,
       activeSession: nextActive || null,
+      lastSessionIdByProject: nextMap,
+      isStreaming: Boolean(nextActive && state.streamingSessionIds[nextActive.id]),
     });
   },
 
   sendMessage: async (content: string, skillId?: string) => {
+    if (!get().activeSession) {
+      await get().createSession('新对话');
+    }
     const state = get();
     const active = state.activeSession;
     if (!active) return;
+    const sessionProjectId = active.projectId ?? state.scopedProjectId ?? null;
 
     const userImg = state.pendingImage;
     const textRef = state.pendingTextReference;
@@ -216,17 +354,30 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     const updatedMessages = [...active.messages, userMsg];
     const updatedSession: ChatSession = {
       ...active,
+      ...(sessionProjectId ? { projectId: sessionProjectId } : {}),
       messages: updatedMessages,
       updatedAt: Date.now(),
-      title: active.messages.length <= 1 ? composedContent.slice(0, 16) || '新灵感对话' : active.title,
+      title: active.messages.length === 0 ? composedContent.slice(0, 16) || '新灵感对话' : active.title,
     };
 
-    set({
-      activeSession: updatedSession,
-      pendingImage: null,
-      pendingTextReference: null,
-      isStreaming: true,
-      sessions: state.sessions.map((s) => (s.id === active.id ? updatedSession : s)),
+    set((prev) => {
+      const nextStreamingIds = { ...prev.streamingSessionIds, [active.id]: true };
+      const nextMap = sessionProjectId
+        ? { ...prev.lastSessionIdByProject, [sessionProjectId]: active.id }
+        : prev.lastSessionIdByProject;
+      if (sessionProjectId) saveLastSessionByProject(nextMap);
+      return {
+        activeSession: prev.activeSessionId === active.id ? updatedSession : prev.activeSession,
+        pendingImage: null,
+        pendingTextReference: null,
+        streamingSessionIds: nextStreamingIds,
+        lastSessionIdByProject: nextMap,
+        isStreaming: true,
+        allSessions: prev.allSessions.some((s) => s.id === active.id)
+          ? prev.allSessions.map((s) => (s.id === active.id ? updatedSession : s))
+          : [updatedSession, ...prev.allSessions],
+        sessions: prev.sessions.map((s) => (s.id === active.id ? updatedSession : s)),
+      };
     });
 
     await db.chatSessions.put(updatedSession);
@@ -282,10 +433,21 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       };
 
       const latestState = get();
+      const nextStreamingIds = { ...latestState.streamingSessionIds };
+      delete nextStreamingIds[active.id];
+      const targetStillInView =
+        latestState.scopedProjectId === (finalSession.projectId ?? null) ||
+        latestState.sessions.some((s) => s.id === active.id);
       set({
         activeSession: latestState.activeSessionId === active.id ? finalSession : latestState.activeSession,
-        isStreaming: false,
-        sessions: latestState.sessions.map((session) => (session.id === active.id ? finalSession : session)),
+        streamingSessionIds: nextStreamingIds,
+        isStreaming: Boolean(latestState.activeSessionId && nextStreamingIds[latestState.activeSessionId]),
+        allSessions: latestState.allSessions.some((s) => s.id === active.id)
+          ? latestState.allSessions.map((session) => (session.id === active.id ? finalSession : session))
+          : [finalSession, ...latestState.allSessions],
+        sessions: targetStillInView
+          ? latestState.sessions.map((session) => (session.id === active.id ? finalSession : session))
+          : latestState.sessions,
       });
 
       await db.chatSessions.put(finalSession);
@@ -311,10 +473,21 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       };
 
       const latestState = get();
+      const nextStreamingIds = { ...latestState.streamingSessionIds };
+      delete nextStreamingIds[active.id];
+      const targetStillInView =
+        latestState.scopedProjectId === (errorSession.projectId ?? null) ||
+        latestState.sessions.some((s) => s.id === active.id);
       set({
         activeSession: latestState.activeSessionId === active.id ? errorSession : latestState.activeSession,
-        isStreaming: false,
-        sessions: latestState.sessions.map((session) => (session.id === active.id ? errorSession : session)),
+        streamingSessionIds: nextStreamingIds,
+        isStreaming: Boolean(latestState.activeSessionId && nextStreamingIds[latestState.activeSessionId]),
+        allSessions: latestState.allSessions.some((s) => s.id === active.id)
+          ? latestState.allSessions.map((session) => (session.id === active.id ? errorSession : session))
+          : [errorSession, ...latestState.allSessions],
+        sessions: targetStillInView
+          ? latestState.sessions.map((session) => (session.id === active.id ? errorSession : session))
+          : latestState.sessions,
       });
 
       await db.chatSessions.put(errorSession);

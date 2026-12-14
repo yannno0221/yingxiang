@@ -47,9 +47,11 @@ describe('terminal-canvas redesign fidelity', () => {
 
   it('preserves the right-docked history gallery and splash experience', () => {
     const gallery = fs.readFileSync('src/components/canvas/HistoryGalleryModal.tsx', 'utf8');
+    const workspaceStore = fs.readFileSync('src/store/canvasWorkspaceStore.ts', 'utf8');
     const css = fs.readFileSync('src/index.css', 'utf8');
     const splash = fs.readFileSync('src/components/common/SplashScreen.tsx', 'utf8');
-    expect(gallery).toContain("useState<'docked' | 'floating'>('docked')");
+    expect(workspaceStore).toContain("galleryMode: 'docked'");
+    expect(gallery).toContain('useCanvasWorkspaceStore');
     expect(gallery).toContain('data-mode={panelMode}');
     expect(css).toContain('backdrop-filter: blur(26px)');
     expect(splash).toContain('SPLASH_TOTAL_MS');

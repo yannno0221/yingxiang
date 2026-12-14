@@ -16,6 +16,7 @@ import { useProjectStore } from './store/projectStore';
 import { useSettingsStore } from './store/settingsStore';
 import { useAgentStore } from './store/agentStore';
 import { useUpdateStore } from './store/updateStore';
+import { useCanvasWorkspaceStore } from './store/canvasWorkspaceStore';
 import { flushActiveCanvasSave } from './store/generationRegistry';
 import { applyThemeMode } from './services/themeMode';
 import { DesktopAdapter } from './services/desktopAdapter';
@@ -50,6 +51,10 @@ export const AppContent: React.FC = () => {
 
   useEffect(() => {
     const handleBeforeUnload = () => {
+      const currentProjectId = useProjectStore.getState().activeProjectId;
+      if (currentProjectId) {
+        useCanvasWorkspaceStore.getState().captureProjectWorkspace(currentProjectId);
+      }
       void flushActiveCanvasSave();
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -106,7 +111,7 @@ export const AppContent: React.FC = () => {
 
       {/* Main Viewport: Dashboard vs Infinite Canvas (offset beneath the 48px window topbar) */}
       <div className="relative z-10 w-full h-full pt-[48px] flex overflow-hidden">
-        {activeProjectId ? <InfiniteCanvas /> : <ProjectDashboard />}
+        {activeProjectId ? <InfiniteCanvas key={activeProjectId} /> : <ProjectDashboard />}
       </div>
 
       {/* Subtle Bottom-Left Version Watermark */}

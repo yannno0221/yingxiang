@@ -236,6 +236,7 @@ export interface CanvasState {
 let saveDebounceTimer: any = null;
 let pendingSaveProjectId: string | null = null;
 let viewportSaveDebounceTimer: any = null;
+let pendingViewportSave: { projectId: string; viewport: Viewport } | null = null;
 let historyPast: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 let historyFuture: Array<{ nodes: Node<any>[]; edges: Edge[] }> = [];
 
@@ -1140,16 +1141,29 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     set({ viewport: vp });
     const projectId = useProjectStore.getState().activeProject?.id;
     if (!projectId) return;
+    // Keep activeProject / projects metadata viewport immediately up-to-date in memory
+    useProjectStore.setState((state) => ({
+      activeProject:
+        state.activeProject?.id === projectId
+          ? { ...state.activeProject, viewport: vp }
+          : state.activeProject,
+      projects: state.projects.map((project) =>
+        project.id === projectId ? { ...project, viewport: vp } : project,
+      ),
+    }));
     if (viewportSaveDebounceTimer) clearTimeout(viewportSaveDebounceTimer);
+    pendingViewportSave = { projectId, viewport: vp };
     viewportSaveDebounceTimer = setTimeout(async () => {
       viewportSaveDebounceTimer = null;
-      if (useProjectStore.getState().activeProject?.id !== projectId) return;
+      const pending = pendingViewportSave;
+      pendingViewportSave = null;
+      if (!pending || useProjectStore.getState().activeProject?.id !== pending.projectId) return;
       const updatedAt = Date.now();
       try {
-        await db.projects.update(projectId, { viewport: vp, updatedAt });
-        if (db.projectCards) await db.projectCards.update(projectId, { viewport: vp, updatedAt });
+        await db.projects.update(pending.projectId, { viewport: pending.viewport, updatedAt });
+        if (db.projectCards) await db.projectCards.update(pending.projectId, { viewport: pending.viewport, updatedAt });
         if (DesktopAdapter.isDesktop) {
-          void NativeBackendBridge.updateSqliteViewport(projectId, vp, updatedAt);
+          void NativeBackendBridge.updateSqliteViewport(pending.projectId, pending.viewport, updatedAt);
         }
       } catch (error) {
         console.warn('Viewport save failed:', error);
@@ -3671,6 +3685,29 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   flushAutoSave: async (expectedProjectId) => {
+    if (viewportSaveDebounceTimer || pendingViewportSave) {
+      if (viewportSaveDebounceTimer) {
+        clearTimeout(viewportSaveDebounceTimer);
+        viewportSaveDebounceTimer = null;
+      }
+      const pendingVp = pendingViewportSave;
+      pendingViewportSave = null;
+      if (pendingVp && (expectedProjectId === undefined || expectedProjectId === pendingVp.projectId)) {
+        const updatedAt = Date.now();
+        try {
+          await db.projects.update(pendingVp.projectId, { viewport: pendingVp.viewport, updatedAt });
+          if (db.projectCards) {
+            await db.projectCards.update(pendingVp.projectId, { viewport: pendingVp.viewport, updatedAt });
+          }
+          if (DesktopAdapter.isDesktop) {
+            void NativeBackendBridge.updateSqliteViewport(pendingVp.projectId, pendingVp.viewport, updatedAt);
+          }
+        } catch (error) {
+          console.warn('Viewport flush save failed:', error);
+        }
+      }
+    }
+
     if (!saveDebounceTimer) return;
     clearTimeout(saveDebounceTimer);
     saveDebounceTimer = null;

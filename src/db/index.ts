@@ -58,6 +58,9 @@ export class WorkbenchDatabase extends Dexie {
     this.version(7).stores({
       imageAssetRefs: 'id, assetId',
     });
+    this.version(8).stores({
+      chatSessions: 'id, projectId, title, updatedAt',
+    });
   }
 }
 

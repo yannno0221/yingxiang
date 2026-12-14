@@ -8,6 +8,7 @@ import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { WebImageAssetService } from '../services/webImageAssets';
 import { useCanvasStore } from '../store/canvasStore';
 import { useProjectStore } from '../store/projectStore';
+import { useCanvasWorkspaceStore } from '../store/canvasWorkspaceStore';
 import { db } from '../db';
 import fs from 'node:fs';
 import { Blob as NodeBlob } from 'node:buffer';
@@ -39,6 +40,7 @@ describe('History gallery drawer', () => {
     vi.spyOn(NativeBackendBridge, 'getHistoryImages').mockResolvedValue([]);
     useCanvasStore.getState().initCanvas([], [], { x: 0, y: 0, zoom: 1 });
     useCanvasStore.setState({ nodes: [imageNode as any], edges: [] });
+    useCanvasWorkspaceStore.getState().resetWorkspaceState();
     useProjectStore.setState({ activeProjectId: 'current', activeProject: { id: 'current', name: 'Current canvas', nodes: [imageNode], edges: [], createdAt: 1, updatedAt: 2, viewport: { x: 0, y: 0, zoom: 1 } } as any, projects: [] });
   });
 

@@ -276,6 +276,7 @@ export interface ChatMessage {
 
 export interface ChatSession {
   id: string;
+  projectId?: string;
   title: string;
   messages: ChatMessage[];
   createdAt: number;
