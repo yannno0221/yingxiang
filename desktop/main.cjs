@@ -113,8 +113,11 @@ if (!app.requestSingleInstanceLock()) {
     if (requestId) activeNetFetchControllers.set(requestId, controller);
     const timeoutMs = Number(payload?.timeoutMs) > 0 ? Number(payload.timeoutMs) : 180000;
     const timer = setTimeout(() => controller.abort(new Error('Upstream timed out')), timeoutMs);
+    const useIsolatedUpdaterSession = payload?.cache === 'no-store' && payload?.credentials === 'omit';
+    const getUpdaterSession = () => session.fromPartition('yingxiang-updater', { cache: false });
+    const targetNet = useIsolatedUpdaterSession ? getUpdaterSession() : net;
     try {
-      const fetchRequest = () => net.fetch(parsedUrl.toString(), {
+      const fetchRequest = () => targetNet.fetch(parsedUrl.toString(), {
         method,
         headers: reqHeaders,
         body: bodyBytes,
@@ -123,7 +126,7 @@ if (!app.requestSingleInstanceLock()) {
         ...(payload?.credentials === 'omit' ? { credentials: 'omit' } : {}),
       });
       const response = await fetchWithFreshConnectionOnRevocation(fetchRequest, {
-        closeAllConnections: () => session.defaultSession.closeAllConnections(),
+        closeAllConnections: () => (useIsolatedUpdaterSession ? getUpdaterSession() : session.defaultSession).closeAllConnections(),
         canReset: () => activeNetFetchControllers.size <= (requestId ? 1 : 0),
       });
       const responseHeaders = [];
@@ -267,10 +270,11 @@ if (!app.requestSingleInstanceLock()) {
         mainWindow.webContents.send('update:download-progress', progress);
       }
     };
+    const updaterSession = session.fromPartition('yingxiang-updater', { cache: false });
     try {
       downloaded = await downloadVerifiedInstaller(payload, {
         temporaryRoot: app.getPath('temp'),
-        fetcher: (url, init) => net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }),
+        fetcher: (url, init) => updaterSession.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }),
         onProgress: sendDownloadProgress,
       });
       sendDownloadProgress({

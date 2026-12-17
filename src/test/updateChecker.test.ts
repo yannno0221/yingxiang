@@ -97,6 +97,8 @@ describe('Update feed checker', () => {
       });
     const recovered = await checkForUpdates('1.8.4', DEFAULT_UPDATE_MANIFEST_URL, recoveredFetcher as unknown as typeof fetch);
     expect(recoveredFetcher).toHaveBeenCalledTimes(2);
+    expect(recoveredFetcher.mock.calls[0][0]).toBe(DEFAULT_UPDATE_MANIFEST_URL);
+    expect(String(recoveredFetcher.mock.calls[1][0])).toMatch(/\?_t=\d+$/);
     expect(recovered).toMatchObject({ status: 'available', latestVersion: '1.8.5' });
 
     const failingFetcher = vi.fn().mockResolvedValue({
@@ -118,8 +120,23 @@ describe('Update feed checker', () => {
       expect(silentResult).toBeNull();
       expect(useUpdateStore.getState().errorMessage).toBe('');
 
+      useUpdateStore.setState({
+        errorMessage: '',
+        checkResult: {
+          status: 'current',
+          currentVersion: '1.8.5',
+          latestVersion: '1.8.5',
+          manifest: {
+            version: '1.8.5',
+            downloadUrl: 'https://github.com/yannno0221/yingxiang/releases/latest/download/Yingxiang-1.8.5-x64-Setup.exe',
+            sha256: 'c'.repeat(64),
+          },
+        },
+        isChecking: false,
+      });
       const manualResult = await useUpdateStore.getState().checkUpdates({ silent: false });
       expect(manualResult).toBeNull();
+      expect(useUpdateStore.getState().checkResult).toBeNull();
       expect(useUpdateStore.getState().errorMessage).toContain('Network offline');
     } finally {
       if (prevDesktopNetFetch === undefined) delete (window as any).desktopNetFetch;

@@ -65,7 +65,10 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       return result;
     } catch (error) {
       if (!silent) {
-        set({ errorMessage: error instanceof Error ? error.message : String(error) });
+        set({
+          checkResult: null,
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
       }
       return null;
     } finally {

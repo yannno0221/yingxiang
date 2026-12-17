@@ -1296,3 +1296,9 @@ d:\image agent\
 - **思考过程兼容性加固**（`src/services/agentThinking.ts`、`src/services/api.ts`）：扩展 `<thinking>`/`<reasoning>` 标签、OpenAI 数组内容块（`thinking`/`reasoning`/`thought: true`）、单换行 SSE 及缺省 `text/event-stream` 响应头的流式兼容。
 - **画布 MCP 标题单行排布**（`src/components/settings/CanvasMcpPanel.tsx`）：将刷新与开关移至顶部元信息行，确保白色大标题「画布 MCP 服务：填一个地址，外部 Agent 多出 25 个全权工具」单行完整显示。
 - **版本升级**：升至 `1.9.0`。
+
+### 2026-12-17 更新记录：v1.9.1（应用内自动更新会话隔离、重试防缓存与状态清理）
+
+- **隔离更新网络会话**（`desktop/main.cjs`）：为 `cache: 'no-store'` + `credentials: 'omit'` 的更新清单拉取及安装包下载启用独立无缓存内存分区 `session.fromPartition('yingxiang-updater', { cache: false })`，彻底与 `defaultSession` 的本地磁盘缓存与 Cookie/重定向历史隔离，避免 GitHub Releases -> Azure Blob SAS 重定向过程中残留上下文引发 `HTTP 400`。
+- **重试防缓存与错误状态清理**（`src/services/updateChecker.ts`、`src/store/updateStore.ts`）：在 `HTTP 400` / `>=500` 重试时自动附加 `_t=<timestamp>` 绕过中间代理或 CDN 缓存；手动检查更新失败时同步清空陈旧的 `checkResult`，防止「检查更新失败：HTTP 400」与过期的「当前已是最新版本」提示并存。
+- **验证与版本升级**：补充 `src/test/updateChecker.test.ts` 对重试 `_t` 参数及失败清空 `checkResult` 的断言，版本升至 `1.9.1`。

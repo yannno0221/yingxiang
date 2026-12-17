@@ -106,16 +106,22 @@ export async function checkForUpdates(
   catch { throw new Error('更新清单地址不是有效 URL。'); }
   if (parsedUrl.protocol !== 'https:') throw new Error('更新清单必须使用 HTTPS。');
 
-  const doFetch = () => fetcher(parsedUrl.toString(), {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
-    credentials: 'omit',
-    signal: AbortSignal.timeout(12_000),
-  });
-  let response = await doFetch();
+  const doFetch = (cacheBust = false) => {
+    const targetUrl = new URL(parsedUrl.toString());
+    if (cacheBust) {
+      targetUrl.searchParams.set('_t', String(Date.now()));
+    }
+    return fetcher(targetUrl.toString(), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(12_000),
+    });
+  };
+  let response = await doFetch(false);
   if (!response.ok && (response.status === 400 || response.status >= 500)) {
-    response = await doFetch();
+    response = await doFetch(true);
   }
   if (!response.ok) {
     if (response.status === 404) {
