@@ -1311,3 +1311,11 @@ d:\image agent\
   - 打开系统设置弹窗后，左侧【版本与更新】导航按钮右上角显示绿色提醒圆点（`updates-tab-dot`）；
   - 切入版本与更新面板后，【检查更新】按钮右上角显示绿色提醒圆点（`check-updates-dot`），与下方更新卡片共同引导用户完成更新检查与安装；确认已为最新或清空状态后自动隐藏。
 - **测试与版本升级**：在 `src/test/settingsSystemPanel.test.tsx` 补充三级绿点显隐全流程断言，版本升至 `1.9.2`。
+
+### 2026-12-17 更新记录：v1.9.3（应用内更新下载切换 HTTP/1.1 通道，根治 `ERR_HTTP2_PROTOCOL_ERROR`）
+
+- **Node.js HTTP/1.1 代理感知下载器**（`desktop/network-recovery.cjs`、`desktop/main.cjs`）：
+  - 新增 `createHttp11Fetcher` 与 `parseProxyDirectives`，通过 `updaterSession.resolveProxy` 解析系统代理（支持 `PROXY` / `HTTPS` / `DIRECT`，自动通过 `HTTP CONNECT` 隧道与 `ALPNProtocols: ['http/1.1']` 强制走 HTTP/1.1 并遵循最多 10 跳 HTTPS 重定向与 `gzip`/`deflate`/`br` 解压）。
+  - 修复 `update:download-and-install` 在 Chromium 默认 HTTP/2 流下遇到代理触发 `net::ERR_HTTP2_PROTOCOL_ERROR` 或流卡顿的问题；当检测到 `SOCKS5` 等非 HTTP 代理时无缝回退 `updaterSession.fetch`。
+  - 在 `net:fetch` 遇到 `ERR_HTTP2_PROTOCOL_ERROR`（HTTPS `GET`/`HEAD`）时自动降级为 `createHttp11Fetcher` 重试。
+- **验证与版本升级**：补充 `src/test/desktopNetworkRecovery.test.ts` 对代理指令解析与错误拦截的断言；通过 Electron 实测拉取 GitHub `v1.9.2` 清单并完整下载校验 125,246,727 字节安装包通过 SHA-256；版本升至 `1.9.3`。

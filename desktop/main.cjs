@@ -4,7 +4,12 @@ const { app, BrowserWindow, Menu, shell, dialog, ipcMain, net, powerMonitor, ses
 const { registerSkillPicker } = require('./skill-picker.cjs');
 const { createBackendServer } = require('./backend.cjs');
 const { PRODUCT_NAME, resolveUserDataDirectory } = require('./identity.cjs');
-const { fetchWithFreshConnectionOnRevocation, installIdleNetworkRecovery } = require('./network-recovery.cjs');
+const {
+  HTTP2_PROTOCOL_ERROR,
+  createHttp11Fetcher,
+  fetchWithFreshConnectionOnRevocation,
+  installIdleNetworkRecovery,
+} = require('./network-recovery.cjs');
 const { downloadVerifiedInstaller } = require('./update-installer.cjs');
 const DESKTOP_PORT = Number(process.env.AI_CANVAS_DESKTOP_PORT || 17351);
 const isSmokeTest = app.commandLine.hasSwitch('smoke-test');
@@ -115,6 +120,7 @@ if (!app.requestSingleInstanceLock()) {
     const timer = setTimeout(() => controller.abort(new Error('Upstream timed out')), timeoutMs);
     const useIsolatedUpdaterSession = payload?.cache === 'no-store' && payload?.credentials === 'omit';
     const getUpdaterSession = () => session.fromPartition('yingxiang-updater', { cache: false });
+    const activeSession = useIsolatedUpdaterSession ? getUpdaterSession() : session.defaultSession;
     const targetNet = useIsolatedUpdaterSession ? getUpdaterSession() : net;
     try {
       const fetchRequest = () => targetNet.fetch(parsedUrl.toString(), {
@@ -125,10 +131,28 @@ if (!app.requestSingleInstanceLock()) {
         ...(payload?.cache === 'no-store' ? { cache: 'no-store' } : {}),
         ...(payload?.credentials === 'omit' ? { credentials: 'omit' } : {}),
       });
-      const response = await fetchWithFreshConnectionOnRevocation(fetchRequest, {
-        closeAllConnections: () => (useIsolatedUpdaterSession ? getUpdaterSession() : session.defaultSession).closeAllConnections(),
-        canReset: () => activeNetFetchControllers.size <= (requestId ? 1 : 0),
-      });
+      let response;
+      try {
+        response = await fetchWithFreshConnectionOnRevocation(fetchRequest, {
+          closeAllConnections: () => activeSession.closeAllConnections(),
+          canReset: () => activeNetFetchControllers.size <= (requestId ? 1 : 0),
+        });
+      } catch (err) {
+        const message = String(err?.message || err || '');
+        const canHttp11Fallback =
+          parsedUrl.protocol === 'https:' &&
+          (method === 'GET' || method === 'HEAD') &&
+          HTTP2_PROTOCOL_ERROR.test(message);
+        if (!canHttp11Fallback) throw err;
+        const http11Fetch = createHttp11Fetcher({
+          resolveProxy: (targetUrl) => activeSession.resolveProxy(targetUrl),
+        });
+        response = await http11Fetch(parsedUrl.toString(), {
+          method,
+          headers: reqHeaders,
+          signal: controller.signal,
+        });
+      }
       const responseHeaders = [];
       response.headers.forEach((value, key) => {
         if (!['content-encoding', 'content-length', 'transfer-encoding', 'connection'].includes(key.toLowerCase())) {
@@ -271,10 +295,23 @@ if (!app.requestSingleInstanceLock()) {
       }
     };
     const updaterSession = session.fromPartition('yingxiang-updater', { cache: false });
+    const http11Fetcher = createHttp11Fetcher({
+      resolveProxy: (targetUrl) => updaterSession.resolveProxy(targetUrl),
+    });
+    const installerFetcher = async (url, init) => {
+      try {
+        return await http11Fetcher(url, init);
+      } catch (err) {
+        if (err && err.code === 'UNSUPPORTED_PROXY') {
+          return updaterSession.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' });
+        }
+        throw err;
+      }
+    };
     try {
       downloaded = await downloadVerifiedInstaller(payload, {
         temporaryRoot: app.getPath('temp'),
-        fetcher: (url, init) => updaterSession.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }),
+        fetcher: installerFetcher,
         onProgress: sendDownloadProgress,
       });
       sendDownloadProgress({
