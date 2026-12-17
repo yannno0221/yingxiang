@@ -1302,3 +1302,4 @@ d:\image agent\
 - **隔离更新网络会话**（`desktop/main.cjs`）：为 `cache: 'no-store'` + `credentials: 'omit'` 的更新清单拉取及安装包下载启用独立无缓存内存分区 `session.fromPartition('yingxiang-updater', { cache: false })`，彻底与 `defaultSession` 的本地磁盘缓存与 Cookie/重定向历史隔离，避免 GitHub Releases -> Azure Blob SAS 重定向过程中残留上下文引发 `HTTP 400`。
 - **重试防缓存与错误状态清理**（`src/services/updateChecker.ts`、`src/store/updateStore.ts`）：在 `HTTP 400` / `>=500` 重试时自动附加 `_t=<timestamp>` 绕过中间代理或 CDN 缓存；手动检查更新失败时同步清空陈旧的 `checkResult`，防止「检查更新失败：HTTP 400」与过期的「当前已是最新版本」提示并存。
 - **验证与版本升级**：补充 `src/test/updateChecker.test.ts` 对重试 `_t` 参数及失败清空 `checkResult` 的断言，版本升至 `1.9.1`。
+- **GitHub Releases 仅保留最新版**（`.github/workflows/release.yml`）：清理仓库中残留的 `v1.8.3`、`v1.8.4`、`v1.8.5`、`v1.9.0` Releases 与标签（仅保留 `v1.9.1`），并在发布工作流末尾新增自动裁剪步骤，后续发版成功后自动删除旧版 Release 与 `v*` 标签。

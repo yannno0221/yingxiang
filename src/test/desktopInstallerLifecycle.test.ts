@@ -60,4 +60,11 @@ describe('desktop installer lifecycle safeguards', () => {
     const installDirectory = path.join(os.tmpdir(), 'AI Canvas QA', 'install');
     expect(buildInstallerArguments(installDirectory)).toEqual(['/S', `/D=${installDirectory}`]);
   });
+
+  it('prunes older GitHub releases and version tags after publishing the latest release', () => {
+    const workflow = fs.readFileSync(path.resolve(process.cwd(), '.github/workflows/release.yml'), 'utf8');
+    expect(workflow).toContain('Prune older GitHub releases and version tags');
+    expect(workflow).toContain('$rel.tag_name -ne $env:CURRENT_TAG');
+    expect(workflow).toContain('/git/refs/tags/$encodedTag');
+  });
 });

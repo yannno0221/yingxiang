@@ -53,3 +53,33 @@ jobs:
             dist-release/Yingxiang-*-x64-Setup.exe
             dist-release/latest.json
           generate_release_notes: true
+
+      - name: Prune older GitHub releases and version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CURRENT_TAG: ${{ github.ref_name }}
+        run: |
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "User-Agent" = "yingxiang-release-prune"
+          }
+          $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases?per_page=100" -Headers $headers
+          foreach ($rel in $releases) {
+            if ($rel.tag_name -ne $env:CURRENT_TAG) {
+              Write-Host "Deleting older release $($rel.tag_name) (id=$($rel.id))..."
+              Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/$($rel.id)" -Headers $headers | Out-Null
+            }
+          }
+          $tags = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/v" -Headers $headers
+          foreach ($refObj in $tags) {
+            $tagName = $refObj.ref -replace '^refs/tags/', ''
+            if ($tagName -ne $env:CURRENT_TAG) {
+              Write-Host "Deleting older tag $tagName..."
+              $encodedTag = [System.Uri]::EscapeDataString($tagName)
+              Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/git/refs/tags/$encodedTag" -Headers $headers | Out-Null
+            }
+          }
