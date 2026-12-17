@@ -24,9 +24,14 @@ import { CanvasMcpBridgeClient } from './services/canvasMcpBridge';
 import { WallpaperField } from './components/common/WallpaperField';
 import { SplashScreen } from './components/common/SplashScreen';
 import { AppWindowTopbar } from './components/common/AppWindowTopbar';
+import { UpdateAnnouncementModal } from './components/common/UpdateAnnouncementModal';
 import { APP_VERSION } from './services/appVersion';
 
-export const AppContent: React.FC = () => {
+interface AppContentProps {
+  splashDone?: boolean;
+}
+
+export const AppContent: React.FC<AppContentProps> = ({ splashDone = true }) => {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const wallpaperUrl = useSettingsStore((s) => s.wallpaperUrl);
   const wallpaperType = useSettingsStore((s) => s.wallpaperType);
@@ -134,6 +139,9 @@ export const AppContent: React.FC = () => {
 
       {/* Settings & Theming Modal */}
       <SettingsModal />
+
+      {/* Post-update Announcement Modal */}
+      <UpdateAnnouncementModal ready={splashDone} />
     </div>
     </Suspense>
   );
@@ -143,7 +151,7 @@ export const App: React.FC = () => {
   const [splashDone, setSplashDone] = useState(false);
   return (
     <ToastProvider>
-      <AppContent />
+      <AppContent splashDone={splashDone} />
       {!splashDone && <SplashScreen onComplete={() => setSplashDone(true)} />}
     </ToastProvider>
   );

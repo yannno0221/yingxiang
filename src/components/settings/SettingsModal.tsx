@@ -22,6 +22,8 @@ import {
   Cloud,
   Terminal,
   DownloadCloud,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useCanvasStore } from '../../store/canvasStore';
@@ -42,6 +44,10 @@ import {
   GITHUB_RELEASES_PAGE_URL,
 } from '../../services/updateChecker';
 import { APP_VERSION } from '../../services/appVersion';
+import {
+  getAllReleaseAnnouncements,
+  getReleaseAnnouncement,
+} from '../../services/releaseAnnouncements';
 
 const formatStorageSize = (bytes: number): string => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -74,6 +80,7 @@ export const SettingsModal: React.FC = () => {
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [isReclaiming, setIsReclaiming] = useState(false);
   const [isChoosingOutputDirectory, setIsChoosingOutputDirectory] = useState(false);
+  const [showReleaseHistory, setShowReleaseHistory] = useState(false);
   const [wallpaperCropSource, setWallpaperCropSource] = useState<string | null>(null);
   const [dialogOffset, setDialogOffset] = useState({ x: 0, y: 0 });
   const [isDraggingDialog, setIsDraggingDialog] = useState(false);
@@ -452,6 +459,94 @@ export const SettingsModal: React.FC = () => {
                     </div>
                   )}
                 </div>
+
+                {(() => {
+                  const currentAnnouncement = getReleaseAnnouncement(APP_VERSION);
+                  const historyAnnouncements = getAllReleaseAnnouncements().filter(
+                    (entry) => entry.version !== currentAnnouncement.version
+                  );
+                  return (
+                    <div
+                      data-testid="settings-update-announcement"
+                      className="rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-5 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-semibold text-[var(--color-ink)]">更新公告</h3>
+                          <span className="rounded border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--color-ink-2)]">
+                            v{currentAnnouncement.version}
+                          </span>
+                        </div>
+                        {currentAnnouncement.date && (
+                          <span className="font-mono text-[11px] text-[var(--color-muted)]">{currentAnnouncement.date}</span>
+                        )}
+                      </div>
+
+                      <p className="text-xs font-medium text-[var(--color-ink)]">{currentAnnouncement.title}</p>
+
+                      <ul className="space-y-1.5 text-xs leading-relaxed text-[var(--color-ink-2)]">
+                        {currentAnnouncement.highlights.map((item, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-ink-2)]" aria-hidden="true" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      {historyAnnouncements.length > 0 && (
+                        <div className="border-t border-[var(--color-rule)] pt-3">
+                          <button
+                            type="button"
+                            data-testid="toggle-release-history"
+                            onClick={() => setShowReleaseHistory((prev) => !prev)}
+                            className="inline-flex items-center gap-1 text-[11px] text-[var(--color-muted)] transition-colors hover:text-[var(--color-ink)]"
+                          >
+                            {showReleaseHistory ? (
+                              <>
+                                <ChevronUp className="h-3.5 w-3.5" />
+                                <span>收起往期更新</span>
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="h-3.5 w-3.5" />
+                                <span>查看往期更新（{historyAnnouncements.length}）</span>
+                              </>
+                            )}
+                          </button>
+
+                          {showReleaseHistory && (
+                            <div className="mt-3 space-y-3">
+                              {historyAnnouncements.map((entry) => (
+                                <div
+                                  key={entry.version}
+                                  className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)]/60 p-3 space-y-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-mono text-[11px] font-medium text-[var(--color-ink)]">v{entry.version}</span>
+                                      <span className="text-[11px] font-medium text-[var(--color-ink-2)]">{entry.title}</span>
+                                    </div>
+                                    {entry.date && (
+                                      <span className="font-mono text-[10px] text-[var(--color-muted)]">{entry.date}</span>
+                                    )}
+                                  </div>
+                                  <ul className="space-y-1 text-[11px] leading-relaxed text-[var(--color-muted)]">
+                                    {entry.highlights.map((item, idx) => (
+                                      <li key={idx} className="flex items-start gap-2">
+                                        <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[var(--color-muted)]" aria-hidden="true" />
+                                        <span>{item}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
               </section>
             )}

@@ -1319,3 +1319,10 @@ d:\image agent\
   - 修复 `update:download-and-install` 在 Chromium 默认 HTTP/2 流下遇到代理触发 `net::ERR_HTTP2_PROTOCOL_ERROR` 或流卡顿的问题；当检测到 `SOCKS5` 等非 HTTP 代理时无缝回退 `updaterSession.fetch`。
   - 在 `net:fetch` 遇到 `ERR_HTTP2_PROTOCOL_ERROR`（HTTPS `GET`/`HEAD`）时自动降级为 `createHttp11Fetcher` 重试。
 - **验证与版本升级**：补充 `src/test/desktopNetworkRecovery.test.ts` 对代理指令解析与错误拦截的断言；通过 Electron 实测拉取 GitHub `v1.9.2` 清单并完整下载校验 125,246,727 字节安装包通过 SHA-256；版本升至 `1.9.3`。
+
+### 2026-12-17 更新记录：v1.9.4（更新完成后自动弹出更新公告 + 版本与更新页嵌入更新公告）
+
+- **通俗简练的更新公告数据源**（`src/assets/releaseAnnouncements.json`、`src/services/releaseAnnouncements.ts`、`desktop/build-installer.mjs`）：统一维护面向用户的简练版本更新说明，去除晦涩技术术语；打包生成 `latest.json` 时同步复用对应版本说明。
+- **更新完成后首次启动弹窗提醒**（`src/components/common/UpdateAnnouncementModal.tsx`、`src/App.tsx`）：通过 `localStorage`（`yingxiang:last-seen-app-version`）记录用户已确认的最后版本号，每次升级至新版本并在开屏结束后首次进入工作台时自动弹出黑白单色【更新公告】弹窗（展示新版本号与精简要点），支持【我知道了】关闭与【查看全部更新记录】直达系统设置，同一版本后续启动不再重复打扰。
+- **版本与更新页内置更新公告**（`src/components/settings/SettingsModal.tsx`）：在【系统设置】-【版本与更新】下新增「更新公告」卡片，展示当前版本摘要并支持展开查看往期版本更新记录。
+- **测试与版本升级**：在 `src/test/settingsSystemPanel.test.tsx` 新增更新公告弹窗触发/去重与设置页历史记录展开断言，版本升至 `1.9.4`。

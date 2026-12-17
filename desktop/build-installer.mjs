@@ -68,12 +68,23 @@ const sha256 = crypto.createHash('sha256').update(fs.readFileSync(releaseAssetPa
 const configuredDownloadUrl = process.env.YINGXIANG_UPDATE_DOWNLOAD_URL?.trim();
 const configuredDownloadBase = process.env.YINGXIANG_UPDATE_DOWNLOAD_BASE_URL?.trim().replace(/\/+$/, '');
 const downloadUrl = configuredDownloadUrl || (configuredDownloadBase ? `${configuredDownloadBase}/${encodeURIComponent(releaseAssetName)}` : `./${encodeURIComponent(releaseAssetName)}`);
+let defaultReleaseNotes = `应象 v${version} 更新。`;
+try {
+  const announcementsFile = path.join(projectRoot, 'src', 'assets', 'releaseAnnouncements.json');
+  const announcements = JSON.parse(fs.readFileSync(announcementsFile, 'utf8'));
+  const entry = Array.isArray(announcements) ? announcements.find((item) => item?.version === version) : null;
+  if (entry && Array.isArray(entry.highlights) && entry.highlights.length > 0) {
+    defaultReleaseNotes = `${entry.title ? `${entry.title}\n` : ''}${entry.highlights.map((line) => `• ${line}`).join('\n')}`;
+  }
+} catch {
+  // Fallback to simple version headline if announcement file is unavailable
+}
 const updateManifest = {
   version,
   downloadUrl,
   sha256,
   publishedAt: new Date().toISOString(),
-  releaseNotes: process.env.YINGXIANG_RELEASE_NOTES?.trim() || `应象 v${version} 更新。`,
+  releaseNotes: process.env.YINGXIANG_RELEASE_NOTES?.trim() || defaultReleaseNotes,
 };
 const manifestPath = path.join(publishDir, 'latest.json');
 fs.writeFileSync(manifestPath, JSON.stringify(updateManifest, null, 2) + '\n', 'utf8');

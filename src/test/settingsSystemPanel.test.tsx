@@ -3,8 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SettingsModal } from '../components/settings/SettingsModal';
 import { AppWindowTopbar } from '../components/common/AppWindowTopbar';
+import { UpdateAnnouncementModal } from '../components/common/UpdateAnnouncementModal';
 import { ToastProvider } from '../components/common/Toast';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
+import { APP_VERSION } from '../services/appVersion';
+import { LAST_SEEN_APP_VERSION_KEY, getReleaseAnnouncement } from '../services/releaseAnnouncements';
 import { useSettingsStore } from '../store/settingsStore';
 import { useUpdateStore } from '../store/updateStore';
 
@@ -139,5 +142,66 @@ describe('System settings status panel', () => {
     expect(screen.queryByTestId('settings-update-dot')).not.toBeInTheDocument();
     expect(screen.queryByTestId('updates-tab-dot')).not.toBeInTheDocument();
     expect(screen.queryByTestId('check-updates-dot')).not.toBeInTheDocument();
+  });
+
+  it('shows post-update announcement once after version upgrade and embeds announcements inside updates settings', async () => {
+    window.localStorage.setItem(LAST_SEEN_APP_VERSION_KEY, '1.9.2');
+    useSettingsStore.setState({ isSettingsOpen: false, settingsTab: 'api' });
+
+    const { rerender } = render(
+      <ToastProvider>
+        <UpdateAnnouncementModal ready={false} />
+        <SettingsModal />
+      </ToastProvider>
+    );
+
+    expect(screen.queryByTestId('update-announcement-modal')).not.toBeInTheDocument();
+
+    rerender(
+      <ToastProvider>
+        <UpdateAnnouncementModal ready />
+        <SettingsModal />
+      </ToastProvider>
+    );
+
+    const modal = await screen.findByTestId('update-announcement-modal');
+    expect(modal).toBeInTheDocument();
+    expect(screen.getByTestId('update-announcement-version')).toHaveTextContent(`v${APP_VERSION}`);
+    const currentNote = getReleaseAnnouncement(APP_VERSION);
+    expect(modal).toHaveTextContent(currentNote.title);
+    expect(modal).toHaveTextContent(currentNote.highlights[0]);
+
+    fireEvent.click(screen.getByRole('button', { name: '我知道了' }));
+    expect(screen.queryByTestId('update-announcement-modal')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(LAST_SEEN_APP_VERSION_KEY)).toBe(APP_VERSION);
+
+    // Same version does not re-open on next launch
+    rerender(
+      <ToastProvider>
+        <UpdateAnnouncementModal ready />
+        <SettingsModal />
+      </ToastProvider>
+    );
+    expect(screen.queryByTestId('update-announcement-modal')).not.toBeInTheDocument();
+
+    // Open updates tab via "查看全部更新记录" after simulated upgrade
+    window.localStorage.setItem(LAST_SEEN_APP_VERSION_KEY, '1.8.5');
+    rerender(
+      <ToastProvider>
+        <UpdateAnnouncementModal key="recheck" ready />
+        <SettingsModal />
+      </ToastProvider>
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '查看全部更新记录' }));
+
+    const settingsSection = await screen.findByTestId('settings-update-announcement');
+    expect(settingsSection).toHaveTextContent('更新公告');
+    expect(settingsSection).toHaveTextContent(`v${APP_VERSION}`);
+    expect(settingsSection).toHaveTextContent(currentNote.highlights[0]);
+
+    const toggleHistory = screen.getByTestId('toggle-release-history');
+    fireEvent.click(toggleHistory);
+    expect(settingsSection).toHaveTextContent('v1.9.3');
+    expect(settingsSection).toHaveTextContent('v1.9.2');
   });
 });
