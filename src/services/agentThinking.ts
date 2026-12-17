@@ -21,8 +21,9 @@ export function isAbortError(error: unknown, signal?: AbortSignal): boolean {
 }
 
 /**
- * Extracts `<think>...</think>` and `<thought>...</thought>` blocks (including unclosed
- * streaming tags) from raw assistant text without mangling inline backtick mentions.
+ * Extracts `<think>...</think>`, `<thought>...</thought>`, `<thinking>...</thinking>`,
+ * and `<reasoning>...</reasoning>` blocks (including unclosed streaming tags) from raw
+ * assistant text without mangling inline backtick mentions.
  */
 export function extractThinkingFromText(raw: string): ExtractedThinkingParts {
   const source = typeof raw === 'string' ? raw : '';
@@ -32,7 +33,7 @@ export function extractThinkingFromText(raw: string): ExtractedThinkingParts {
 
   const thinkingSegments: string[] = [];
   let content = source.replace(
-    /(^|[\r\n\s])<(think|thought)>([\s\S]*?)<\/\2>/gi,
+    /(^|[\r\n\s])<(think|thought|thinking|reasoning)>([\s\S]*?)<\/\2>/gi,
     (_match, leading: string, _tag: string, inner: string) => {
       const cleaned = inner.trim();
       if (cleaned) thinkingSegments.push(cleaned);
@@ -41,7 +42,7 @@ export function extractThinkingFromText(raw: string): ExtractedThinkingParts {
   );
 
   let hasOpenThinkTag = false;
-  const openTagMatch = content.match(/(^|[\r\n\s])<(think|thought)>([\s\S]*)$/i);
+  const openTagMatch = content.match(/(^|[\r\n\s])<(think|thought|thinking|reasoning)>([\s\S]*)$/i);
   if (openTagMatch && openTagMatch.index !== undefined) {
     hasOpenThinkTag = true;
     const partialThought = openTagMatch[3].trim();
@@ -89,32 +90,54 @@ function readReasoningField(obj: any): string {
   return '';
 }
 
-function readMessageContentText(rawContent: unknown): string {
-  if (typeof rawContent === 'string') return rawContent;
-  if (!Array.isArray(rawContent)) return '';
-  return rawContent
-    .map((part: any) => {
-      if (typeof part === 'string') return part;
-      if (part?.type === 'text' && typeof part.text === 'string') return part.text;
-      return '';
-    })
-    .join('');
+function readContentArrayParts(rawContent: unknown): { thinking: string; text: string } {
+  if (typeof rawContent === 'string') return { thinking: '', text: rawContent };
+  if (!Array.isArray(rawContent)) return { thinking: '', text: '' };
+  const thinkingParts: string[] = [];
+  const textParts: string[] = [];
+  for (const part of rawContent) {
+    if (typeof part === 'string') {
+      textParts.push(part);
+      continue;
+    }
+    if (!part || typeof part !== 'object') continue;
+    const item = part as Record<string, unknown>;
+    const partType = typeof item.type === 'string' ? item.type.toLowerCase() : '';
+    if (
+      item.thought === true ||
+      partType === 'thinking' ||
+      partType === 'reasoning' ||
+      partType === 'thought' ||
+      partType === 'reasoning_content'
+    ) {
+      const thoughtText = String(item.thinking ?? item.reasoning ?? item.text ?? item.summary ?? '');
+      if (thoughtText) thinkingParts.push(thoughtText);
+    } else if (partType === 'text' || typeof item.text === 'string') {
+      textParts.push(String(item.text ?? ''));
+    }
+  }
+  return {
+    thinking: thinkingParts.join('\n\n'),
+    text: textParts.join(''),
+  };
 }
 
 export function extractOpenAiMessageParts(messageObj: any): { thinking: string; content: string } {
   const explicitThinking = readReasoningField(messageObj);
-  const rawContent = readMessageContentText(messageObj?.content);
-  const extracted = extractThinkingFromText(rawContent);
+  const arrayParts = readContentArrayParts(messageObj?.content);
+  const extracted = extractThinkingFromText(arrayParts.text);
   return {
-    thinking: mergeThinkingText(explicitThinking, extracted.thinking),
+    thinking: mergeThinkingText(explicitThinking, arrayParts.thinking, extracted.thinking),
     content: extracted.content,
   };
 }
 
 export function extractOpenAiDeltaParts(deltaObj: any): { thinkingDelta: string; contentDelta: string } {
+  const explicitThinking = readReasoningField(deltaObj);
+  const arrayParts = readContentArrayParts(deltaObj?.content);
   return {
-    thinkingDelta: readReasoningField(deltaObj),
-    contentDelta: readMessageContentText(deltaObj?.content),
+    thinkingDelta: [explicitThinking, arrayParts.thinking].filter(Boolean).join(''),
+    contentDelta: arrayParts.text,
   };
 }
 

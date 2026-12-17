@@ -8,6 +8,9 @@ import { useAgentStore } from '../store/agentStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { ChatMessageList } from '../components/sidecar/ChatMessageList';
 import { AgentSidecar } from '../components/sidecar/AgentSidecar';
+import { ModelManagement } from '../components/settings/ModelManagement';
+import { CanvasMcpPanel } from '../components/settings/CanvasMcpPanel';
+import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { ToastProvider } from '../components/common/Toast';
 
 vi.mock('../db', () => ({
@@ -412,6 +415,189 @@ describe('Agent Thinking Process & Stop Generation', () => {
         />
       );
       expect(screen.getByTestId('chat-msg-stopped').textContent).toContain('已由用户终止思考');
+    });
+
+    it('renders flush-left assistant replies, copy buttons for user & assistant, and inline user attachment chips', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.assign(navigator, { clipboard: { writeText } });
+
+      render(
+        <ChatMessageList
+          isStreaming={false}
+          messages={[
+            {
+              id: 'u1',
+              role: 'user',
+              skillName: 'jimeng-video-prompt',
+              imageUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+              imageLabel: '丰滋.png',
+              content: '帮我写一段视频提示词',
+              timestamp: 1,
+            },
+            {
+              id: 'a1',
+              role: 'assistant',
+              content: '\n\n   镜头从全景推进，阳光洒在草地上。',
+              timestamp: 2,
+            },
+          ]}
+        />
+      );
+
+      // Flush-left reply without leading newlines/spaces
+      expect(screen.getByTestId('chat-msg-assistant').textContent).toBe('镜头从全景推进，阳光洒在草地上。');
+
+      // Compact inline skill and image chips inside user bubble
+      const userBubble = screen.getByTestId('chat-msg-user');
+      expect(userBubble.contains(screen.getByTestId('chat-msg-user-skill'))).toBe(true);
+      expect(screen.getByTestId('chat-msg-user-skill').textContent).toContain('jimeng-video-prompt');
+      expect(userBubble.contains(screen.getByTestId('chat-msg-user-image'))).toBe(true);
+      expect(screen.getByTestId('chat-msg-user-image').textContent).toContain('丰滋.png');
+
+      // Copy buttons on user (bottom-right) and assistant (bottom-left)
+      fireEvent.click(screen.getByTestId('chat-msg-copy-user'));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith('帮我写一段视频提示词'));
+
+      fireEvent.click(screen.getByTestId('chat-msg-copy-assistant'));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith('镜头从全景推进，阳光洒在草地上。'));
+    });
+
+    it('places model selector left of context ring and shows skill/image cards inside composer input area', () => {
+      const skill = {
+        id: 'skill-kv',
+        name: 'jimeng-video-prompt',
+        description: 'Video prompt helper',
+        instructions: 'Craft dynamic KV motion prompts.',
+        enabled: true,
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      useSettingsStore.setState({ agentSkills: [skill] });
+      useAgentStore.setState({
+        isSidecarOpen: true,
+        sidecarMode: 'docked',
+        sidecarWidth: 380,
+        isStreaming: false,
+        pendingImage: 'data:image/png;base64,iVBORw0KGgo=',
+        pendingImageLabel: 'kv.png',
+        activeSessionId: 's-layout',
+        activeSession: { id: 's-layout', title: '布局测试', messages: [], createdAt: 1, updatedAt: 1 },
+        sessions: [],
+        loadSessions: vi.fn().mockResolvedValue(undefined),
+      });
+
+      render(
+        <ToastProvider>
+          <AgentSidecar />
+        </ToastProvider>
+      );
+
+      // Model button sits inside composer-right-controls, immediately left of context-usage-ring
+      const rightControls = screen.getByTestId('composer-right-controls');
+      const modelBtn = screen.getByRole('button', { name: /助手模型：/ });
+      const contextRing = screen.getByTestId('context-usage-ring');
+      expect(rightControls.contains(modelBtn)).toBe(true);
+      expect(rightControls.contains(contextRing)).toBe(true);
+      expect(Boolean(modelBtn.compareDocumentPosition(contextRing) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+      // Choosing skill places rectangular card inside composer-attachments-row, NOT in bottom action bar
+      const input = screen.getByRole('textbox', { name: '助手消息' });
+      fireEvent.change(input, { target: { value: '/jimeng' } });
+      fireEvent.click(screen.getByRole('option', { name: /jimeng-video-prompt/ }));
+
+      const attachmentsRow = screen.getByTestId('composer-attachments-row');
+      expect(attachmentsRow.contains(screen.getByTestId('composer-skill-chip'))).toBe(true);
+      expect(attachmentsRow.contains(screen.getByTestId('composer-image-chip'))).toBe(true);
+      expect(rightControls.textContent).not.toContain('/jimeng-video-prompt');
+    });
+
+    it('adds API connectivity test icon across image, agent, and text model providers', async () => {
+      const imgTest = vi.spyOn(AIService, 'testImageApiConnection').mockResolvedValue({ ok: true, latencyMs: 42, message: '生图连通 (42ms)' });
+      const agentTest = vi.spyOn(AIService, 'testAgentApiConnection').mockResolvedValue({ ok: true, latencyMs: 55, message: 'Agent连通 (55ms)' });
+      const textTest = vi.spyOn(AIService, 'testTextApiConnection').mockResolvedValue({ ok: false, latencyMs: 30, message: '反推认证失败' });
+
+      render(<ModelManagement imageRuntime={<div />} agentRuntime={<div />} />);
+
+      // Image category
+      fireEvent.click(screen.getByRole('button', { name: '添加供应商' }));
+      fireEvent.change(screen.getByLabelText('API 地址'), { target: { value: 'https://api.example.test/v1' } });
+      fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-img' } });
+      fireEvent.click(screen.getByTestId('provider-test-connectivity-btn'));
+      await waitFor(() => expect(imgTest).toHaveBeenCalled());
+      expect(screen.getByTestId('provider-status-message').textContent).toContain('生图连通');
+
+      // Switch to agent category
+      fireEvent.click(screen.getByRole('button', { name: 'Agent 模型' }));
+      fireEvent.click(screen.getByRole('button', { name: '添加供应商' }));
+      fireEvent.change(screen.getByLabelText('API 地址'), { target: { value: 'https://api.example.test/v1' } });
+      fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-agent' } });
+      fireEvent.click(screen.getByTestId('provider-test-connectivity-btn'));
+      await waitFor(() => expect(agentTest).toHaveBeenCalled());
+      expect(screen.getByTestId('provider-status-message').textContent).toContain('Agent连通');
+
+      // Switch to text category
+      fireEvent.click(screen.getByRole('button', { name: '反推提示词模型' }));
+      fireEvent.click(screen.getByRole('button', { name: '添加供应商' }));
+      fireEvent.change(screen.getByLabelText('API 地址'), { target: { value: 'https://api.example.test/v1' } });
+      fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-text' } });
+      fireEvent.click(screen.getByTestId('provider-test-connectivity-btn'));
+      await waitFor(() => expect(textTest).toHaveBeenCalled());
+      expect(screen.getByTestId('provider-status-message').textContent).toContain('反推认证失败');
+    });
+
+    it('parses array thought blocks and single-newline SSE even without text/event-stream content-type', async () => {
+      const sseBody = [
+        'data: {"choices":[{"delta":{"content":[{"thought":true,"text":"先分析画面构图"}]}}]}',
+        'data: {"choices":[{"delta":{"content":[{"type":"text","text":"  正式输出内容"}]}}]}',
+        'data: [DONE]',
+      ].join('\n');
+
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'text/plain' }),
+        text: async () => sseBody,
+      }));
+
+      const res = await AIService.chatWithAgent([{ role: 'user', content: 'test' }], {
+        apiKey: 'sk-test',
+        baseUrl: 'https://api.example.test/v1',
+        stream: true,
+      });
+
+      expect(res.thinking).toBe('先分析画面构图');
+      expect(res.content).toBe('正式输出内容');
+    });
+
+    it('uses current Model Management error guidance instead of legacy settings labels', async () => {
+      const session = { id: 'sess-err', title: '错误提示测试', messages: [], createdAt: 1, updatedAt: 1 } as any;
+      useAgentStore.setState({
+        sessions: [session],
+        allSessions: [session],
+        activeSessionId: session.id,
+        activeSession: session,
+      });
+      vi.spyOn(AIService, 'chatWithAgent').mockRejectedValueOnce(new Error('net::ERR_CONNECTION_CLOSED'));
+
+      await useAgentStore.getState().sendMessage('你好');
+      const errMsg = useAgentStore.getState().activeSession?.messages.at(-1)?.content || '';
+      expect(errMsg).toContain('net::ERR_CONNECTION_CLOSED');
+      expect(errMsg).toContain('模型管理');
+      expect(errMsg).not.toContain('模型与 API Key');
+      expect(errMsg).not.toContain('测试 Agent 连通性');
+    });
+
+    it('keeps Canvas MCP headline on a single line', async () => {
+      vi.spyOn(NativeBackendBridge, 'checkHealth').mockResolvedValue({ available: true } as any);
+      vi.spyOn(NativeBackendBridge, 'getCanvasMcpInfo').mockResolvedValue(null);
+
+      render(
+        <ToastProvider>
+          <CanvasMcpPanel />
+        </ToastProvider>
+      );
+
+      const headline = await screen.findByTestId('canvas-mcp-headline');
+      expect(headline.className).toContain('whitespace-nowrap');
     });
   });
 });

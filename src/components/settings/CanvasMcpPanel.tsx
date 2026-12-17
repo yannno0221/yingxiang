@@ -209,20 +209,12 @@ export const CanvasMcpPanel: React.FC = () => {
   return (
     <div className="space-y-4 text-xs text-[var(--color-ink-2)]">
       {/* Top Banner */}
-      <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-wider text-[var(--color-muted)]">
-              <span>MCP · 全权接管</span>
-              <span>·</span>
-              <span>{canvasInfo ? `${canvasInfo.tools.length} 个工具` : '离线'}</span>
-            </div>
-            <h3 className="text-sm font-bold text-[var(--color-ink)]">
-              画布 MCP 服务：填一个地址，外部 Agent 多出 {canvasInfo?.tools.length || 25} 个全权工具
-            </h3>
-            <p className="text-[11px] leading-relaxed text-[var(--color-muted)]">
-              标准 Streamable HTTP 与本地 Stdio，无需登录也不用 API Key。接入后即可成为外部 Agent 的常驻工具，随时读写工程、创作生图、操控设置与内置助手。
-            </p>
+      <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-wider text-[var(--color-muted)]">
+            <span>MCP · 全权接管</span>
+            <span>·</span>
+            <span>{canvasInfo ? `${canvasInfo.tools.length} 个工具` : '离线'}</span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -251,6 +243,19 @@ export const CanvasMcpPanel: React.FC = () => {
               </button>
             )}
           </div>
+        </div>
+
+        <div className="space-y-1">
+          <h3
+            data-testid="canvas-mcp-headline"
+            className="text-sm font-bold text-[var(--color-ink)] whitespace-nowrap truncate"
+            title={`画布 MCP 服务：填一个地址，外部 Agent 多出 ${canvasInfo?.tools.length || 25} 个全权工具`}
+          >
+            画布 MCP 服务：填一个地址，外部 Agent 多出 {canvasInfo?.tools.length || 25} 个全权工具
+          </h3>
+          <p className="text-[11px] leading-relaxed text-[var(--color-muted)]">
+            标准 Streamable HTTP 与本地 Stdio，无需登录也不用 API Key。接入后即可成为外部 Agent 的常驻工具，随时读写工程、创作生图、操控设置与内置助手。
+          </p>
         </div>
 
         {canvasInfo ? (

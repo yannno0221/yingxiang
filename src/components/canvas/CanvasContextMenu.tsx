@@ -402,7 +402,7 @@ export const CanvasContextMenu: React.FC<ContextMenuProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setPendingImage(targetNode.data.resultImageUrl!);
+                    setPendingImage(targetNode.data.resultImageUrl!, targetNode.data.title || '画布参考图');
                     toast('已将图片送至 Agent 侧边栏', 'info');
                     onClose();
                   }}

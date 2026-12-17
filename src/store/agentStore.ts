@@ -78,6 +78,7 @@ interface AgentState {
   isMcpModalOpen: boolean;
   mcpModalTab: 'assistant' | 'canvas';
   pendingImage: string | null;
+  pendingImageLabel: string | null;
   pendingTextReference: { title?: string; text: string } | null;
 
   // Multi-Agent Personas & Brainstorming
@@ -96,7 +97,7 @@ interface AgentState {
   setSidecarMode: (mode: 'docked' | 'floating') => void;
   setFloatingPosition: (pos: { x: number; y: number }) => void;
   setFloatingSize: (size: { width: number; height: number }) => void;
-  setPendingImage: (imgUrl: string | null) => void;
+  setPendingImage: (imgUrl: string | null, label?: string | null) => void;
   setPendingTextReference: (ref: { title?: string; text: string } | null) => void;
 
   loadSessions: (projectIdOverride?: string | null) => Promise<void>;
@@ -145,6 +146,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   isMcpModalOpen: false,
   mcpModalTab: 'assistant',
   pendingImage: null,
+  pendingImageLabel: null,
   pendingTextReference: null,
 
   // Multi-Agent Personas & Brainstorming
@@ -169,8 +171,12 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         height: Math.max(380, Math.min(1000, size.height)),
       },
     }),
-  setPendingImage: (imgUrl) => set({ pendingImage: imgUrl, isSidecarOpen: true }),
-  setPendingTextReference: (ref) => set({ pendingTextReference: ref, isSidecarOpen: true }),
+  setPendingImage: (imgUrl, label) => set({
+    pendingImage: imgUrl,
+    pendingImageLabel: imgUrl ? (label?.trim() || '画布参考图') : null,
+    ...(imgUrl ? { isSidecarOpen: true } : {}),
+  }),
+  setPendingTextReference: (ref) => set({ pendingTextReference: ref, ...(ref ? { isSidecarOpen: true } : {}) }),
 
   loadSessions: async (projectIdOverride) => {
     try {
@@ -236,6 +242,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       floatingPosition: { ...workspace.floatingPosition },
       floatingSize: { ...workspace.floatingSize },
       pendingImage: null,
+      pendingImageLabel: null,
       pendingTextReference: null,
     });
     if (projectId) {
@@ -469,8 +476,13 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     };
     activeAgentRequests.set(active.id, reqEntry);
 
+    const settings = useSettingsStore.getState();
     const userImg = state.pendingImage;
+    const userImgLabel = state.pendingImageLabel;
     const textRef = state.pendingTextReference;
+    const invokedSkill = skillId
+      ? (settings.agentSkills || []).find((skill) => skill.id === skillId && skill.enabled)
+      : undefined;
     const composedContent = textRef?.text
       ? (content.trim() ? `[引用文本「${textRef.title || '文本节点'}」]\n${textRef.text}\n\n${content}` : textRef.text)
       : content;
@@ -478,7 +490,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       id: `msg-${now}`,
       role: 'user',
       content: composedContent,
+      ...(invokedSkill ? { skillName: invokedSkill.name } : {}),
       imageUrl: userImg || undefined,
+      ...(userImg && userImgLabel ? { imageLabel: userImgLabel } : {}),
       timestamp: now,
     };
 
@@ -537,6 +551,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       return {
         activeSession: prev.activeSessionId === active.id ? liveSession : prev.activeSession,
         pendingImage: null,
+        pendingImageLabel: null,
         pendingTextReference: null,
         streamingSessionIds: nextStreamingIds,
         lastSessionIdByProject: nextMap,
@@ -549,8 +564,6 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     });
 
     await db.chatSessions.put(persistedUserSession);
-
-    const settings = useSettingsStore.getState();
 
     const isStillActiveRequest = () => {
       const current = activeAgentRequests.get(active.id);
@@ -686,11 +699,11 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         ? settings.desktopAgentType === 'codebuddy-cli'
           ? '当前接入的是 CodeBuddy CLI，而不是 WorkBuddy。请在同一 Windows 用户终端运行 codebuddy，执行 /login 并选择中国站登录；模型和额度由 CodeBuddy 账号管理。'
           : '请检查所选本地 Agent CLI 的安装、登录和连接配置。'
-        : '请点击顶部栏【系统设置】->【模型与 API Key】，使用【测试 Agent 连通性】功能检查服务配置与密钥有效性。';
+        : '请打开【系统设置】->【模型管理】->【Agent 模型】，进入对应供应商配置页面检查 API 地址、密钥与模型设置，并点击连通性测试图标确认服务可用。';
       const errorMsg: ChatMessage = {
         id: `msg-err-${Date.now()}`,
         role: 'assistant',
-        content: `⚠️ 智能体调用异常: ${e?.message || '网络连接失败'}\n\n${hint}`,
+        content: `智能体调用异常: ${e?.message || '网络连接失败'}\n\n${hint}`,
         timestamp: Date.now(),
       };
 

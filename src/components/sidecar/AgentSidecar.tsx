@@ -59,6 +59,7 @@ export const AgentSidecar: React.FC = () => {
   const activeSession = useAgentStore((s) => s.activeSession);
   const isStreaming = useAgentStore((s) => s.isStreaming);
   const pendingImage = useAgentStore((s) => s.pendingImage);
+  const pendingImageLabel = useAgentStore((s) => s.pendingImageLabel);
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
   const pendingTextReference = useAgentStore((s) => s.pendingTextReference);
   const setPendingTextReference = useAgentStore((s) => s.setPendingTextReference);
@@ -398,13 +399,21 @@ export const AgentSidecar: React.FC = () => {
   }, [showAtPicker, canvasNodes, atQuery]);
 
   const chooseAtNode = (item: { id: string; title: string; imageUrl: string }) => {
-    setPendingImage(item.imageUrl);
+    setPendingImage(item.imageUrl, item.title);
     setInputText((prev) => prev.replace(/(?:^|\s)@[^\s]*$/, (match) => (match.startsWith(' ') ? ' ' : '')));
     setShowAtPicker(false);
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const enabledSkills = agentSkills.filter((skill) => skill.enabled);
+  const matchedSlashSkill = React.useMemo(
+    () => matchAgentSkillCommand(inputText, enabledSkills)?.skill,
+    [inputText, enabledSkills],
+  );
+  const activeComposerSkill = React.useMemo(
+    () => (pendingSkillId ? enabledSkills.find((skill) => skill.id === pendingSkillId) : undefined) || matchedSlashSkill,
+    [pendingSkillId, enabledSkills, matchedSlashSkill],
+  );
   const skillChoices = !showSkillPicker ? [] : slashQuery === null ? enabledSkills : enabledSkills.filter((skill) =>
     skill.name.toLocaleLowerCase().includes(slashQuery.toLocaleLowerCase()) || skill.description.toLocaleLowerCase().includes(slashQuery.toLocaleLowerCase()));
 
@@ -413,6 +422,14 @@ export const AgentSidecar: React.FC = () => {
     setPendingSkillId(skill.id);
     setShowSkillPicker(false);
     requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const clearComposerSkill = () => {
+    const skillName = activeComposerSkill?.name;
+    setPendingSkillId(null);
+    if (skillName) {
+      setInputText((prev) => prev.replace(new RegExp(`^\\/${skillName.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(?:\\s+|$)`), ''));
+    }
   };
 
   const handleSend = () => {
@@ -481,7 +498,7 @@ export const AgentSidecar: React.FC = () => {
     if (file) {
       if (!DesktopAdapter.isDesktop) {
         void WebImageAssetService.store(file).then((assetRef) => {
-          setPendingImage(assetRef);
+          setPendingImage(assetRef, file.name);
           toast('参考图片已安全保存，Agent 现在可以分析', 'info');
         }).catch((error) => {
           console.warn('Could not store Web Agent reference image:', error);
@@ -492,8 +509,8 @@ export const AgentSidecar: React.FC = () => {
       }
       const reader = new FileReader();
       reader.onload = (ev) => {
-        setPendingImage(ev.target?.result as string);
-        toast('🖼️ 参考图片已载入，Agent 现可对其进行多模态视觉反推', 'info');
+        setPendingImage(ev.target?.result as string, file.name);
+        toast('参考图片已载入，Agent 现可对其进行多模态视觉分析', 'info');
       };
       reader.readAsDataURL(file);
     }
@@ -593,32 +610,6 @@ export const AgentSidecar: React.FC = () => {
           <div aria-hidden="true" className="studio-sidecar__fade-mask pointer-events-none absolute inset-x-0 bottom-0 h-10" />
         </div>
 
-        {(pendingImage || pendingTextReference) && (
-          <div className="mx-3 mb-2 space-y-1.5 shrink-0">
-            {pendingImage && (
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--rule0)] bg-white/[0.03] p-2 text-[12.5px] font-normal">
-                <div className="flex min-w-0 items-center gap-2">
-                  <CanvasImage src={pendingImage} alt="Attachment" className="h-8 w-8 shrink-0 rounded object-cover" />
-                  <span className="truncate text-[var(--color-ink-2)]">已引用画布图片</span>
-                </div>
-                <button type="button" onClick={() => setPendingImage(null)} aria-label="移除参考图" className="rounded p-1 text-[var(--color-muted)] hover:text-[var(--color-ink)]"><X className="h-3.5 w-3.5" /></button>
-              </div>
-            )}
-            {pendingTextReference && (
-              <div data-testid="sidecar-pending-text-ref" className="flex items-center justify-between gap-3 rounded-lg border border-[var(--rule0)] bg-white/[0.03] p-2 text-[12.5px] font-normal">
-                <div className="flex min-w-0 items-center gap-2">
-                  <FileText className="h-4 w-4 shrink-0 text-[var(--color-muted)]" />
-                  <span className="truncate text-[var(--color-ink-2)]">
-                    {pendingTextReference.title ? `${pendingTextReference.title}：` : '已引用文本：'}
-                    {pendingTextReference.text}
-                  </span>
-                </div>
-                <button type="button" onClick={() => setPendingTextReference(null)} aria-label="移除文本引用" className="rounded p-1 text-[var(--color-muted)] hover:text-[var(--color-ink)]"><X className="h-3.5 w-3.5" /></button>
-              </div>
-            )}
-          </div>
-        )}
-
         <div className="shrink-0 bg-transparent px-3 pb-2.5 pt-1">
           <div className="relative">
             {showSkillPicker && (
@@ -641,7 +632,7 @@ export const AgentSidecar: React.FC = () => {
                 ref={modelListboxRef}
                 role="listbox"
                 aria-label="助手模型"
-                className="absolute left-0 bottom-[calc(100%+0.5rem)] z-[70] w-full max-w-[320px] rounded-xl studio-popover border p-2 space-y-2"
+                className="absolute right-0 bottom-[calc(100%+0.5rem)] z-[70] w-full max-w-[320px] rounded-xl studio-popover border p-2 space-y-2"
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('[data-close-popover]')) setShowModelMenu(false);
                 }}
@@ -714,6 +705,63 @@ export const AgentSidecar: React.FC = () => {
             )}
 
             <div className="studio-assistant-composer">
+              {(activeComposerSkill || pendingImage || pendingTextReference) && (
+                <div data-testid="composer-attachments-row" className="mb-2 flex flex-wrap items-center gap-1.5">
+                  {activeComposerSkill && (
+                    <span
+                      data-testid="composer-skill-chip"
+                      className="inline-flex max-w-[200px] items-center gap-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 text-[11.5px] font-medium text-[var(--color-ink)]"
+                    >
+                      <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
+                      <span className="truncate">{activeComposerSkill.name}</span>
+                      <button
+                        type="button"
+                        onClick={clearComposerSkill}
+                        aria-label="移除技能"
+                        className="ml-0.5 rounded p-0.5 text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  )}
+                  {pendingImage && (
+                    <span
+                      data-testid="composer-image-chip"
+                      className="inline-flex max-w-[200px] items-center gap-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-1.5 py-1 text-[11.5px] font-medium text-[var(--color-ink)]"
+                    >
+                      <CanvasImage src={pendingImage} alt={pendingImageLabel || 'Attachment'} className="h-5 w-5 shrink-0 rounded object-cover" />
+                      <span className="truncate">{pendingImageLabel || '画布参考图'}</span>
+                      <button
+                        type="button"
+                        onClick={() => setPendingImage(null)}
+                        aria-label="移除参考图"
+                        className="ml-0.5 rounded p-0.5 text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  )}
+                  {pendingTextReference && (
+                    <span
+                      data-testid="sidecar-pending-text-ref"
+                      className="inline-flex max-w-[220px] items-center gap-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2 py-1 text-[11.5px] font-medium text-[var(--color-ink)]"
+                    >
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
+                      <span className="truncate">
+                        {pendingTextReference.title || pendingTextReference.text}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPendingTextReference(null)}
+                        aria-label="移除文本引用"
+                        className="ml-0.5 rounded p-0.5 text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
               <textarea
                 ref={inputRef}
                 value={inputText}
@@ -733,7 +781,7 @@ export const AgentSidecar: React.FC = () => {
                 className="studio-assistant-composer__textarea w-full resize-none font-sans text-[13.5px] font-normal text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none"
               />
               <div className="studio-assistant-composer__actions">
-                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <div className="flex shrink-0 items-center">
                   <div className="relative shrink-0" ref={plusMenuRef}>
                     <button
                       type="button"
@@ -801,8 +849,10 @@ export const AgentSidecar: React.FC = () => {
                     )}
                     <input ref={referenceFileInputRef} type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
                   </div>
+                </div>
 
-                  {/* Model / Local Host Agent Selector */}
+                <div data-testid="composer-right-controls" className="flex min-w-0 items-center justify-end gap-1.5">
+                  {/* Model / Local Host Agent Selector placed immediately left of ContextUsageRing */}
                   {agentExecutionMode === 'desktop-agent' ? (
                     <button
                       type="button"
@@ -823,7 +873,7 @@ export const AgentSidecar: React.FC = () => {
                           setShowModelMenu((open) => !open);
                           setShowPlusMenu(false);
                         }}
-                        className={`flex h-8 min-w-0 max-w-[210px] items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 font-sans text-[12.5px] font-medium text-[var(--color-ink-2)] hover:bg-[color-mix(in_oklab,var(--ink0)_12%,var(--surf2))] hover:text-[var(--ink0)] transition-colors ${showModelMenu ? 'bg-[color-mix(in_oklab,var(--ink0)_10%,var(--surf2))] text-[var(--ink0)] border-[var(--rule0)]' : ''}`}
+                        className={`flex h-8 min-w-0 max-w-[180px] items-center gap-1 rounded-lg border border-transparent bg-transparent px-2 font-sans text-[12.5px] font-medium text-[var(--color-ink-2)] hover:bg-[color-mix(in_oklab,var(--ink0)_12%,var(--surf2))] hover:text-[var(--ink0)] transition-colors ${showModelMenu ? 'bg-[color-mix(in_oklab,var(--ink0)_10%,var(--surf2))] text-[var(--ink0)] border-[var(--rule0)]' : ''}`}
                         title={activeModel?.label || modelLabel}
                         aria-label={'助手模型：' + modelLabel}
                         aria-haspopup="listbox"
@@ -835,10 +885,6 @@ export const AgentSidecar: React.FC = () => {
                     </div>
                   )}
 
-                  {pendingSkillId && <span className="max-w-24 truncate rounded border border-[var(--color-rule)] px-1.5 py-1 text-[11.5px] font-semibold text-[var(--color-muted)]">/{agentSkills.find((skill) => skill.id === pendingSkillId)?.name}</span>}
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1.5">
                   <ContextUsageRing messages={activeSession?.messages} />
                   {isStreaming ? (
                     <button

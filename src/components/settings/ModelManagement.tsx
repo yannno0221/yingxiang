@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, Boxes, ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
+import { Activity, ArrowLeft, Boxes, ChevronRight, Loader2, Plus, RefreshCw, Search } from 'lucide-react';
 import { AIService } from '../../services/api';
 import { MODEL_CATEGORY_LABELS } from '../../services/modelProviders';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -37,7 +37,9 @@ function ProviderEditor({ initial, onSave, onRemove, onBack }: {
   const [query, setQuery] = useState('');
   const [customModel, setCustomModel] = useState('');
   const [message, setMessage] = useState('');
+  const [messageTone, setMessageTone] = useState<'neutral' | 'ok' | 'bad'>('neutral');
   const [loading, setLoading] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const enabled = new Set(draft.enabledModelIds);
   const filtered = draft.models.filter(({ id }) => id.toLowerCase().includes(query.toLowerCase().trim()));
@@ -48,12 +50,37 @@ function ProviderEditor({ initial, onSave, onRemove, onBack }: {
     return { baseUrl, apiKey: draft.apiKey.trim(), protocol: draft.protocol };
   };
 
+  const testConnectivity = async () => {
+    setMessage('');
+    setMessageTone('neutral');
+    setTesting(true);
+    try {
+      const api = getApiSettings();
+      const probeModel = draft.enabledModelIds[0] || draft.models[0]?.id || customModel.trim() || undefined;
+      const result =
+        draft.category === 'image'
+          ? await AIService.testImageApiConnection({ apiKey: api.apiKey, baseUrl: api.baseUrl, model: probeModel })
+          : draft.category === 'text'
+            ? await AIService.testTextApiConnection({ apiKey: api.apiKey, baseUrl: api.baseUrl, protocol: api.protocol, model: probeModel })
+            : await AIService.testAgentApiConnection({ apiKey: api.apiKey, baseUrl: api.baseUrl, protocol: api.protocol, model: probeModel });
+      setMessageTone(result.ok ? 'ok' : 'bad');
+      setMessage(result.message);
+    } catch (error) {
+      setMessageTone('bad');
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const refresh = async () => {
     setMessage('');
+    setMessageTone('neutral');
     setLoading(true);
     try {
       const api = getApiSettings();
       const result = await AIService.fetchAvailableModels(api);
+      setMessageTone(result.ok ? 'ok' : 'bad');
       setMessage(result.message);
       if (!result.ok) return;
       setDraft((current) => {
@@ -107,7 +134,7 @@ function ProviderEditor({ initial, onSave, onRemove, onBack }: {
         <h3 className="text-sm font-semibold text-[var(--color-ink)]">{onRemove ? initial.name : '添加供应商'}</h3>
       </div>
 
-      <fieldset disabled={loading} className="min-w-0 space-y-4 p-4">
+      <fieldset disabled={loading || testing} className="min-w-0 space-y-4 p-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1.5 text-xs font-medium">
             供应商名称
@@ -137,9 +164,22 @@ function ProviderEditor({ initial, onSave, onRemove, onBack }: {
         <div className="space-y-2.5 border-t border-[var(--color-rule)] pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold">可选模型 <span className={muted + ' ml-1 font-mono'}>{enabled.size} / {draft.models.length}</span></h4>
-            <button type="button" className={secondary} onClick={() => void refresh()} disabled={!draft.baseUrl.trim() || !draft.apiKey.trim()}>
-              <RefreshCw size={14} />{loading ? '正在拉取…' : '拉取模型'}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="provider-test-connectivity-btn"
+                aria-label="测试 API 连通性"
+                title="测试 API 连通性"
+                className={secondary + ' !px-2.5'}
+                onClick={() => void testConnectivity()}
+                disabled={!draft.baseUrl.trim() || !draft.apiKey.trim() || testing || loading}
+              >
+                {testing ? <Loader2 size={14} className="animate-spin" /> : <Activity size={14} />}
+              </button>
+              <button type="button" className={secondary} onClick={() => void refresh()} disabled={!draft.baseUrl.trim() || !draft.apiKey.trim() || loading || testing}>
+                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />{loading ? '正在拉取…' : '拉取模型'}
+              </button>
+            </div>
           </div>
           {draft.models.length > 0 && (
             <div className="space-y-2">
@@ -186,14 +226,28 @@ function ProviderEditor({ initial, onSave, onRemove, onBack }: {
             }} />
             <button type="button" className={secondary} disabled={!customModel.trim()} onClick={addCustom}><Plus size={14} />添加</button>
           </div>
-          {message && <p role="status" className={muted + ' break-words'}>{message}</p>}
+          {message && (
+            <p
+              role="status"
+              data-testid="provider-status-message"
+              className={`text-xs break-words ${
+                messageTone === 'bad'
+                  ? 'text-[var(--color-bad)]'
+                  : messageTone === 'ok'
+                    ? 'text-[var(--color-ink)]'
+                    : 'text-[var(--color-muted)]'
+              }`}
+            >
+              {message}
+            </p>
+          )}
         </div>
       </fieldset>
 
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--color-rule)] px-4 py-3">
         {onRemove && <button type="button" className={secondary + ' mr-auto'} onClick={() => confirmRemove ? onRemove() : setConfirmRemove(true)}>{confirmRemove ? '确认移除供应商' : '移除供应商'}</button>}
         <button type="button" className={secondary} onClick={onBack}>取消</button>
-        <button type="submit" className={primary} disabled={loading || (!onRemove && !enabled.size)}>{onRemove ? '保存配置' : '保存并启用'}</button>
+        <button type="submit" className={primary} disabled={loading || testing || (!onRemove && !enabled.size)}>{onRemove ? '保存配置' : '保存并启用'}</button>
       </div>
     </form>
   );

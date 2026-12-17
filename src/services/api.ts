@@ -1299,6 +1299,41 @@ export class AIService {
     }
   }
 
+  private static parseSseLines(
+    rawText: string,
+    onEvent: (eventName: string, data: string) => void
+  ): void {
+    let eventName = 'message';
+    let dataLines: string[] = [];
+    const flush = () => {
+      if (dataLines.length > 0) {
+        onEvent(eventName, dataLines.join('\n'));
+        dataLines = [];
+      }
+      eventName = 'message';
+    };
+    for (const rawLine of rawText.split(/\r?\n/)) {
+      if (rawLine === '') {
+        flush();
+        continue;
+      }
+      if (rawLine.startsWith('event:')) {
+        if (dataLines.length > 0) flush();
+        eventName = rawLine.slice(6).trim();
+      } else if (rawLine.startsWith('data:')) {
+        const piece = rawLine.slice(5).trimStart();
+        if (dataLines.length > 0) {
+          const prevJoined = dataLines.join('\n').trim();
+          if (prevJoined === '[DONE]' || (prevJoined.startsWith('{') && prevJoined.endsWith('}'))) {
+            flush();
+          }
+        }
+        dataLines.push(piece);
+      }
+    }
+    flush();
+  }
+
   private static async consumeSseStream(
     response: Response,
     signal: AbortSignal | undefined,
@@ -1306,40 +1341,45 @@ export class AIService {
   ): Promise<void> {
     if (!response.body || typeof response.body.getReader !== 'function') {
       const raw = typeof response.text === 'function' ? await response.text() : '';
-      for (const block of raw.split(/\r?\n\r?\n/)) {
-        const lines = block.split(/\r?\n/);
-        let eventName = 'message';
-        const dataLines: string[] = [];
-        for (const line of lines) {
-          if (line.startsWith('event:')) eventName = line.slice(6).trim();
-          else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
-        }
-        if (dataLines.length > 0) onEvent(eventName, dataLines.join('\n'));
-      }
+      this.parseSseLines(raw, onEvent);
       return;
     }
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    let eventName = 'message';
+    let dataLines: string[] = [];
     const onAbort = () => {
       void reader.cancel().catch(() => {});
     };
     signal?.addEventListener('abort', onAbort, { once: true });
 
-    const dispatchBlock = (block: string) => {
-      const lines = block.split(/\r?\n/);
-      let eventName = 'message';
-      const dataLines: string[] = [];
-      for (const line of lines) {
-        if (line.startsWith('event:')) {
-          eventName = line.slice(6).trim();
-        } else if (line.startsWith('data:')) {
-          dataLines.push(line.slice(5).trimStart());
-        }
-      }
+    const flushEvent = () => {
       if (dataLines.length > 0) {
         onEvent(eventName, dataLines.join('\n'));
+        dataLines = [];
+      }
+      eventName = 'message';
+    };
+
+    const processLine = (rawLine: string) => {
+      if (rawLine === '') {
+        flushEvent();
+        return;
+      }
+      if (rawLine.startsWith('event:')) {
+        if (dataLines.length > 0) flushEvent();
+        eventName = rawLine.slice(6).trim();
+      } else if (rawLine.startsWith('data:')) {
+        const piece = rawLine.slice(5).trimStart();
+        if (dataLines.length > 0) {
+          const prevJoined = dataLines.join('\n').trim();
+          if (prevJoined === '[DONE]' || (prevJoined.startsWith('{') && prevJoined.endsWith('}'))) {
+            flushEvent();
+          }
+        }
+        dataLines.push(piece);
       }
     };
 
@@ -1349,14 +1389,19 @@ export class AIService {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const blocks = buffer.split(/\r?\n\r?\n/);
-        buffer = blocks.pop() || '';
-        for (const block of blocks) {
-          if (block.trim()) dispatchBlock(block);
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          processLine(line);
         }
       }
       buffer += decoder.decode();
-      if (buffer.trim()) dispatchBlock(buffer);
+      if (buffer) {
+        for (const line of buffer.split(/\r?\n/)) {
+          processLine(line);
+        }
+      }
+      flushEvent();
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }
@@ -1463,7 +1508,7 @@ export class AIService {
 
     if (!apiKey) {
       throw new Error(
-        '未检测到已配置的 API Key。请在【系统设置】中填入 API 密钥，或切换为「电脑本地宿主 Agent」代理模式。'
+        '未检测到已配置的 API Key。请在【系统设置】->【模型管理】中配置对应供应商与模型，或切换为「电脑本地宿主 Agent」代理模式。'
       );
     }
     const toolLookup = new Map(mcpTools.map((tool) => [tool.functionName, tool]));
@@ -1719,7 +1764,7 @@ export class AIService {
           }
 
           const finalParts = extractAnthropicContentParts(finalClaudeData.content);
-          const content = finalParts.content;
+          const content = finalParts.content.trimStart();
           const thinking = mergeThinkingText(...accumulatedThinkingRounds);
           const thinkingDurationMs = thinkingStartedAt !== null
             ? Math.max(0, (thinkingEndedAt ?? Date.now()) - thinkingStartedAt)
@@ -1850,7 +1895,7 @@ export class AIService {
             const streamedToolCalls: any[] = [];
             let streamedUsage: any = undefined;
 
-            await this.consumeSseStream(response, config.signal, (_eventName, rawData) => {
+            const handleOpenAiSseData = (rawData: string) => {
               if (!rawData || rawData === '[DONE]') return;
               let chunk: any;
               try { chunk = JSON.parse(rawData); } catch { return; }
@@ -1904,10 +1949,14 @@ export class AIService {
               );
               config.onProgress?.({
                 thinking: liveThinking,
-                content: extractedInline.content,
+                content: extractedInline.content.trimStart(),
                 isThinking: liveIsThinking,
                 ...(executedToolCalls.length > 0 ? { toolCalls: [...executedToolCalls] } : {}),
               });
+            };
+
+            await this.consumeSseStream(response, config.signal, (_eventName, rawData) => {
+              handleOpenAiSseData(rawData);
             });
 
             data = {
@@ -1926,10 +1975,54 @@ export class AIService {
           } else {
             if (typeof response.text === 'function') {
               const rawText = await response.text();
-              try {
-                data = JSON.parse(rawText);
-              } catch {
-                throw new Error(`Chat 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+              if (/^(?:data:|event:)/m.test(rawText.trimStart())) {
+                let roundReasoning = '';
+                let roundRawContent = '';
+                const streamedToolCalls: any[] = [];
+                let streamedUsage: any = undefined;
+                this.parseSseLines(rawText, (_eventName, rawData) => {
+                  if (!rawData || rawData === '[DONE]') return;
+                  let chunk: any;
+                  try { chunk = JSON.parse(rawData); } catch { return; }
+                  if (chunk.usage) streamedUsage = chunk.usage;
+                  const choice = chunk.choices?.[0];
+                  const delta = choice?.delta || choice?.message;
+                  if (delta) {
+                    const { thinkingDelta, contentDelta } = extractOpenAiDeltaParts(delta);
+                    if (thinkingDelta) roundReasoning += thinkingDelta;
+                    if (contentDelta) roundRawContent += contentDelta;
+                    if (Array.isArray(delta.tool_calls)) {
+                      for (const tcDelta of delta.tool_calls) {
+                        const idx = Number(tcDelta.index ?? 0);
+                        if (!streamedToolCalls[idx]) {
+                          streamedToolCalls[idx] = { id: tcDelta.id || `tc-${round}-${idx}`, type: 'function', function: { name: '', arguments: '' } };
+                        }
+                        if (tcDelta.id) streamedToolCalls[idx].id = tcDelta.id;
+                        if (tcDelta.function?.name) streamedToolCalls[idx].function.name += tcDelta.function.name;
+                        if (tcDelta.function?.arguments) streamedToolCalls[idx].function.arguments += tcDelta.function.arguments;
+                      }
+                    }
+                  }
+                });
+                data = {
+                  choices: [
+                    {
+                      message: {
+                        role: 'assistant',
+                        content: roundRawContent,
+                        ...(roundReasoning ? { reasoning_content: roundReasoning } : {}),
+                        ...(streamedToolCalls.length > 0 ? { tool_calls: streamedToolCalls.filter(Boolean) } : {}),
+                      },
+                    },
+                  ],
+                  ...(streamedUsage ? { usage: streamedUsage } : {}),
+                };
+              } else {
+                try {
+                  data = JSON.parse(rawText);
+                } catch {
+                  throw new Error(`Chat 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+                }
               }
             } else if (typeof response.json === 'function') {
               data = await response.json();
@@ -1981,7 +2074,7 @@ export class AIService {
         }
 
         const finalParts = extractOpenAiMessageParts(finalData.choices?.[0]?.message);
-        const content = finalParts.content;
+        const content = finalParts.content.trimStart();
         const thinking = mergeThinkingText(...accumulatedThinkingRounds);
         const thinkingDurationMs = thinkingStartedAt !== null
           ? Math.max(0, (thinkingEndedAt ?? Date.now()) - thinkingStartedAt)

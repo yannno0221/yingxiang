@@ -196,7 +196,7 @@ const BatchActionBarComponent: React.FC = () => {
   const handleSendToAgent = () => {
     const firstReady = selectedNodes.find((n) => n.data.resultImageUrl);
     if (firstReady && firstReady.data.resultImageUrl) {
-      setPendingImage(firstReady.data.resultImageUrl);
+      setPendingImage(firstReady.data.resultImageUrl, firstReady.data.title || '画布参考图');
       toast(`已将选区中的参考图载入灵感助手，准备进行综合比对分析`, 'info');
     } else {
       setSidecarOpen(true);

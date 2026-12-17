@@ -271,7 +271,9 @@ export interface ChatMessage {
   thinkingDurationMs?: number;
   isThinking?: boolean;
   stopped?: boolean;
+  skillName?: string;
   imageUrl?: string;
+  imageLabel?: string;
   suggestedPrompts?: string[]; // Extracted prompt cards
   toolCalls?: ChatToolCallRecord[];
   usage?: MessageUsage;

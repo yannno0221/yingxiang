@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { CanvasImage } from '../common/CanvasImage';
-import { Brain, ChevronDown, ChevronRight, Loader2, Square, Wrench } from 'lucide-react';
+import { BookOpen, Brain, Check, ChevronDown, ChevronRight, Copy, Loader2, Square, Wrench } from 'lucide-react';
 import { ChatMessage } from '../../types';
 import { PromptCard } from './PromptCard';
 
@@ -24,10 +24,25 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
   const bottomRef = useRef<HTMLDivElement>(null);
   const [expandedToolMsgIds, setExpandedToolMsgIds] = useState<Record<string, boolean>>({});
   const [thinkingExpandOverrides, setThinkingExpandOverrides] = useState<Record<string, boolean>>({});
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [messages, isStreaming]);
+
+  const handleCopyMessage = async (msgId: string, text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    try {
+      await navigator.clipboard?.writeText?.(clean);
+      setCopiedMsgId(msgId);
+      setTimeout(() => {
+        setCopiedMsgId((curr) => (curr === msgId ? null : curr));
+      }, 1500);
+    } catch {
+      // Ignore clipboard failures in restricted environments
+    }
+  };
 
   const lastMessage = messages[messages.length - 1];
   const hasVisibleStreamingContent = Boolean(
@@ -52,8 +67,12 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
             ? thinkingExpandOverrides[msg.id]
             : isActivelyThinking;
         const durationLabel = formatThinkingDuration(msg.thinkingDurationMs);
+        const displayContent = isUser ? msg.content : msg.content.trimStart();
+        const hasUserChips = isUser && Boolean(msg.skillName || msg.imageUrl);
+        const canCopy = Boolean(displayContent.trim()) && !isLiveAssistantMsg;
+        const isCopied = copiedMsgId === msg.id;
 
-        if (isLiveAssistantMsg && !msg.content && !hasThinking && toolCalls.length === 0) {
+        if (isLiveAssistantMsg && !displayContent && !hasThinking && toolCalls.length === 0) {
           return null;
         }
 
@@ -62,21 +81,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
             key={msg.id}
             className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
           >
-            <div className={`${isUser ? 'max-w-[85%]' : 'w-full'} space-y-2`}>
-              {/* Image attachment if any */}
-              {msg.imageUrl && (
-                <div className="rounded-xl overflow-hidden border border-[var(--color-rule)] max-w-[200px]">
-                  <CanvasImage
-                    src={msg.imageUrl}
-                    alt="Referenced"
-                    className="w-full h-auto object-cover"
-                  />
-                  <div className="px-2.5 py-1 bg-[var(--color-paper-3)] text-[11.5px] font-medium text-[var(--color-muted)]">
-                    参考视觉图
-                  </div>
-                </div>
-              )}
-
+            <div className={`${isUser ? 'max-w-[85%]' : 'w-full'} space-y-1.5`}>
               {/* Collapsible Agent Thinking Process */}
               {!isUser && hasThinking && (
                 <div
@@ -190,17 +195,59 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
                 </div>
               )}
 
-              {/* Message text: user uses subtle gray bubble; assistant uses clean borderless text */}
-              {(isUser || msg.content || (!isLiveAssistantMsg && !msg.stopped)) && (
+              {/* Message text: user uses subtle gray bubble with inline compact chips; assistant uses flush-left borderless text */}
+              {(isUser || displayContent || (!isLiveAssistantMsg && !msg.stopped)) && (
                 <div
                   data-testid={isUser ? 'chat-msg-user' : 'chat-msg-assistant'}
                   className={
                     isUser
                       ? 'studio-chat-bubble studio-chat-bubble--user rounded-2xl px-3.5 py-2.5 text-[13.5px] font-normal leading-relaxed whitespace-pre-wrap'
-                      : 'text-[13.5px] font-normal leading-[1.65] text-[var(--ink0)] whitespace-pre-wrap'
+                      : 'text-[13.5px] font-normal leading-[1.65] text-[var(--ink0)] whitespace-pre-wrap text-left'
                   }
                 >
-                  {msg.content}
+                  {hasUserChips && (
+                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                      {msg.skillName && (
+                        <span
+                          data-testid="chat-msg-user-skill"
+                          className="inline-flex max-w-[180px] items-center gap-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)]/85 px-2 py-1 text-[11.5px] font-medium text-[var(--color-ink)]"
+                        >
+                          <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--color-ink-2)]" />
+                          <span className="truncate">{msg.skillName}</span>
+                        </span>
+                      )}
+                      {msg.imageUrl && (
+                        <span
+                          data-testid="chat-msg-user-image"
+                          className="inline-flex max-w-[190px] items-center gap-1.5 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)]/85 px-1.5 py-1 text-[11.5px] font-medium text-[var(--color-ink)]"
+                        >
+                          <CanvasImage
+                            src={msg.imageUrl}
+                            alt={msg.imageLabel || '参考图'}
+                            className="h-5 w-5 shrink-0 rounded object-cover"
+                          />
+                          <span className="truncate">{msg.imageLabel || '参考图'}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {displayContent}
+                </div>
+              )}
+
+              {/* Copy action row: bottom-right for user, bottom-left for assistant */}
+              {canCopy && (
+                <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+                  <button
+                    type="button"
+                    data-testid={isUser ? 'chat-msg-copy-user' : 'chat-msg-copy-assistant'}
+                    aria-label={isUser ? '复制提示词' : '复制回复'}
+                    title={isCopied ? '已复制' : isUser ? '复制提示词' : '复制回复'}
+                    onClick={() => void handleCopyMessage(msg.id, displayContent)}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-muted)] opacity-70 transition-opacity hover:bg-white/[0.08] hover:text-[var(--color-ink)] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                  >
+                    {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  </button>
                 </div>
               )}
 
@@ -211,7 +258,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-rule)] bg-[var(--color-paper-3)]/50 px-2 py-0.5 text-[11.5px] text-[var(--color-muted)]"
                 >
                   <Square className="h-2.5 w-2.5 fill-current" />
-                  <span>{msg.content || hasThinking ? '已终止生成' : '已由用户终止思考'}</span>
+                  <span>{displayContent || hasThinking ? '已终止生成' : '已由用户终止思考'}</span>
                 </div>
               )}
 

@@ -1286,3 +1286,13 @@ d:\image agent\
   - 打通 OpenAI 兼容与 Anthropic Claude SSE 流式响应，以及桌面 `net:fetch-stream` 和 `/api/native/agent/call` NDJSON 增量推送，使思考过程与回答实时可见。
   - `ChatMessageList` 在助手消息上方渲染符合 Studio Monochrome 规范的可折叠【思考过程】面板：流式思考中默认展开实时展示，完成后默认收起并支持用户随时点击展开查看或收起（包含流式思考过程中手动收起）。
 - **测试与验证**：新增 `src/test/agentThinkingAndAbort.test.tsx`（11 项），Vitest 串行全量回归 **97 个测试文件 / 632 项测试全部通过**；`tsc && vite build` 与 `node desktop/build.mjs` 均 0 报错通过。
+
+### 2026-12-17 更新记录：v1.9.0（设置连通性图标、消息流复制与附件胶囊排版、SSE 思考兼容与单行 MCP 标题）
+
+- **错误提示文案更新**（`src/store/agentStore.ts`、`src/services/api.ts`）：移除已废弃的【模型与 API Key】及【测试 Agent 连通性】引导，统一指向【系统设置】->【模型管理】->【Agent 模型】及供应商页连通性测试图标。
+- **供应商连通性测试图标**（`src/components/settings/ModelManagement.tsx`）：在生图、对话助手、反推提示词三类供应商编辑表单的【可选模型】操作栏新增连通性测试图标按钮（`provider-test-connectivity-btn`），按类别自动调用 `testImageApiConnection` / `testAgentApiConnection` / `testTextApiConnection` 并呈现延迟与诊断结果。
+- **对话消息流精修**（`src/components/sidecar/ChatMessageList.tsx`、`src/store/agentStore.ts`、`src/types/index.ts`）：助手回复自动去除前导空白实现顶格输出，每条助手回复左下角新增【复制回复】图标、用户消息右下角新增【复制提示词】图标；用户发送的 Skill 与参考图改为紧凑圆角矩形芯片内嵌展示于用户气泡上方。
+- **输入框排版重整**（`src/components/sidecar/AgentSidecar.tsx`）：将助手模型选择控件移至上下文用量圆环左侧贴合排布；底部操作栏不再显示 Skill/MCP 标签，已调用的 Skill 与参考图统一以紧凑矩形卡片展示在输入框内上方区域。
+- **思考过程兼容性加固**（`src/services/agentThinking.ts`、`src/services/api.ts`）：扩展 `<thinking>`/`<reasoning>` 标签、OpenAI 数组内容块（`thinking`/`reasoning`/`thought: true`）、单换行 SSE 及缺省 `text/event-stream` 响应头的流式兼容。
+- **画布 MCP 标题单行排布**（`src/components/settings/CanvasMcpPanel.tsx`）：将刷新与开关移至顶部元信息行，确保白色大标题「画布 MCP 服务：填一个地址，外部 Agent 多出 25 个全权工具」单行完整显示。
+- **版本升级**：升至 `1.9.0`。

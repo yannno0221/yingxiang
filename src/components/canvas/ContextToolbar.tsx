@@ -107,7 +107,7 @@ const ContextToolbarComponent: React.FC = () => {
 
   const handleSendToAgent = () => {
     if (selectedNode.data.resultImageUrl) {
-      setPendingImage(selectedNode.data.resultImageUrl);
+      setPendingImage(selectedNode.data.resultImageUrl, selectedNode.data.title || '画布参考图');
       toast('💬 已将图片载入 Agent 侧边栏，快向助手提问吧', 'info');
     }
   };
