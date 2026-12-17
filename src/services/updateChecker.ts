@@ -37,6 +37,8 @@ export function createDefaultUpdateFetcher(): typeof fetch {
               method?: string;
               headers?: Record<string, string>;
               timeoutMs?: number;
+              cache?: RequestCache;
+              credentials?: RequestCredentials;
             }) => Promise<{ status: number; statusText: string; headers: [string, string][]; body: Uint8Array }>;
           }).desktopNetFetch
         : undefined;
@@ -47,6 +49,8 @@ export function createDefaultUpdateFetcher(): typeof fetch {
         method: init?.method || 'GET',
         headers: { Accept: 'application/json' },
         timeoutMs: 12_000,
+        cache: 'no-store',
+        credentials: 'omit',
       });
       return new Response(new Uint8Array(result.body).buffer, {
         status: result.status,
@@ -56,7 +60,7 @@ export function createDefaultUpdateFetcher(): typeof fetch {
     }
 
     try {
-      return await fetch(input, init);
+      return await fetch(input, { ...init, credentials: init?.credentials || 'omit' });
     } catch (directError) {
       if (
         typeof window !== 'undefined' &&
@@ -102,17 +106,28 @@ export async function checkForUpdates(
   catch { throw new Error('更新清单地址不是有效 URL。'); }
   if (parsedUrl.protocol !== 'https:') throw new Error('更新清单必须使用 HTTPS。');
 
-  const response = await fetcher(parsedUrl.toString(), {
+  const doFetch = () => fetcher(parsedUrl.toString(), {
     method: 'GET',
     headers: { Accept: 'application/json' },
     cache: 'no-store',
+    credentials: 'omit',
     signal: AbortSignal.timeout(12_000),
   });
+  let response = await doFetch();
+  if (!response.ok && (response.status === 400 || response.status >= 500)) {
+    response = await doFetch();
+  }
   if (!response.ok) {
     if (response.status === 404) {
       throw new Error('检查更新失败：HTTP 404（当前更新源暂无已发布版本清单）');
     }
-    throw new Error(`检查更新失败：HTTP ${response.status}`);
+    let detail = '';
+    if (typeof response.text === 'function') {
+      const raw = await response.text().catch(() => '');
+      const plain = raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (plain) detail = `（${plain.slice(0, 120)}）`;
+    }
+    throw new Error(`检查更新失败：HTTP ${response.status}${detail}`);
   }
   let body: Partial<UpdateManifest>;
   try {

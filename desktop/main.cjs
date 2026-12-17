@@ -119,6 +119,8 @@ if (!app.requestSingleInstanceLock()) {
         headers: reqHeaders,
         body: bodyBytes,
         signal: controller.signal,
+        ...(payload?.cache === 'no-store' ? { cache: 'no-store' } : {}),
+        ...(payload?.credentials === 'omit' ? { credentials: 'omit' } : {}),
       });
       const response = await fetchWithFreshConnectionOnRevocation(fetchRequest, {
         closeAllConnections: () => session.defaultSession.closeAllConnections(),
@@ -187,6 +189,8 @@ if (!app.requestSingleInstanceLock()) {
         headers: reqHeaders,
         body: bodyBytes,
         signal: controller.signal,
+        ...(payload?.cache === 'no-store' ? { cache: 'no-store' } : {}),
+        ...(payload?.credentials === 'omit' ? { credentials: 'omit' } : {}),
       });
       const response = await fetchWithFreshConnectionOnRevocation(fetchRequest, {
         closeAllConnections: () => session.defaultSession.closeAllConnections(),
@@ -266,7 +270,7 @@ if (!app.requestSingleInstanceLock()) {
     try {
       downloaded = await downloadVerifiedInstaller(payload, {
         temporaryRoot: app.getPath('temp'),
-        fetcher: (url, init) => net.fetch(url, init),
+        fetcher: (url, init) => net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }),
         onProgress: sendDownloadProgress,
       });
       sendDownloadProgress({

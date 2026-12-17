@@ -68,7 +68,12 @@ describe('Update feed checker', () => {
       const fetcher = createDefaultUpdateFetcher();
       const result = await checkForUpdates('1.8.2', DEFAULT_UPDATE_MANIFEST_URL, fetcher);
       expect(desktopNetFetch).toHaveBeenCalledWith(
-        expect.objectContaining({ url: DEFAULT_UPDATE_MANIFEST_URL, method: 'GET' }),
+        expect.objectContaining({
+          url: DEFAULT_UPDATE_MANIFEST_URL,
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'omit',
+        }),
       );
       expect(result).toMatchObject({
         status: 'available',
@@ -81,6 +86,26 @@ describe('Update feed checker', () => {
       if (prevDesktopNetFetch === undefined) delete (window as any).desktopNetFetch;
       else (window as any).desktopNetFetch = prevDesktopNetFetch;
     }
+  });
+
+  it('retries once on transient HTTP 400 and surfaces upstream error text if failure persists', async () => {
+    const recoveredFetcher = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 400, text: async () => 'Bad Request' })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ version: '1.8.5', downloadUrl: './Yingxiang-1.8.5-x64-Setup.exe', sha256: 'c'.repeat(64) }),
+      });
+    const recovered = await checkForUpdates('1.8.4', DEFAULT_UPDATE_MANIFEST_URL, recoveredFetcher as unknown as typeof fetch);
+    expect(recoveredFetcher).toHaveBeenCalledTimes(2);
+    expect(recovered).toMatchObject({ status: 'available', latestVersion: '1.8.5' });
+
+    const failingFetcher = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      text: async () => '<html><body>Invalid SAS header</body></html>',
+    });
+    await expect(checkForUpdates('1.8.4', DEFAULT_UPDATE_MANIFEST_URL, failingFetcher as unknown as typeof fetch))
+      .rejects.toThrow('检查更新失败：HTTP 400（Invalid SAS header）');
   });
 
   it('suppresses noisy error state during silent startup update checks', async () => {
