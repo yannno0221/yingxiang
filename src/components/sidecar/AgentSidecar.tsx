@@ -17,6 +17,7 @@ import {
   ImageIcon,
   FileText,
   Plug,
+  Square,
 } from 'lucide-react';
 import { useAgentStore } from '../../store/agentStore';
 import { MCPHostManager } from '../../services/mcpHost';
@@ -66,6 +67,7 @@ export const AgentSidecar: React.FC = () => {
   const selectSession = useAgentStore((s) => s.selectSession);
   const deleteSession = useAgentStore((s) => s.deleteSession);
   const sendMessage = useAgentStore((s) => s.sendMessage);
+  const stopGeneration = useAgentStore((s) => s.stopGeneration);
 
   const agentExecutionMode = useSettingsStore((s) => s.agentExecutionMode || 'direct-api');
   const desktopAgentType = useSettingsStore((s) => s.desktopAgentType || 'workbuddy');
@@ -582,7 +584,11 @@ export const AgentSidecar: React.FC = () => {
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="relative min-h-0 flex-1 flex flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <ChatMessageList messages={activeSession?.messages || []} isStreaming={isStreaming} />
+            <ChatMessageList
+              messages={activeSession?.messages || []}
+              isStreaming={isStreaming}
+              onStopGeneration={() => stopGeneration()}
+            />
           </div>
           <div aria-hidden="true" className="studio-sidecar__fade-mask pointer-events-none absolute inset-x-0 bottom-0 h-10" />
         </div>
@@ -834,16 +840,29 @@ export const AgentSidecar: React.FC = () => {
 
                 <div className="flex shrink-0 items-center gap-1.5">
                   <ContextUsageRing messages={activeSession?.messages} />
-                  <button
-                    type="button"
-                    aria-label="发送"
-                    title="发送消息"
-                    onClick={handleSend}
-                    disabled={(!inputText.trim() && !pendingImage && !pendingTextReference) || isStreaming}
-                    className="studio-primary-action inline-flex h-8 w-9 items-center justify-center rounded-full border border-[var(--color-accent)] font-sans disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                  </button>
+                  {isStreaming ? (
+                    <button
+                      type="button"
+                      data-testid="agent-stop-btn"
+                      aria-label="终止思考"
+                      title="终止思考"
+                      onClick={() => stopGeneration()}
+                      className="studio-primary-action inline-flex h-8 w-9 items-center justify-center rounded-full border border-[var(--color-accent)] font-sans focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    >
+                      <Square className="h-3 w-3 fill-current" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="发送"
+                      title="发送消息"
+                      onClick={handleSend}
+                      disabled={!inputText.trim() && !pendingImage && !pendingTextReference}
+                      className="studio-primary-action inline-flex h-8 w-9 items-center justify-center rounded-full border border-[var(--color-accent)] font-sans disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

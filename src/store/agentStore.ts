@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { ChatSession, ChatMessage } from '../types';
 import { db } from '../db';
 import { AIService } from '../services/api';
+import { isAbortError } from '../services/agentThinking';
 import { MCPHostManager } from '../services/mcpHost';
 import { resolveAgentConfig, resolveModelRoute } from '../services/modelProviders';
 import { useSettingsStore } from './settingsStore';
@@ -13,6 +14,16 @@ import {
 } from '../services/agentPersonas';
 
 const LAST_SESSION_BY_PROJECT_KEY = 'yx_agent_last_session_by_project_v1';
+
+interface ActiveAgentRequest {
+  controller: AbortController;
+  token: string;
+  assistantMsgId: string;
+  startedAt: number;
+  thinkingStartedAt: number | null;
+}
+
+const activeAgentRequests = new Map<string, ActiveAgentRequest>();
 
 const loadLastSessionByProject = (): Record<string, string> => {
   if (typeof window === 'undefined' || !window.localStorage) return {};
@@ -97,6 +108,7 @@ interface AgentState {
   deleteSession: (id: string) => Promise<void>;
 
   sendMessage: (content: string, skillId?: string) => Promise<void>;
+  stopGeneration: (sessionId?: string) => void;
   fillPromptIntoCanvas: (prompt: string) => { nodeId: string; evolved: boolean };
 
   runMultiAgentBrainstorm: (
@@ -237,6 +249,13 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     if (!projectId) return;
     const state = get();
     const toDelete = state.allSessions.filter((session) => session.projectId === projectId).map((session) => session.id);
+    for (const sid of toDelete) {
+      const activeReq = activeAgentRequests.get(sid);
+      if (activeReq) {
+        activeAgentRequests.delete(sid);
+        activeReq.controller.abort();
+      }
+    }
     if (toDelete.length) {
       await Promise.all(toDelete.map((id) => db.chatSessions.delete(id).catch(() => {})));
     }
@@ -303,6 +322,11 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   },
 
   deleteSession: async (id) => {
+    const activeReq = activeAgentRequests.get(id);
+    if (activeReq) {
+      activeAgentRequests.delete(id);
+      activeReq.controller.abort();
+    }
     await db.chatSessions.delete(id);
     const state = get();
     const remaining = state.sessions.filter((session) => session.id !== id);
@@ -329,6 +353,94 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     });
   },
 
+  stopGeneration: (sessionId) => {
+    const state = get();
+    const targetSessionId = sessionId || state.activeSessionId;
+    if (!targetSessionId) return;
+
+    const activeReq = activeAgentRequests.get(targetSessionId);
+    if (activeReq) {
+      activeAgentRequests.delete(targetSessionId);
+      activeReq.controller.abort();
+    }
+
+    const session =
+      (state.activeSession?.id === targetSessionId ? state.activeSession : null) ||
+      state.sessions.find((s) => s.id === targetSessionId) ||
+      state.allSessions.find((s) => s.id === targetSessionId);
+
+    const nextStreamingIds = { ...state.streamingSessionIds };
+    delete nextStreamingIds[targetSessionId];
+
+    if (!session) {
+      set({
+        streamingSessionIds: nextStreamingIds,
+        isStreaming: Boolean(state.activeSessionId && nextStreamingIds[state.activeSessionId]),
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const assistantMsgId = activeReq?.assistantMsgId;
+    const hasPlaceholder = assistantMsgId
+      ? session.messages.some((m) => m.id === assistantMsgId)
+      : false;
+
+    const finalizedMessages = hasPlaceholder
+      ? session.messages.map((m) => {
+          if (m.id !== assistantMsgId) return m;
+          const partialContent = m.content || '';
+          const partialThinking = m.thinking || '';
+          const durationMs =
+            m.thinkingDurationMs ??
+            (activeReq?.thinkingStartedAt ? Math.max(0, now - activeReq.thinkingStartedAt) : undefined);
+          return {
+            ...m,
+            content: partialContent,
+            ...(partialThinking ? { thinking: partialThinking } : {}),
+            ...(durationMs !== undefined && partialThinking ? { thinkingDurationMs: durationMs } : {}),
+            isThinking: false,
+            stopped: true,
+            suggestedPrompts: partialContent ? AIService.extractPrompts(partialContent) : m.suggestedPrompts,
+          };
+        })
+      : [
+          ...session.messages,
+          {
+            id: assistantMsgId || `msg-stop-${now}`,
+            role: 'assistant' as const,
+            content: '',
+            isThinking: false,
+            stopped: true,
+            timestamp: now,
+          },
+        ];
+
+    const stoppedSession: ChatSession = {
+      ...session,
+      messages: finalizedMessages,
+      updatedAt: now,
+    };
+
+    const targetStillInView =
+      state.scopedProjectId === (stoppedSession.projectId ?? null) ||
+      state.sessions.some((s) => s.id === targetSessionId);
+
+    set({
+      activeSession: state.activeSessionId === targetSessionId ? stoppedSession : state.activeSession,
+      streamingSessionIds: nextStreamingIds,
+      isStreaming: Boolean(state.activeSessionId && nextStreamingIds[state.activeSessionId]),
+      allSessions: state.allSessions.some((s) => s.id === targetSessionId)
+        ? state.allSessions.map((s) => (s.id === targetSessionId ? stoppedSession : s))
+        : [stoppedSession, ...state.allSessions],
+      sessions: targetStillInView
+        ? state.sessions.map((s) => (s.id === targetSessionId ? stoppedSession : s))
+        : state.sessions,
+    });
+
+    void Promise.resolve(db.chatSessions.put(stoppedSession)).catch(() => {});
+  },
+
   sendMessage: async (content: string, skillId?: string) => {
     if (!get().activeSession) {
       await get().createSession('新对话');
@@ -338,26 +450,82 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     if (!active) return;
     const sessionProjectId = active.projectId ?? state.scopedProjectId ?? null;
 
+    const existingReq = activeAgentRequests.get(active.id);
+    if (existingReq) {
+      activeAgentRequests.delete(active.id);
+      existingReq.controller.abort();
+    }
+
+    const controller = new AbortController();
+    const requestToken = `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const now = Date.now();
+    const assistantMsgId = `msg-${now + 1}-${Math.random().toString(36).slice(2, 6)}`;
+    const reqEntry: ActiveAgentRequest = {
+      controller,
+      token: requestToken,
+      assistantMsgId,
+      startedAt: now,
+      thinkingStartedAt: null,
+    };
+    activeAgentRequests.set(active.id, reqEntry);
+
     const userImg = state.pendingImage;
     const textRef = state.pendingTextReference;
     const composedContent = textRef?.text
       ? (content.trim() ? `[引用文本「${textRef.title || '文本节点'}」]\n${textRef.text}\n\n${content}` : textRef.text)
       : content;
     const userMsg: ChatMessage = {
-      id: `msg-${Date.now()}`,
+      id: `msg-${now}`,
       role: 'user',
       content: composedContent,
       imageUrl: userImg || undefined,
-      timestamp: Date.now(),
+      timestamp: now,
     };
 
-    const updatedMessages = [...active.messages, userMsg];
-    const updatedSession: ChatSession = {
+    const streamingAssistantPlaceholder: ChatMessage = {
+      id: assistantMsgId,
+      role: 'assistant',
+      content: '',
+      isThinking: true,
+      timestamp: now + 1,
+    };
+
+    const baseMessages = [...active.messages, userMsg];
+    const messagesWithPlaceholder = [...baseMessages, streamingAssistantPlaceholder];
+    const persistedUserSession: ChatSession = {
       ...active,
       ...(sessionProjectId ? { projectId: sessionProjectId } : {}),
-      messages: updatedMessages,
-      updatedAt: Date.now(),
+      messages: baseMessages,
+      updatedAt: now,
       title: active.messages.length === 0 ? composedContent.slice(0, 16) || '新灵感对话' : active.title,
+    };
+    const liveSession: ChatSession = {
+      ...persistedUserSession,
+      messages: messagesWithPlaceholder,
+    };
+
+    const applySessionPatch = (nextSession: ChatSession, finished: boolean) => {
+      const latestState = get();
+      const nextStreamingIds = { ...latestState.streamingSessionIds };
+      if (finished) {
+        delete nextStreamingIds[active.id];
+      } else {
+        nextStreamingIds[active.id] = true;
+      }
+      const targetStillInView =
+        latestState.scopedProjectId === (nextSession.projectId ?? null) ||
+        latestState.sessions.some((s) => s.id === active.id);
+      set({
+        activeSession: latestState.activeSessionId === active.id ? nextSession : latestState.activeSession,
+        streamingSessionIds: nextStreamingIds,
+        isStreaming: Boolean(latestState.activeSessionId && nextStreamingIds[latestState.activeSessionId]),
+        allSessions: latestState.allSessions.some((s) => s.id === active.id)
+          ? latestState.allSessions.map((session) => (session.id === active.id ? nextSession : session))
+          : [nextSession, ...latestState.allSessions],
+        sessions: targetStillInView
+          ? latestState.sessions.map((session) => (session.id === active.id ? nextSession : session))
+          : latestState.sessions,
+      });
     };
 
     set((prev) => {
@@ -367,26 +535,33 @@ export const useAgentStore = create<AgentState>((set, get) => ({
         : prev.lastSessionIdByProject;
       if (sessionProjectId) saveLastSessionByProject(nextMap);
       return {
-        activeSession: prev.activeSessionId === active.id ? updatedSession : prev.activeSession,
+        activeSession: prev.activeSessionId === active.id ? liveSession : prev.activeSession,
         pendingImage: null,
         pendingTextReference: null,
         streamingSessionIds: nextStreamingIds,
         lastSessionIdByProject: nextMap,
         isStreaming: true,
         allSessions: prev.allSessions.some((s) => s.id === active.id)
-          ? prev.allSessions.map((s) => (s.id === active.id ? updatedSession : s))
-          : [updatedSession, ...prev.allSessions],
-        sessions: prev.sessions.map((s) => (s.id === active.id ? updatedSession : s)),
+          ? prev.allSessions.map((s) => (s.id === active.id ? liveSession : s))
+          : [liveSession, ...prev.allSessions],
+        sessions: prev.sessions.map((s) => (s.id === active.id ? liveSession : s)),
       };
     });
 
-    await db.chatSessions.put(updatedSession);
+    await db.chatSessions.put(persistedUserSession);
 
     const settings = useSettingsStore.getState();
 
+    const isStillActiveRequest = () => {
+      const current = activeAgentRequests.get(active.id);
+      return Boolean(current && current.token === requestToken && !controller.signal.aborted);
+    };
+
     try {
       const mcpSync = await MCPHostManager.syncAndCollectEnabledTools().catch(() => ({ tools: [], warnings: [] }));
+      if (!isStillActiveRequest()) return;
       const configuredServers = await MCPHostManager.listServers().catch(() => []);
+      if (!isStillActiveRequest()) return;
       const mcpServersForAcp = configuredServers
         .filter((srv) => srv.enabled && srv.type === 'stdio' && srv.endpoint.trim())
         .map((srv) => ({
@@ -396,12 +571,16 @@ export const useAgentStore = create<AgentState>((set, get) => ({
           ...(srv.env ? { env: Object.entries(srv.env).map(([name, value]) => ({ name, value })) } : {}),
         }));
 
-      const response = await AIService.chatWithAgent(
-        updatedMessages.map((m) => ({
+      const apiMessages = baseMessages
+        .filter((m) => !(m.role === 'assistant' && !m.content.trim() && !m.thinking?.trim()))
+        .map((m) => ({
           role: m.role,
           content: m.content,
           imageUrl: m.imageUrl,
-        })),
+        }));
+
+      const response = await AIService.chatWithAgent(
+        apiMessages,
         {
           ...resolveAgentConfig(settings),
           skills: skillId
@@ -409,17 +588,52 @@ export const useAgentStore = create<AgentState>((set, get) => ({
             : settings.agentSkills || [],
           ...(mcpSync.tools.length > 0 ? { mcpTools: mcpSync.tools } : {}),
           ...(mcpServersForAcp.length > 0 ? { mcpServersForAcp } : {}),
+          signal: controller.signal,
+          stream: true,
+          onProgress: (progress) => {
+            if (!isStillActiveRequest()) return;
+            if (progress.thinking && reqEntry.thinkingStartedAt === null) {
+              reqEntry.thinkingStartedAt = Date.now();
+            }
+            const latestState = get();
+            const currentSession =
+              (latestState.activeSession?.id === active.id ? latestState.activeSession : null) ||
+              latestState.allSessions.find((s) => s.id === active.id) ||
+              liveSession;
+            const nextMessages = currentSession.messages.map((m) => {
+              if (m.id !== assistantMsgId) return m;
+              return {
+                ...m,
+                ...(progress.thinking !== undefined ? { thinking: progress.thinking } : {}),
+                ...(progress.content !== undefined ? { content: progress.content } : {}),
+                ...(progress.isThinking !== undefined ? { isThinking: progress.isThinking } : {}),
+                ...(progress.toolCalls?.length ? { toolCalls: progress.toolCalls } : {}),
+              };
+            });
+            applySessionPatch({ ...currentSession, messages: nextMessages, updatedAt: Date.now() }, false);
+          },
         }
       );
+
+      const currentEntry = activeAgentRequests.get(active.id);
+      if (!currentEntry || currentEntry.token !== requestToken) {
+        return;
+      }
+      activeAgentRequests.delete(active.id);
 
       const warningNote = mcpSync.warnings.length > 0
         ? `\n\n> [MCP 提示] ${mcpSync.warnings.join('；')}`
         : '';
 
+      const finalContent = (response.content || '') + warningNote;
       const assistantMsg: ChatMessage = {
-        id: `msg-${Date.now() + 1}`,
+        id: assistantMsgId,
         role: 'assistant',
-        content: response.content + warningNote,
+        content: finalContent,
+        ...(response.thinking ? { thinking: response.thinking } : {}),
+        ...(response.thinkingDurationMs !== undefined ? { thinkingDurationMs: response.thinkingDurationMs } : {}),
+        isThinking: false,
+        ...(response.stopped ? { stopped: true } : {}),
         suggestedPrompts: response.suggestedPrompts,
         ...(response.toolCalls?.length ? { toolCalls: response.toolCalls } : {}),
         usage: response.usage,
@@ -427,31 +641,45 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       };
 
       const finalSession: ChatSession = {
-        ...updatedSession,
-        messages: [...updatedMessages, assistantMsg],
+        ...persistedUserSession,
+        messages: [...baseMessages, assistantMsg],
         updatedAt: Date.now(),
       };
 
-      const latestState = get();
-      const nextStreamingIds = { ...latestState.streamingSessionIds };
-      delete nextStreamingIds[active.id];
-      const targetStillInView =
-        latestState.scopedProjectId === (finalSession.projectId ?? null) ||
-        latestState.sessions.some((s) => s.id === active.id);
-      set({
-        activeSession: latestState.activeSessionId === active.id ? finalSession : latestState.activeSession,
-        streamingSessionIds: nextStreamingIds,
-        isStreaming: Boolean(latestState.activeSessionId && nextStreamingIds[latestState.activeSessionId]),
-        allSessions: latestState.allSessions.some((s) => s.id === active.id)
-          ? latestState.allSessions.map((session) => (session.id === active.id ? finalSession : session))
-          : [finalSession, ...latestState.allSessions],
-        sessions: targetStillInView
-          ? latestState.sessions.map((session) => (session.id === active.id ? finalSession : session))
-          : latestState.sessions,
-      });
-
+      applySessionPatch(finalSession, true);
       await db.chatSessions.put(finalSession);
     } catch (e: any) {
+      const currentEntry = activeAgentRequests.get(active.id);
+      if (!currentEntry || currentEntry.token !== requestToken) {
+        return;
+      }
+      activeAgentRequests.delete(active.id);
+
+      if (isAbortError(e, controller.signal)) {
+        const latestState = get();
+        const currentSession =
+          (latestState.activeSession?.id === active.id ? latestState.activeSession : null) ||
+          latestState.allSessions.find((s) => s.id === active.id) ||
+          liveSession;
+        const stoppedSession: ChatSession = {
+          ...currentSession,
+          messages: currentSession.messages.map((m) =>
+            m.id === assistantMsgId
+              ? {
+                  ...m,
+                  isThinking: false,
+                  stopped: true,
+                  suggestedPrompts: m.content ? AIService.extractPrompts(m.content) : m.suggestedPrompts,
+                }
+              : m
+          ),
+          updatedAt: Date.now(),
+        };
+        applySessionPatch(stoppedSession, true);
+        await db.chatSessions.put(stoppedSession);
+        return;
+      }
+
       console.error('Agent chat error:', e);
       const isDesktop = settings.agentExecutionMode === 'desktop-agent';
       const hint = isDesktop
@@ -467,29 +695,12 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       };
 
       const errorSession: ChatSession = {
-        ...updatedSession,
-        messages: [...updatedMessages, errorMsg],
+        ...persistedUserSession,
+        messages: [...baseMessages, errorMsg],
         updatedAt: Date.now(),
       };
 
-      const latestState = get();
-      const nextStreamingIds = { ...latestState.streamingSessionIds };
-      delete nextStreamingIds[active.id];
-      const targetStillInView =
-        latestState.scopedProjectId === (errorSession.projectId ?? null) ||
-        latestState.sessions.some((s) => s.id === active.id);
-      set({
-        activeSession: latestState.activeSessionId === active.id ? errorSession : latestState.activeSession,
-        streamingSessionIds: nextStreamingIds,
-        isStreaming: Boolean(latestState.activeSessionId && nextStreamingIds[latestState.activeSessionId]),
-        allSessions: latestState.allSessions.some((s) => s.id === active.id)
-          ? latestState.allSessions.map((session) => (session.id === active.id ? errorSession : session))
-          : [errorSession, ...latestState.allSessions],
-        sessions: targetStillInView
-          ? latestState.sessions.map((session) => (session.id === active.id ? errorSession : session))
-          : latestState.sessions,
-      });
-
+      applySessionPatch(errorSession, true);
       await db.chatSessions.put(errorSession);
     }
   },

@@ -143,6 +143,104 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
+  ipcMain.handle('net:fetch-stream', async (event, payload) => {
+    const rawUrl = String(payload?.url || '');
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(rawUrl);
+    } catch {
+      throw new Error('Target must be an absolute URL');
+    }
+    if (!['http:', 'https:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password) {
+      throw new Error('Target URL protocol or credentials are not allowed');
+    }
+    const method = String(payload?.method || 'GET').toUpperCase();
+    if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      throw new Error(`Unsupported HTTP method: ${method}`);
+    }
+    const reqHeaders = new Headers();
+    const blockedReqHeaders = new Set([
+      'host', 'connection', 'content-length', 'origin', 'referer', 'cookie',
+      'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'sec-fetch-user',
+      'sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform', 'x-target-url',
+    ]);
+    for (const [key, value] of Object.entries(payload?.headers || {})) {
+      if (!blockedReqHeaders.has(key.toLowerCase()) && typeof value === 'string') {
+        reqHeaders.set(key, value);
+      }
+    }
+    const bodyAllowed = !['GET', 'HEAD'].includes(method);
+    const bodyBytes = bodyAllowed && payload?.body ? Buffer.from(payload.body) : undefined;
+    const requestId = typeof payload?.requestId === 'string' && payload.requestId ? payload.requestId : `stream-${Date.now()}`;
+    const controller = new AbortController();
+    activeNetFetchControllers.set(requestId, controller);
+    const timeoutMs = Number(payload?.timeoutMs) > 0 ? Number(payload.timeoutMs) : 240000;
+    const timer = setTimeout(() => controller.abort(new Error('Upstream timed out')), timeoutMs);
+    const sendStreamEvent = (evt) => {
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('net:stream-event', { requestId, ...evt });
+      }
+    };
+    try {
+      const fetchRequest = () => net.fetch(parsedUrl.toString(), {
+        method,
+        headers: reqHeaders,
+        body: bodyBytes,
+        signal: controller.signal,
+      });
+      const response = await fetchWithFreshConnectionOnRevocation(fetchRequest, {
+        closeAllConnections: () => session.defaultSession.closeAllConnections(),
+        canReset: () => activeNetFetchControllers.size <= 1,
+      });
+      const responseHeaders = [];
+      response.headers.forEach((value, key) => {
+        if (!['content-encoding', 'content-length', 'transfer-encoding', 'connection'].includes(key.toLowerCase())) {
+          responseHeaders.push([key, value]);
+        }
+      });
+      const reader = response.body?.getReader ? response.body.getReader() : null;
+      if (!reader) {
+        const buf = new Uint8Array(await response.arrayBuffer());
+        if (buf.length > 0) sendStreamEvent({ type: 'chunk', chunk: buf });
+        sendStreamEvent({ type: 'end' });
+        activeNetFetchControllers.delete(requestId);
+        clearTimeout(timer);
+      } else {
+        void (async () => {
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value && value.length > 0) {
+                sendStreamEvent({ type: 'chunk', chunk: new Uint8Array(value) });
+              }
+            }
+            sendStreamEvent({ type: 'end' });
+          } catch (streamErr) {
+            sendStreamEvent({
+              type: 'error',
+              name: streamErr?.name || 'Error',
+              message: streamErr?.message || String(streamErr),
+            });
+          } finally {
+            activeNetFetchControllers.delete(requestId);
+            clearTimeout(timer);
+          }
+        })();
+      }
+      return {
+        requestId,
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders,
+      };
+    } catch (error) {
+      activeNetFetchControllers.delete(requestId);
+      clearTimeout(timer);
+      throw error;
+    }
+  });
+
   ipcMain.handle('window:close', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     mainWindow.close();

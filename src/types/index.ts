@@ -267,6 +267,10 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  thinking?: string;
+  thinkingDurationMs?: number;
+  isThinking?: boolean;
+  stopped?: boolean;
   imageUrl?: string;
   suggestedPrompts?: string[]; // Extracted prompt cards
   toolCalls?: ChatToolCallRecord[];

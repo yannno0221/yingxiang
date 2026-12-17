@@ -494,24 +494,52 @@ export class NativeBackendBridge {
   /**
    * Call local desktop agent (WorkBuddy / Claude / Codex)
    */
-  static async callDesktopAgent(params: {
-    agentType: 'codebuddy-cli' | 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
-    bridgeType: 'http-proxy' | 'cli-pipe' | 'acp-stdio';
-    endpoint?: string;
-    cliCommand?: string;
-    messages: { role: string; content: string; imageUrl?: string }[];
-    model?: string;
-    systemPrompt?: string;
-    mcpServers?: Array<{ name: string; command: string; args: string[]; env?: Array<{ name: string; value: string }> }>;
-  }): Promise<{ success: boolean; content: string; agentName: string; suggestedPrompts: string[]; usage?: MessageUsage; error?: string }> {
+  static async callDesktopAgent(
+    params: {
+      agentType: 'codebuddy-cli' | 'workbuddy' | 'claude-cli' | 'codex-cli' | 'custom-local';
+      bridgeType: 'http-proxy' | 'cli-pipe' | 'acp-stdio';
+      endpoint?: string;
+      cliCommand?: string;
+      messages: { role: string; content: string; imageUrl?: string }[];
+      model?: string;
+      systemPrompt?: string;
+      mcpServers?: Array<{ name: string; command: string; args: string[]; env?: Array<{ name: string; value: string }> }>;
+    },
+    options?: {
+      signal?: AbortSignal;
+      onProgress?: (progress: { thinking?: string; content?: string; isThinking?: boolean }) => void;
+    }
+  ): Promise<{
+    success: boolean;
+    content: string;
+    thinking?: string;
+    stopped?: boolean;
+    agentName: string;
+    suggestedPrompts: string[];
+    usage?: MessageUsage;
+    error?: string;
+  }> {
+    if (options?.signal?.aborted) {
+      const abortErr = typeof DOMException !== 'undefined'
+        ? new DOMException('已终止思考', 'AbortError')
+        : Object.assign(new Error('已终止思考'), { name: 'AbortError' });
+      throw abortErr;
+    }
     let res: Response;
     try {
       res = await fetch(`${this.getBaseUrl()}/api/native/agent/call`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options?.onProgress ? { Accept: 'application/x-ndjson, application/json' } : {}),
+        },
         body: JSON.stringify(params),
+        ...(options?.signal ? { signal: options.signal } : {}),
       });
     } catch (fetchErr: any) {
+      if (options?.signal?.aborted || fetchErr?.name === 'AbortError') {
+        throw fetchErr;
+      }
       throw new Error(
         `无法连接到本地原生后端网关 (${fetchErr.message || '网络断开'})。请确认本地服务已启动并在后台运行。`
       );
@@ -526,8 +554,50 @@ export class NativeBackendBridge {
       throw new Error(errMsg);
     }
 
+    const contentType = res.headers?.get?.('content-type') || '';
+    if (contentType.includes('application/x-ndjson') && res.body?.getReader) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResult: any = null;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let evt: any;
+          try { evt = JSON.parse(line); } catch { continue; }
+          if (evt.type === 'progress') {
+            options?.onProgress?.({
+              thinking: evt.thinking,
+              content: evt.content,
+              isThinking: evt.isThinking,
+            });
+          } else if (evt.type === 'result') {
+            finalResult = evt.result;
+          }
+        }
+      }
+      if (buffer.trim()) {
+        try {
+          const evt = JSON.parse(buffer.trim());
+          if (evt.type === 'result') finalResult = evt.result;
+        } catch {}
+      }
+      if (!finalResult) {
+        throw new Error('本地宿主 Agent 未返回有效结果');
+      }
+      if (!finalResult.success && !finalResult.stopped) {
+        throw new Error(finalResult.error || '本地宿主 Agent 处理失败');
+      }
+      return finalResult;
+    }
+
     const data = await res.json();
-    if (!data.success) {
+    if (!data.success && !data.stopped) {
       throw new Error(data.error || '本地宿主 Agent 处理失败');
     }
     return data;

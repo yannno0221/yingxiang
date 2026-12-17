@@ -24,6 +24,15 @@ import { WebImageAssetService, isWebImageAssetRef } from './webImageAssets';
 import { NativeBackendBridge } from './nativeBackendBridge';
 import { UsageCalculator } from './usageCalculator';
 import { buildAgentSystemPrompt } from './agentSkills';
+import {
+  createAbortError,
+  extractAnthropicContentParts,
+  extractOpenAiDeltaParts,
+  extractOpenAiMessageParts,
+  extractThinkingFromText,
+  isAbortError,
+  mergeThinkingText,
+} from './agentThinking';
 import { providerContextWindow, providerReasoningEfforts } from './modelProviders';
 import { dimensionsForResolution, knownImageModelCapabilities, parseAvailableImageModels } from './imageCapabilities';
 
@@ -302,6 +311,107 @@ export class AIService {
           }
           if (init?.signal?.aborted) {
             throw init.signal.reason || new DOMException('The operation was aborted', 'AbortError');
+          }
+          const desktopNetFetchStream = (window as any)?.desktopNetFetchStream as
+            | ((payload: { requestId?: string; url: string; method: string; headers: Record<string, string>; body?: Uint8Array; timeoutMs?: number }) => Promise<{ requestId: string; status: number; statusText: string; headers: [string, string][] }>)
+            | undefined;
+          const onDesktopNetStreamEvent = (window as any)?.onDesktopNetStreamEvent as
+            | ((listener: (payload: { requestId: string; type: 'chunk' | 'end' | 'error'; chunk?: Uint8Array; name?: string; message?: string }) => void) => () => void)
+            | undefined;
+          const wantsStream = new Headers(init?.headers).get('accept')?.toLowerCase().includes('text/event-stream') ?? false;
+          if (wantsStream && typeof desktopNetFetchStream === 'function' && typeof onDesktopNetStreamEvent === 'function') {
+            let unsubscribe: (() => void) | undefined;
+            const streamChunks: Array<{ type: 'chunk' | 'end' | 'error'; chunk?: Uint8Array; name?: string; message?: string }> = [];
+            let streamClosed = false;
+            let notifyStreamWaiter: (() => void) | null = null;
+            const wakeWaiter = () => {
+              const fn = notifyStreamWaiter;
+              notifyStreamWaiter = null;
+              fn?.();
+            };
+            unsubscribe = onDesktopNetStreamEvent((evt) => {
+              if (!evt || evt.requestId !== requestId) return;
+              streamChunks.push(evt);
+              if (evt.type === 'end' || evt.type === 'error') streamClosed = true;
+              wakeWaiter();
+            });
+            try {
+              const meta = await new Promise<{ requestId: string; status: number; statusText: string; headers: [string, string][] }>((resolve, reject) => {
+                const onAbortPre = () => {
+                  if (typeof desktopNetAbort === 'function') {
+                    void desktopNetAbort(requestId).catch(() => {});
+                  }
+                  reject(init?.signal?.reason || createAbortError());
+                };
+                init?.signal?.addEventListener('abort', onAbortPre, { once: true });
+                desktopNetFetchStream({ requestId, url: targetUrl, method, headers: headerMap, body: bodyBytes }).then(
+                  (val) => { init?.signal?.removeEventListener('abort', onAbortPre); resolve(val); },
+                  (err) => { init?.signal?.removeEventListener('abort', onAbortPre); reject(err); }
+                );
+              });
+
+              const readable = new ReadableStream<Uint8Array>({
+                async pull(controller) {
+                  while (streamChunks.length === 0 && !streamClosed) {
+                    if (init?.signal?.aborted) {
+                      if (typeof desktopNetAbort === 'function') void desktopNetAbort(requestId).catch(() => {});
+                      unsubscribe?.();
+                      controller.error(init.signal.reason || createAbortError());
+                      return;
+                    }
+                    await new Promise<void>((resolve) => {
+                      notifyStreamWaiter = resolve;
+                      const onAbortDuringPull = () => {
+                        init?.signal?.removeEventListener('abort', onAbortDuringPull);
+                        if (typeof desktopNetAbort === 'function') void desktopNetAbort(requestId).catch(() => {});
+                        resolve();
+                      };
+                      init?.signal?.addEventListener('abort', onAbortDuringPull, { once: true });
+                    });
+                  }
+                  while (streamChunks.length > 0) {
+                    const evt = streamChunks.shift()!;
+                    if (evt.type === 'chunk' && evt.chunk) {
+                      controller.enqueue(new Uint8Array(evt.chunk));
+                      return;
+                    }
+                    if (evt.type === 'error') {
+                      unsubscribe?.();
+                      const err = evt.name === 'AbortError'
+                        ? createAbortError(evt.message || '已终止思考')
+                        : new Error(evt.message || 'Stream error');
+                      controller.error(err);
+                      return;
+                    }
+                    if (evt.type === 'end') {
+                      unsubscribe?.();
+                      controller.close();
+                      return;
+                    }
+                  }
+                  if (streamClosed) {
+                    unsubscribe?.();
+                    controller.close();
+                  }
+                },
+                cancel() {
+                  streamClosed = true;
+                  unsubscribe?.();
+                  if (typeof desktopNetAbort === 'function') void desktopNetAbort(requestId).catch(() => {});
+                  wakeWaiter();
+                },
+              });
+              const nullBody = [101, 204, 205, 304].includes(meta.status);
+              return new Response(nullBody ? null : readable, {
+                status: meta.status,
+                statusText: meta.statusText,
+                headers: meta.headers,
+              });
+            } catch (streamInitError: any) {
+              unsubscribe?.();
+              if (init?.signal?.aborted || streamInitError?.name === 'AbortError') throw streamInitError;
+              console.warn('Desktop netFetchStream failed, falling back to /api/proxy:', streamInitError);
+            }
           }
           const ipcPromise = desktopNetFetch({ requestId, url: targetUrl, method, headers: headerMap, body: bodyBytes });
           const result = init?.signal
@@ -1189,6 +1299,69 @@ export class AIService {
     }
   }
 
+  private static async consumeSseStream(
+    response: Response,
+    signal: AbortSignal | undefined,
+    onEvent: (eventName: string, data: string) => void
+  ): Promise<void> {
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      const raw = typeof response.text === 'function' ? await response.text() : '';
+      for (const block of raw.split(/\r?\n\r?\n/)) {
+        const lines = block.split(/\r?\n/);
+        let eventName = 'message';
+        const dataLines: string[] = [];
+        for (const line of lines) {
+          if (line.startsWith('event:')) eventName = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+        }
+        if (dataLines.length > 0) onEvent(eventName, dataLines.join('\n'));
+      }
+      return;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const onAbort = () => {
+      void reader.cancel().catch(() => {});
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    const dispatchBlock = (block: string) => {
+      const lines = block.split(/\r?\n/);
+      let eventName = 'message';
+      const dataLines: string[] = [];
+      for (const line of lines) {
+        if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trimStart());
+        }
+      }
+      if (dataLines.length > 0) {
+        onEvent(eventName, dataLines.join('\n'));
+      }
+    };
+
+    try {
+      while (true) {
+        if (signal?.aborted) throw createAbortError();
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split(/\r?\n\r?\n/);
+        buffer = blocks.pop() || '';
+        for (const block of blocks) {
+          if (block.trim()) dispatchBlock(block);
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) dispatchBlock(buffer);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
   static async chatWithAgent(
     messages: { role: string; content: string; imageUrl?: string }[],
     config: {
@@ -1207,8 +1380,28 @@ export class AIService {
       skills?: AgentSkill[];
       mcpTools?: ResolvedMcpTool[];
       mcpServersForAcp?: Array<{ name: string; command: string; args: string[]; env?: Array<{ name: string; value: string }> }>;
+      signal?: AbortSignal;
+      stream?: boolean;
+      onProgress?: (progress: {
+        thinking?: string;
+        content?: string;
+        isThinking?: boolean;
+        toolCalls?: ChatToolCallRecord[];
+      }) => void;
     }
-  ): Promise<{ content: string; reply?: string; suggestedPrompts: string[]; toolCalls?: ChatToolCallRecord[]; usage?: MessageUsage }> {
+  ): Promise<{
+    content: string;
+    thinking?: string;
+    thinkingDurationMs?: number;
+    stopped?: boolean;
+    reply?: string;
+    suggestedPrompts: string[];
+    toolCalls?: ChatToolCallRecord[];
+    usage?: MessageUsage;
+  }> {
+    if (config.signal?.aborted) {
+      throw createAbortError();
+    }
     const apiKey = config.apiKey?.trim();
     const baseUrl = this.normalizeBaseUrl(config.baseUrl);
     const model = config.model || 'gpt-4o';
@@ -1216,6 +1409,10 @@ export class AIService {
     const resolvedMessages = await Promise.all(messages.map(async (message) => message.imageUrl
       ? { ...message, imageUrl: (await ImageCacheService.getCachedDataUrl(message.imageUrl)) || message.imageUrl }
       : message));
+
+    if (config.signal?.aborted) {
+      throw createAbortError();
+    }
 
     const defaultSystemPrompt = `你是一个强大、敏锐、深刻且无套路的纯粹高级智能体（Pure Intelligence）。
 无论用户向你提出逻辑推理、技术编程、常识问答、艺术构思还是哲学探讨，你都能给出精准、客观、深刻且直接的回答。
@@ -1232,7 +1429,7 @@ export class AIService {
 
     // Mode B: Local Desktop Host Agent Bridge (WorkBuddy / Claude / Codex)
     if (config.executionMode === 'desktop-agent') {
-      const desktopRes = await NativeBackendBridge.callDesktopAgent({
+      const desktopPayload = {
         agentType: config.desktopAgentType || 'codebuddy-cli',
         bridgeType: config.desktopAgentBridgeType || 'cli-pipe',
         endpoint: config.desktopAgentEndpoint || 'http://127.0.0.1:18488',
@@ -1241,10 +1438,23 @@ export class AIService {
         model: config.desktopAgentType === 'codebuddy-cli' ? undefined : config.model,
         systemPrompt,
         ...(config.mcpServersForAcp?.length ? { mcpServers: config.mcpServersForAcp } : {}),
-      });
+      };
+      const desktopOptions = (config.signal || config.onProgress)
+        ? {
+            ...(config.signal ? { signal: config.signal } : {}),
+            ...(config.onProgress
+              ? { onProgress: (p: { thinking?: string; content?: string; isThinking?: boolean }) => config.onProgress?.({ thinking: p.thinking, content: p.content, isThinking: p.isThinking }) }
+              : {}),
+          }
+        : undefined;
+      const desktopRes = desktopOptions
+        ? await NativeBackendBridge.callDesktopAgent(desktopPayload, desktopOptions)
+        : await NativeBackendBridge.callDesktopAgent(desktopPayload);
 
       return {
         content: desktopRes.content,
+        ...(desktopRes.thinking ? { thinking: desktopRes.thinking } : {}),
+        ...(desktopRes.stopped ? { stopped: true } : {}),
         reply: desktopRes.content,
         suggestedPrompts: desktopRes.suggestedPrompts || [],
         usage: desktopRes.usage ? { ...desktopRes.usage, contextWindow: desktopRes.usage.contextWindow || config.contextWindow } : undefined,
@@ -1259,6 +1469,11 @@ export class AIService {
     const toolLookup = new Map(mcpTools.map((tool) => [tool.functionName, tool]));
     const executedToolCalls: ChatToolCallRecord[] = [];
     const MAX_TOOL_ROUNDS = 8;
+    const accumulatedThinkingRounds: string[] = [];
+    let thinkingStartedAt: number | null = null;
+    let thinkingEndedAt: number | null = null;
+    let useStream = Boolean(config.stream ?? config.onProgress);
+
       try {
         if (protocol === 'anthropic-claude') {
           // Anthropic Claude Protocol: /v1/messages
@@ -1314,6 +1529,7 @@ export class AIService {
           let hasClaudeUsage = false;
 
           for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+            if (config.signal?.aborted) throw createAbortError();
             const response = await this.robustFetch(endpoint, {
               method: 'POST',
               headers: {
@@ -1321,6 +1537,7 @@ export class AIService {
                 'x-api-key': apiKey,
                 'anthropic-version': '2023-06-01',
                 'dangerously-allow-browser': 'true',
+                ...(useStream ? { Accept: 'text/event-stream, application/json' } : {}),
               },
               body: JSON.stringify({
                 model: model || 'claude-3-5-sonnet-20241022',
@@ -1329,8 +1546,10 @@ export class AIService {
                 messages: claudeMessages,
                 ...(allowClaudeTools && claudeToolsPayload ? { tools: claudeToolsPayload } : {}),
                 ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
+                ...(useStream ? { stream: true } : {}),
                 temperature: 0.7,
               }),
+              signal: config.signal,
             });
 
             if (!response.ok) {
@@ -1340,8 +1559,14 @@ export class AIService {
               } else if (typeof response.json === 'function') {
                 errText = JSON.stringify(await response.json().catch(() => ({})));
               }
+              if (useStream && round === 0 && (response.status === 400 || response.status === 422) && /stream/i.test(errText)) {
+                useStream = false;
+                round -= 1;
+                continue;
+              }
               if (allowClaudeTools && round === 0 && (response.status === 400 || response.status === 422) && /tool/i.test(errText)) {
                 allowClaudeTools = false;
+                round -= 1;
                 continue;
               }
               let errMsg = `Claude API 错误: ${response.status}`;
@@ -1354,18 +1579,102 @@ export class AIService {
               throw new Error(errMsg);
             }
 
+            const respContentType = response.headers?.get?.('content-type')?.toLowerCase() || '';
             let data: any;
-            if (typeof response.text === 'function') {
-              const rawText = await response.text();
-              try {
-                data = JSON.parse(rawText);
-              } catch {
-                throw new Error(`Claude 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+
+            if (useStream && respContentType.includes('text/event-stream')) {
+              const blocks: any[] = [];
+              const blockInputBuffers: Record<number, string> = {};
+              let roundInputTokens = 0;
+              let roundOutputTokens = 0;
+              let sawRoundUsage = false;
+
+              await this.consumeSseStream(response, config.signal, (eventName, rawData) => {
+                if (!rawData || rawData === '[DONE]') return;
+                let evt: any;
+                try { evt = JSON.parse(rawData); } catch { return; }
+                const evtType = evt.type || eventName;
+
+                if (evtType === 'message_start' && evt.message?.usage) {
+                  sawRoundUsage = true;
+                  roundInputTokens = Number(evt.message.usage.input_tokens || 0);
+                } else if (evtType === 'message_delta' && evt.usage) {
+                  sawRoundUsage = true;
+                  roundOutputTokens = Number(evt.usage.output_tokens || roundOutputTokens);
+                } else if (evtType === 'content_block_start') {
+                  const idx = Number(evt.index ?? blocks.length);
+                  const block = evt.content_block || {};
+                  if (block.type === 'thinking') {
+                    blocks[idx] = { type: 'thinking', thinking: String(block.thinking || '') };
+                    if (thinkingStartedAt === null) thinkingStartedAt = Date.now();
+                  } else if (block.type === 'tool_use') {
+                    blocks[idx] = { type: 'tool_use', id: block.id, name: block.name, input: block.input || {} };
+                    blockInputBuffers[idx] = '';
+                  } else {
+                    blocks[idx] = { type: 'text', text: String(block.text || '') };
+                  }
+                } else if (evtType === 'content_block_delta') {
+                  const idx = Number(evt.index ?? Math.max(0, blocks.length - 1));
+                  const delta = evt.delta || {};
+                  if (delta.type === 'thinking_delta') {
+                    if (!blocks[idx]) blocks[idx] = { type: 'thinking', thinking: '' };
+                    blocks[idx].thinking = `${blocks[idx].thinking || ''}${delta.thinking || ''}`;
+                    if (thinkingStartedAt === null) thinkingStartedAt = Date.now();
+                  } else if (delta.type === 'text_delta') {
+                    if (!blocks[idx]) blocks[idx] = { type: 'text', text: '' };
+                    blocks[idx].text = `${blocks[idx].text || ''}${delta.text || ''}`;
+                    if (thinkingStartedAt !== null && thinkingEndedAt === null) thinkingEndedAt = Date.now();
+                  } else if (delta.type === 'input_json_delta') {
+                    blockInputBuffers[idx] = `${blockInputBuffers[idx] || ''}${delta.partial_json || ''}`;
+                  }
+                } else if (evtType === 'content_block_stop') {
+                  const idx = Number(evt.index ?? -1);
+                  if (idx >= 0 && blocks[idx]?.type === 'tool_use' && blockInputBuffers[idx]) {
+                    try { blocks[idx].input = JSON.parse(blockInputBuffers[idx]); } catch {}
+                  }
+                }
+
+                const extractedLive = extractAnthropicContentParts(blocks.filter(Boolean));
+                const liveThinking = mergeThinkingText(accumulatedThinkingRounds.join('\n\n'), extractedLive.thinking);
+                const liveHasOpenThink = extractThinkingFromText(
+                  blocks.filter((b) => b?.type === 'text').map((b) => b.text || '').join('')
+                ).hasOpenThinkTag;
+                const activeThinkingNow = Boolean(
+                  (blocks.some((b) => b?.type === 'thinking') && !blocks.some((b) => b?.type === 'text' && b.text)) ||
+                  liveHasOpenThink
+                );
+                config.onProgress?.({
+                  thinking: liveThinking,
+                  content: extractedLive.content,
+                  isThinking: activeThinkingNow,
+                  ...(executedToolCalls.length > 0 ? { toolCalls: [...executedToolCalls] } : {}),
+                });
+              });
+
+              for (const [idxStr, rawJson] of Object.entries(blockInputBuffers)) {
+                const idx = Number(idxStr);
+                if (blocks[idx]?.type === 'tool_use' && rawJson) {
+                  try { blocks[idx].input = JSON.parse(rawJson); } catch {}
+                }
               }
-            } else if (typeof response.json === 'function') {
-              data = await response.json();
+
+              data = {
+                content: blocks.filter(Boolean),
+                ...(sawRoundUsage ? { usage: { input_tokens: roundInputTokens, output_tokens: roundOutputTokens } } : {}),
+              };
             } else {
-              data = {};
+              if (typeof response.text === 'function') {
+                const rawText = await response.text();
+                try {
+                  data = JSON.parse(rawText);
+                } catch {
+                  throw new Error(`Claude 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+                }
+              } else if (typeof response.json === 'function') {
+                data = await response.json();
+              } else {
+                data = {};
+              }
             }
 
             finalClaudeData = data;
@@ -1373,6 +1682,11 @@ export class AIService {
               hasClaudeUsage = true;
               totalClaudeIn += Number(data.usage.input_tokens || 0);
               totalClaudeOut += Number(data.usage.output_tokens || 0);
+            }
+
+            const roundParts = extractAnthropicContentParts(data.content);
+            if (roundParts.thinking) {
+              accumulatedThinkingRounds.push(roundParts.thinking);
             }
 
             const toolUseBlocks = Array.isArray(data.content)
@@ -1383,12 +1697,19 @@ export class AIService {
               claudeMessages.push({ role: 'assistant', content: data.content });
               const toolResults: any[] = [];
               for (const block of toolUseBlocks) {
+                if (config.signal?.aborted) throw createAbortError();
                 const exec = await this.executeMcpToolCall(toolLookup, executedToolCalls, String(block.id || `tc-${round}`), String(block.name || ''), block.input);
                 toolResults.push({
                   type: 'tool_result',
                   tool_use_id: block.id,
                   content: exec.resultText,
                   ...(exec.isError ? { is_error: true } : {}),
+                });
+                config.onProgress?.({
+                  thinking: mergeThinkingText(...accumulatedThinkingRounds),
+                  content: roundParts.content,
+                  isThinking: false,
+                  toolCalls: [...executedToolCalls],
                 });
               }
               claudeMessages.push({ role: 'user', content: toolResults });
@@ -1397,12 +1718,12 @@ export class AIService {
             break;
           }
 
-          let content = '';
-          if (Array.isArray(finalClaudeData.content)) {
-            content = finalClaudeData.content.filter((c: any) => c?.type === 'text' || typeof c?.text === 'string').map((c: any) => c.text || '').join('');
-          } else if (typeof finalClaudeData.content === 'string') {
-            content = finalClaudeData.content;
-          }
+          const finalParts = extractAnthropicContentParts(finalClaudeData.content);
+          const content = finalParts.content;
+          const thinking = mergeThinkingText(...accumulatedThinkingRounds);
+          const thinkingDurationMs = thinkingStartedAt !== null
+            ? Math.max(0, (thinkingEndedAt ?? Date.now()) - thinkingStartedAt)
+            : undefined;
 
           const suggestedPrompts = this.extractPrompts(content);
           const usage = UsageCalculator.createUsage({
@@ -1416,6 +1737,8 @@ export class AIService {
 
           return {
             content,
+            ...(thinking ? { thinking } : {}),
+            ...(thinkingDurationMs !== undefined && thinking ? { thinkingDurationMs } : {}),
             reply: content,
             suggestedPrompts,
             ...(executedToolCalls.length > 0 ? { toolCalls: executedToolCalls } : {}),
@@ -1472,19 +1795,23 @@ export class AIService {
         let hasOpenAiUsage = false;
 
         for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+          if (config.signal?.aborted) throw createAbortError();
           const response = await this.robustFetch(endpoint, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${apiKey}`,
+              ...(useStream ? { Accept: 'text/event-stream, application/json' } : {}),
             },
             body: JSON.stringify({
               model: model,
               messages: formattedMessages,
               ...(allowOpenAiTools && openAiToolsPayload ? { tools: openAiToolsPayload, tool_choice: 'auto' } : {}),
               ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
+              ...(useStream ? { stream: true } : {}),
               temperature: 0.7,
             }),
+            signal: config.signal,
           });
 
           if (!response.ok) {
@@ -1494,8 +1821,14 @@ export class AIService {
             } else if (typeof response.json === 'function') {
               errText = JSON.stringify(await response.json().catch(() => ({})));
             }
+            if (useStream && round === 0 && (response.status === 400 || response.status === 422) && /stream/i.test(errText)) {
+              useStream = false;
+              round -= 1;
+              continue;
+            }
             if (allowOpenAiTools && round === 0 && (response.status === 400 || response.status === 422) && /tool|function/i.test(errText)) {
               allowOpenAiTools = false;
+              round -= 1;
               continue;
             }
             let errMsg = `Chat API 错误: ${response.status}`;
@@ -1508,18 +1841,101 @@ export class AIService {
             throw new Error(errMsg);
           }
 
+          const respContentType = response.headers?.get?.('content-type')?.toLowerCase() || '';
           let data: any;
-          if (typeof response.text === 'function') {
-            const rawText = await response.text();
-            try {
-              data = JSON.parse(rawText);
-            } catch {
-              throw new Error(`Chat 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
-            }
-          } else if (typeof response.json === 'function') {
-            data = await response.json();
+
+          if (useStream && respContentType.includes('text/event-stream')) {
+            let roundReasoning = '';
+            let roundRawContent = '';
+            const streamedToolCalls: any[] = [];
+            let streamedUsage: any = undefined;
+
+            await this.consumeSseStream(response, config.signal, (_eventName, rawData) => {
+              if (!rawData || rawData === '[DONE]') return;
+              let chunk: any;
+              try { chunk = JSON.parse(rawData); } catch { return; }
+              if (chunk.usage) streamedUsage = chunk.usage;
+              const choice = chunk.choices?.[0];
+              const delta = choice?.delta || choice?.message;
+              if (delta) {
+                const { thinkingDelta, contentDelta } = extractOpenAiDeltaParts(delta);
+                if (thinkingDelta) {
+                  roundReasoning += thinkingDelta;
+                  if (thinkingStartedAt === null) thinkingStartedAt = Date.now();
+                }
+                if (contentDelta) {
+                  roundRawContent += contentDelta;
+                  const inlineCheck = extractThinkingFromText(roundRawContent);
+                  if (inlineCheck.hasOpenThinkTag || (inlineCheck.thinking && !inlineCheck.content)) {
+                    if (thinkingStartedAt === null) thinkingStartedAt = Date.now();
+                  } else if (inlineCheck.content && thinkingStartedAt !== null && thinkingEndedAt === null) {
+                    thinkingEndedAt = Date.now();
+                  }
+                }
+                if (Array.isArray(delta.tool_calls)) {
+                  for (const tcDelta of delta.tool_calls) {
+                    const idx = Number(tcDelta.index ?? 0);
+                    if (!streamedToolCalls[idx]) {
+                      streamedToolCalls[idx] = {
+                        id: tcDelta.id || `tc-${round}-${idx}`,
+                        type: 'function',
+                        function: { name: '', arguments: '' },
+                      };
+                    }
+                    if (tcDelta.id) streamedToolCalls[idx].id = tcDelta.id;
+                    if (tcDelta.function?.name) {
+                      streamedToolCalls[idx].function.name += tcDelta.function.name;
+                    }
+                    if (tcDelta.function?.arguments) {
+                      streamedToolCalls[idx].function.arguments += tcDelta.function.arguments;
+                    }
+                  }
+                }
+              }
+
+              const extractedInline = extractThinkingFromText(roundRawContent);
+              const liveThinking = mergeThinkingText(
+                accumulatedThinkingRounds.join('\n\n'),
+                roundReasoning,
+                extractedInline.thinking
+              );
+              const liveIsThinking = Boolean(
+                (roundReasoning && !extractedInline.content) || extractedInline.hasOpenThinkTag
+              );
+              config.onProgress?.({
+                thinking: liveThinking,
+                content: extractedInline.content,
+                isThinking: liveIsThinking,
+                ...(executedToolCalls.length > 0 ? { toolCalls: [...executedToolCalls] } : {}),
+              });
+            });
+
+            data = {
+              choices: [
+                {
+                  message: {
+                    role: 'assistant',
+                    content: roundRawContent,
+                    ...(roundReasoning ? { reasoning_content: roundReasoning } : {}),
+                    ...(streamedToolCalls.length > 0 ? { tool_calls: streamedToolCalls.filter(Boolean) } : {}),
+                  },
+                },
+              ],
+              ...(streamedUsage ? { usage: streamedUsage } : {}),
+            };
           } else {
-            data = {};
+            if (typeof response.text === 'function') {
+              const rawText = await response.text();
+              try {
+                data = JSON.parse(rawText);
+              } catch {
+                throw new Error(`Chat 服务返回非标准 JSON: ${rawText.slice(0, 100)}`);
+              }
+            } else if (typeof response.json === 'function') {
+              data = await response.json();
+            } else {
+              data = {};
+            }
           }
 
           finalData = data;
@@ -1530,6 +1946,10 @@ export class AIService {
           }
 
           const messageObj = data.choices?.[0]?.message;
+          const roundParts = extractOpenAiMessageParts(messageObj);
+          if (roundParts.thinking) {
+            accumulatedThinkingRounds.push(roundParts.thinking);
+          }
           const toolCalls = Array.isArray(messageObj?.tool_calls) ? messageObj.tool_calls : [];
 
           if (toolCalls.length > 0 && round < MAX_TOOL_ROUNDS) {
@@ -1539,6 +1959,7 @@ export class AIService {
               tool_calls: toolCalls,
             });
             for (const tc of toolCalls) {
+              if (config.signal?.aborted) throw createAbortError();
               const tcId = String(tc.id || `tc-${round}-${Math.random().toString(36).slice(2, 6)}`);
               const fnName = String(tc.function?.name || '');
               const exec = await this.executeMcpToolCall(toolLookup, executedToolCalls, tcId, fnName, tc.function?.arguments);
@@ -1547,13 +1968,24 @@ export class AIService {
                 tool_call_id: tcId,
                 content: exec.resultText,
               });
+              config.onProgress?.({
+                thinking: mergeThinkingText(...accumulatedThinkingRounds),
+                content: roundParts.content,
+                isThinking: false,
+                toolCalls: [...executedToolCalls],
+              });
             }
             continue;
           }
           break;
         }
 
-        const content = finalData.choices?.[0]?.message?.content || '';
+        const finalParts = extractOpenAiMessageParts(finalData.choices?.[0]?.message);
+        const content = finalParts.content;
+        const thinking = mergeThinkingText(...accumulatedThinkingRounds);
+        const thinkingDurationMs = thinkingStartedAt !== null
+          ? Math.max(0, (thinkingEndedAt ?? Date.now()) - thinkingStartedAt)
+          : undefined;
         const suggestedPrompts = this.extractPrompts(content);
         const usage = UsageCalculator.createUsage({
           agentType: 'direct-api',
@@ -1568,12 +2000,17 @@ export class AIService {
 
         return {
           content,
+          ...(thinking ? { thinking } : {}),
+          ...(thinkingDurationMs !== undefined && thinking ? { thinkingDurationMs } : {}),
           reply: content,
           suggestedPrompts,
           ...(executedToolCalls.length > 0 ? { toolCalls: executedToolCalls } : {}),
           usage,
         };
       } catch (err: any) {
+        if (isAbortError(err, config.signal)) {
+          throw isAbortError(err) ? err : createAbortError();
+        }
         console.warn('Agent Chat API failed:', err);
         throw new Error(err?.message || 'Agent API 调用失败');
       }

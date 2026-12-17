@@ -253,11 +253,49 @@ export class NativeGateway {
       // 6. Desktop Agent Bridge (WorkBuddy / Claude / Codex proxying)
       if (pathname === '/api/native/agent/call' && req.method === 'POST') {
         const body = await parseBody();
-        const result = await DesktopAgentBridgeService.callAgent(body);
-        if (!result.success) {
-          sendJson(502, result);
-        } else {
-          sendJson(200, result);
+        const wantsStream = String(req.headers.accept || '').includes('application/x-ndjson');
+        const abortController = new AbortController();
+        const onClientDisconnect = () => {
+          if (!res.writableEnded) {
+            abortController.abort();
+          }
+        };
+        req.once('aborted', onClientDisconnect);
+        res.once('close', onClientDisconnect);
+
+        try {
+          if (wantsStream) {
+            res.writeHead(200, {
+              'Content-Type': 'application/x-ndjson; charset=utf-8',
+              'Cache-Control': 'no-cache',
+            });
+            const result = await DesktopAgentBridgeService.callAgent(body, {
+              signal: abortController.signal,
+              onProgress: (progress) => {
+                if (!res.destroyed && !res.writableEnded) {
+                  res.write(JSON.stringify({ type: 'progress', ...progress }) + '\n');
+                }
+              },
+            });
+            if (!res.destroyed && !res.writableEnded) {
+              res.write(JSON.stringify({ type: 'result', result }) + '\n');
+              res.end();
+            }
+          } else {
+            const result = await DesktopAgentBridgeService.callAgent(body, {
+              signal: abortController.signal,
+            });
+            if (!abortController.signal.aborted && !res.destroyed && !res.writableEnded) {
+              if (!result.success) {
+                sendJson(502, result);
+              } else {
+                sendJson(200, result);
+              }
+            }
+          }
+        } finally {
+          req.off('aborted', onClientDisconnect);
+          res.off('close', onClientDisconnect);
         }
         return true;
       }

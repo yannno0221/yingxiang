@@ -1274,3 +1274,15 @@ d:\image agent\
   - 协商支持 `2025-06-18` / `2025-03-26` / `2024-11-05` 协议版本；支持 JSON-RPC 批量请求数组、返回 `Mcp-Session-Id` 响应头、`GET /api/mcp` SSE 流与 `DELETE /api/mcp`；放行本机任意 loopback 别名（`localhost` / `127.0.0.1`）Origin 访问；`desktop/main.cjs` 在默认端口被占用时自动回退可用端口并写入 `mcp-bridge.json`。
 - **版本与安装包**：`package.json` 与 `package-lock.json` 升至 `1.8.2`，发布 `D:\Apps\应象-安装包\应象-1.8.2-x64-Setup.exe`（**125,554,084 字节**，SHA-256：`e0b0e502f0361a4b6274039772e79a02825363799e0939ccca43e5979f314488`）及 `latest.json`；`CanvasMcpPanel.tsx` 采用 3 步式客户端分标签页（`Claude Code` / `Codex` 命令行与 TOML / `JSON 配置` / `WorkBuddy / 其他客户端` / `自动安装提示词`）与 25 工具对照表，并补充回环 `Access-Control-Allow-Origin` 与 `Mcp-Session-Id` 暴露头。
 - **验证**：`tsc --noEmit`、`vite build`（1769 模块）、`node desktop/build.mjs` 0 报错；Vitest 串行全量回归 **95 个测试文件 / 615 项全部通过**；`desktop/smoke-test.mjs` 实跑打包产物成功。
+
+### 2026-12-17 发布记录：Windows 安装包 v1.8.5（智能体终止思考与可折叠思考过程展示）
+
+- **终止思考 / 中断生成闭环**（`src/store/agentStore.ts`、`src/services/api.ts`、`src/services/nativeBackendBridge.ts`、`src/server/agentBridgeService.ts`、`src/server/nativeGateway.ts`、`server/requestSecurity.js`、`desktop/main.cjs`、`desktop/preload.cjs`、`src/components/sidecar/AgentSidecar.tsx`、`src/components/sidecar/ChatMessageList.tsx`）：
+  - `useAgentStore` 按会话管理 `AbortController` 与请求令牌，新增 `stopGeneration(sessionId?)`：用户可在智能体思考或输出期间随时点击输入区【终止思考】方形按钮或消息流内联【终止思考】按钮立即中断请求。
+  - 中断信号全链路透传至前端 SSE 读取、Electron 主进程 `net:fetch` / `net:fetch-stream`（`net:abort`）、本地 `/api/proxy` 上游连接，以及本地宿主 Agent（CLI 子进程 kill、ACP `session/cancel` 与子进程终止、HTTP Proxy socket 销毁）。
+  - 终止时保留已流式接收到的思考过程与部分正文并打上 `stopped: true`（「已终止生成」/「已由用户终止思考」）持久化入库，避免报错污染且忽略已取消请求的延迟回调。
+- **思考过程解析与可折叠展示**（`src/services/agentThinking.ts`、`src/types/index.ts`、`src/components/sidecar/ChatMessageList.tsx`）：
+  - 统一提取 OpenAI 兼容协议（`reasoning_content` / `reasoning` / `thinking` / `reasoning_details` 与 `<think>`/`<thought>` 标签）、Anthropic Claude（`thinking` 块与 `thinking_delta`）、CodeBuddy CLI `stream-json` 与 ACP `agent_thought_chunk` 中的推理内容，并记录思考耗时（`thinkingDurationMs`）。
+  - 打通 OpenAI 兼容与 Anthropic Claude SSE 流式响应，以及桌面 `net:fetch-stream` 和 `/api/native/agent/call` NDJSON 增量推送，使思考过程与回答实时可见。
+  - `ChatMessageList` 在助手消息上方渲染符合 Studio Monochrome 规范的可折叠【思考过程】面板：流式思考中默认展开实时展示，完成后默认收起并支持用户随时点击展开查看或收起（包含流式思考过程中手动收起）。
+- **测试与验证**：新增 `src/test/agentThinkingAndAbort.test.tsx`（11 项），Vitest 串行全量回归 **97 个测试文件 / 632 项测试全部通过**；`tsc && vite build` 与 `node desktop/build.mjs` 均 0 报错通过。

@@ -173,11 +173,31 @@ export async function proxyRequest(req, res, rawUrl, options = {}) {
       if (!isTransientSocketReset) throw firstErr;
       upstream = await sendAttempt();
     }
+    const responseHeaders = {};
+    for (const name of ['content-type','content-length','content-encoding','cache-control','etag','last-modified','retry-after']) if (upstream.headers[name] !== undefined) responseHeaders[name] = upstream.headers[name];
+    const isEventStream = String(upstream.headers['content-type'] || '').toLowerCase().includes('text/event-stream');
+    if (isEventStream) {
+      delete responseHeaders['content-length'];
+      responseHeaders['cache-control'] = responseHeaders['cache-control'] || 'no-cache';
+      res.writeHead(upstream.statusCode || 200, responseHeaders);
+      try {
+        for await (const chunk of upstream) {
+          if (clientClosed || res.destroyed) {
+            upstream.destroy();
+            break;
+          }
+          res.write(chunk);
+        }
+      } finally {
+        req.off('aborted', cancelUpstream);
+        res.off('close', cancelUpstream);
+      }
+      if (!res.destroyed && !res.writableEnded) res.end();
+      return;
+    }
     const responseChunks = [];
     let responseSize = 0;
     for await (const chunk of upstream) { responseSize += chunk.length; if (responseSize > MAX_RESPONSE_BYTES) { upstream.destroy(); res.writeHead(502,{'Content-Type':'application/json'}); res.end(JSON.stringify({error:{message:'Upstream response exceeds 128 MiB'}})); return; } responseChunks.push(chunk); }
-    const responseHeaders = {};
-    for (const name of ['content-type','content-length','content-encoding','cache-control','etag','last-modified','retry-after']) if (upstream.headers[name] !== undefined) responseHeaders[name] = upstream.headers[name];
     req.off('aborted', cancelUpstream);
     res.off('close', cancelUpstream);
     res.writeHead(upstream.statusCode || 502,responseHeaders);
