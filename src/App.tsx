@@ -43,8 +43,12 @@ export const AppContent: React.FC = () => {
     const updateTimer = window.setTimeout(() => {
       void useUpdateStore.getState().checkUpdates({ silent: true });
     }, 2500);
+    const updateInterval = window.setInterval(() => {
+      void useUpdateStore.getState().checkUpdates({ silent: true });
+    }, 4 * 60 * 60 * 1000);
     return () => {
       window.clearTimeout(updateTimer);
+      window.clearInterval(updateInterval);
       CanvasMcpBridgeClient.stop();
     };
   }, []);

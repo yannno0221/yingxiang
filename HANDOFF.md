@@ -1303,3 +1303,11 @@ d:\image agent\
 - **重试防缓存与错误状态清理**（`src/services/updateChecker.ts`、`src/store/updateStore.ts`）：在 `HTTP 400` / `>=500` 重试时自动附加 `_t=<timestamp>` 绕过中间代理或 CDN 缓存；手动检查更新失败时同步清空陈旧的 `checkResult`，防止「检查更新失败：HTTP 400」与过期的「当前已是最新版本」提示并存。
 - **验证与版本升级**：补充 `src/test/updateChecker.test.ts` 对重试 `_t` 参数及失败清空 `checkResult` 的断言，版本升至 `1.9.1`。
 - **GitHub Releases 仅保留最新版**（`.github/workflows/release.yml`）：清理仓库中残留的 `v1.8.3`、`v1.8.4`、`v1.8.5`、`v1.9.0` Releases 与标签（仅保留 `v1.9.1`），并在发布工作流末尾新增自动裁剪步骤，后续发版成功后自动删除旧版 Release 与 `v*` 标签。
+
+### 2026-12-17 更新记录：v1.9.2（可用更新逐级绿点指引提醒）
+
+- **三级绿点更新指引**（`src/components/common/AppWindowTopbar.tsx`、`src/components/settings/SettingsModal.tsx`、`src/App.tsx`）：
+  - 当自动更新检测到新版本（`updateCheckResult?.status === 'available'`，含启动静默检查及每 4 小时后台静默轮询）时，在顶部栏【系统设置】按钮右上角显示绿色提醒圆点（`settings-update-dot`）；
+  - 打开系统设置弹窗后，左侧【版本与更新】导航按钮右上角显示绿色提醒圆点（`updates-tab-dot`）；
+  - 切入版本与更新面板后，【检查更新】按钮右上角显示绿色提醒圆点（`check-updates-dot`），与下方更新卡片共同引导用户完成更新检查与安装；确认已为最新或清空状态后自动隐藏。
+- **测试与版本升级**：在 `src/test/settingsSystemPanel.test.tsx` 补充三级绿点显隐全流程断言，版本升至 `1.9.2`。

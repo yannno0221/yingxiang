@@ -172,11 +172,18 @@ export const AppWindowTopbar: React.FC = () => {
         <button
           type="button"
           onClick={() => setSettingsOpen(true, 'api')}
-          className="flex h-8 items-center gap-1.5 rounded-md border border-[var(--rule0)] bg-[var(--color-paper-2)] px-2.5 text-[12px] font-normal text-[var(--color-ink-2)] transition-colors duration-150 hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-          title="换肤与模型服务配置"
+          className="relative flex h-8 items-center gap-1.5 rounded-md border border-[var(--rule0)] bg-[var(--color-paper-2)] px-2.5 text-[12px] font-normal text-[var(--color-ink-2)] transition-colors duration-150 hover:bg-[var(--color-paper-3)] hover:text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+          title={availableVersion ? `发现新版本 v${availableVersion}，打开系统设置更新` : '换肤与模型服务配置'}
         >
           <Settings className="h-3.5 w-3.5 text-[var(--color-muted)]" />
           <span>系统设置</span>
+          {availableVersion && (
+            <span
+              aria-hidden="true"
+              data-testid="settings-update-dot"
+              className="pointer-events-none absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#22c55e] ring-2 ring-[var(--color-paper-2)]"
+            />
+          )}
         </button>
 
         {hasIntegratedWindowControls && (

@@ -2,9 +2,11 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SettingsModal } from '../components/settings/SettingsModal';
+import { AppWindowTopbar } from '../components/common/AppWindowTopbar';
 import { ToastProvider } from '../components/common/Toast';
 import { NativeBackendBridge } from '../services/nativeBackendBridge';
 import { useSettingsStore } from '../store/settingsStore';
+import { useUpdateStore } from '../store/updateStore';
 
 describe('System settings status panel', () => {
   beforeEach(() => {
@@ -70,5 +72,72 @@ describe('System settings status panel', () => {
 
     expect(useSettingsStore.getState().saveDirectory).toBe(before);
     expect(setDirectorySpy).not.toHaveBeenCalled();
+  });
+
+  it('guides the user with green dots across topbar Settings, updates tab, and check button when an update is available', async () => {
+    useSettingsStore.setState({ isSettingsOpen: false, settingsTab: 'api' });
+    useUpdateStore.setState({
+      checkResult: null,
+      errorMessage: '',
+      isChecking: false,
+      isInstalling: false,
+      downloadProgress: null,
+    });
+
+    render(
+      <ToastProvider>
+        <AppWindowTopbar />
+        <SettingsModal />
+      </ToastProvider>
+    );
+
+    expect(screen.queryByTestId('settings-update-dot')).not.toBeInTheDocument();
+
+    act(() => {
+      useUpdateStore.setState({
+        checkResult: {
+          status: 'available',
+          currentVersion: '1.9.1',
+          latestVersion: '1.9.2',
+          manifest: {
+            version: '1.9.2',
+            downloadUrl: 'https://github.com/yannno0221/yingxiang/releases/latest/download/Yingxiang-1.9.2-x64-Setup.exe',
+            sha256: 'd'.repeat(64),
+          },
+        },
+      });
+    });
+
+    const settingsBtn = screen.getByRole('button', { name: '系统设置' });
+    expect(settingsBtn).toContainElement(screen.getByTestId('settings-update-dot'));
+
+    fireEvent.click(settingsBtn);
+
+    const updatesTabBtn = await screen.findByRole('button', { name: '版本与更新' });
+    expect(updatesTabBtn).toContainElement(screen.getByTestId('updates-tab-dot'));
+
+    fireEvent.click(updatesTabBtn);
+
+    const checkBtn = await screen.findByRole('button', { name: '检查更新' });
+    expect(checkBtn).toContainElement(screen.getByTestId('check-updates-dot'));
+
+    act(() => {
+      useUpdateStore.setState({
+        checkResult: {
+          status: 'current',
+          currentVersion: '1.9.2',
+          latestVersion: '1.9.2',
+          manifest: {
+            version: '1.9.2',
+            downloadUrl: 'https://github.com/yannno0221/yingxiang/releases/latest/download/Yingxiang-1.9.2-x64-Setup.exe',
+            sha256: 'd'.repeat(64),
+          },
+        },
+      });
+    });
+
+    expect(screen.queryByTestId('settings-update-dot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('updates-tab-dot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('check-updates-dot')).not.toBeInTheDocument();
   });
 });

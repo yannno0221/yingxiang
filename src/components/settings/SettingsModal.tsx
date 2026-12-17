@@ -321,12 +321,19 @@ export const SettingsModal: React.FC = () => {
             </button>
             <button
               onClick={() => setActiveTab('updates')}
-              className={`studio-list-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium ${
+              className={`relative studio-list-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium ${
                 activeTab === 'updates' ? 'is-selected border-l-2 border-l-[var(--ink0)]' : ''
               }`}
             >
               <DownloadCloud className="w-3.5 h-3.5 text-[var(--color-ink-2)]" />
               <span>版本与更新</span>
+              {updateCheckResult?.status === 'available' && (
+                <span
+                  aria-hidden="true"
+                  data-testid="updates-tab-dot"
+                  className="pointer-events-none absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#22c55e] ring-2 ring-[var(--color-paper-3)]"
+                />
+              )}
             </button>
           </nav>
 
@@ -352,9 +359,16 @@ export const SettingsModal: React.FC = () => {
                         <ExternalLink className="h-3.5 w-3.5" />
                         GitHub Releases
                       </button>
-                      <button type="button" onClick={() => void handleCheckForUpdates()} disabled={isCheckingUpdate} aria-busy={isCheckingUpdate} className="studio-primary-action inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-xs disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
+                      <button type="button" onClick={() => void handleCheckForUpdates()} disabled={isCheckingUpdate} aria-busy={isCheckingUpdate} className="relative studio-primary-action inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-xs disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]">
                         <RefreshCw className={`h-3.5 w-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
                         {isCheckingUpdate ? '正在检查…' : '检查更新'}
+                        {updateCheckResult?.status === 'available' && (
+                          <span
+                            aria-hidden="true"
+                            data-testid="check-updates-dot"
+                            className="pointer-events-none absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#22c55e] ring-2 ring-[var(--color-paper-2)]"
+                          />
+                        )}
                       </button>
                     </div>
                   </div>
