@@ -43,6 +43,7 @@ import { ImageCacheService } from '../../services/imageCache';
 import { BATCH_IMAGE_DRAG_TYPE } from '../../services/historyGallery';
 import { MotionModal } from './MotionModal';
 import { PromptMatrixService } from '../../services/promptMatrix';
+import { computeComposerPosition } from './toolbarPosition';
 import { MatrixModal } from './MatrixModal';
 import { NodeParamChip, NodeParamOption } from './NodeParamChip';
 import { useToast } from '../common/Toast';
@@ -534,7 +535,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     </div>,
     document.body
   );
-};const ImageNodeComponent: React.FC<any> = ({ id, data, selected }) => {
+};const ImageNodeComponent: React.FC<any> = ({ id, data, selected, dragging }) => {
   const nodeData = data as CanvasNodeData;
   const orderedReferenceImages = useMemo(
     () =>
@@ -557,6 +558,8 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const removeReferenceImage = useCanvasStore((s) => s.removeReferenceImage);
   const reorderReferenceImages = useCanvasStore((s) => s.reorderReferenceImages);
   const isMultiSelected = useCanvasStore((s) => s.selectedNodeIds.length > 1);
+  const isNodeDragging = useCanvasStore((s) => s.isNodeDragging);
+  const showComposer = Boolean(selected && !isMultiSelected && !isNodeDragging && !dragging);
   const [draggedRefIndex, setDraggedRefIndex] = useState<number | null>(null);
   const [dropTargetRefIndex, setDropTargetRefIndex] = useState<number | null>(null);
   const draggedRefIndexRef = useRef<number | null>(null);
@@ -789,32 +792,54 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
   const resolutionLabel = activeResolution === 'auto' ? 'AUTO' : activeResolution;
   const formatLabel = nodeData.params.outputFormat === 'auto' ? 'AUTO' : effectiveFormat.toUpperCase();
 
-  // 参数面板贴在节点下沿 +22px（UI-REDESIGN 3），平移/缩放时跟随重算。
+  // 参数面板贴在节点下沿 +22px（UI-REDESIGN 3），平移/缩放时跟随重算，且严格避开 ContextToolbar。
   const viewport = useViewport();
   const nodeRootRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!selected) return;
+    if (!showComposer) return;
     const place = () => {
       const node = nodeRootRef.current;
       const panel = composerRef.current;
       if (!node || !panel) return;
       const rect = node.getBoundingClientRect();
-      const width = panel.offsetWidth || 600;
-      const height = panel.offsetHeight || 280;
-      let top = rect.bottom + 22;
-      if (top + height > window.innerHeight - 12) top = Math.max(48, rect.top - height - 22);
-      const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12));
-      panel.style.left = `${Math.round(left)}px`;
-      panel.style.top = `${Math.round(top)}px`;
+      const toolbarEl = document.querySelector<HTMLElement>('[data-testid="context-toolbar"]');
+      const toolbarDomRect = toolbarEl?.getBoundingClientRect();
+      const hasResultToolbar = Boolean(nodeData.resultImageUrl);
+      const toolbarRect =
+        toolbarDomRect && toolbarDomRect.height > 0
+          ? toolbarDomRect
+          : hasResultToolbar
+          ? {
+              left: rect.left,
+              right: rect.right,
+              top: Math.max(52, rect.top - 12 - 44),
+              bottom: Math.max(52 + 44, rect.top - 12),
+            }
+          : null;
+      const { left, top } = computeComposerPosition({
+        nodeRect: rect,
+        composerSize: { width: panel.offsetWidth || 600, height: panel.offsetHeight || 280 },
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        toolbarRect,
+      });
+      panel.style.left = `${left}px`;
+      panel.style.top = `${top}px`;
       panel.style.visibility = 'visible';
     };
     place();
+    const rafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(place) : 0;
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
     if (observer && composerRef.current) observer.observe(composerRef.current);
+    const toolbarEl = document.querySelector<HTMLElement>('[data-testid="context-toolbar"]');
+    if (observer && toolbarEl) observer.observe(toolbarEl);
     window.addEventListener('resize', place);
-    return () => { observer?.disconnect(); window.removeEventListener('resize', place); };
-  }, [selected, viewport.x, viewport.y, viewport.zoom, nodeData.status, nodeData.resultImageUrl, nodeData.params?.outputFormat, nodeData.params?.aspectRatio, isBatchExpanded, batchImages?.length]);
+    return () => {
+      if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, [showComposer, viewport.x, viewport.y, viewport.zoom, nodeData.status, nodeData.resultImageUrl, nodeData.params?.outputFormat, nodeData.params?.aspectRatio, isBatchExpanded, batchImages?.length]);
 
   useEffect(() => {
     if (!batchImages) return;
@@ -1287,7 +1312,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
           )}
         </div>
 
-        {selected && !isMultiSelected &&
+        {showComposer &&
           createPortal(
             <div
               ref={composerRef}

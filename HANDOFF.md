@@ -1326,3 +1326,14 @@ d:\image agent\
 - **更新完成后首次启动弹窗提醒**（`src/components/common/UpdateAnnouncementModal.tsx`、`src/App.tsx`）：通过 `localStorage`（`yingxiang:last-seen-app-version`）记录用户已确认的最后版本号，每次升级至新版本并在开屏结束后首次进入工作台时自动弹出黑白单色【更新公告】弹窗（展示新版本号与精简要点），支持【我知道了】关闭与【查看全部更新记录】直达系统设置，同一版本后续启动不再重复打扰。
 - **版本与更新页内置更新公告**（`src/components/settings/SettingsModal.tsx`）：在【系统设置】-【版本与更新】下新增「更新公告」卡片，展示当前版本摘要并支持展开查看往期版本更新记录。
 - **测试与版本升级**：在 `src/test/settingsSystemPanel.test.tsx` 新增更新公告弹窗触发/去重与设置页历史记录展开断言，版本升至 `1.9.4`。
+
+### 2026-12-20 补充：多参考图生图韧性加固、拖拽隐藏浮层与防重叠布局
+
+- **多参考图编辑请求加固**（`src/services/api.ts`）：
+  - 过滤空白参考图 URL，避免空链接被当作表单图片上传；
+  - `normalizeEditBlob` 支持多参考图与超大原图自适应缩放压缩（3 张及以上限制长边 1536px、无透明通道转 JPEG 0.9，避免多图合包突破网关请求体上限或触发 502/413），并在遇 `HTTP 413` 时自动二次压缩至 1024px 重试；
+  - 扩展 `/images/edits` 多图字段兼容回退循环（上限提升至 8 步），当网关对 `image[]` 返回 `502`（含中转故障切换导致的通道异常，排除明确服务不可用提示）或 `500`/`400`/`422` 时自动回退为与单图一致的重复 `image` 字段及 `images[]` / `images` / `input_images[]`。
+- **拖拽节点隐藏浮层与防重叠定位**（`src/store/canvasStore.ts`、`src/components/canvas/InfiniteCanvas.tsx`、`src/components/canvas/toolbarPosition.ts`、`src/components/canvas/ContextToolbar.tsx`、`src/components/canvas/BatchActionBar.tsx`、`src/components/canvas/ImageNode.tsx`、`src/components/canvas/TextNode.tsx`）：
+  - 在 `<ReactFlow>` 启用 `selectNodesOnDrag={false}`、`nodeDragThreshold={4}`、`nodeClickDistance={4}`，并通过 `isNodeDragging` 跟踪拖拽态：拖拽未选中节点不会触发选中，拖拽任意节点期间功能框（`ContextToolbar`）、批量栏（`BatchActionBar`）与输入浮层（`node-composer` / `text-node-composer`）自动隐藏，仅在点击节点后呈现；
+  - 新增 `computeComposerPosition` 统一调度输入浮层与顶部功能框坐标，确保贴底翻转、高大节点占满视口、顶出视口及窄高窗口等场景下功能框与输入框零重叠；`ContextToolbar` 同步订阅 `useViewport()` 并优先测量真实节点 DOM 矩形。
+- **测试与构建验证**：在 `src/test/cloudApiPipeline.test.ts`、`src/test/contextToolbarLayout.test.ts` 与新增 `src/test/nodeDragAndOverlap.test.tsx` 补充回归断言；`tsc --noEmit`、`vite build`（1775 modules）、`node desktop/build.mjs` 全部 0 报错通过；Vitest 串行全量（`--maxWorkers=1 --minWorkers=1`）**98 个测试文件 / 649 项测试全部通过**。

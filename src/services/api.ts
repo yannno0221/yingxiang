@@ -484,23 +484,54 @@ export class AIService {
     return response.blob();
   }
 
-  private static async normalizeEditBlob(blob: Blob): Promise<{ blob: Blob; ext: string }> {
+  private static async normalizeEditBlob(
+    blob: Blob,
+    options?: { maxEdge?: number; jpegQuality?: number; forceCompress?: boolean }
+  ): Promise<{ blob: Blob; ext: string }> {
     const mime = (blob.type || '').toLowerCase();
-    if (mime === 'image/jpeg' || mime === 'image/jpg') return { blob, ext: 'jpg' };
-    if (mime === 'image/webp') return { blob, ext: 'webp' };
-    if (mime === 'image/png') return { blob, ext: 'png' };
+    const isStandardRaster = mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/webp' || mime === 'image/png';
+    const maxEdge = options?.maxEdge ?? 2048;
+    const needsCompression = Boolean(options?.forceCompress) || blob.size > 2.5 * 1024 * 1024;
+    if (!needsCompression && isStandardRaster) {
+      if (mime === 'image/jpeg' || mime === 'image/jpg') return { blob, ext: 'jpg' };
+      if (mime === 'image/webp') return { blob, ext: 'webp' };
+      return { blob, ext: 'png' };
+    }
     if (typeof document !== 'undefined' && typeof createImageBitmap === 'function') {
       try {
         const bitmap = await createImageBitmap(blob);
+        const longest = Math.max(bitmap.width, bitmap.height);
+        const scale = longest > maxEdge ? maxEdge / longest : 1;
+        const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
+        const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
         const canvas = document.createElement('canvas');
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          ctx.drawImage(bitmap, 0, 0);
+          ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
           bitmap.close();
-          const converted = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
-          if (converted) return { blob: converted, ext: 'png' };
+          let hasAlpha = false;
+          if (mime === 'image/png' || mime === 'image/webp' || !mime) {
+            try {
+              const imgData = ctx.getImageData(0, 0, targetWidth, targetHeight).data;
+              for (let i = 3; i < imgData.length; i += 16) {
+                if (imgData[i] < 250) {
+                  hasAlpha = true;
+                  break;
+                }
+              }
+            } catch {
+              hasAlpha = mime === 'image/png';
+            }
+          }
+          const targetMime = hasAlpha ? 'image/png' : (needsCompression ? 'image/jpeg' : 'image/png');
+          const targetExt = targetMime === 'image/jpeg' ? 'jpg' : 'png';
+          const quality = targetMime === 'image/jpeg' ? (options?.jpegQuality ?? 0.9) : undefined;
+          const converted = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), targetMime, quality));
+          if (converted && (!isStandardRaster || scale < 1 || converted.size < blob.size)) {
+            return { blob: converted, ext: targetExt };
+          }
         } else {
           bitmap.close();
         }
@@ -508,6 +539,9 @@ export class AIService {
         // Fall back to explicit image/png wrapper when decoding fails or runs in jsdom.
       }
     }
+    if (mime === 'image/jpeg' || mime === 'image/jpg') return { blob, ext: 'jpg' };
+    if (mime === 'image/webp') return { blob, ext: 'webp' };
+    if (mime === 'image/png') return { blob, ext: 'png' };
     return { blob: blob.type ? blob : new Blob([blob], { type: 'image/png' }), ext: 'png' };
   }
 
@@ -890,9 +924,10 @@ export class AIService {
         const isGptImageModel = /gpt-image/i.test(model || '');
         const isClassicGptImage = /^gpt-image-1(?:\.5|-mini)?$/i.test((model || '').toLowerCase().replace(/^openai\//, ''));
         const isMaskedEdit = Boolean(params.maskDataUrl && sourceImageUrl);
-        const orderedInputImages = params.referenceImages?.length
+        const orderedInputImages = (params.referenceImages?.length
           ? params.referenceImages.map((reference, index) => ({ reference, index })).sort((left, right) => (left.reference.order ?? left.index + 1) - (right.reference.order ?? right.index + 1)).map(({ reference }) => reference.imageUrl)
-          : sourceImageUrl ? [sourceImageUrl] : [];
+          : sourceImageUrl ? [sourceImageUrl] : []
+        ).filter((url): url is string => typeof url === 'string' && url.trim().length > 0);
         const shouldUseImageEdit = isMaskedEdit || orderedInputImages.length > 0;
         const promptRatio = params.isOutpaint ? null : this.detectPromptRatio(prompt);
         const isAutoRatioRequest = !outpaint && !promptRatio && (!params.aspectRatio || params.aspectRatio === 'auto');
@@ -973,6 +1008,7 @@ export class AIService {
         let requestInit: RequestInit;
         type MultiImageField = 'image[]' | 'image' | 'images[]' | 'images' | 'input_images[]';
         let rebuildEditInit: ((sizeOverride?: string, multiFieldOverride?: MultiImageField, opts?: { includeQuality?: boolean; includeFormat?: boolean }) => RequestInit) | undefined;
+        let recompressEditParts: (() => Promise<void>) | undefined;
         const currentMultiImageField: MultiImageField =
           capabilityParameters.includes('input_images')
             ? 'input_images[]'
@@ -989,15 +1025,32 @@ export class AIService {
             Promise.all(orderedInputImages.map((imageUrl) => this.imageUrlToBlob(imageUrl, signal))),
             isMaskedEdit ? this.createOpaqueInpaintMask(params.maskDataUrl!, signal) : Promise.resolve(null),
           ]);
-          const sourceParts = await Promise.all(rawBlobs.map((blob) => this.normalizeEditBlob(blob)));
-          multiSourceCount = sourceParts.length;
+          const totalRawBytes = rawBlobs.reduce((sum, item) => sum + (item?.size || 0), 0);
+          const multiMaxEdge = rawBlobs.length >= 3 ? 1536 : 2048;
+          const forceMultiCompress = rawBlobs.length > 1 && totalRawBytes > 5 * 1024 * 1024;
+          let activeSourceParts = await Promise.all(
+            rawBlobs.map((blob) =>
+              this.normalizeEditBlob(
+                blob,
+                rawBlobs.length > 1
+                  ? { maxEdge: multiMaxEdge, jpegQuality: 0.9, forceCompress: forceMultiCompress || blob.size > 1.5 * 1024 * 1024 }
+                  : undefined
+              )
+            )
+          );
+          multiSourceCount = activeSourceParts.length;
+          recompressEditParts = async () => {
+            activeSourceParts = await Promise.all(
+              activeSourceParts.map((part) => this.normalizeEditBlob(part.blob, { maxEdge: 1024, jpegQuality: 0.82, forceCompress: true }))
+            );
+          };
           rebuildEditInit = (sizeOverride?: string, multiFieldOverride?: MultiImageField, opts?: { includeQuality?: boolean; includeFormat?: boolean }) => {
             const formData = new FormData();
             const activeMultiField = multiFieldOverride || currentMultiImageField;
-            if (sourceParts.length === 1) {
-              formData.append('image', sourceParts[0].blob, `canvas-reference-1.${sourceParts[0].ext}`);
+            if (activeSourceParts.length === 1) {
+              formData.append('image', activeSourceParts[0].blob, `canvas-reference-1.${activeSourceParts[0].ext}`);
             } else {
-              sourceParts.forEach((part, index) => formData.append(activeMultiField, part.blob, `canvas-reference-${index + 1}.${part.ext}`));
+              activeSourceParts.forEach((part, index) => formData.append(activeMultiField, part.blob, `canvas-reference-${index + 1}.${part.ext}`));
             }
             if (maskBlob) formData.append('mask', maskBlob, 'canvas-mask.png');
             formData.append('model', model || 'dall-e-3');
@@ -1030,17 +1083,52 @@ export class AIService {
         if ((response.status === 502 || response.status === 503 || response.status === 504) && !signal?.aborted) {
           response = await this.robustFetch(requestUrl, rebuildEditInit ? rebuildEditInit() : requestInit);
         }
+        let lastEditErrorDetail = '';
         if (shouldUseImageEdit && rebuildEditInit) {
           let activeSize = size;
           let fieldIdx = 0;
           let includeQuality = true;
           let includeFormat = true;
-          for (let attempt = 0; attempt < 5 && (response.status === 400 || response.status === 422 || response.status === 500); attempt++) {
+          let compressedFor413 = false;
+          let triedRevokedImageFieldFallback = false;
+          for (
+            let attempt = 0;
+            attempt < 8 && (
+              response.status === 400 ||
+              response.status === 413 ||
+              response.status === 422 ||
+              response.status === 500 ||
+              (response.status === 502 && multiSourceCount > 1)
+            );
+            attempt++
+          ) {
             const detail = typeof response.clone === 'function' ? await this.readUpstreamError(response.clone()) : await this.readUpstreamError(response);
+            lastEditErrorDetail = detail;
             const isFatalPolicyOrQuota = /billing|hard limit|quota|insufficient|balance|unauthorized|api[_ ]key|forbidden|moderation|safety|rate[_ ]limit|model.*not found/i.test(detail);
             if (isFatalPolicyOrQuota) break;
+            if (response.status === 502) {
+              if (/temporarily unavailable|service unavailable/i.test(detail)) break;
+              const isCertRevoked = /\bCERT_REVOKED\b|certificate (?:has been )?revoked/i.test(detail);
+              if (isCertRevoked) {
+                const repeatedImageIdx = multiFieldCandidates.indexOf('image');
+                if (!triedRevokedImageFieldFallback && repeatedImageIdx > fieldIdx) {
+                  triedRevokedImageFieldFallback = true;
+                  fieldIdx = repeatedImageIdx;
+                  response = await this.robustFetch(
+                    requestUrl,
+                    rebuildEditInit(activeSize, multiFieldCandidates[fieldIdx], { includeQuality, includeFormat })
+                  );
+                  continue;
+                }
+                break;
+              }
+            }
             let changed = false;
-            if (activeSize !== 'auto' && (/\b(size|dimensions?|resolution|aspect)\b|尺寸|分辨率|supported values.*(?:auto|\d{3,4}x\d{3,4})/i.test(detail) || detail.includes(activeSize))) {
+            if (response.status === 413 && !compressedFor413 && recompressEditParts) {
+              compressedFor413 = true;
+              await recompressEditParts();
+              changed = true;
+            } else if (activeSize !== 'auto' && (/\b(size|dimensions?|resolution|aspect)\b|尺寸|分辨率|supported values.*(?:auto|\d{3,4}x\d{3,4})/i.test(detail) || detail.includes(activeSize))) {
               activeSize = 'auto';
               changed = true;
             } else if (includeFormat && /\b(output_format|format)\b/i.test(detail)) {
@@ -1052,7 +1140,7 @@ export class AIService {
             } else if (
               multiSourceCount > 1 &&
               fieldIdx + 1 < multiFieldCandidates.length &&
-              (response.status === 400 || response.status === 422 || /(?:image|images|input_images|file|multipart|field|parameter|unexpected|unknown|missing|required|invalid)/i.test(detail))
+              (response.status === 400 || response.status === 422 || response.status === 500 || response.status === 502 || /(?:image|images|input_images|file|multipart|field|parameter|unexpected|unknown|missing|required|invalid)/i.test(detail))
             ) {
               fieldIdx += 1;
               changed = true;
@@ -1077,6 +1165,7 @@ export class AIService {
             errData?.error?.message ||
             errData?.message ||
             (rawErr ? rawErr.replace(/\s+/g, ' ').trim().slice(0, 240) : '') ||
+            lastEditErrorDetail ||
             `API 请求错误: HTTP ${response.status} ${response.statusText}`;
           const formattedError = this.formatProxyAllowlistError(baseUrl, errorMsg);
           const isRevokedCertificate = /\bCERT_REVOKED\b|certificate (?:has been )?revoked/i.test(formattedError);

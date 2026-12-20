@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { useReactFlow } from '@xyflow/react';
+import { useReactFlow, useViewport } from '@xyflow/react';
 import {
   FolderOpen,
   GitBranch,
@@ -21,8 +21,8 @@ import { ColorPaletteModal } from './ColorPaletteModal';
 import { clampToolbarPosition } from './toolbarPosition';
 
 const ContextToolbarComponent: React.FC = () => {
-  const selectedNodeId = useCanvasStore((s) => s.selectedNodeId);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+  const isNodeDragging = useCanvasStore((s) => s.isNodeDragging);
   const selectedContext = useCanvasStore(useShallow((s) => {
     const selected = s.nodes.find((node) => node.id === s.selectedNodeId) || null;
     const connectedEdge = selected ? s.edges.find((edge) => edge.target === selected.id) : null;
@@ -40,6 +40,7 @@ const ContextToolbarComponent: React.FC = () => {
   const activeAnnotationNodeId = useCanvasStore((s) => s.activeAnnotationNodeId);
   const setPendingImage = useAgentStore((s) => s.setPendingImage);
   const flow = useReactFlow();
+  const canvasViewport = useViewport();
   const { toast } = useToast();
 
   const [hasCopied, setHasCopied] = useState(false);
@@ -64,14 +65,12 @@ const ContextToolbarComponent: React.FC = () => {
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [selectedNode?.id, activeAnnotationNodeId, hasCopied]);
+  }, [selectedNode?.id, activeAnnotationNodeId, hasCopied, isNodeDragging, canvasViewport.x, canvasViewport.y, canvasViewport.zoom]);
 
-  // If multiple nodes are selected, let BatchActionBar handle the UI instead
-  if (selectedNodeIds.length > 1) {
+  // 拖拽节点或框选多节点时不展示单节点浮动功能框，仅在点击单节点时展示
+  if (isNodeDragging || selectedNode?.dragging || selectedNodeIds.length > 1) {
     return null;
   }
-
-
 
   if (!selectedNode || !selectedNode.data?.resultImageUrl) {
     return null;
@@ -80,11 +79,20 @@ const ContextToolbarComponent: React.FC = () => {
   // Find upstream reference image for diff comparison
   const compareSourceUrl = selectedNode.data.originalImageUrl || selectedNode.data?.params?.sourceImageUrl;
 
-  // Convert node canvas position to screen viewport coordinates
-  const screenPos = flow.flowToScreenPosition({
-    x: selectedNode.position.x + (selectedNode.data.width || 420) / 2,
-    y: selectedNode.position.y - 12,
-  });
+  // 优先读取真实 DOM 节点矩形，保证缩放/自适应宽度后中心点与顶部距离精确（像素级 -12px）
+  const domNode = typeof document !== 'undefined'
+    ? document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS?.escape ? CSS.escape(selectedNode.id) : selectedNode.id}"]`)
+    : null;
+  const domRect = domNode?.getBoundingClientRect();
+  const screenPos = domRect && domRect.width > 0 && domRect.height > 0
+    ? { x: domRect.left + domRect.width / 2, y: domRect.top - 12 }
+    : (() => {
+        const pt = flow.flowToScreenPosition({
+          x: selectedNode.position.x + (selectedNode.data.width || 420) / 2,
+          y: selectedNode.position.y,
+        });
+        return { x: pt.x, y: pt.y - 12 };
+      })();
 
   const handleRevealExplorer = async () => {
     const res = await revealInExplorer(selectedNode.id);
@@ -133,12 +141,16 @@ const ContextToolbarComponent: React.FC = () => {
     width: typeof window !== 'undefined' ? window.innerWidth : 1440,
     height: typeof window !== 'undefined' ? window.innerHeight : 900,
   };
-  const { x: toolbarLeft, y: toolbarTop } = clampToolbarPosition(screenPos, toolbarSize, viewport);
+  const { x: toolbarLeft, y: clampedY } = clampToolbarPosition(screenPos, toolbarSize, viewport);
+  const toolbarTop = toolbarSize.height > 0
+    ? Math.max(clampedY, Math.min(toolbarSize.height + 52, viewport.height - 12))
+    : clampedY;
 
   return (
     <>
       <div
         ref={toolbarRef}
+        data-testid="context-toolbar"
         style={{
           position: 'fixed',
           left: `${toolbarLeft}px`,

@@ -198,7 +198,14 @@ const CanvasInner: React.FC = () => {
   }, [edges, selectedNodeId, selectedNodeIds]);
 
   // Smart Guides Snapping Handler
+  const handleNodeDragStart = useCallback(() => {
+    useCanvasStore.getState().setIsNodeDragging(true);
+    setContextMenu(null);
+    setSpawnMenu(null);
+  }, []);
+
   const handleNodeDrag = useCallback((_: any, node: any) => {
+    useCanvasStore.getState().setIsNodeDragging(true);
     const { smartGuidesEnabled = true, snapThreshold = 8 } = useSettingsStore.getState();
     if (!smartGuidesEnabled) {
       useCanvasStore.getState().setActiveGuideLines([]);
@@ -229,6 +236,7 @@ const CanvasInner: React.FC = () => {
   }, []);
 
   const handleNodeDragStop = useCallback(() => {
+    useCanvasStore.getState().setIsNodeDragging(false);
     useCanvasStore.getState().setActiveGuideLines([]);
     useCanvasStore.getState().triggerAutoSave();
   }, []);
@@ -714,14 +722,19 @@ const CanvasInner: React.FC = () => {
     const handleKeyUp = (event: KeyboardEvent) => {
       if (heldPanKey && shortcutReleased(event, heldPanKey)) stopPanning();
     };
+    const handleWindowBlur = () => {
+      stopPanning();
+      useCanvasStore.getState().setIsNodeDragging(false);
+    };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
-    window.addEventListener('blur', stopPanning);
+    window.addEventListener('blur', handleWindowBlur);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
-      window.removeEventListener('blur', stopPanning);
+      window.removeEventListener('blur', handleWindowBlur);
       stopPanning();
+      useCanvasStore.getState().setIsNodeDragging(false);
     };
   }, [setIsSpacePanning, deleteNode, deleteSelectedNodes, clearSelection, copyNode, pasteNode, duplicateNode, undo, redo, flow, toast]);
 
@@ -1033,8 +1046,12 @@ const CanvasInner: React.FC = () => {
         onConnect={handleConnect}
         onConnectStart={handleConnectStart}
         onConnectEnd={handleConnectEnd}
+        onNodeDragStart={handleNodeDragStart}
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
+        selectNodesOnDrag={false}
+        nodeDragThreshold={4}
+        nodeClickDistance={4}
         onMoveEnd={(_, vp) => setViewport(vp)}
         onPaneClick={handlePaneClick}
         onPaneContextMenu={handlePaneContextMenu}

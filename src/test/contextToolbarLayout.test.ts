@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import { clampToolbarPosition } from '../components/canvas/toolbarPosition';
+import { clampToolbarPosition, computeComposerPosition } from '../components/canvas/toolbarPosition';
 
 /**
  * 回归：节点浮动工具栏是 position:fixed + left/top + translate(-50%,-100%)。
@@ -42,5 +42,55 @@ describe('Node context toolbar placement', () => {
     // 按钮不参与收缩 + 中文不换行
     expect(styles).toMatch(/\.studio-node-toolbar > button[\s\S]{0,80}flex: 0 0 auto/);
     expect(styles).toMatch(/\.studio-node-toolbar > button \{ white-space: nowrap; \}/);
+  });
+
+  it('never overlaps the ContextToolbar and node-composer across edge and tall-node cases', () => {
+    const composerSize = { width: 560, height: 260 };
+    const toolbarHeight = 44;
+
+    const assertNoVerticalOverlap = (
+      nodeRect: { left: number; top: number; right: number; bottom: number; width: number; height: number },
+      vp: { width: number; height: number }
+    ) => {
+      const toolbarAnchor = clampToolbarPosition(
+        { x: nodeRect.left + nodeRect.width / 2, y: nodeRect.top - 12 },
+        { width: 620, height: toolbarHeight },
+        vp
+      );
+      const toolbarBottom = Math.max(toolbarAnchor.y, Math.min(toolbarHeight + 52, vp.height - 12));
+      const toolbarRect = {
+        left: toolbarAnchor.x - 310,
+        right: toolbarAnchor.x + 310,
+        top: toolbarBottom - toolbarHeight,
+        bottom: toolbarBottom,
+      };
+      const composer = computeComposerPosition({
+        nodeRect,
+        composerSize,
+        viewport: vp,
+        toolbarRect,
+      });
+      const composerRect = {
+        top: composer.top,
+        bottom: composer.top + composerSize.height,
+      };
+      const overlaps = !(composerRect.bottom <= toolbarRect.top || composerRect.top >= toolbarRect.bottom);
+      expect(overlaps).toBe(false);
+      return { toolbarRect, composerRect };
+    };
+
+    // 1. Bottom-edge node: composer flips strictly ABOVE toolbar, not onto it
+    const bottomCase = assertNoVerticalOverlap({ left: 400, top: 680, right: 820, bottom: 860, width: 420, height: 180 }, viewport);
+    expect(bottomCase.composerRect.bottom).toBeLessThanOrEqual(bottomCase.toolbarRect.top - 12);
+
+    // 2. Tall node spanning most of viewport (previously both landed at top ~ 48px and collided)
+    const tallCase = assertNoVerticalOverlap({ left: 400, top: 96, right: 820, bottom: 720, width: 420, height: 624 }, viewport);
+    expect(tallCase.composerRect.top).toBeGreaterThanOrEqual(tallCase.toolbarRect.bottom + 12);
+
+    // 3. Node panned off the top edge
+    assertNoVerticalOverlap({ left: 400, top: -220, right: 820, bottom: 20, width: 420, height: 240 }, viewport);
+
+    // 4. Tight viewport height
+    assertNoVerticalOverlap({ left: 300, top: 180, right: 720, bottom: 480, width: 420, height: 300 }, { width: 1280, height: 520 });
   });
 });

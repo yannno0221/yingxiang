@@ -38,6 +38,7 @@ const STYLE_PRESETS = [
 
 const BatchActionBarComponent: React.FC = () => {
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+  const isNodeDragging = useCanvasStore((s) => s.isNodeDragging);
   // Selection UI needs node data, not pointer-frequency positions. Preserve
   // this selector result while selected nodes are being dragged.
   const selectedNodeData = useCanvasStore(useShallow((s) => {
@@ -86,8 +87,8 @@ const BatchActionBarComponent: React.FC = () => {
   const [macroDesc, setMacroDesc] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Only render when 2 or more nodes are selected
-  if (selectedNodeIds.length < 2) {
+  // Only render when 2 or more nodes are selected and not actively dragging
+  if (isNodeDragging || selectedNodeIds.length < 2) {
     return null;
   }
 

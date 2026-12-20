@@ -255,6 +255,77 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('recovers 3-reference edits when relay returns 502 on image[] by falling back to repeated image field', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const form = init?.body as FormData;
+      const repeatedImageParts = form.getAll('image');
+      if (repeatedImageParts.length === 3) {
+        return new Response(
+          JSON.stringify({ data: [{ url: 'https://example.test/three-refs-ok.png' }] }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({ error: { message: 'certificate revoked on failover channel' } }),
+        { status: 502, statusText: 'Bad Gateway' }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValue(new Blob(['img'], { type: 'image/png' }));
+
+    const result = await AIService.generateImage({
+      prompt: 'Blend three visual references seamlessly',
+      aspectRatio: '1:1',
+      quality: 'high',
+      outputFormat: 'auto',
+      model: 'gpt-image-2.6-sunburst',
+      referenceImages: [
+        { id: 'r1', sourceNodeId: 'n1', imageUrl: 'data:image/png;base64,MQ==', role: 'style', weight: 1, order: 1 },
+        { id: 'r2', sourceNodeId: 'n2', imageUrl: 'data:image/png;base64,Mg==', role: 'composition', weight: 1, order: 2 },
+        { id: 'r3', sourceNodeId: 'n3', imageUrl: 'data:image/png;base64,Mw==', role: 'style', weight: 1, order: 3 },
+      ],
+    }, { apiKey: 'key', baseUrl: 'https://relay.example.test/v1' });
+
+    expect(result.imageUrl).toBe('https://example.test/three-refs-ok.png');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const successBody = fetchMock.mock.calls[2][1]?.body as FormData;
+    expect(successBody.getAll('image')).toHaveLength(3);
+    expect(successBody.getAll('image[]')).toHaveLength(0);
+  });
+
+  it('ignores blank reference image URLs and exhausts multi-step parameter plus field fallbacks', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Invalid size '1080x608'" } }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'Unsupported output_format' } }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'Unsupported quality' } }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Unexpected field 'image[]'" } }), { status: 422 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Unexpected field 'image'" } }), { status: 422 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ url: 'https://example.test/images-arr-ok.png' }] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const blobSpy = vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValue(new Blob(['img'], { type: 'image/png' }));
+
+    const result = await AIService.generateImage({
+      prompt: 'Combine three clean references',
+      aspectRatio: '16:9',
+      quality: 'high',
+      outputFormat: 'png',
+      model: 'gpt-image-2.6-sunburst',
+      referenceImages: [
+        { id: 'r1', sourceNodeId: 'n1', imageUrl: 'data:image/png;base64,MQ==', role: 'style', weight: 1, order: 1 },
+        { id: 'empty', sourceNodeId: 'n-empty', imageUrl: '   ', role: 'style', weight: 1, order: 2 },
+        { id: 'r2', sourceNodeId: 'n2', imageUrl: 'data:image/png;base64,Mg==', role: 'composition', weight: 1, order: 3 },
+        { id: 'r3', sourceNodeId: 'n3', imageUrl: 'data:image/png;base64,Mw==', role: 'style', weight: 1, order: 4 },
+      ],
+    }, { apiKey: 'key', baseUrl: 'https://relay.example.test/v1' });
+
+    expect(blobSpy).toHaveBeenCalledTimes(3);
+    expect(result.imageUrl).toBe('https://example.test/images-arr-ok.png');
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    const finalBody = fetchMock.mock.calls[5][1]?.body as FormData;
+    expect(finalBody.getAll('images[]')).toHaveLength(3);
+    expect(finalBody.get('size')).toBe('auto');
+  });
+
   describe('testImageApiConnection', () => {
     it('should return error when apiKey is empty', async () => {
       const res = await AIService.testImageApiConnection({ apiKey: '' });

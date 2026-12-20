@@ -74,6 +74,8 @@ export interface CanvasState {
   selectionMode: CanvasSelectionMode;
   isSpacePanning: boolean;
   setIsSpacePanning: (panning: boolean) => void;
+  isNodeDragging: boolean;
+  setIsNodeDragging: (dragging: boolean) => void;
   copiedNodeData: CanvasNodeData | null;
   isSaving: boolean;
   saveStatusText: string;
@@ -653,6 +655,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   selectionMode: 'select',
   isSpacePanning: false,
   setIsSpacePanning: (panning) => set({ isSpacePanning: panning }),
+  isNodeDragging: false,
+  setIsNodeDragging: (dragging) => set((state) => (state.isNodeDragging === dragging ? state : { isNodeDragging: dragging })),
   copiedNodeData: null,
   isSaving: false,
   saveStatusText: '已与本地同步',
@@ -762,6 +766,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       viewport: viewport || { x: 0, y: 0, zoom: 1 },
       selectedNodeId: null,
       selectedNodeIds: [],
+      isNodeDragging: false,
       canUndo: false,
       canRedo: false,
     });
@@ -1130,6 +1135,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     set((state) => ({
       selectedNodeId: null,
       selectedNodeIds: [],
+      isNodeDragging: false,
       nodes: state.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
     })),
 

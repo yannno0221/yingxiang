@@ -23,13 +23,14 @@ import { useToast } from '../common/Toast';
 import { NodeParamChip } from './NodeParamChip';
 import { ModelOptions } from './ModelOptions';
 import { enabledModelChoices, findModelChoice, resolveModelRoute } from '../../services/modelProviders';
+import { computeComposerPosition } from './toolbarPosition';
 
 /**
  * 文本节点：画布上就是一个空白的框。
  * 点击后浮出输入面板——左下角选模型，右下角运行。
  * 运行一次之后，框里显示这次的提示词内容。
  */
-const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
+const TextNodeComponent: React.FC<any> = ({ id, data, selected, dragging }) => {
   const nodeData = data as CanvasTextNodeData;
   const updateNodeData = useCanvasStore((s) => s.updateNodeData);
   const deleteNode = useCanvasStore((s) => s.deleteNode);
@@ -37,6 +38,8 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const triggerTextGeneration = useCanvasStore((s) => s.triggerTextGeneration);
   const cancelGeneration = useCanvasStore((s) => s.cancelGeneration);
   const isMultiSelected = useCanvasStore((s) => s.selectedNodeIds.length > 1);
+  const isNodeDragging = useCanvasStore((s) => s.isNodeDragging);
+  const showComposer = Boolean(selected && !isMultiSelected && !isNodeDragging && !dragging);
   const setPendingTextReference = useAgentStore((s) => s.setPendingTextReference);
 
   const shortcuts = useSettingsStore((state) => state.shortcuts);
@@ -131,19 +134,20 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
   const nodeRootRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!selected) return;
+    if (!showComposer) return;
     const place = () => {
       const node = nodeRootRef.current;
       const panel = composerRef.current;
       if (!node || !panel) return;
       const rect = node.getBoundingClientRect();
-      const width = panel.offsetWidth || 600;
-      const height = panel.offsetHeight || 240;
-      let top = rect.bottom + 22;
-      if (top + height > window.innerHeight - 12) top = Math.max(48, rect.top - height - 22);
-      const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12));
-      panel.style.left = `${Math.round(left)}px`;
-      panel.style.top = `${Math.round(top)}px`;
+      const { left, top } = computeComposerPosition({
+        nodeRect: rect,
+        composerSize: { width: panel.offsetWidth || 600, height: panel.offsetHeight || 240 },
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        toolbarRect: null,
+      });
+      panel.style.left = `${left}px`;
+      panel.style.top = `${top}px`;
       panel.style.visibility = 'visible';
     };
     place();
@@ -151,7 +155,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
     if (observer && composerRef.current) observer.observe(composerRef.current);
     window.addEventListener('resize', place);
     return () => { observer?.disconnect(); window.removeEventListener('resize', place); };
-  }, [selected, viewport.x, viewport.y, viewport.zoom]);
+  }, [showComposer, viewport.x, viewport.y, viewport.zoom]);
 
   return (
     <div
@@ -332,7 +336,7 @@ const TextNodeComponent: React.FC<any> = ({ id, data, selected }) => {
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-ink-2)] pointer-events-none" />
       </Handle>
 
-      {selected && !isMultiSelected &&
+      {showComposer &&
         createPortal(
           <div
             ref={composerRef}
