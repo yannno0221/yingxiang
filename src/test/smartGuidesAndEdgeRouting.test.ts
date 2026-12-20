@@ -1,4 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import React from 'react';
+import { render } from '@testing-library/react';
+import { ReactFlowProvider } from '@xyflow/react';
+import { SmartGuideOverlay } from '../components/canvas/SmartGuideOverlay';
 import { SmartGuidesEngine } from '../services/smartGuides';
 import { useCanvasStore } from '../store/canvasStore';
 import { useSettingsStore } from '../store/settingsStore';
@@ -310,6 +314,22 @@ describe('Smart Guides & Edge Routing Style System', () => {
 
       useCanvasStore.getState().setActiveGuideLines([]);
       expect(useCanvasStore.getState().activeGuideLines).toHaveLength(0);
+    });
+
+    it('renders thin guide lines without any alignment type text labels', () => {
+      useCanvasStore.getState().setActiveGuideLines([
+        { id: 'v-1', type: 'vertical', position: 400, label: '水平居中对齐', start: 50, end: 500 },
+        { id: 'h-1', type: 'horizontal', position: 250, label: '顶部对齐', start: 80, end: 720 },
+      ]);
+      const { container } = render(
+        React.createElement(ReactFlowProvider, null, React.createElement(SmartGuideOverlay))
+      );
+      expect(container.querySelector('text')).toBeNull();
+      expect(container.textContent).not.toContain('水平居中对齐');
+      expect(container.textContent).not.toContain('顶部对齐');
+      const lines = Array.from(container.querySelectorAll('line'));
+      expect(lines.length).toBe(4);
+      expect(Number(lines[0].getAttribute('stroke-width'))).toBeLessThan(1);
     });
   });
 });

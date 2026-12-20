@@ -690,6 +690,21 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       prompt: '',
       parentId: sourceNodeId,
       sourceImageUrl: sourceNode.data.resultImageUrl,
+      aspectRatio: 'auto',
+    });
+    const sourceParams = sourceNode.data.params || {};
+    get().updateNodeParams(childId, {
+      ...(sourceParams.model ? { model: sourceParams.model } : {}),
+      ...(sourceParams.modelProviderId ? { modelProviderId: sourceParams.modelProviderId } : {}),
+      ...(sourceParams.engineMode ? { engineMode: sourceParams.engineMode } : {}),
+      ...(sourceParams.quality ? { quality: sourceParams.quality } : {}),
+      ...(sourceParams.resolution ? { resolution: sourceParams.resolution } : {}),
+      ...(sourceParams.outputFormat ? { outputFormat: sourceParams.outputFormat } : {}),
+      ...(sourceParams.comfyuiCheckpoint ? { comfyuiCheckpoint: sourceParams.comfyuiCheckpoint } : {}),
+      ...(sourceParams.comfyuiSteps ? { comfyuiSteps: sourceParams.comfyuiSteps } : {}),
+      ...(sourceParams.comfyuiCfg ? { comfyuiCfg: sourceParams.comfyuiCfg } : {}),
+      ...(sourceParams.comfyuiSampler ? { comfyuiSampler: sourceParams.comfyuiSampler } : {}),
+      ...(sourceParams.comfyuiScheduler ? { comfyuiScheduler: sourceParams.comfyuiScheduler } : {}),
     });
     get().updateNodeData(childId, {
       annotationMaskDataUrl: draft.maskDataUrl,
@@ -2890,6 +2905,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         sourceImageUrl: latestNode.data.annotationSourceImageUrl || resolvedInputs.sourceImageUrl,
         referenceImages: latestNode.data.annotationMaskDataUrl ? [] : resolvedInputs.referenceImages,
         maskDataUrl: latestNode.data.annotationMaskDataUrl || latestNode.data.params.maskDataUrl,
+        annotationPreviewUrl: latestNode.data.annotationMaskDataUrl ? latestNode.data.annotationPreviewUrl : undefined,
       };
       const batchCount = Math.max(1, Math.min(4, Math.round(Number(effectiveParams.batchSize) || 1)));
       const providerConfig = {

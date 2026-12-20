@@ -468,7 +468,7 @@ export class AIService {
     return fetch(targetUrl, init);
   }
 
-  private static async imageUrlToBlob(imageUrl: string, signal?: AbortSignal): Promise<Blob> {
+  static async imageUrlToBlob(imageUrl: string, signal?: AbortSignal): Promise<Blob> {
     if (signal?.aborted) throw new DOMException('The operation was aborted', 'AbortError');
     if (isWebImageAssetRef(imageUrl)) {
       const blob = await WebImageAssetService.getBlob(imageUrl, 'original');
@@ -543,6 +543,68 @@ export class AIService {
     if (mime === 'image/webp') return { blob, ext: 'webp' };
     if (mime === 'image/png') return { blob, ext: 'png' };
     return { blob: blob.type ? blob : new Blob([blob], { type: 'image/png' }), ext: 'png' };
+  }
+
+  private static async alignMaskedEditPair(
+    sourceBlob: Blob,
+    maskBlob: Blob,
+    maxEdge = 2048
+  ): Promise<{ sourcePart: { blob: Blob; ext: string }; maskBlob: Blob }> {
+    if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') {
+      return { sourcePart: await this.normalizeEditBlob(sourceBlob), maskBlob };
+    }
+    let sourceBitmap: ImageBitmap | null = null;
+    let maskBitmap: ImageBitmap | null = null;
+    try {
+      [sourceBitmap, maskBitmap] = await Promise.all([
+        createImageBitmap(sourceBlob),
+        createImageBitmap(maskBlob),
+      ]);
+      const longest = Math.max(sourceBitmap.width, sourceBitmap.height);
+      const scale = longest > maxEdge ? maxEdge / longest : 1;
+      const targetWidth = Math.max(1, Math.round(sourceBitmap.width * scale));
+      const targetHeight = Math.max(1, Math.round(sourceBitmap.height * scale));
+
+      let alignedSource = sourceBlob;
+      const isPng = (sourceBlob.type || '').toLowerCase() === 'image/png';
+      if (!isPng || scale < 1) {
+        const srcCanvas = document.createElement('canvas');
+        srcCanvas.width = targetWidth;
+        srcCanvas.height = targetHeight;
+        const srcCtx = srcCanvas.getContext('2d');
+        if (srcCtx) {
+          srcCtx.drawImage(sourceBitmap, 0, 0, targetWidth, targetHeight);
+          const pngBlob = await new Promise<Blob | null>((resolve) => srcCanvas.toBlob((b) => resolve(b), 'image/png'));
+          if (pngBlob) alignedSource = pngBlob;
+        }
+      }
+
+      let alignedMask = maskBlob;
+      if (maskBitmap.width !== targetWidth || maskBitmap.height !== targetHeight) {
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = targetWidth;
+        maskCanvas.height = targetHeight;
+        const maskCtx = maskCanvas.getContext('2d');
+        if (maskCtx) {
+          maskCtx.drawImage(maskBitmap, 0, 0, targetWidth, targetHeight);
+          const resizedMask = await new Promise<Blob | null>((resolve) => maskCanvas.toBlob((b) => resolve(b), 'image/png'));
+          if (resizedMask) alignedMask = resizedMask;
+        }
+      }
+
+      return {
+        sourcePart: {
+          blob: alignedSource.type ? alignedSource : new Blob([alignedSource], { type: 'image/png' }),
+          ext: 'png',
+        },
+        maskBlob: alignedMask,
+      };
+    } catch {
+      return { sourcePart: await this.normalizeEditBlob(sourceBlob), maskBlob };
+    } finally {
+      sourceBitmap?.close();
+      maskBitmap?.close();
+    }
   }
 
   private static async createOpaqueInpaintMask(maskDataUrl: string, signal?: AbortSignal): Promise<Blob> {
@@ -1007,8 +1069,9 @@ export class AIService {
         let requestUrl = `${baseUrl}/images/generations`;
         let requestInit: RequestInit;
         type MultiImageField = 'image[]' | 'image' | 'images[]' | 'images' | 'input_images[]';
-        let rebuildEditInit: ((sizeOverride?: string, multiFieldOverride?: MultiImageField, opts?: { includeQuality?: boolean; includeFormat?: boolean }) => RequestInit) | undefined;
+        let rebuildEditInit: ((sizeOverride?: string, multiFieldOverride?: MultiImageField, opts?: { includeQuality?: boolean; includeFormat?: boolean; includeMask?: boolean; promptOverride?: string }) => RequestInit) | undefined;
         let recompressEditParts: (() => Promise<void>) | undefined;
+        let switchToVisualAnnotatedFallback: (() => Promise<string>) | undefined;
         const currentMultiImageField: MultiImageField =
           capabilityParameters.includes('input_images')
             ? 'input_images[]'
@@ -1021,30 +1084,61 @@ export class AIService {
         let multiSourceCount = 0;
         if (shouldUseImageEdit) {
           onProgress?.(35, isMaskedEdit ? '正在准备原图与标注蒙版...' : `正在准备 ${orderedInputImages.length} 张参考图...`);
-          const [rawBlobs, maskBlob] = await Promise.all([
+          const [rawBlobs, rawMaskBlob] = await Promise.all([
             Promise.all(orderedInputImages.map((imageUrl) => this.imageUrlToBlob(imageUrl, signal))),
             isMaskedEdit ? this.createOpaqueInpaintMask(params.maskDataUrl!, signal) : Promise.resolve(null),
           ]);
-          const totalRawBytes = rawBlobs.reduce((sum, item) => sum + (item?.size || 0), 0);
-          const multiMaxEdge = rawBlobs.length >= 3 ? 1536 : 2048;
-          const forceMultiCompress = rawBlobs.length > 1 && totalRawBytes > 5 * 1024 * 1024;
-          let activeSourceParts = await Promise.all(
-            rawBlobs.map((blob) =>
-              this.normalizeEditBlob(
-                blob,
-                rawBlobs.length > 1
-                  ? { maxEdge: multiMaxEdge, jpegQuality: 0.9, forceCompress: forceMultiCompress || blob.size > 1.5 * 1024 * 1024 }
-                  : undefined
+          let activeMaskBlob = rawMaskBlob;
+          let activeSourceParts: Array<{ blob: Blob; ext: string }>;
+          if (isMaskedEdit && activeMaskBlob && rawBlobs.length === 1) {
+            const aligned = await this.alignMaskedEditPair(rawBlobs[0], activeMaskBlob, 2048);
+            activeSourceParts = [aligned.sourcePart];
+            activeMaskBlob = aligned.maskBlob;
+          } else {
+            const totalRawBytes = rawBlobs.reduce((sum, item) => sum + (item?.size || 0), 0);
+            const multiMaxEdge = rawBlobs.length >= 3 ? 1536 : 2048;
+            const forceMultiCompress = rawBlobs.length > 1 && totalRawBytes > 5 * 1024 * 1024;
+            activeSourceParts = await Promise.all(
+              rawBlobs.map((blob) =>
+                this.normalizeEditBlob(
+                  blob,
+                  rawBlobs.length > 1
+                    ? { maxEdge: multiMaxEdge, jpegQuality: 0.9, forceCompress: forceMultiCompress || blob.size > 1.5 * 1024 * 1024 }
+                    : undefined
+                )
               )
-            )
-          );
+            );
+          }
           multiSourceCount = activeSourceParts.length;
           recompressEditParts = async () => {
+            if (isMaskedEdit && activeMaskBlob && activeSourceParts.length === 1) {
+              const aligned = await this.alignMaskedEditPair(activeSourceParts[0].blob, activeMaskBlob, 1024);
+              activeSourceParts = [aligned.sourcePart];
+              activeMaskBlob = aligned.maskBlob;
+              return;
+            }
             activeSourceParts = await Promise.all(
               activeSourceParts.map((part) => this.normalizeEditBlob(part.blob, { maxEdge: 1024, jpegQuality: 0.82, forceCompress: true }))
             );
           };
-          rebuildEditInit = (sizeOverride?: string, multiFieldOverride?: MultiImageField, opts?: { includeQuality?: boolean; includeFormat?: boolean }) => {
+          switchToVisualAnnotatedFallback = async () => {
+            if (params.annotationPreviewUrl) {
+              try {
+                const previewBlob = await this.imageUrlToBlob(params.annotationPreviewUrl, signal);
+                const normalizedPreview = await this.normalizeEditBlob(previewBlob);
+                activeSourceParts = [normalizedPreview];
+                return `Edit only the highlighted annotated region in the image while preserving everything else unchanged: ${promptForApi}`;
+              } catch {
+                // Fall back to original source without mask if preview cannot be loaded
+              }
+            }
+            return promptForApi;
+          };
+          rebuildEditInit = (
+            sizeOverride?: string,
+            multiFieldOverride?: MultiImageField,
+            opts?: { includeQuality?: boolean; includeFormat?: boolean; includeMask?: boolean; promptOverride?: string }
+          ) => {
             const formData = new FormData();
             const activeMultiField = multiFieldOverride || currentMultiImageField;
             if (activeSourceParts.length === 1) {
@@ -1052,9 +1146,9 @@ export class AIService {
             } else {
               activeSourceParts.forEach((part, index) => formData.append(activeMultiField, part.blob, `canvas-reference-${index + 1}.${part.ext}`));
             }
-            if (maskBlob) formData.append('mask', maskBlob, 'canvas-mask.png');
+            if (activeMaskBlob && opts?.includeMask !== false) formData.append('mask', activeMaskBlob, 'canvas-mask.png');
             formData.append('model', model || 'dall-e-3');
-            formData.append('prompt', promptForApi);
+            formData.append('prompt', opts?.promptOverride || promptForApi);
             formData.append('n', '1');
             formData.append('size', sizeOverride || size);
             if (qualityParam && opts?.includeQuality !== false) formData.append('quality', qualityParam);
@@ -1089,6 +1183,8 @@ export class AIService {
           let fieldIdx = 0;
           let includeQuality = true;
           let includeFormat = true;
+          let includeMask = true;
+          let activePromptOverride: string | undefined = undefined;
           let compressedFor413 = false;
           let triedRevokedImageFieldFallback = false;
           for (
@@ -1098,7 +1194,7 @@ export class AIService {
               response.status === 413 ||
               response.status === 422 ||
               response.status === 500 ||
-              (response.status === 502 && multiSourceCount > 1)
+              (response.status === 502 && (multiSourceCount > 1 || isMaskedEdit))
             );
             attempt++
           ) {
@@ -1111,12 +1207,12 @@ export class AIService {
               const isCertRevoked = /\bCERT_REVOKED\b|certificate (?:has been )?revoked/i.test(detail);
               if (isCertRevoked) {
                 const repeatedImageIdx = multiFieldCandidates.indexOf('image');
-                if (!triedRevokedImageFieldFallback && repeatedImageIdx > fieldIdx) {
+                if (multiSourceCount > 1 && !triedRevokedImageFieldFallback && repeatedImageIdx > fieldIdx) {
                   triedRevokedImageFieldFallback = true;
                   fieldIdx = repeatedImageIdx;
                   response = await this.robustFetch(
                     requestUrl,
-                    rebuildEditInit(activeSize, multiFieldCandidates[fieldIdx], { includeQuality, includeFormat })
+                    rebuildEditInit(activeSize, multiFieldCandidates[fieldIdx], { includeQuality, includeFormat, includeMask, promptOverride: activePromptOverride })
                   );
                   continue;
                 }
@@ -1138,6 +1234,17 @@ export class AIService {
               includeQuality = false;
               changed = true;
             } else if (
+              isMaskedEdit &&
+              includeMask &&
+              !outpaint &&
+              (/\bmask\b|inpaint|alpha/i.test(detail) || response.status === 500 || response.status === 502 || response.status === 400 || response.status === 422)
+            ) {
+              includeMask = false;
+              if (switchToVisualAnnotatedFallback) {
+                activePromptOverride = await switchToVisualAnnotatedFallback();
+              }
+              changed = true;
+            } else if (
               multiSourceCount > 1 &&
               fieldIdx + 1 < multiFieldCandidates.length &&
               (response.status === 400 || response.status === 422 || response.status === 500 || response.status === 502 || /(?:image|images|input_images|file|multipart|field|parameter|unexpected|unknown|missing|required|invalid)/i.test(detail))
@@ -1148,7 +1255,7 @@ export class AIService {
             if (!changed) break;
             response = await this.robustFetch(
               requestUrl,
-              rebuildEditInit(activeSize, multiFieldCandidates[fieldIdx], { includeQuality, includeFormat })
+              rebuildEditInit(activeSize, multiFieldCandidates[fieldIdx], { includeQuality, includeFormat, includeMask, promptOverride: activePromptOverride })
             );
           }
         }

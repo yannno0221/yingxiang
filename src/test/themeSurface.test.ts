@@ -15,7 +15,7 @@ describe('dual theme semantic surface system', () => {
     expect(styles).toContain('.studio-sidecar');
     expect(styles).toContain('.studio-node-toolbar');
     expect(toolbar).toContain('studio-node-toolbar');
-    expect(guides).toContain('var(--color-guide-surface)');
+    expect(guides).toContain('var(--color-guide)');
     expect(guides).not.toContain('#1e1b4b');
   });
 

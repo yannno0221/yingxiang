@@ -357,6 +357,23 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
     const preview = previewCanvasRef.current;
     const sourceImage = sourceImageRef.current;
     if (!mask || !maskContext || !preview || !sourceImage || !hasMarks) return;
+
+    const finalizeWithSource = (drawSource: CanvasImageSource) => {
+      const composite = document.createElement('canvas');
+      composite.width = preview.width;
+      composite.height = preview.height;
+      const context = composite.getContext('2d');
+      if (!context) throw new Error('canvas unavailable');
+      context.drawImage(drawSource, 0, 0, composite.width, composite.height);
+      context.globalAlpha = 0.78;
+      context.drawImage(preview, 0, 0);
+      context.globalAlpha = 1;
+      const draft = { maskDataUrl: mask.toDataURL('image/png'), previewImageUrl: composite.toDataURL('image/png') };
+      setDraft(nodeId, draft);
+      const childId = completeAnnotation(nodeId, draft.previewImageUrl);
+      if (childId) toast('区域标注节点已创建。填写提示词后点击生成。', 'success');
+    };
+
     try {
       const pixels = maskContext.getImageData(0, 0, mask.width, mask.height).data;
       let selected = false;
@@ -371,19 +388,25 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
         return;
       }
 
-      const composite = document.createElement('canvas');
-      composite.width = preview.width;
-      composite.height = preview.height;
-      const context = composite.getContext('2d');
-      if (!context) throw new Error('canvas unavailable');
-      context.drawImage(sourceImage, 0, 0, composite.width, composite.height);
-      context.globalAlpha = 0.78;
-      context.drawImage(preview, 0, 0);
-      context.globalAlpha = 1;
-      const draft = { maskDataUrl: mask.toDataURL('image/png'), previewImageUrl: composite.toDataURL('image/png') };
-      setDraft(nodeId, draft);
-      const childId = completeAnnotation(nodeId, draft.previewImageUrl);
-      if (childId) toast('区域标注节点已创建。填写提示词后点击生成。', 'success');
+      try {
+        finalizeWithSource(sourceImage);
+      } catch {
+        // Fallback for cross-origin external images where the DOM <img> tainted the canvas.
+        void AIService.imageUrlToBlob(imageUrl)
+          .then((blob) => new Promise<HTMLImageElement>((resolve, reject) => {
+            const objUrl = URL.createObjectURL(blob);
+            const cleanImg = new Image();
+            cleanImg.onload = () => { URL.revokeObjectURL(objUrl); resolve(cleanImg); };
+            cleanImg.onerror = () => { URL.revokeObjectURL(objUrl); reject(new Error('image decode failed')); };
+            cleanImg.src = objUrl;
+          }))
+          .then((cleanImg) => {
+            finalizeWithSource(cleanImg);
+          })
+          .catch(() => {
+            toast('无法导出标注图片；请确认原图已载入并可访问', 'error');
+          });
+      }
     } catch {
       toast('无法导出标注图片；请确认原图已载入并可访问', 'error');
     }
@@ -1765,7 +1788,7 @@ export const AnnotationCanvas: React.FC<{ nodeId: string; imageUrl: string }> = 
       </Handle>
 
       {activeAnnotationNodeId === id && nodeData.resultImageUrl && (
-        <AnnotationCanvas nodeId={id} imageUrl={(nodeData.annotationSourceImageUrl || nodeData.resultImageUrl) as string} />
+        <AnnotationCanvas nodeId={id} imageUrl={(nodeData.resultImageUrl || nodeData.annotationSourceImageUrl) as string} />
       )}
 
       {/* Motion Modal */}

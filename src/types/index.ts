@@ -41,6 +41,7 @@ export interface ImageGenerationParams {
   modelProviderId?: string;
   sourceImageUrl?: string; // For img2img evolution
   maskDataUrl?: string; // White annotated region for targeted image edits
+  annotationPreviewUrl?: string; // Annotated composite preview used as fallback when endpoint rejects mask field
   referenceImages?: ReferenceImageItem[]; // Multi-reference condition array
   denoisingStrength?: number; // 0.1 to 1.0
   seed?: number;

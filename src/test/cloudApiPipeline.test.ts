@@ -326,6 +326,34 @@ describe('Cloud AI Generation Pipeline & Connectivity Probing', () => {
     expect(finalBody.get('size')).toBe('auto');
   });
 
+  it('falls back to annotated visual composite without mask when endpoint rejects mask field', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'Unsupported parameter: mask' } }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ url: 'https://example.test/annotated-fallback.png' }] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(AIService as any, 'imageUrlToBlob').mockResolvedValue(new Blob(['img'], { type: 'image/png' }));
+    vi.spyOn(AIService as any, 'createOpaqueInpaintMask').mockResolvedValue(new Blob(['mask'], { type: 'image/png' }));
+
+    const result = await AIService.generateImage({
+      prompt: 'Turn the marked region into a glowing lantern',
+      aspectRatio: 'auto',
+      quality: 'high',
+      outputFormat: 'auto',
+      model: 'gpt-image-2.6-sunburst',
+      sourceImageUrl: 'data:image/png;base64,c291cmNl',
+      maskDataUrl: 'data:image/png;base64,bWFzaw==',
+      annotationPreviewUrl: 'data:image/png;base64,cHJldmlldw==',
+    }, { apiKey: 'key', baseUrl: 'https://relay.example.test/v1' });
+
+    expect(result.imageUrl).toBe('https://example.test/annotated-fallback.png');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstBody = fetchMock.mock.calls[0][1]?.body as FormData;
+    const secondBody = fetchMock.mock.calls[1][1]?.body as FormData;
+    expect(firstBody.get('mask')).toBeInstanceOf(Blob);
+    expect(secondBody.get('mask')).toBeNull();
+    expect(String(secondBody.get('prompt'))).toContain('highlighted annotated region');
+  });
+
   describe('testImageApiConnection', () => {
     it('should return error when apiKey is empty', async () => {
       const res = await AIService.testImageApiConnection({ apiKey: '' });

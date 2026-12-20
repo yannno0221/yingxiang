@@ -1337,3 +1337,12 @@ d:\image agent\
   - 在 `<ReactFlow>` 启用 `selectNodesOnDrag={false}`、`nodeDragThreshold={4}`、`nodeClickDistance={4}`，并通过 `isNodeDragging` 跟踪拖拽态：拖拽未选中节点不会触发选中，拖拽任意节点期间功能框（`ContextToolbar`）、批量栏（`BatchActionBar`）与输入浮层（`node-composer` / `text-node-composer`）自动隐藏，仅在点击节点后呈现；
   - 新增 `computeComposerPosition` 统一调度输入浮层与顶部功能框坐标，确保贴底翻转、高大节点占满视口、顶出视口及窄高窗口等场景下功能框与输入框零重叠；`ContextToolbar` 同步订阅 `useViewport()` 并优先测量真实节点 DOM 矩形。
 - **测试与构建验证**：在 `src/test/cloudApiPipeline.test.ts`、`src/test/contextToolbarLayout.test.ts` 与新增 `src/test/nodeDragAndOverlap.test.tsx` 补充回归断言；`tsc --noEmit`、`vite build`（1775 modules）、`node desktop/build.mjs` 全部 0 报错通过；Vitest 串行全量（`--maxWorkers=1 --minWorkers=1`）**98 个测试文件 / 649 项测试全部通过**。
+
+### 2026-12-21 发布记录：v1.9.5（区域标注生图修复、对齐参考线简化与版本发布）
+
+- **区域标注生图链路修复**（`src/store/canvasStore.ts`、`src/services/api.ts`、`src/components/canvas/ImageNode.tsx`、`src/components/common/CanvasImage.tsx`、`src/types/index.ts`）：
+  - `completeNodeAnnotation` 现自动继承母节点的 `model`、`modelProviderId`、`engineMode`、`quality`、`resolution`、`outputFormat` 与 ComfyUI 参数，并将标注子节点画幅默认设为 `auto`（匹配原图与蒙版比例），避免落回默认 `dall-e-3` 或 `1:1` 导致无法生图；
+  - `AIService.alignMaskedEditPair` 确保带蒙版编辑时 `image` 转为 RGBA PNG 且与 `mask` 严格同宽高（含 `413` 同比例缩放至 1024px）；当上游或中转网关明确拒绝 `mask` 字段时，自动降级为携带标注可视化合成图 `annotationPreviewUrl` 与局部修改引导语的无 `mask` `/images/edits` 请求；
+  - `CanvasImage` 对原始外链补充 `crossOrigin="anonymous"`，且 `AnnotationCanvas.handleCreateNode` 在外链图片污染画布时自动通过 `AIService.imageUrlToBlob` 重新拉取后导出；再次标注成品节点时优先使用 `nodeData.resultImageUrl`。
+- **对齐参考线视觉极简**（`src/components/canvas/SmartGuideOverlay.tsx`）：移除垂直/水平对齐线上的对齐类型文字标签胶囊（如「水平居中对齐」「顶部对齐」），并将对齐虚线收细为 `0.85 / zoom`（微弱外晕 `1.8x`、`0.14` 不透明度）。
+- **测试、构建与版本发布**：在 `src/test/inpaint.test.ts`、`src/test/cloudApiPipeline.test.ts`、`src/test/smartGuidesAndEdgeRouting.test.ts` 与 `src/test/themeSurface.test.ts` 补充/更新回归断言；`tsc --noEmit`、`vite build`（1775 modules）、`node desktop/build.mjs` 0 报错通过；Vitest 串行全量（`--maxWorkers=1 --minWorkers=1`）**98 个测试文件 / 652 项测试全部通过**；版本号升级至 `1.9.5`（同步 `package.json`、`package-lock.json` 与 `src/assets/releaseAnnouncements.json`），推送 `main` 分支与 `v1.9.5` 标签触发 GitHub Release 自动构建发布。

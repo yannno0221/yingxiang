@@ -66,7 +66,8 @@ export const CanvasImage = React.forwardRef<HTMLImageElement, CanvasImageProps>(
     if (typeof forwardedRef === 'function') forwardedRef(element);
     else if (forwardedRef) (forwardedRef as any).current = element;
   };
-  return <img {...props} ref={assignRef} src={finalSrc} loading={loading} />;
+  const crossOrigin = !props.crossOrigin && rendition === 'original' && /^https?:\/\//i.test(src || '') ? 'anonymous' : props.crossOrigin;
+  return <img {...props} crossOrigin={crossOrigin} ref={assignRef} src={finalSrc} loading={loading} />;
 });
 CanvasImage.displayName = 'CanvasImage';
 
